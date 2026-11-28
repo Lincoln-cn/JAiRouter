@@ -2,8 +2,8 @@
 
 <!-- 版本信息 -->
 
-> **文档版本**: 3.9.1
-> **最后更新**: 2026-11-28
+> **文档版本**: 3.9.2
+> **最后更新**: 2026-11-29
 > **作者**: JAiRouter Team
 
 <!-- /版本信息 -->
@@ -21,6 +21,19 @@ JAiRouter 遵循 [语义化版本](https://semver.org/lang/zh-CN/) 规范：
 * **修订号 (PATCH)**: 向后兼容的问题修正
 
 ## 版本历史
+
+### [3.9.2] - 2026-11-29 - 清理零引用代码与陈旧文档段
+
+#### 清理
+
+- 删除 `monitor/stats` 整包（事件总线、批处理器、环形缓冲、聚合统计）：包内五个类型只互相引用，包外零命中；仓库里真正在用的统计事件机制是 Spring `ApplicationEventPublisher`
+- 删除 `SimpleExpiringCache`（客户端 IP 限流缓存已由 Caffeine 实现）、`ByteBufferPool`、`MetricsSupport`、`ReactiveStoreManager`
+- 同步删除 7 个测试类与 `config/suppressions.xml` 中的失效条目，合计 −3279 行
+
+#### 文档
+
+- 英文更新日志移除 `[Unreleased] - In Development` 模板段：该段只有占位句、没有具体条目，且夹在历史版本之间造成阅读错位
+- README 中英双语的测试规模按实测更新为「680 个测试类 / 5,400+ 个测试方法」
 
 ### [3.9.1] - 2026-11-28 - 计费准确性、多副本一致性与跨协议流式
 
