@@ -65,7 +65,7 @@ surfaces:
   - /actuator/**  # health, readiness, Prometheus
 tests:
   command: ./mvnw test -o
-  scale:   5,500+ test methods across 680+ test classes
+  scale:   5,400+ test methods across 680 test classes
 license: Apache-2.0
 ```
 
@@ -545,7 +545,7 @@ Security issues: please do not open a public issue — report them privately per
 Before opening a pull request:
 
 ```bash
-./mvnw test -o                       # 650+ test classes, 5,400+ test methods, must stay green
+./mvnw test -o                       # 680 test classes, 5,400+ test methods, must stay green
 cd frontend && npm run type-check    # the frontend type gate
 ```
 

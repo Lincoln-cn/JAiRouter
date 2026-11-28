@@ -97,7 +97,6 @@
     <suppress files=".*Record\.java" checks="DesignForExtension"/>
 
     <!-- 已为final但内部类触发DFE -->
-    <suppress files=".*ByteBufferPool\.java" checks="DesignForExtension"/>
     <suppress files=".*PersistenceIntegrationStatus\.java" checks="DesignForExtension"/>
 
     <!-- ================================================================== -->
