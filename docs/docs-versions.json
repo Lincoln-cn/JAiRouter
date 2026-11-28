@@ -2,10 +2,10 @@
   "versions": {
     "README-ZH.md": {
       "FilePath": "README-ZH.md",
-      "Version": "1.0.37",
-      "LastModified": "2026-11-27T10:31:25.184123",
-      "ContentHash": "9f9ee9afe04c3f3b",
-      "GitCommit": "1a74cc1c",
+      "Version": "1.0.38",
+      "LastModified": "2026-11-28T15:58:29.234057",
+      "ContentHash": "8dee05e075494999",
+      "GitCommit": "09a05732",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -17,10 +17,10 @@
     },
     "README.md": {
       "FilePath": "README.md",
-      "Version": "1.0.39",
-      "LastModified": "2026-11-27T10:31:25.187136",
-      "ContentHash": "f764d053f394d2ac",
-      "GitCommit": "1a74cc1c",
+      "Version": "1.0.40",
+      "LastModified": "2026-11-28T15:58:29.236852",
+      "ContentHash": "b55bb195cbd2a685",
+      "GitCommit": "09a05732",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -267,10 +267,10 @@
     },
     "docs/en/configuration/rate-limiting.md": {
       "FilePath": "docs/en/configuration/rate-limiting.md",
-      "Version": "1.0.8",
-      "LastModified": "2026-11-28T11:53:46.327151",
-      "ContentHash": "1b4b13f831c6d6aa",
-      "GitCommit": "a82e5e73",
+      "Version": "1.0.9",
+      "LastModified": "2026-11-28T15:58:29.354060",
+      "ContentHash": "374c8d3cfa667d75",
+      "GitCommit": "ff9bb633",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -862,10 +862,10 @@
     },
     "docs/en/reference/changelog.md": {
       "FilePath": "docs/en/reference/changelog.md",
-      "Version": "1.0.34",
-      "LastModified": "2026-11-27T17:49:39.175372",
-      "ContentHash": "052dc0c60528a3b9",
-      "GitCommit": "fb5e6e7b",
+      "Version": "1.0.35",
+      "LastModified": "2026-11-28T15:58:29.907169",
+      "ContentHash": "8d0e4cfbf8827a37",
+      "GitCommit": "09a05732",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -917,11 +917,11 @@
     },
     "docs/en/reference/roadmap.md": {
       "FilePath": "docs/en/reference/roadmap.md",
-      "Version": "1.0.32",
-      "LastModified": "2026-11-20T08:46:52.896233",
-      "ContentHash": "c8885012b78d56e1",
-      "GitCommit": "5d680276",
-      "Author": "Lincoln",
+      "Version": "1.0.33",
+      "LastModified": "2026-11-28T15:58:29.965395",
+      "ContentHash": "9004ac87f2be2594",
+      "GitCommit": "15716ecf",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/deployment/multi-replica.md",
@@ -1449,10 +1449,10 @@
     },
     "docs/zh/configuration/rate-limiting.md": {
       "FilePath": "docs/zh/configuration/rate-limiting.md",
-      "Version": "1.0.8",
-      "LastModified": "2026-11-28T11:53:46.987812",
-      "ContentHash": "3ca8a694b4422c66",
-      "GitCommit": "a82e5e73",
+      "Version": "1.0.9",
+      "LastModified": "2026-11-28T15:58:30.304516",
+      "ContentHash": "d0380c05565983e3",
+      "GitCommit": "ff9bb633",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2051,10 +2051,10 @@
     },
     "docs/zh/reference/changelog.md": {
       "FilePath": "docs/zh/reference/changelog.md",
-      "Version": "1.0.34",
-      "LastModified": "2026-11-27T17:49:39.817988",
-      "ContentHash": "1f64f1a9905f7a0b",
-      "GitCommit": "fb5e6e7b",
+      "Version": "1.0.35",
+      "LastModified": "2026-11-28T15:58:30.894482",
+      "ContentHash": "77baee3141125da9",
+      "GitCommit": "15716ecf",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -2107,11 +2107,11 @@
     },
     "docs/zh/reference/roadmap.md": {
       "FilePath": "docs/zh/reference/roadmap.md",
-      "Version": "1.0.32",
-      "LastModified": "2026-11-20T08:46:59.430204",
-      "ContentHash": "e3916e3ae61bfc60",
-      "GitCommit": "5d680276",
-      "Author": "Lincoln",
+      "Version": "1.0.33",
+      "LastModified": "2026-11-28T15:58:30.952900",
+      "ContentHash": "5202d0b7e8cf76cd",
+      "GitCommit": "15716ecf",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/deployment/multi-replica.md",
@@ -9195,7 +9195,71 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-11-28T11:53:47.103849",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "README-ZH.md",
+      "OldVersion": "1.0.37",
+      "NewVersion": "1.0.38",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-28T15:58:29.234066",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "README.md",
+      "OldVersion": "1.0.39",
+      "NewVersion": "1.0.40",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-28T15:58:29.236857",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/rate-limiting.md",
+      "OldVersion": "1.0.8",
+      "NewVersion": "1.0.9",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-28T15:58:29.354073",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/changelog.md",
+      "OldVersion": "1.0.34",
+      "NewVersion": "1.0.35",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-28T15:58:29.907178",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/roadmap.md",
+      "OldVersion": "1.0.32",
+      "NewVersion": "1.0.33",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-28T15:58:29.965404",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/rate-limiting.md",
+      "OldVersion": "1.0.8",
+      "NewVersion": "1.0.9",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-28T15:58:30.304524",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/changelog.md",
+      "OldVersion": "1.0.34",
+      "NewVersion": "1.0.35",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-28T15:58:30.894491",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/roadmap.md",
+      "OldVersion": "1.0.32",
+      "NewVersion": "1.0.33",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-28T15:58:30.952913",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-11-28T11:53:47.612163"
+  "last_updated": "2026-11-28T15:58:31.182181"
 }
