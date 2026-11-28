@@ -1,8 +1,8 @@
 # Changelog
 
 <!-- 版本信息 -->
-> **Document Version**: 3.9.1
-> **Last Updated**: 2026-11-28
+> **Document Version**: 3.9.2
+> **Last Updated**: 2026-11-29
 > **Git Commit**: -
 > **Author**: Lincoln
 <!-- /版本信息 -->
@@ -20,6 +20,19 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 - **Patch Version**: Backward-compatible bug fixes
 
 ## Version History
+
+### [3.9.2] - 2026-11-29 - Dead code and stale documentation cleanup
+
+#### Cleanup
+
+- Removed the whole `monitor/stats` package (event bus, batch processor, circular time buffer, aggregated stats): its five types reference only each other, with zero hits outside the package; the statistics mechanism actually in use is Spring `ApplicationEventPublisher`
+- Removed `SimpleExpiringCache` (the client IP rate-limit cache is Caffeine-backed), `ByteBufferPool`, `MetricsSupport` and `ReactiveStoreManager`
+- Removed 7 test classes together with the matching `config/suppressions.xml` entry, −3279 lines in total
+
+#### Documentation
+
+- Dropped the `[Unreleased] - In Development` template section from the English changelog: it held only placeholder sentences and no concrete entries, and it sat between historical releases, misplacing the reading order
+- Updated the test-scale figures in both READMEs to 680 test classes and 5,400+ test methods, matching the measured numbers
 
 ### [3.9.1] - 2026-11-28 - Billing accuracy, multi-replica consistency and cross-protocol streaming
 
