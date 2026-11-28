@@ -64,7 +64,7 @@ surfaces:
   - /actuator/**  # 健康、就绪、Prometheus
 tests:
   command: ./mvnw test -o
-  scale:   680+ 个测试类、5,500+ 个测试方法
+  scale:   680 个测试类、5,400+ 个测试方法
 license: Apache-2.0
 ```
 
@@ -467,7 +467,7 @@ error 帧，**并且仍以异常终止流**——失败流绝不补 `[DONE]`，�
 提 PR 前请先跑：
 
 ```bash
-./mvnw test -o                       # 680+ 个测试类、5,500+ 个测试方法，必须保持全绿
+./mvnw test -o                       # 680 个测试类、5,400+ 个测试方法，必须保持全绿
 cd frontend && npm run type-check    # 前端类型门闩
 ```
 
