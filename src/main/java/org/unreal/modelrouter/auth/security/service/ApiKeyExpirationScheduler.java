@@ -6,6 +6,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.unreal.modelrouter.common.scheduling.ScheduledTaskLock;
+
+import java.time.Duration;
 
 /**
  * API Key 过期清理调度器
@@ -28,12 +31,23 @@ public class ApiKeyExpirationScheduler {
     private ApiKeyService apiKeyService;
 
     /**
+     * 跨副本互斥（#1262）。清理本身接近幂等，但「统计 + 清理」在同一秒内被 N 个副本各跑一遍
+     * 既浪费数据库写，也会让日志里的「处理 N 个密钥」被放大成 N 倍；与轮换调度器保持同一口径。
+     */
+    private final ScheduledTaskLock taskLock;
+
+    /**
      * 每小时检查一次过期密钥
      */
     @Scheduled(fixedRate = 3600000) // 1小时 = 3600000毫秒
     public void checkExpiredKeys() {
         if (apiKeyService == null) {
             log.debug("API Key 服务未启用，跳过过期密钥检查");
+            return;
+        }
+
+        if (!taskLock.tryAcquire("apikey.expiration", Duration.ofHours(1))) {
+            log.debug("其它副本已在本周期执行过期密钥检查，跳过");
             return;
         }
 
@@ -59,6 +73,11 @@ public class ApiKeyExpirationScheduler {
     public void dailyExpirationCleanup() {
         if (apiKeyService == null) {
             log.debug("API Key 服务未启用，跳过每日过期密钥清理");
+            return;
+        }
+
+        if (!taskLock.tryAcquire("apikey.expiration.daily", Duration.ofHours(24))) {
+            log.debug("其它副本已在本周期执行每日过期清理，跳过");
             return;
         }
 

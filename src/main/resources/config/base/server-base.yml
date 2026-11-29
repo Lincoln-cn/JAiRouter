@@ -32,13 +32,6 @@ store:
   type: jpa               # v1.5.1+: 使用 JPA 数据库存储
   path: ./config          # 配置路径（用于导入导出）
 
-# WebClient 基础配置
-webclient:
-  connection-timeout: 15s
-  read-timeout: 60s
-  write-timeout: 60s
-  max-in-memory-size: 10MB
-
 # 基础日志配置
 logging:
   pattern:

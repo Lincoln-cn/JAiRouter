@@ -87,6 +87,7 @@ public class ApiKeyBatchService {
         return Mono.fromCallable(() -> {
             List<ApiKeyCreationVO> importedKeys = new ArrayList<>();
             List<ApiKeyBatchImportResult.ImportError> errors = new ArrayList<>();
+            final java.util.Set<String> importedKeyHashes = new java.util.HashSet<>();
             int successCount = 0;
             int failureCount = 0;
 
@@ -107,6 +108,10 @@ public class ApiKeyBatchService {
                     if (result.isSuccess()) {
                         importedKeys.add(result.getCreationVO());
                         successCount++;
+                        final String importedHash = keyIdIndex.get(result.getKeyId());
+                        if (importedHash != null) {
+                            importedKeyHashes.add(importedHash);
+                        }
                         log.info("批量导入成功: {}", result.getKeyId());
                     } else {
                         errors.add(ApiKeyBatchImportResult.ImportError.builder()
@@ -126,9 +131,9 @@ public class ApiKeyBatchService {
                 }
             }
 
-            // 持久化变更
-            if (persistenceService != null) {
-                persistenceService.saveApiKeysToStore(apiKeyCache);
+            // 持久化变更（#1262：只写本批导入的条目，不整份覆盖存储，避免把兄弟副本的无关变更回滚掉）
+            if (persistenceService != null && !importedKeyHashes.isEmpty()) {
+                persistenceService.upsertApiKeys(apiKeyCache, importedKeyHashes);
             }
 
             // 记录审计
@@ -155,6 +160,7 @@ public class ApiKeyBatchService {
                                             final Map<String, String> keyIdIndex) {
         return Mono.fromCallable(() -> {
             int rotatedCount = 0;
+            final java.util.Set<String> rotatedKeyHashes = new java.util.HashSet<>();
             LocalDateTime now = LocalDateTime.now();
 
             for (ApiKey apiKey : apiKeyCache.values()) {
@@ -162,6 +168,9 @@ public class ApiKeyBatchService {
                     try {
                         rotateKeyInternal(apiKey, apiKeyCache, keyIdIndex, now);
                         rotatedCount++;
+                        if (apiKey.getKeyHash() != null) {
+                            rotatedKeyHashes.add(apiKey.getKeyHash());
+                        }
                         log.info("自动轮换密钥: {}", apiKey.getKeyId());
                     } catch (Exception e) {
                         log.error("轮换密钥失败: {}", apiKey.getKeyId(), e);
@@ -170,7 +179,7 @@ public class ApiKeyBatchService {
             }
 
             if (rotatedCount > 0 && persistenceService != null) {
-                persistenceService.saveApiKeysToStore(apiKeyCache);
+                persistenceService.upsertApiKeys(apiKeyCache, rotatedKeyHashes);
             }
 
             return rotatedCount;
@@ -214,9 +223,10 @@ public class ApiKeyBatchService {
             apiKeyCache.put(newKeyHash, apiKey);
             keyIdIndex.put(keyId, newKeyHash);
 
-            // 持久化
+            // 持久化（#1262：先按旧 keyHash 删掉旧条目，再写新条目，否则旧条目会残留在存储里）
             if (persistenceService != null) {
-                persistenceService.saveApiKeysToStore(apiKeyCache);
+                persistenceService.removeSingleApiKey(keyHash);
+                persistenceService.upsertSingleApiKey(apiKeyCache, newKeyHash);
             }
 
             // 记录审计
@@ -248,6 +258,7 @@ public class ApiKeyBatchService {
     public Mono<Integer> cleanupExpiredKeys(final Map<String, ApiKey> apiKeyCache) {
         return Mono.fromCallable(() -> {
             int cleanedCount = 0;
+            final java.util.Set<String> disabledKeyHashes = new java.util.HashSet<>();
 
             for (ApiKey apiKey : apiKeyCache.values()) {
                 // 检查是否过期且仍启用
@@ -255,6 +266,9 @@ public class ApiKeyBatchService {
                     try {
                         apiKey.setEnabled(false);
                         cleanedCount++;
+                        if (apiKey.getKeyHash() != null) {
+                            disabledKeyHashes.add(apiKey.getKeyHash());
+                        }
                         log.info("自动禁用过期密钥: {}", apiKey.getKeyId());
                         auditHelper.auditApiKeyExpired(extendedAuditService, apiKey.getKeyId());
                     } catch (Exception e) {
@@ -264,7 +278,7 @@ public class ApiKeyBatchService {
             }
 
             if (cleanedCount > 0 && persistenceService != null) {
-                persistenceService.saveApiKeysToStore(apiKeyCache);
+                persistenceService.upsertApiKeys(apiKeyCache, disabledKeyHashes);
             }
 
             return cleanedCount;

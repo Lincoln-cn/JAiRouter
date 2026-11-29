@@ -144,7 +144,10 @@ crash-loop。已实测两个 JVM 进程并发打开 `jdbc:h2:file:./data/jairout
 
 ### 已有基础：Redis 共享态实现
 
-仓库已有 Redis 共享态实现（配额 `RedisCounterBackend` + Lua、JWT 黑名单、令牌持久化、`RedisApiKeyCache`、状态持久化 Tier1），只是**默认全关**。`config/persistence/state-persistence-base.yml` 注释原文已写着「集群部署时开启」。相关配置键：
+仓库已有 Redis 共享态实现（配额 `RedisCounterBackend` + Lua、JWT 黑名单、令牌持久化、状态持久化 Tier1），只是**默认全关**。
+
+> **API Key 缓存不在其中**：`ApiKeyService` 用的是每副本进程内的 `ConcurrentHashMap`，没有共享实现（曾有一个 `RedisApiKeyCache`，但从未被注入过，已在 #1261 中删除）。多副本下吊销 / 新建 API Key 靠 `jairouter.security.api-key.cache-refresh-interval-seconds`（默认 60 秒）轮询扩散，不是实时一致 —— 吊销后其它副本最多 60 秒内仍认旧的 Key。
+`config/persistence/state-persistence-base.yml` 注释原文已写着「集群部署时开启」。相关配置键：
 
 | 配置键 | 作用 | 默认 |
 |--------|------|------|

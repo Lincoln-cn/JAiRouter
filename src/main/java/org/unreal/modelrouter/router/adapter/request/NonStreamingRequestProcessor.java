@@ -9,6 +9,7 @@ import org.unreal.modelrouter.common.filter.RequestIdWebFilter;
 import org.unreal.modelrouter.monitor.tracing.TracingContextHolder;
 import org.unreal.modelrouter.pii.PiiAuditService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -43,6 +44,7 @@ import org.unreal.modelrouter.router.model.ModelRouterProperties.ModelInstance;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Map;
@@ -100,6 +102,25 @@ public class NonStreamingRequestProcessor {
 
     @Autowired(required = false)
     private PiiAuditService piiAuditService;
+
+    /**
+     * 非流式请求的单次上游调用总时长上限（#1260），单位秒；{@code <= 0} 表示不设上限。
+     *
+     * <p>为什么必须有这个旋钮：{@code jairouter.webclient.response-timeout-seconds}（默认 60）
+     * 是 Reactor Netty 的<b>相邻两次网络读</b>上限，不是总时长。上游只要每 59 秒吐 1 个字节，
+     * 一个非流式请求就能一直挂着 —— 它会一直占着连接池 slot 与 {@code boundedElastic} 线程，
+     * 直到上游自己断开。流式早有同类保护（{@code StreamingSafetyProperties#idleTimeout}，默认 5 分钟），
+     * 非流式此前完全没有。</p>
+     *
+     * <p>默认 600 秒（10 分钟）：非流式生成 3~5 分钟的长文本是合法场景，
+     * 不能像读间隔那样压到 60 秒。超时抛 {@code TimeoutException}，
+     * 由 {@code ReactiveGlobalExceptionHandler} 映射成 504「下游服务响应超时」。</p>
+     *
+     * <p><b>语义边界</b>：这是<b>单次尝试</b>的上限，不是整个请求的上限 —— BaseAdapter 的重试
+     * 在更外层，每次重试都会重新计时。重试次数本身有上限，所以最坏耗时 = 重试次数 × 该值。</p>
+     */
+    @Value("${jairouter.router.non-streaming.total-timeout-seconds:600}")
+    private long totalTimeoutSeconds = 600L;
 
     public NonStreamingRequestProcessor(
             final ObjectMapper objectMapper,
@@ -224,8 +245,27 @@ public class NonStreamingRequestProcessor {
         }
         // #719：失败结算交给 BaseAdapter 在「确定不再重试」时统一执行；这里只在取消时立刻回滚
         // （取消不会重试，且不结算会让预留一直挂着）。
-        return result
+        final Mono<? extends ResponseEntity<?>> guarded = result
                 .doOnCancel(() -> QuotaReservation.settleFailure(quotaReservation));
+
+        return applyTotalTimeout(guarded);
+    }
+
+    /**
+     * 给非流式响应套上单次上游调用的总时长上限（#1260）。
+     *
+     * <p>包私有是为了让单测能直接验证超时语义，不必拉起整条 {@code WebClient} 链：
+     * 传入 {@code Mono.never()} 并令 {@code totalTimeoutSeconds} 为 1 秒，
+     * 即可断言它在 1 秒后以 {@code TimeoutException} 终止。</p>
+     *
+     * @param response 已带上配额失败结算的上游响应
+     * @return 套了总时长上限的响应；{@code totalTimeoutSeconds <= 0} 时原样返回
+     */
+    Mono<? extends ResponseEntity<?>> applyTotalTimeout(final Mono<? extends ResponseEntity<?>> response) {
+        if (totalTimeoutSeconds > 0L) {
+            return response.timeout(Duration.ofSeconds(totalTimeoutSeconds));
+        }
+        return response;
     }
 
     /**

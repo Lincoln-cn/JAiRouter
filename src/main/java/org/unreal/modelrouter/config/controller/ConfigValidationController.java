@@ -2,6 +2,7 @@ package org.unreal.modelrouter.config.controller;
 
 import org.unreal.modelrouter.config.core.tracker.ConfigSourceTracker;
 import org.unreal.modelrouter.config.core.validator.SensitiveConfigValidator;
+import org.unreal.modelrouter.config.core.ConfigurationValidator;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -69,7 +70,8 @@ public class ConfigValidationController {
         ));
         integrityRules.put("model.load-balance.type", Map.of(
             "type", "enum",
-            "validValues", new String[]{"round-robin", "weighted", "least-connections", "ip-hash", "random"},
+            "validValues", ConfigurationValidator.SUPPORTED_LOAD_BALANCER_TYPES
+                    .stream().sorted().toArray(String[]::new),
             "defaultValue", "round-robin"
         ));
         integrityRules.put("model.circuit-breaker.enabled", Map.of(

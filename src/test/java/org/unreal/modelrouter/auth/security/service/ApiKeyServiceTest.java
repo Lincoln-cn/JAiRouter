@@ -215,7 +215,7 @@ class ApiKeyServiceTest {
                     })
                     .verifyComplete();
 
-            verify(apiKeyPersistenceService).saveApiKeysToStoreOrThrow(any(Map.class));
+            verify(apiKeyPersistenceService).upsertSingleApiKey(any(Map.class), any());
             // 事件发布验证已移除（辅助功能）
         }
 
@@ -287,7 +287,7 @@ class ApiKeyServiceTest {
                     .assertNext(vo -> assertEquals("Updated Description", vo.getDescription()))
                     .verifyComplete();
 
-            verify(apiKeyPersistenceService).saveApiKeysToStoreOrThrow(any(Map.class));
+            verify(apiKeyPersistenceService).upsertSingleApiKey(any(Map.class), any());
         }
 
         @Test
@@ -302,7 +302,7 @@ class ApiKeyServiceTest {
                     .assertNext(vo -> assertEquals(
                             List.of("10.0.0.1", "192.168.0.0/16"), vo.getAllowedIpAddresses()))
                     .verifyComplete();
-            verify(apiKeyPersistenceService).saveApiKeysToStoreOrThrow(any(Map.class));
+            verify(apiKeyPersistenceService).upsertSingleApiKey(any(Map.class), any());
         }
 
         @Test
@@ -347,7 +347,7 @@ class ApiKeyServiceTest {
                     .verifyComplete();
 
             assertFalse(keyIdIndex.containsKey("test-key-id"));
-            verify(apiKeyPersistenceService).saveApiKeysToStoreOrThrow(any(Map.class));
+            verify(apiKeyPersistenceService).removeSingleApiKey(any());
             // 事件发布验证已移除（辅助功能）
         }
 
@@ -423,7 +423,7 @@ class ApiKeyServiceTest {
                     .assertNext(vo -> assertTrue(vo.isEnabled()))
                     .verifyComplete();
 
-            verify(apiKeyPersistenceService).saveApiKeysToStoreOrThrow(any(Map.class));
+            verify(apiKeyPersistenceService).upsertSingleApiKey(any(Map.class), any());
         }
 
         @Test

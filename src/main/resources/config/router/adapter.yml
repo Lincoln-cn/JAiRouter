@@ -58,3 +58,18 @@ adapter-definitions: {}
   #   auth:
   #     header-name: X-API-Key
   #     header-prefix: ""
+
+# ========================================
+# 非流式请求的上游总时长上限（#1260）
+# ========================================
+# jairouter.webclient.response-timeout-seconds（默认 60 秒）是 Reactor Netty 的
+# 「相邻两次网络读」上限，不是总时长 —— 上游每 59 秒吐 1 个字节，非流式请求就能
+# 一直挂着，占着连接池 slot 与工作线程，直到上游自己断开。
+# 这里补的是单次上游调用的总时长上限；重试在更外层（BaseAdapter），每次重试重新计时。
+# 默认 600 秒：非流式生成长文本 3~5 分钟属正常场景，不能压到 60 秒。
+# 设为 0 或负数即禁用该保护（不建议）。
+# 超时由 ReactiveGlobalExceptionHandler 映射为 504「下游服务响应超时，请稍后重试」。
+jairouter:
+  router:
+    non-streaming:
+      total-timeout-seconds: 600

@@ -10,9 +10,12 @@ import org.unreal.modelrouter.auth.security.util.ApiKeyHashUtil;
 import org.unreal.modelrouter.persistence.store.StoreManager;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * API Key 持久化服务
@@ -143,6 +146,144 @@ public class ApiKeyPersistenceService {
             // 裸 catch(Exception) 会被 BareCatchCeilingTest 拦住（#604 在逐目录收窄）
             log.error("保存单个API Key失败: keyHash={}", keyHash, e);
         }
+    }
+
+    /**
+     * 只把指定的若干条 API Key 的**当前状态**写回存储：目标条目整条以本副本为准，其余条目沿用存储版本（#1262）。
+     *
+     * <p>与 {@link #saveApiKeysToStoreOrThrow(Map)} 的差别就是影响面：那个用本副本缓存整份覆盖存储，
+     * 会把兄弟副本在同一窗口内做的**任何**变更（包括与本次操作无关的禁用 / 删除）一起回滚。
+     * 管理面创建 / 更新与批量导入都只应影响自己动过的那几条，所以走这里。</p>
+     *
+     * <p>与 {@link #saveSingleApiKey(Map, String)} 的差别是「谁是权威」：那个是热路径的用量写回，
+     * 配置字段一律以存储为准；本方法是「这条 Key 我改完了」，本地即权威 —— 但只覆盖被点名的条目。</p>
+     *
+     * <p>一次读 + 一次写，不做 N 次往返，因此批量导入 / 轮换同样适用。</p>
+     *
+     * @param apiKeyCache 本副本的 Key 快照（{@code keyHash -> ApiKey}）
+     * @param keyHashes   本次操作影响的 Key 哈希集合；其中本地已不存在的会被视为删除
+     * @throws IllegalStateException 存储写入失败（管理面必须让接口报错，不能改了内存就报成功）
+     */
+    public void upsertApiKeys(final Map<String, ApiKey> apiKeyCache, final Collection<String> keyHashes) {
+        if (keyHashes == null || keyHashes.isEmpty()) {
+            return;
+        }
+        try {
+            final Set<String> targets = new HashSet<>(keyHashes);
+            final Set<String> written = new HashSet<>();
+            final List<Object> merged = new ArrayList<>();
+
+            for (final ApiKey existing : readStoredKeys()) {
+                final String hash = existing.getKeyHash();
+                if (hash != null && targets.contains(hash)) {
+                    final ApiKey local = apiKeyCache.get(hash);
+                    if (local != null) {
+                        merged.add(local);
+                        written.add(hash);
+                    }
+                    // 本地已没有这条 ⇒ 本次操作把它删了，读取侧不再保留
+                } else {
+                    merged.add(existing);
+                }
+            }
+            for (final String hash : targets) {
+                if (written.contains(hash)) {
+                    continue;
+                }
+                final ApiKey local = apiKeyCache.get(hash);
+                if (local != null) {
+                    merged.add(local);   // 新增
+                }
+            }
+
+            writeStoredKeys(merged);
+            log.debug("按 keyHash 写回 {} 条 API Key，文档内共 {} 条", written.size(), merged.size());
+        } catch (RuntimeException e) {
+            log.error("按 keyHash 写回 API Key 失败，本次改动未落库", e);
+            throw new IllegalStateException("保存 API Key 到存储失败：" + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * {@link #upsertApiKeys(Map, Collection)} 的单条入口（#1262）。
+     *
+     * @param apiKeyCache 本副本的 Key 快照
+     * @param keyHash     本次操作影响的 Key 哈希
+     * @throws IllegalStateException 存储写入失败
+     */
+    public void upsertSingleApiKey(final Map<String, ApiKey> apiKeyCache, final String keyHash) {
+        upsertApiKeys(apiKeyCache, List.of(keyHash));
+    }
+
+    /**
+     * 只从存储里移除指定的若干条 API Key，其余条目沿用存储版本（#1262）。
+     *
+     * <p>整份覆盖版的删除路径同样会把兄弟副本刚写入的**无关**变更一起回滚，所以单独给一条按 keyHash 的删除。</p>
+     *
+     * @param keyHashes 要删除的 Key 哈希集合
+     * @throws IllegalStateException 存储写入失败
+     */
+    public void removeApiKeys(final Collection<String> keyHashes) {
+        if (keyHashes == null || keyHashes.isEmpty()) {
+            return;
+        }
+        try {
+            final Set<String> targets = new HashSet<>(keyHashes);
+            final List<Object> kept = new ArrayList<>();
+            int removed = 0;
+            for (final ApiKey existing : readStoredKeys()) {
+                if (existing.getKeyHash() != null && targets.contains(existing.getKeyHash())) {
+                    removed++;
+                    continue;
+                }
+                kept.add(existing);
+            }
+            if (removed == 0) {
+                log.debug("按 keyHash 删除 API Key：存储里本就没有这些条目，跳过写入");
+                return;
+            }
+            writeStoredKeys(kept);
+            log.debug("按 keyHash 删除 {} 条 API Key，文档内剩 {} 条", removed, kept.size());
+        } catch (RuntimeException e) {
+            log.error("按 keyHash 删除 API Key 失败", e);
+            throw new IllegalStateException("删除 API Key 存储条目失败：" + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * {@link #removeApiKeys(Collection)} 的单条入口（#1262）。
+     *
+     * @param keyHash 要删除的 Key 哈希
+     * @throws IllegalStateException 存储写入失败
+     */
+    public void removeSingleApiKey(final String keyHash) {
+        removeApiKeys(List.of(keyHash));
+    }
+
+    /** 读回存储里的全部 Key 条目；任何一条解析不出来就跳过（旧文档里可能有脏条目）。 */
+    private List<ApiKey> readStoredKeys() {
+        final List<ApiKey> result = new ArrayList<>();
+        final Map<String, Object> stored = storeManager.getConfig(API_KEYS_STORE_KEY);
+        final Object storedKeys = stored == null ? null : stored.get(STORE_API_KEYS);
+        if (!(storedKeys instanceof List<?> list)) {
+            return result;
+        }
+        for (final Object item : list) {
+            final ApiKey existing = item instanceof ApiKey apiKey
+                    ? apiKey
+                    : objectMapper.convertValue(item, ApiKey.class);
+            if (existing != null) {
+                result.add(existing);
+            }
+        }
+        return result;
+    }
+
+    /** 把给定的条目整份写成存储文档。 */
+    private void writeStoredKeys(final List<Object> apiKeys) {
+        final Map<String, Object> config = new HashMap<>();
+        config.put(STORE_API_KEYS, apiKeys);
+        storeManager.saveConfig(API_KEYS_STORE_KEY, config);
     }
 
     /**
