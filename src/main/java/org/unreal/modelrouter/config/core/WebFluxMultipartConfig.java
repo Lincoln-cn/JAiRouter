@@ -17,7 +17,9 @@ public class WebFluxMultipartConfig implements WebFluxConfigurer {
         // 配置内存缓冲区大小 - 这是最重要的配置
         configurer.defaultCodecs().maxInMemorySize(10 * 1024 * 1024); // 10MB
 
-        // 启用请求详情日志记录（仅用于调试，生产环境建议关闭）
-        configurer.defaultCodecs().enableLoggingRequestDetails(true);
+        // #1263：这里原本无条件 enableLoggingRequestDetails(true)，注释却写着「生产环境建议关闭」。
+        // 一旦有人把 org.springframework.web 调到 DEBUG（排障常用），Authorization 头与完整请求体
+        // 就会被写进日志。改为不覆盖 Spring 的默认值（false），需要时用标准属性开启：
+        //   spring.codec.log-request-details=true
     }
 }

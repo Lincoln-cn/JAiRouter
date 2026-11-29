@@ -61,8 +61,9 @@ public class DashboardMetricsController {
 
             return RouterResponse.success(metrics);
         }).onErrorResume(e -> {
-            logger.error("获取仪表盘指标失败: {}", e.getMessage());
-            return Mono.just(RouterResponse.<Map<String, Object>>error("获取指标失败: " + e.getMessage()));
+            // #1263：异常原文可能含内部实现细节，客户端只拿固定文案；详情落日志。
+            logger.error("获取仪表盘指标失败", e);
+            return Mono.just(RouterResponse.<Map<String, Object>>error("获取指标失败，请稍后重试"));
         });
     }
 

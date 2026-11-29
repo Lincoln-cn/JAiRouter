@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -279,6 +280,7 @@ public class RecordContentCipher {
         try {
             Files.createDirectories(keyFile.getParent());
             Files.writeString(keyFile, base64Key);
+            restrictKeyFilePermissions(keyFile);
             log.info("已生成并持久化调用记录加密密钥: {}", keyFile);
         } catch (IOException e) {
             log.error("持久化加密密钥失败: {}", keyFile, e);
@@ -346,6 +348,25 @@ public class RecordContentCipher {
             this.requested = requested;
             this.effective = effective;
             this.environmentKeyPresent = environmentKeyPresent;
+        }
+    }
+
+    /**
+     * 尽力把密钥文件收紧到「仅属主可读写」（#1263）。
+     *
+     * <p>密钥文件默认落在 {@code ~/.jairouter/call-history.key}。此前只写内容、不设权限，
+     * 同机其它用户可读；这里在 POSIX 文件系统上收成 {@code rw-------}。Windows 不支持 POSIX
+     * 权限位（抛 {@link UnsupportedOperationException}），只记一条 debug，由部署侧用 ACL 收紧。</p>
+     *
+     * @param keyFile 密钥文件路径
+     */
+    private static void restrictKeyFilePermissions(final Path keyFile) {
+        try {
+            Files.setPosixFilePermissions(keyFile, PosixFilePermissions.fromString("rw-------"));
+        } catch (UnsupportedOperationException e) {
+            log.debug("当前文件系统不支持 POSIX 权限，跳过收紧密钥文件权限: {}", keyFile);
+        } catch (IOException e) {
+            log.warn("收紧密钥文件权限失败: {}", keyFile, e);
         }
     }
 }

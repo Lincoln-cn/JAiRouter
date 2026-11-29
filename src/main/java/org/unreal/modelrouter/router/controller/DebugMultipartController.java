@@ -159,7 +159,9 @@ public class DebugMultipartController {
                     log.error("处理原始multipart数据时发生错误", throwable);
                     Map<String, Object> errorResult = new HashMap<>();
                     errorResult.put("status", "error");
-                    errorResult.put("message", throwable.getMessage());
+                    // #1263：异常原文可能带上游地址/内部类名，这里只回固定文案与类型；
+                    // 细节已经通过上面的 log.error 落日志。
+                    errorResult.put("message", "处理 multipart 数据失败");
                     errorResult.put("errorType", throwable.getClass().getSimpleName());
                     errorResult.put("contentType", contentType);
                     return Mono.just(ResponseEntity.badRequest().body(errorResult));
@@ -273,7 +275,9 @@ public class DebugMultipartController {
                     log.error("处理灵活multipart数据时发生错误", throwable);
                     Map<String, Object> errorResult = new HashMap<>();
                     errorResult.put("status", "error");
-                    errorResult.put("message", throwable.getMessage());
+                    // #1263：异常原文可能带上游地址/内部类名，这里只回固定文案与类型；
+                    // 细节已经通过上面的 log.error 落日志。
+                    errorResult.put("message", "处理 multipart 数据失败");
                     errorResult.put("errorType", throwable.getClass().getSimpleName());
                     return Mono.just(ResponseEntity.badRequest().body(errorResult));
                 });

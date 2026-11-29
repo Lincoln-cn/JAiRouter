@@ -38,9 +38,15 @@ public class GlobalControllerExceptionHandler {
     public ResponseEntity<?> handleResponseStatusException(final ResponseStatusException ex,
                                                            final ServerWebExchange exchange) {
 
-        // 在这里，您可以确定地捕获到异常
-        logger.error("通过 @RestControllerAdvice 捕获到响应状态异常: status={}, reason={}",
-                ex.getStatusCode(), ex.getReason(), ex);
+        // #1263：4xx 是客户端用法问题，按 ERROR 记会把运维告警阈值抬爆；
+        // 5xx 才是服务端故障，保持 ERROR。口径与 SecurityExceptionHandler 一致。
+        if (ex.getStatusCode().is4xxClientError()) {
+            logger.warn("通过 @RestControllerAdvice 捕获到响应状态异常: status={}, reason={}",
+                    ex.getStatusCode(), ex.getReason());
+        } else {
+            logger.error("通过 @RestControllerAdvice 捕获到响应状态异常: status={}, reason={}",
+                    ex.getStatusCode(), ex.getReason(), ex);
+        }
 
         RouterResponse<Void> errorResponse = RouterResponse.error(
                 // #1197：只保留 status 异常自己的 reason，不再整体拼接 getMessage()

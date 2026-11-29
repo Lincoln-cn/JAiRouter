@@ -5,6 +5,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.PastOrPresent;
+
 import java.time.LocalDateTime;
 
 /**
@@ -53,16 +56,19 @@ public final class TokenUsageRecordDTO {
     /**
      * 输入 token 数
      */
+    @Min(value = 0, message = "输入 token 数不能为负")
     private Long promptTokens;
 
     /**
      * 输出 token 数
      */
+    @Min(value = 0, message = "输出 token 数不能为负")
     private Long completionTokens;
 
     /**
      * 总 token 数
      */
+    @Min(value = 0, message = "总 token 数不能为负")
     private Long totalTokens;
 
     /**
@@ -98,11 +104,13 @@ public final class TokenUsageRecordDTO {
     /**
      * 响应时间 (毫秒)
      */
+    @Min(value = 0, message = "响应时间不能为负")
     private Long responseTimeMs;
 
     /**
      * 请求时间
      */
+    @PastOrPresent(message = "请求时间不能晚于当前时间")
     private LocalDateTime occurredAt;
 
     /**

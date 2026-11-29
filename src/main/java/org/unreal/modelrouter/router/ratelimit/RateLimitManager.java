@@ -457,6 +457,12 @@ public class RateLimitManager {
         }
 
         String serviceName = serviceType.name().toLowerCase();
+        // #1263：先走一次直接查找（配置键通常就是小写服务名），只有大小写与预期不符时才
+        // 退回遍历比较 —— 这段在每请求的选路路径上。
+        ModelRouterProperties.ServiceConfig direct = properties.getServices().get(serviceName);
+        if (direct != null) {
+            return direct;
+        }
         for (Map.Entry<String, ModelRouterProperties.ServiceConfig> entry : properties.getServices().entrySet()) {
             if (entry.getKey().equalsIgnoreCase(serviceName)) {
                 return entry.getValue();
