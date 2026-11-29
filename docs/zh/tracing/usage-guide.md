@@ -18,21 +18,22 @@
 启用追踪后，所有请求都会在日志中包含追踪信息：
 
 ```bash
-# 查看包含追踪信息的日志
-tail -f logs/application.log | grep traceId
+# 查看包含追踪信息的日志（应用日志文件名见 logback-spring.xml）
+tail -f logs/jairouter-all.log | grep traceId
 
 # 根据 traceId 查找特定请求的所有日志
-grep "4bf92f3577b34da6a3ce929d0e0e4736" logs/application.log
+grep "4bf92f3577b34da6a3ce929d0e0e4736" logs/jairouter-all.log
 ```
 
 #### 2. 结构化日志查询
 
 ```bash
-# 使用 jq 解析 JSON 格式的追踪日志
-tail -f logs/application.log | jq 'select(.traceId != null)'
+# 结构化日志由 logback-spring.xml 的 jairouter-structured.log 输出（JSON）
+tail -f logs/jairouter-structured.log | jq 'select(.traceId != null)'
 
 # 查询特定服务的追踪数据
-tail -f logs/application.log | jq 'select(.service == "jairouter" and .traceId != null)'
+tail -f logs/jairouter-structured.log | jq 'select(.service == "jairouter" and .traceId != null)'
+```
 ```
 
 #### 3. Actuator 端点查询
@@ -52,16 +53,17 @@ tail -f logs/application.log | jq 'select(.service == "jairouter" and .traceId !
 > ```
 
 ```bash
-# 查看追踪健康状态
-curl http://localhost:8080/actuator/health/tracing
+# 查看追踪健康状态（health 的 tracing 组件）
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
+  | jq '.components.tracing'
 
 # 查看追踪配置信息
-curl http://localhost:8080/actuator/info | jq '.tracing'
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/info | jq '.tracing'
 
-# 查看追踪指标
-curl http://localhost:8080/actuator/metrics | grep tracing
+# 查看追踪相关的指标名
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics \
+  | jq '.names[] | select(test("tracing|trace"))'
 ```
-
 ### 自定义追踪标签
 
 #### 1. 在业务代码中添加标签
@@ -70,12 +72,10 @@ curl http://localhost:8080/actuator/metrics | grep tracing
 @RestController
 public class CustomController {
 
-    @Autowired
-    private TracingContextHolder tracingContextHolder;
 
     @PostMapping("/api/custom")
     public ResponseEntity<?> customEndpoint(@RequestBody CustomRequest request) {
-        TracingContext context = tracingContextHolder.getCurrentContext();
+        TracingContext context = TracingContextHolder.getCurrentContext();
         if (context != null && context.isActive()) {
             Span span = context.getCurrentSpan();
             // 添加业务标签
@@ -111,11 +111,9 @@ import io.opentelemetry.api.trace.SpanKind;
 @Component
 public class BusinessService {
 
-    @Autowired
-    private TracingContextHolder tracingContextHolder;
 
     public Mono<ProcessResult> processUserData(UserData data) {
-        TracingContext context = tracingContextHolder.getCurrentContext();
+        TracingContext context = TracingContextHolder.getCurrentContext();
         if (context != null && context.isActive()) {
             Span parentSpan = context.getCurrentSpan();
             Span span = context.createChildSpan("user-data-processing", SpanKind.INTERNAL, parentSpan);
@@ -137,7 +135,7 @@ public class BusinessService {
     }
 
     public List<Entity> queryDatabase(String condition) {
-        TracingContext context = tracingContextHolder.getCurrentContext();
+        TracingContext context = TracingContextHolder.getCurrentContext();
         if (context != null && context.isActive()) {
             Span parentSpan = context.getCurrentSpan();
             Span span = context.createChildSpan("database-query", SpanKind.CLIENT, parentSpan);
@@ -171,11 +169,9 @@ public class ExternalServiceClient {
     @Autowired
     private WebClient webClient;
 
-    @Autowired
-    private TracingContextHolder tracingContextHolder;
 
     public Mono<ExternalResponse> callExternalService(ExternalRequest request) {
-        TracingContext context = tracingContextHolder.getCurrentContext();
+        TracingContext context = TracingContextHolder.getCurrentContext();
         if (context == null || !context.isActive()) {
             return callExternalServiceInternal(request, null);
         }
@@ -221,23 +217,21 @@ public class ExternalServiceClient {
 @Component
 public class ReactiveProcessor {
 
-    @Autowired
-    private TracingContextHolder tracingContextHolder;
 
     public Mono<ProcessedData> processDataPipeline(InputData input) {
         return Mono.just(input)
             // 第一阶段：验证
             .flatMap(this::validateInput)
-            .contextWrite(ctx ->
-                tracingContextHolder.getCurrentContext()
-                    .map(tracing -> ctx.put("tracing", tracing))
-                    .orElse(ctx))
+            .contextWrite(ctx -> {
+                TracingContext tracing = TracingContextHolder.getCurrentContext();
+                return tracing != null ? ctx.put("tracing", tracing) : ctx;
+            })
 
             // 第二阶段：转换
             .flatMap(this::transformData)
             .contextWrite(ctx -> {
                 // 在每个阶段更新追踪信息
-                TracingContext context = tracingContextHolder.getCurrentContext();
+                TracingContext context = TracingContextHolder.getCurrentContext();
                 if (context != null && context.isActive()) {
                     Span span = context.getCurrentSpan();
                     span.addEvent("pipeline.stage.transform");
@@ -248,7 +242,7 @@ public class ReactiveProcessor {
             // 第三阶段：存储
             .flatMap(this::saveData)
             .doOnSuccess(result -> {
-                TracingContext context = tracingContextHolder.getCurrentContext();
+                TracingContext context = TracingContextHolder.getCurrentContext();
                 if (context != null && context.isActive()) {
                     Span span = context.getCurrentSpan();
                     span.setAttribute("pipeline.result", "success");
@@ -284,8 +278,6 @@ jairouter:
 @Component
 public class SlowQueryAnalyzer {
 
-    @Autowired
-    private TracingContextHolder tracingContextHolder;
 
     public void analyzeSlowOperation() {
         long startTime = System.currentTimeMillis();
@@ -297,7 +289,7 @@ public class SlowQueryAnalyzer {
             long duration = System.currentTimeMillis() - startTime;
 
             if (duration > 5000) { // 5秒阈值
-                TracingContext context = tracingContextHolder.getCurrentContext();
+                TracingContext context = TracingContextHolder.getCurrentContext();
                 if (context != null && context.isActive()) {
                     Span span = context.getCurrentSpan();
                     // 标记为慢查询
@@ -322,14 +314,12 @@ public class SlowQueryAnalyzer {
 @Component
 public class ErrorHandlingService {
 
-    @Autowired
-    private TracingContextHolder tracingContextHolder;
 
     public Mono<Result> processWithErrorHandling(Request request) {
         return Mono.fromCallable(() -> processRequest(request))
             .onErrorResume(BusinessException.class, ex -> {
                 // 业务异常处理
-                TracingContext context = tracingContextHolder.getCurrentContext();
+                TracingContext context = TracingContextHolder.getCurrentContext();
                 if (context != null && context.isActive()) {
                     Span span = context.getCurrentSpan();
                     span.setAttribute("error.type", "business");
@@ -340,7 +330,7 @@ public class ErrorHandlingService {
             })
             .onErrorResume(Exception.class, ex -> {
                 // 系统异常处理
-                TracingContext context = tracingContextHolder.getCurrentContext();
+                TracingContext context = TracingContextHolder.getCurrentContext();
                 if (context != null && context.isActive()) {
                     Span span = context.getCurrentSpan();
                     span.setAttribute("error.type", "system");
@@ -362,11 +352,9 @@ import io.opentelemetry.api.trace.SpanKind;
 @Component
 public class CustomErrorTracker {
 
-    @Autowired
-    private TracingContextHolder tracingContextHolder;
 
     public void trackCustomError(String operation, Throwable error, Map<String, Object> context) {
-        TracingContext tracingContext = tracingContextHolder.getCurrentContext();
+        TracingContext tracingContext = TracingContextHolder.getCurrentContext();
         if (tracingContext == null || !tracingContext.isActive()) {
             return;
         }
@@ -410,40 +398,34 @@ public class CustomErrorTracker {
 
 ```bash
 # 查看追踪相关的 Prometheus 指标
-curl -s http://localhost:8080/actuator/prometheus | grep jairouter_tracing
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/prometheus \
+  | grep -E "^(jairouter_trace|jairouter_tracing|tracing_)"
 
-# 查看采样率指标
-curl -s http://localhost:8080/actuator/metrics/jairouter.tracing.sampling.rate
+# 链路数与状态（Micrometer 名与 Prometheus 名一致，都是下划线）
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_trace_requests_total
 
-# 查看 Span 创建和导出统计
-curl -s http://localhost:8080/actuator/metrics/jairouter.tracing.spans.created
-curl -s http://localhost:8080/actuator/metrics/jairouter.tracing.spans.exported
+# 导出事件与批次大小
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_tracing_export_total
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_tracing_export_batch_size
+
+# 采样决策数
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_tracing_sampling_decisions_total
 ```
 
-#### 2. 性能监控 API
+这些端点已存在于代码中 —— 直接调用即可，不必自己再实现一个控制器：
 
-```java
-@RestController
-@RequestMapping("/api/tracing/performance")
-public class TracingPerformanceController {
-    
-    @Autowired
-    private TracingPerformanceMonitor performanceMonitor;
-    
-    @GetMapping("/stats")
-    public ResponseEntity<PerformanceStats> getPerformanceStats() {
-        PerformanceStats stats = performanceMonitor.getStats();
-        return ResponseEntity.ok(stats);
-    }
-    
-    @GetMapping("/slow-requests")
-    public ResponseEntity<List<SlowRequest>> getSlowRequests(
-            @RequestParam(defaultValue = "5000") long thresholdMs) {
-        List<SlowRequest> slowRequests = performanceMonitor
-            .getSlowRequests(thresholdMs);
-        return ResponseEntity.ok(slowRequests);
-    }
-}
+| 端点 | 返回内容 |
+|------|----------|
+| `GET /api/tracing/performance/stats` | 性能统计快照 |
+| `GET /api/tracing/performance/bottlenecks` | 检测到的瓶颈 |
+| `GET /api/tracing/performance/suggestions` | 优化建议 |
+| `GET /api/tracing/performance/report` | 完整性能报告 |
+| `GET /api/tracing/performance/memory-stats` | 内存管理器统计 |
+| `GET /api/tracing/performance/health` | 性能健康视图 |
+
+```bash
+curl -s -H "X-Jairouter-Token: $TOKEN" \
+  http://localhost:8080/api/tracing/performance/report | jq
 ```
 
 ### 内存使用监控
@@ -454,23 +436,30 @@ public class TracingPerformanceController {
 @Component
 public class TracingMemoryMonitor {
 
-    @Autowired
-    private TracingContextHolder tracingContextHolder;
+    private final TracingMemoryManager tracingMemoryManager;
+
+    public TracingMemoryMonitor(final TracingMemoryManager tracingMemoryManager) {
+        this.tracingMemoryManager = tracingMemoryManager;
+    }
 
     @Scheduled(fixedRate = 30000) // 每30秒检查一次
     public void monitorMemoryUsage() {
-        MemoryUsage memoryUsage = tracingMemoryManager.getMemoryUsage();
+        MemoryStats stats = tracingMemoryManager.getMemoryStats();
 
-        if (memoryUsage.getUsedRatio() > 0.8) {
-            // 内存使用率超过80%，触发清理
-            tracingMemoryManager.triggerCleanup();
+        if (stats.getHeapUsageRatio() > 0.8) {
+            // 内存使用率超过 80%，触发一次清理
+            tracingMemoryManager.performGarbageCollection().subscribe();
 
             // 记录内存压力事件
-            TracingContext context = tracingContextHolder.getCurrentContext();
+            TracingContext context = TracingContextHolder.getCurrentContext();
             if (context != null && context.isActive()) {
                 Span span = context.getCurrentSpan();
                 span.addEvent("memory.pressure.detected");
             }
+        }
+    }
+}
+```
         }
     }
 }
@@ -591,13 +580,16 @@ public class TracingSecurityManager {
 
 ```bash
 # 1. 检查追踪是否启用
-curl http://localhost:8080/actuator/health/tracing
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
+  | jq '.components.tracing'
 
-# 2. 检查采样配置
-curl http://localhost:8080/actuator/configprops | jq '.jairouter.tracing.sampling'
+# 2. 检查采样配置（运行时视图）
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/tracing/actuator/config \
+  | jq '.sampling'
 
-# 3. 检查导出器状态
-curl http://localhost:8080/actuator/metrics/jairouter.tracing.export.errors
+# 3. 检查导出失败计数
+curl -s -H "X-Jairouter-Token: $TOKEN" \
+  'http://localhost:8080/actuator/metrics/jairouter_tracing_export_total?tag=status:failure'
 ```
 
 **解决方案：**
@@ -616,11 +608,14 @@ jairouter:
 **诊断指标：**
 
 ```bash
-# 查看追踪处理延迟
-curl http://localhost:8080/actuator/metrics/jairouter.tracing.processing.duration
+# 查看追踪处理延迟（DistributionSummary）
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/tracing_processing_latency
 
-# 查看内存使用情况
-curl http://localhost:8080/actuator/metrics/jvm.memory.used
+# 查看追踪自身的堆使用率（0-100）
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/tracing_memory_usage
+
+# 查看 JVM 内存使用情况
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jvm.memory.used
 ```
 
 **优化建议：**
@@ -652,13 +647,11 @@ jairouter:
 @Component
 public class ContextDiagnostic {
 
-    @Autowired
-    private TracingContextHolder tracingContextHolder;
 
     public Mono<String> diagnoseContext() {
         return Mono.deferContextual(ctx -> {
             boolean hasTracing = ctx.hasKey("tracing");
-            TracingContext context = tracingContextHolder.getCurrentContext();
+            TracingContext context = TracingContextHolder.getCurrentContext();
             String traceId = context != null ? context.getTraceId() : "null";
 
             return Mono.just(String.format(
@@ -676,7 +669,7 @@ public class ContextDiagnostic {
 追踪服务的核心接口，提供 Span 管理和追踪上下文操作。
 
 ```java
-@Component
+@Service
 public class TracingService {
 
     /**
@@ -852,10 +845,7 @@ class TracingIntegrationTest {
     @Test
     void testTracingIntegration() {
         // Given
-        HttpHeaders headers = new HttpHeaders();
-        headers.set("X-Trace-Debug", "true");
-
-        HttpEntity<String> entity = new HttpEntity<>("{}", headers);
+        HttpEntity<String> entity = new HttpEntity<>("{}");
 
         // When
         ResponseEntity<String> response = restTemplate.exchange(

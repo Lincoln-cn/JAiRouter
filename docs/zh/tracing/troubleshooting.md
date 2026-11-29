@@ -35,14 +35,16 @@
 > ```
 
 ```bash
-# 1. 检查追踪功能是否启用
-curl http://localhost:8080/actuator/health/tracing
+# 1. 检查追踪功能是否启用（health 的 tracing 组件；需要 ADMIN）
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
+  | jq '.components.tracing'
 
-# 2. 检查配置
-curl http://localhost:8080/actuator/configprops | jq '.jairouter.tracing'
+# 2. 查看 jairouter.tracing 的运行时配置
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/tracing/actuator/config | jq
 
-# 3. 检查采样率
-curl http://localhost:8080/actuator/metrics/jairouter.tracing.sampling.rate
+# 3. 检查生效的采样配置
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/tracing/actuator/config \
+  | jq '.sampling'
 ```
 
 **常见原因和解决方案**：
@@ -88,14 +90,15 @@ logging:
 **性能分析**：
 
 ```bash
-# 查看追踪相关指标
-curl -s http://localhost:8080/actuator/metrics | grep tracing
+# 列出追踪相关指标（名称含 tracing / trace）
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics \
+  | jq '.names[] | select(test("tracing|trace"))'
 
 # 检查 GC 情况
-curl -s http://localhost:8080/actuator/metrics/jvm.gc.pause
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jvm.gc.pause
 
 # 查看线程使用情况
-curl -s http://localhost:8080/actuator/metrics/jvm.threads.live
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jvm.threads.live
 ```
 
 **优化措施**：
@@ -131,15 +134,15 @@ jairouter:
 **排查步骤**：
 
 ```bash
-# 1. 检查 Span 数量
-curl http://localhost:8080/actuator/metrics/jairouter.tracing.spans.active
+# 1. 查看追踪性能监控器上报的堆使用率（取值 0-100）
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/tracing_memory_usage
 
-# 2. 检查内存使用
-jmap -histo <pid> | grep Span
+# 2. 查看异步处理器队列与丢弃计数
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
+  | jq '.components.tracing.details.asyncProcessor'
 
 # 3. 生成堆转储
-jcmd <pid> GC.run_finalization
-jcmd <pid> VM.gc
+jcmd <pid> GC.heap_dump /tmp/heap.hprof
 ```
 
 **解决方案**：
@@ -171,8 +174,8 @@ jairouter:
 # 验证 YAML 语法
 python -c "import yaml; yaml.safe_load(open('application.yml'))"
 
-# 检查配置绑定
-curl http://localhost:8080/actuator/configprops | jq '.jairouter.tracing'
+# 检查配置绑定（jairouter.tracing 的运行时视图）
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/tracing/actuator/config | jq
 ```
 
 **常见配置错误**：
@@ -198,7 +201,7 @@ jairouter:
       ratio: 1.0
     exporter:
       otlp:
-        endpoint: "http://localhost:4317"
+        endpoint: "http://localhost:4318"
 ```
 
 ### 2. 动态配置更新失败
@@ -206,11 +209,11 @@ jairouter:
 **诊断方法**：
 
 ```bash
-# 检查配置服务状态
-curl http://localhost:8080/actuator/health/config
+# 组件级健康视图（需要 ADMIN）
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health | jq '.components'
 
-# 查看配置历史
-curl http://localhost:8080/api/admin/config/history
+# 读取当前运行时配置（不存在配置历史端点）
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/tracing/actuator/config | jq
 ```
 
 ## 导出器问题
@@ -302,31 +305,34 @@ public TaskExecutor tracingTaskExecutor() {
 ```yaml
 logging:
   level:
-    org.unreal.modelrouter.tracing: DEBUG
+    org.unreal.modelrouter.monitor.tracing: DEBUG
     io.opentelemetry: DEBUG
 ```
 
-### 2. 使用调试端点
+### 2. 使用查询与管理端点
 
 ```bash
-# 查看当前活跃 Span
-curl http://localhost:8080/actuator/tracing/active-spans
+# 最近的链路
+curl -s -H "X-Jairouter-Token: $TOKEN" 'http://localhost:8080/api/tracing/query/recent?limit=20' | jq
 
-# 查看追踪统计信息
-curl http://localhost:8080/actuator/tracing/stats
+# 链路统计
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/tracing/query/statistics | jq
 
-# 强制导出所有 Span
-curl -X POST http://localhost:8080/actuator/tracing/flush
+# 导出缓冲区中的链路（默认最近一小时）
+curl -s -X POST -H "X-Jairouter-Token: $TOKEN" \
+  'http://localhost:8080/api/tracing/actuator/export?format=json' | jq
 ```
 
 ### 3. 本地测试工具
 
 ```bash
-# 使用 curl 测试追踪
-curl -H "X-Trace-Debug: true" http://localhost:8080/api/v1/chat/completions
+# 发一个请求，然后按 traceId 在日志中查找对应链路
+curl -s http://localhost:8080/api/v1/chat/completions \
+  -H 'Content-Type: application/json' -d '{}'
 
-# 检查响应头中的追踪信息
-curl -I http://localhost:8080/health
+# 追踪状态不会通过响应头暴露；从健康组件读取
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
+  | jq '.components.tracing'
 ```
 
 ## 监控告警
@@ -339,12 +345,15 @@ groups:
   - name: tracing_alerts
     rules:
       - alert: TracingExportFailure
-        expr: rate(jairouter_tracing_export_errors_total[5m]) > 0.1
+        expr: |
+          sum(rate(jairouter_tracing_export_total{status="failure"}[5m]))
+            /
+          sum(rate(jairouter_tracing_export_total[5m])) > 0.1
         labels:
           severity: warning
           
       - alert: TracingMemoryHigh
-        expr: jairouter_tracing_memory_used_ratio > 0.8
+        expr: tracing_memory_usage > 80
         labels:
           severity: critical
 ```
@@ -352,16 +361,32 @@ groups:
 ### 2. 健康检查
 
 ```bash
-# 设置追踪健康检查
-curl http://localhost:8080/actuator/health/tracing
+# 追踪健康是主健康端点下的一项（详情需要 ADMIN）
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
+  | jq '.components.tracing'
 
-# 预期响应
+# 预期的形状（details.elapsed 与具体数值随运行时变化）
 {
   "status": "UP",
   "details": {
-    "exporter": "healthy",
-    "sampling": "active",
-    "memory": "normal"
+    "enabled": true,
+    "serviceName": "gateway",
+    "performanceStatus": "UP",
+    "asyncProcessor": {
+      "running": true,
+      "queueSize": 0,
+      "processedCount": 0,
+      "droppedCount": 0,
+      "successRate": 1.0
+    },
+    "memoryManager": {
+      "heapUsageRatio": 0.1,
+      "cacheSize": 0,
+      "cacheHitRatio": 0.0,
+      "pressureLevel": "LOW"
+    },
+    "openTelemetry": {"enabled": true, "sdkDisabled": false},
+    "exporter": {"type": "jaeger", "loggingEnabled": false}
   }
 }
 ```

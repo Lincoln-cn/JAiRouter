@@ -15,14 +15,18 @@
 
 ### 监控健康检查
 
-运行以下命令进行快速健康检查：
+仓库中没有专门的健康检查脚本，可使用自带的监控测试脚本，或直接探测应用端点：
 
 ```bash
-# Windows
-.\scripts\monitoring-health-check.ps1
+# Windows：自带的监控测试脚本
+.\scripts\monitoring\run-monitoring-tests.ps1
 
 # Linux/macOS
-./scripts/monitoring-health-check.sh
+./scripts/monitoring/run-monitoring-tests.sh
+
+# 直接探测应用（health 与 prometheus 为匿名端点）
+curl http://localhost:8080/actuator/health
+curl -o /dev/null -w '%{http_code}\n' http://localhost:8080/actuator/prometheus
 ```
 
 ### 手动检查步骤
@@ -38,7 +42,7 @@ curl http://localhost:8080/actuator/prometheus
 curl http://localhost:9090/-/healthy
 
 # 4. 检查 Grafana 状态
-curl http://localhost:3000/api/health
+curl http://localhost:3001/api/health
 
 # 5. 检查 AlertManager 状态
 curl http://localhost:9093/-/healthy
@@ -102,14 +106,15 @@ management:
 > ```
 
 ```bash
-# 检查监控配置
-curl http://localhost:8080/actuator/configprops | jq '.contexts.application.beans.monitoringConfiguration'
+# 检查监控配置（configprops 默认未暴露，需先加入
+# management.endpoints.web.exposure.include；仅 dev 的 "*" 默认可用）
+curl http://localhost:8080/actuator/configprops | jq '.contexts.application.beans.monitoringProperties'
 
 # 检查指标注册表
 curl http://localhost:8080/actuator/metrics
 
 # 检查特定指标
-curl http://localhost:8080/actuator/metrics/jairouter.requests.total
+curl http://localhost:8080/actuator/metrics/jairouter_requests_total
 ```
 
 **可能原因和解决方案**:
@@ -117,30 +122,27 @@ curl http://localhost:8080/actuator/metrics/jairouter.requests.total
 **原因 1: 指标收集被禁用**
 ```yaml
 monitoring:
-  metrics:
-    enabled: true
-    enabled-categories:
-      - system
-      - business
-      - infrastructure
+  enabled: true
+  enabled-categories:
+    - system
+    - business
+    - infrastructure
 ```
 
 **原因 2: 采样率过低**
 ```yaml
 monitoring:
-  metrics:
-    sampling:
-      request-metrics: 1.0
-      backend-metrics: 1.0
+  sampling:
+    request-metrics: 1.0
+    backend-metrics: 1.0
 ```
 
 **原因 3: 异步处理队列满**
 ```yaml
 monitoring:
-  metrics:
-    performance:
-      buffer-size: 2000
-      batch-size: 500
+  performance:
+    buffer-size: 2000
+    batch-size: 500
 ```
 
 #### 问题 3: 指标数据不准确
@@ -165,15 +167,13 @@ curl http://localhost:8080/api/monitoring/config/snapshot
 **解决方案**:
 ```yaml
 monitoring:
-  metrics:
-    # 提高采样率
-    sampling:
-      request-metrics: 1.0
-    
-    # 减少批处理延迟
-    performance:
-      batch-size: 100
-      processing-timeout: 1s
+  # 提高采样率
+  sampling:
+    request-metrics: 1.0
+
+  # 减少批处理延迟
+  performance:
+    batch-size: 100
 ```
 
 ### Prometheus 问题
@@ -200,7 +200,7 @@ docker logs prometheus | grep -i error
 
 **网络问题**:
 ```yaml
-# docker-compose-monitoring.yml
+# docker-compose.monitoring.yml
 networks:
   monitoring:
     driver: bridge
@@ -261,7 +261,7 @@ command:
 **诊断步骤**:
 ```bash
 # 1. 检查数据源连接
-curl http://localhost:3000/api/datasources/proxy/1/api/v1/query?query=up
+curl http://localhost:3001/api/datasources/proxy/1/api/v1/query?query=up
 
 # 2. 检查查询语法
 curl "http://localhost:9090/api/v1/query?query=jairouter_requests_total"
@@ -420,8 +420,8 @@ route:
 # 检查监控开销
 curl http://localhost:8080/actuator/metrics/jvm.gc.pause
 
-# 检查异步处理状态
-curl http://localhost:8080/actuator/metrics/performance
+# 检查异步处理状态（监控缓冲区没有专用指标，改看执行器线程数）
+curl http://localhost:8080/actuator/metrics/jvm.threads.live
 
 # 对比启用/禁用监控的性能差异
 ```
@@ -431,24 +431,17 @@ curl http://localhost:8080/actuator/metrics/performance
 #### 性能优化配置
 ```yaml
 monitoring:
-  metrics:
-    # 启用异步处理
-    performance:
-      async-processing: true
-      async-thread-pool-size: 4
-      batch-size: 500
-      buffer-size: 2000
-    
-    # 降低采样率
-    sampling:
-      request-metrics: 0.1
-      backend-metrics: 0.5
-      infrastructure-metrics: 0.1
-    
-    # 优化缓存
-    memory:
-      cache-size: 5000
-      cache-expiry: 2m
+  # 启用异步处理
+  performance:
+    async-processing: true
+    batch-size: 500
+    buffer-size: 2000
+
+  # 降低采样率
+  sampling:
+    request-metrics: 0.1
+    backend-metrics: 0.5
+    infrastructure-metrics: 0.1
 ```
 
 ### 问题 11: Prometheus 查询性能差
@@ -552,11 +545,11 @@ echo "收集监控诊断信息..."
 
 # 收集服务状态
 echo "=== 服务状态 ===" > ${LOG_DIR}/service-status.log
-docker-compose -f docker-compose-monitoring.yml ps >> ${LOG_DIR}/service-status.log
+docker-compose -f docker-compose.monitoring.yml ps >> ${LOG_DIR}/service-status.log
 
 # 收集配置信息
-echo "=== 配置信息 ===" >> troubleshoot.log
-curl -s http://localhost:8080/actuator/configprops | jq '.contexts.application.beans.monitoringConfiguration' >> ${LOG_DIR}/config.log
+echo "=== 配置信息 ===" >> ${LOG_DIR}/config.log
+curl -s http://localhost:8080/actuator/configprops | jq '.contexts.application.beans.monitoringProperties' >> ${LOG_DIR}/config.log
 
 # 收集指标信息
 echo "=== 指标信息 ===" > ${LOG_DIR}/metrics.log
@@ -622,25 +615,25 @@ docker logs grafana | grep -i "auth\|login"
 #### 1. 完全重启监控栈
 ```bash
 # 停止所有服务
-docker-compose -f docker-compose-monitoring.yml down
+docker-compose -f docker-compose.monitoring.yml down
 
 # 清理数据（谨慎操作）
 docker volume prune
 
 # 重新启动
-docker-compose -f docker-compose-monitoring.yml up -d
+docker-compose -f docker-compose.monitoring.yml up -d
 ```
 
 #### 2. 单个服务重启
 ```bash
 # 重启 JAiRouter
-docker-compose -f docker-compose-monitoring.yml restart jairouter
+docker-compose -f docker-compose.monitoring.yml restart jairouter
 
 # 重启 Prometheus
-docker-compose -f docker-compose-monitoring.yml restart prometheus
+docker-compose -f docker-compose.monitoring.yml restart prometheus
 
 # 重启 Grafana
-docker-compose -f docker-compose-monitoring.yml restart grafana
+docker-compose -f docker-compose.monitoring.yml restart grafana
 ```
 
 #### 3. 配置重载

@@ -71,8 +71,9 @@ jairouter:
     # 导出配置 (v2.7.x 优化)
     exporter:
       type: "otlp"
+      # OTLP 导出器走 HTTP/protobuf（路径 /v1/traces）；4317 是 gRPC 端口
       otlp:
-        endpoint: "http://otel-collector:4317"
+        endpoint: "http://otel-collector:4318"
         timeout: 10s
         compression: "gzip"
 
@@ -91,27 +92,25 @@ jairouter:
       buffer:
         size: 8192
       
-    # 安全配置
+    # 安全配置（issue #159 复核：`security.enabled`、`security.sensitive-headers` 不存在，
+    # 脱敏配置在 security.sanitization 下 —— 见 TracingSecurityConfig）
     security:
-      enabled: true
-      sensitive-headers:
-        - "Authorization"
-        - "Cookie"
-        - "X-API-Key"
+      sanitization:
+        enabled: true
+        inherit-global-rules: true
+        sensitive-attributes:
+          - "authorization"
+          - "cookie"
+          - "x-api-key"
 ```
 
 #### JVM 调优
 ```bash
-# 生产环境 JVM 参数
+# 生产环境 JVM 参数（JDK 17+：-XX:+PrintGC* / -Xloggc 一族已废弃）
 -Xmx8g -Xms8g
 -XX:+UseG1GC
 -XX:MaxGCPauseMillis=200
--XX:+UnlockExperimentalVMOptions
--XX:+UnlockDiagnosticVMOptions
--XX:+LogVMOutput
--XX:LogFile=/var/log/jairouter/gc.log
--XX:+PrintGCDetails
--XX:+PrintGCTimeStamps
+-Xlog:gc*:file=/var/log/jairouter/gc.log:time,uptime,level,tags:filecount=5,filesize=50M
 ```
 
 ## 监控和告警
@@ -131,20 +130,28 @@ scrape_configs:
 
 #### 关键指标
 ```promql
-# 追踪导出成功率
-rate(jairouter_tracing_spans_exported_total[5m]) / 
-rate(jairouter_tracing_spans_created_total[5m])
+# 链路数（每条完成的链路计一次，标签 service/operation/status）
+rate(jairouter_trace_requests_total[5m])
 
-# 平均响应时间
-jairouter_tracing_request_duration_seconds_sum / 
-jairouter_tracing_request_duration_seconds_count
+# 链路耗时 p95（直方图，记录器已开启百分位桶）
+histogram_quantile(0.95, sum by (le, service) (rate(jairouter_trace_duration_seconds_bucket[5m])))
 
-# 内存使用率
-jairouter_tracing_memory_used_bytes / 
-jairouter_tracing_memory_max_bytes
+# 异常链路数（标签 error_type）
+rate(jairouter_trace_errors_total[5m])
 
-# 错误率
-rate(jairouter_tracing_errors_total[5m])
+# 导出成功率（导出器维度）
+sum(rate(jairouter_tracing_export_total{status="success"}[5m])) /
+sum(rate(jairouter_tracing_export_total[5m]))
+
+# 平均导出批次大小
+rate(jairouter_tracing_export_batch_size_sum[5m]) /
+rate(jairouter_tracing_export_batch_size_count[5m])
+
+# 采样决策数
+rate(jairouter_tracing_sampling_decisions_total[5m])
+
+# 性能监控器上报的追踪堆使用率，取值 0-100
+tracing_memory_usage
 ```
 
 ### 告警规则
@@ -155,7 +162,10 @@ groups:
   - name: jairouter_tracing
     rules:
       - alert: TracingExportFailureHigh
-        expr: rate(jairouter_tracing_export_errors_total[5m]) > 0.05
+        expr: |
+          sum(rate(jairouter_tracing_export_total{status="failure"}[5m]))
+            /
+          sum(rate(jairouter_tracing_export_total[5m])) > 0.05
         for: 2m
         labels:
           severity: warning
@@ -165,7 +175,7 @@ groups:
           description: "过去5分钟内追踪数据导出失败率超过5%"
           
       - alert: TracingMemoryUsageHigh
-        expr: jairouter_tracing_memory_used_ratio > 0.85
+        expr: tracing_memory_usage > 85
         for: 1m
         labels:
           severity: critical
@@ -174,7 +184,7 @@ groups:
           summary: "追踪系统内存使用率过高"
           
       - alert: TracingSlowRequests
-        expr: histogram_quantile(0.95, jairouter_tracing_request_duration_seconds_bucket) > 5
+        expr: histogram_quantile(0.95, sum by (le) (rate(jairouter_trace_duration_seconds_bucket[5m]))) > 5
         for: 3m
         labels:
           severity: warning
@@ -195,7 +205,7 @@ groups:
         "type": "stat",
         "targets": [
           {
-            "expr": "rate(jairouter_tracing_requests_total[5m])",
+            "expr": "rate(jairouter_trace_requests_total[5m])",
             "legendFormat": "RPS"
           }
         ]
@@ -205,11 +215,11 @@ groups:
         "type": "timeseries",
         "targets": [
           {
-            "expr": "rate(jairouter_tracing_spans_exported_total[5m])",
+            "expr": "rate(jairouter_tracing_export_total{status=\"success\"}[5m])",
             "legendFormat": "导出成功"
           },
           {
-            "expr": "rate(jairouter_tracing_export_errors_total[5m])",
+            "expr": "rate(jairouter_tracing_export_total{status=\"failure\"}[5m])",
             "legendFormat": "导出失败"
           }
         ]
@@ -226,8 +236,8 @@ groups:
 #### Span 内存估算
 ```bash
 # 每个 Span 平均占用内存：约 2KB
-# 每秒 1000 个请求，采样率 10%，Span TTL 5分钟
-# 内存需求 = 1000 * 0.1 * 300 * 2KB ≈ 60MB
+# 每秒 1000 个请求、采样率 10%；留存上限由 max-spans-in-memory 决定
+# 最坏情况 = 10000 个留存 Span * 2KB ≈ 20MB
 
 # 建议配置
 jairouter:
@@ -280,8 +290,9 @@ jairouter:
 grep -r "password\|token\|secret" /var/log/jairouter/tracing.log
 
 # 检查配置中的敏感信息
-curl -s http://localhost:8080/actuator/configprops | \
-  jq '.jairouter.tracing.security.sensitive_headers'
+curl -s -H "X-Jairouter-Token: $TOKEN" \
+  http://localhost:8080/api/tracing/actuator/config | \
+  jq '.security.sanitization.sensitiveAttributes'
 ```
 
 ### 访问控制审计
@@ -326,6 +337,9 @@ kubectl create secret generic tracing-config \
 ```bash
 # 监控脚本示例
 #!/bin/bash
+TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/jwt/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"<你的管理员密码>"}' | jq -r .data.token)
 while true; do
     echo "=== $(date) ==="
     
@@ -336,7 +350,8 @@ while true; do
     echo "Memory: $(free -m | awk 'NR==2{printf "%.1f%%", $3*100/$2}')"
     
     # 追踪指标
-    curl -s http://localhost:8080/actuator/metrics/jairouter.tracing.spans.active | \
+    curl -s -H "X-Jairouter-Token: $TOKEN" \
+      http://localhost:8080/actuator/metrics/jairouter_tracing_operations_total | \
       jq '.measurements[0].value'
     
     sleep 30
@@ -356,12 +371,16 @@ done
 ```bash
 # 每日配置备份脚本
 #!/bin/bash
+TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/jwt/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"<你的管理员密码>"}' | jq -r .data.token)
 DATE=$(date +%Y%m%d)
 BACKUP_DIR="/backup/jairouter-config"
 
 # 备份当前配置
 mkdir -p $BACKUP_DIR
-curl -s http://localhost:8080/actuator/configprops > \
+curl -s -H "X-Jairouter-Token: $TOKEN" \
+  http://localhost:8080/api/tracing/actuator/config > \
   $BACKUP_DIR/config-$DATE.json
 
 # 保留 30 天备份
@@ -381,12 +400,17 @@ find $BACKUP_DIR -name "config-*.json" -mtime +30 -delete
 ```bash
 # 滚动升级脚本
 #!/bin/bash
+TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/jwt/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"<你的管理员密码>"}' | jq -r .data.token)
 
 # 1. 健康检查
-curl -f http://localhost:8080/actuator/health/tracing || exit 1
+curl -f -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
+  | jq -e '.components.tracing' > /dev/null || exit 1
 
 # 2. 导出当前配置
-curl -s http://localhost:8080/actuator/configprops > /tmp/pre-upgrade-config.json
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/tracing/actuator/config \
+  > /tmp/pre-upgrade-config.json
 
 # 3. 执行升级
 docker-compose pull jairouter
@@ -394,7 +418,8 @@ docker-compose up -d jairouter
 
 # 4. 升级后验证
 sleep 30
-curl -f http://localhost:8080/actuator/health/tracing || {
+curl -f -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
+  | jq -e '.components.tracing' > /dev/null || {
     echo "升级失败，回滚中..."
     docker-compose down
     # 回滚逻辑
@@ -406,16 +431,19 @@ curl -f http://localhost:8080/actuator/health/tracing || {
 ```bash
 # 维护模式脚本
 #!/bin/bash
-
+TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/jwt/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"<你的管理员密码>"}' | jq -r .data.token)
 case $1 in
     "enter")
         # 进入维护模式
         echo "进入维护模式..."
         
         # 降低采样率以减少负载
-        curl -X PUT http://localhost:8080/api/admin/tracing/sampling-rate \
+        curl -X PUT http://localhost:8080/api/tracing/actuator/config \
              -H "Content-Type: application/json" \
-             -d '{"rate": 0.01}'
+             -H "X-Jairouter-Token: $TOKEN" \
+             -d '{"sampling": {"strategy": "ratio", "ratio": 0.01}}'
         
         # 等待当前 Span 处理完成
         sleep 60
@@ -426,9 +454,10 @@ case $1 in
         echo "退出维护模式..."
         
         # 恢复正常采样率
-        curl -X PUT http://localhost:8080/api/admin/tracing/sampling-rate \
+        curl -X PUT http://localhost:8080/api/tracing/actuator/config \
              -H "Content-Type: application/json" \
-             -d '{"rate": 0.1}'
+             -H "X-Jairouter-Token: $TOKEN" \
+             -d '{"sampling": {"strategy": "ratio", "ratio": 0.1}}'
         ;;
 esac
 ```
@@ -439,13 +468,15 @@ esac
 
 #### 1. 追踪系统过载
 ```bash
-# 紧急降低采样率
-curl -X PUT http://localhost:8080/api/admin/tracing/emergency-config \
-     -d '{"sampling_rate": 0.001, "reason": "system_overload"}'
+# 紧急降低采样率（运行时更新 jairouter.tracing.sampling）
+curl -X PUT http://localhost:8080/api/tracing/actuator/config \
+     -H "Content-Type: application/json" \
+     -H "X-Jairouter-Token: $TOKEN" \
+     -d '{"sampling": {"strategy": "ratio", "ratio": 0.001}}'
 
-# 临时禁用追踪
-curl -X POST http://localhost:8080/api/admin/tracing/disable \
-     -d '{"duration": "1h", "reason": "emergency"}'
+# 临时禁用追踪（没有 duration 参数；用 /enable 恢复）
+curl -X POST http://localhost:8080/api/tracing/actuator/disable \
+     -H "X-Jairouter-Token: $TOKEN"
 ```
 
 #### 2. 导出器故障
@@ -462,9 +493,9 @@ jairouter:
 
 #### 3. 内存泄漏
 ```bash
-# 强制 GC 和内存清理
-curl -X POST http://localhost:8080/actuator/gc
-curl -X POST http://localhost:8080/api/admin/tracing/force-cleanup
+# 触发一次追踪缓冲区内存清理（不是 JVM 的 System.gc()）
+curl -X POST http://localhost:8080/api/tracing/performance/memory/gc \
+     -H "X-Jairouter-Token: $TOKEN"
 ```
 
 ### 应急联系方式

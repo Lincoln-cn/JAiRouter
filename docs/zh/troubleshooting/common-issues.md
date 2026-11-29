@@ -39,8 +39,11 @@ lsof -i :8080
 
 **检查配置文件**
 ```bash
-# 验证 YAML 格式
-./mvnw spring-boot:run --debug
+# 验证 YAML 语法（Maven 的 --debug 是 Maven 自身的开关，不会传给应用）
+python -c "import yaml,sys; yaml.safe_load(open(sys.argv[1]))" application.yml
+
+# 若要查看 Spring Boot 的条件装配报告
+./mvnw spring-boot:run -Dspring-boot.run.arguments=--debug
 ```
 
 **检查 Java 版本**
@@ -64,7 +67,7 @@ model:
     chat:
       instances:
         - name: "test-model"
-          baseUrl: "http://localhost:9090"
+          base-url: "http://localhost:11434"
           path: "/v1/chat/completions"
           weight: 1
 ```
@@ -82,6 +85,7 @@ java.lang.OutOfMemoryError: Java heap space
 java -Xms1g -Xmx2g -jar target/model-router-*.jar
 
 # 或设置环境变量
+# 仅 Docker 镜像内生效（Dockerfile 的入口用 java $JAVA_OPTS 启动）
 export JAVA_OPTS="-Xms1g -Xmx2g"
 ```
 
@@ -91,16 +95,16 @@ export JAVA_OPTS="-Xms1g -Xmx2g"
 
 #### 症状
 ```
-Connection refused: localhost/127.0.0.1:9090
+Connection refused: localhost/127.0.0.1:11434
 ```
 
 #### 诊断步骤
 ```bash
 # 1. 检查后端服务是否运行
-curl -v http://localhost:9090/health
+curl -v http://localhost:11434/
 
 # 2. 检查网络连通性
-telnet localhost 9090
+telnet localhost 11434
 
 # 3. 检查防火墙设置
 # Windows
@@ -119,22 +123,18 @@ sudo iptables -L
 
 #### 症状
 ```
-Read timeout on GET http://localhost:9090/v1/chat/completions
+Read timeout on GET http://localhost:11434/v1/chat/completions
 ```
 
 #### 解决方案
-```yaml
-# 调整超时配置
-spring:
-  webflux:
-    timeout: 60s
 
-# 或在配置中设置
-model:
-  services:
-    chat:
-      timeout: 30s
+```yaml
+# 调整 WebClient 超时（config/common/webclient.yml）
+jairouter:
+  webclient:
+    response-timeout-seconds: 60
 ```
+`spring.webflux.timeout` 与 `model.services.chat.timeout` 都没有绑定字段，写了不生效。
 
 ### 问题 6: SSL/TLS 连接问题
 
@@ -144,14 +144,13 @@ PKIX path building failed: sun.security.provider.certpath.SunCertPathBuilderExce
 ```
 
 #### 解决方案
-```bash
-# 1. 信任所有证书（仅开发环境）
-java -Dcom.sun.net.ssl.checkRevocation=false \
-     -Dtrust_all_cert=true \
-     -jar target/model-router-*.jar
 
-# 2. 导入证书到信任库
+```bash
+# 1. 导入后端证书到信任库（-Dtrust_all_cert 之类参数对 Reactor Netty 无效）
 keytool -import -alias backend-cert -file backend.crt -keystore $JAVA_HOME/lib/security/cacerts
+
+# 2. 或显式指定信任库启动
+java -Djavax.net.ssl.trustStore=/path/to/truststore.jks -jar target/model-router-*.jar
 ```
 
 ## 性能问题
@@ -179,27 +178,25 @@ keytool -import -alias backend-cert -file backend.crt -keystore $JAVA_HOME/lib/s
 
 ```bash
 # 1. 检查应用性能指标
-curl http://localhost:8080/actuator/metrics/http.server.requests
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/http.server.requests
 
 # 2. 检查 JVM 性能
-curl http://localhost:8080/actuator/metrics/jvm.gc.pause
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jvm.gc.pause
 
 # 3. 检查后端服务响应时间
-time curl -X POST http://localhost:9090/v1/chat/completions \
+time curl -X POST http://localhost:11434/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{"model":"test","messages":[{"role":"user","content":"hello"}]}'
 ```
 
 #### 解决方案
 
-**优化连接池配置**
+**优化连接池配置**（`config/common/webclient.yml`）
 ```yaml
-spring:
-  webflux:
-    httpclient:
-      pool:
-        max-connections: 100
-        max-idle-time: 30s
+jairouter:
+  webclient:
+    max-connections: 100
+    max-idle-time-seconds: 30
 ```
 
 **调整负载均衡策略**
@@ -240,15 +237,7 @@ java -Xms2g -Xmx4g \
      -jar target/model-router-*.jar
 ```
 
-**启用限流器清理**
-```yaml
-model:
-  rate-limit:
-    cleanup:
-      enabled: true
-      interval: 5m
-      inactive-threshold: 30m
-```
+**限流器无需手工清理**：限流的桶由 Caffeine 缓存托管、按过期策略自动回收（`RateLimitManager` 的清理方法注释即「Caffeine cache auto-expires, no manual cleanup needed」），没有 `model.rate-limit.cleanup.*` 这组旋钮。
 
 ### 问题 9: CPU 使用率过高
 
@@ -261,12 +250,11 @@ model:
 # 1. 检查线程状态
 jstack <pid> > threads.dump
 
-# 2. 分析 CPU 热点
+# 2. 分析 CPU 热点（-XX:+PrintCompilation 仅用于排查 JIT 编译）
 java -XX:+PrintCompilation -jar target/model-router-*.jar
 
-# 3. 使用性能分析工具
-java -XX:+FlightRecorder \
-     -XX:StartFlightRecording=duration=60s,filename=profile.jfr \
+# 3. 使用性能分析工具（-XX:+FlightRecorder 自 JDK 13 起已废弃，直接给 StartFlightRecording 即可）
+java -XX:StartFlightRecording=duration=60s,filename=profile.jfr \
      -jar target/model-router-*.jar
 ```
 
@@ -284,12 +272,7 @@ spring:
 ```
 
 **启用异步处理**
-```yaml
-model:
-  async:
-    enabled: true
-    thread-pool-size: 8
-```
+异步能力由 Spring 的 `@EnableAsync` 与默认 `applicationTaskExecutor` 提供，调整线程池请改前一段的 `spring.task.execution.pool.*`；`model.async.*` 没有绑定字段，写了不生效。
 
 ## 配置问题
 
@@ -302,24 +285,22 @@ model:
 #### 诊断步骤
 ```bash
 # 1. 检查配置存储状态
-curl http://localhost:8080/api/config/store/status
+curl -s http://localhost:8080/api/config/version
 
 # 2. 检查配置文件权限
 ls -la config/
 
 # 3. 查看应用日志
-tail -f logs/jairouter-debug.log | grep -i config
+tail -f logs/jairouter-all.log | grep -i config
 ```
 
 #### 解决方案
 
 **检查存储配置**
 ```yaml
-model:
-  store:
-    type: file
-    path: config/
-    auto-save: true
+# 存储只支持 jpa / h2；store.type=file 会告警并回退到 JPA
+store:
+  type: jpa
 ```
 
 **确保文件权限**
@@ -344,7 +325,7 @@ curl http://localhost:8080/api/config/instance/chat
 curl http://localhost:8080/actuator/health
 
 # 3. 分析请求分布
-curl http://localhost:8080/actuator/metrics/jairouter.requests.total
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_requests_total
 ```
 
 #### 解决方案
@@ -356,10 +337,10 @@ model:
     chat:
       instances:
         - name: "model-1"
-          baseUrl: "http://server1:9090"
+          base-url: "http://server1:11434"
           weight: 2  # 增加权重
         - name: "model-2"
-          baseUrl: "http://server2:9090"
+          base-url: "http://server2:11434"
           weight: 1
 ```
 
@@ -381,10 +362,10 @@ model:
 #### 诊断步骤
 ```bash
 # 1. 检查限流配置
-curl http://localhost:8080/api/config/rate-limit/status
+curl -s http://localhost:8080/api/config/ratelimit
 
 # 2. 检查限流指标
-curl http://localhost:8080/actuator/metrics/jairouter.rate.limit.rejected
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_rate_limit_events_total
 
 # 3. 测试限流行为
 for i in {1..20}; do
@@ -400,9 +381,9 @@ model:
   services:
     chat:
       rate-limit:
-        type: token-bucket
-        capacity: 100      # 增加容量
-        refill-rate: 10    # 增加补充速率
+        algorithm: token-bucket  # 默认即 token-bucket
+        capacity: 100            # 增加容量
+        rate: 10                 # 增加补充速率
         client-ip-enable: true
 ```
 
@@ -440,10 +421,10 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,prometheus
+        include: health,info,metrics,prometheus,jairouter-metrics,error-tracking
   endpoint:
     prometheus:
-      enabled: true
+      access: read-only   # Boot 4 用 access；旧的 enabled 已不再生效
 ```
 
 **检查 Prometheus 配置**
@@ -471,13 +452,9 @@ logging:
     org.unreal.modelrouter: INFO
     org.springframework: WARN
     reactor.netty: WARN
-  
-  # 日志轮转配置
-  logback:
-    rollingpolicy:
-      max-file-size: 100MB
-      max-history: 30
 ```
+日志轮转由项目自带的 `logback-spring.xml` 决定（`jairouter-all.log` 100MB/30 份、`jairouter-error.log` 50MB/60 份），
+`logging.logback.rollingpolicy.*` 对自定义 XML 不生效——要改轮转请改该 XML 里的 `maxFileSize` / `maxHistory`。
 
 ## 部署问题
 
@@ -544,13 +521,13 @@ fi
 
 # 检查后端连接
 echo "2. 后端连接检查..."
-BACKEND_COUNT=$(curl -s http://localhost:8080/api/config/instance/chat | jq length)
+BACKEND_COUNT=$(curl -s http://localhost:8080/api/config/instance/chat | jq '.data | length')
 echo "后端实例数量: $BACKEND_COUNT"
 
 # 检查内存使用
 echo "3. 内存使用检查..."
-MEMORY_USED=$(curl -s http://localhost:8080/actuator/metrics/jvm.memory.used | jq -r '.measurements[0].value')
-MEMORY_MAX=$(curl -s http://localhost:8080/actuator/metrics/jvm.memory.max | jq -r '.measurements[0].value')
+MEMORY_USED=$(curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jvm.memory.used | jq -r '.measurements[0].value')
+MEMORY_MAX=$(curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jvm.memory.max | jq -r '.measurements[0].value')
 MEMORY_USAGE=$(echo "scale=2; $MEMORY_USED / $MEMORY_MAX * 100" | bc)
 echo "内存使用率: ${MEMORY_USAGE}%"
 
@@ -566,7 +543,7 @@ echo "=== 健康检查完成 ==="
 #!/bin/bash
 # log-analysis.sh
 
-LOG_FILE="logs/jairouter-debug.log"
+LOG_FILE="logs/jairouter-all.log"
 
 echo "=== 日志分析 ==="
 

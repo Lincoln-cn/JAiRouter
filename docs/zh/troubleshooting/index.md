@@ -39,8 +39,8 @@
 > ```
 
 - **监控指标端点**: `/actuator/metrics`
-- **配置信息端点**: `/actuator/configprops`
-- **日志文件**: `logs/jairouter-debug.log`
+- **配置信息端点**: `/actuator/configprops` —— **默认不暴露**（默认 `exposure.include` 是 `health,info,metrics,prometheus,jairouter-metrics,error-tracking`，需显式加入，或使用 `dev` profile —— 那里是 `*`）
+- **日志文件**: `logs/jairouter-all.log`（全量）、`logs/jairouter-error.log`（仅错误）、`logs/jairouter-structured.log`（JSON），见 `logback-spring.xml`
 
 ## 问题分类
 
@@ -84,7 +84,7 @@
 
 ### 基础检查
 - [ ] 服务是否正常启动 (`curl http://localhost:8080/actuator/health`)
-- [ ] 端口是否正常监听 (`netstat -tlnp | grep :8080`)
+- [ ] 端口是否正常监听（Windows：`netstat -ano | findstr :8080`；Linux：`ss -tlnp | grep :8080`）
 - [ ] 配置文件格式是否正确
 - [ ] Java 版本是否符合要求 (Java 17+)
 
@@ -110,20 +110,20 @@
 
 ### 关键监控指标
 ```bash
-# 服务健康状态
+# 服务健康状态（匿名）
 curl http://localhost:8080/actuator/health
 
-# 请求统计
-curl http://localhost:8080/actuator/metrics/jairouter.requests.total
+# 请求统计（需要 ADMIN）
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_requests_total
 
 # 响应时间
-curl http://localhost:8080/actuator/metrics/jairouter.request.duration
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_request_duration_seconds
 
 # JVM 内存使用
-curl http://localhost:8080/actuator/metrics/jvm.memory.used
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jvm.memory.used
 
-# 系统 CPU 使用
-curl http://localhost:8080/actuator/metrics/system.cpu.usage
+# 系统 CPU 使用率
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/system.cpu.usage
 ```
 
 ### 告警阈值建议
