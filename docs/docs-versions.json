@@ -365,10 +365,10 @@
     },
     "docs/en/deployment/china-optimization.md": {
       "FilePath": "docs/en/deployment/china-optimization.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-11-14T05:23:16.439845",
-      "ContentHash": "bb93abc4b5624360",
-      "GitCommit": "4ac22aa7",
+      "Version": "1.0.3",
+      "LastModified": "2026-11-29T12:23:43.528958",
+      "ContentHash": "c92d9e27d3d202b1",
+      "GitCommit": "8875a18a",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -404,10 +404,10 @@
     },
     "docs/en/deployment/docker.md": {
       "FilePath": "docs/en/deployment/docker.md",
-      "Version": "1.0.4",
-      "LastModified": "2026-11-14T05:23:16.455655",
-      "ContentHash": "0e531140a8540318",
-      "GitCommit": "4ac22aa7",
+      "Version": "1.0.5",
+      "LastModified": "2026-11-29T12:23:43.556263",
+      "ContentHash": "8d1c14b4561b8359",
+      "GitCommit": "8875a18a",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -445,10 +445,10 @@
     },
     "docs/en/deployment/jwt-persistence-deployment-checklist.md": {
       "FilePath": "docs/en/deployment/jwt-persistence-deployment-checklist.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-10-30T15:24:46.737969",
-      "ContentHash": "53d82b63c53ed21e",
-      "GitCommit": "51b84ed6",
+      "Version": "1.0.3",
+      "LastModified": "2026-11-29T12:23:43.595498",
+      "ContentHash": "7ff801785807f77b",
+      "GitCommit": "8875a18a",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -675,30 +675,28 @@
     },
     "docs/en/monitoring/alert_rules_guide.md": {
       "FilePath": "docs/en/monitoring/alert_rules_guide.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:34.141370",
-      "ContentHash": "22a69435f40158a2",
-      "GitCommit": "e40a51b1",
+      "Version": "1.0.1",
+      "LastModified": "2026-11-29T12:23:43.816612",
+      "ContentHash": "1b1fb34c4812af1a",
+      "GitCommit": "8875a18a",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "Dependencies": []
     },
     "docs/en/monitoring/alerts.md": {
       "FilePath": "docs/en/monitoring/alerts.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:34.211367",
-      "ContentHash": "00d09819c0f425a9",
-      "GitCommit": "f5d673e2",
-      "Author": "Lincoln",
+      "Version": "1.0.1",
+      "LastModified": "2026-11-29T12:23:43.818414",
+      "ContentHash": "b456e4d3a45bb429",
+      "GitCommit": "8875a18a",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/monitoring/metrics.md",
         "docs/en/monitoring/performance.md",
         "docs/en/monitoring/testing.md",
         "docs/en/monitoring/troubleshooting.md"
-      ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      ]
     },
     "docs/en/monitoring/configuration.md": {
       "FilePath": "docs/en/monitoring/configuration.md",
@@ -717,10 +715,10 @@
     },
     "docs/en/monitoring/dashboards.md": {
       "FilePath": "docs/en/monitoring/dashboards.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-11-02T16:57:16.850309",
-      "ContentHash": "d2f70a7c9ee48cfb",
-      "GitCommit": "00fd96c1",
+      "Version": "1.0.2",
+      "LastModified": "2026-11-29T12:23:43.828204",
+      "ContentHash": "ac6259e538e384c2",
+      "GitCommit": "8875a18a",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -743,10 +741,10 @@
     },
     "docs/en/monitoring/index.md": {
       "FilePath": "docs/en/monitoring/index.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-11-29T11:27:37.643717",
-      "ContentHash": "da160ad9668d10f8",
-      "GitCommit": "786ef1e3",
+      "Version": "1.0.3",
+      "LastModified": "2026-11-29T12:23:43.854918",
+      "ContentHash": "adc18b117a440718",
+      "GitCommit": "8875a18a",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -790,10 +788,10 @@
     },
     "docs/en/monitoring/setup.md": {
       "FilePath": "docs/en/monitoring/setup.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-11-14T05:23:16.714567",
-      "ContentHash": "84e0a81bd5f9bd80",
-      "GitCommit": "4ac22aa7",
+      "Version": "1.0.3",
+      "LastModified": "2026-11-29T12:23:43.868755",
+      "ContentHash": "327b2a54945f83bc",
+      "GitCommit": "8875a18a",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1165,10 +1163,10 @@
     },
     "docs/en/troubleshooting/common-issues.md": {
       "FilePath": "docs/en/troubleshooting/common-issues.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-10-30T15:24:48.918237",
-      "ContentHash": "f7c6e8a42c0ca840",
-      "GitCommit": "51b84ed6",
+      "Version": "1.0.3",
+      "LastModified": "2026-11-29T12:23:44.190943",
+      "ContentHash": "aec8d1b44cfd90c2",
+      "GitCommit": "8875a18a",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -1547,10 +1545,10 @@
     },
     "docs/zh/deployment/china-optimization.md": {
       "FilePath": "docs/zh/deployment/china-optimization.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-11-14T05:23:17.106132",
-      "ContentHash": "c7e736164d5013fa",
-      "GitCommit": "4ac22aa7",
+      "Version": "1.0.2",
+      "LastModified": "2026-11-29T12:23:44.418726",
+      "ContentHash": "32a5d5b950c23cae",
+      "GitCommit": "8875a18a",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1586,10 +1584,10 @@
     },
     "docs/zh/deployment/docker.md": {
       "FilePath": "docs/zh/deployment/docker.md",
-      "Version": "1.0.4",
-      "LastModified": "2026-11-14T05:23:17.121531",
-      "ContentHash": "3f6b1294eceab847",
-      "GitCommit": "4ac22aa7",
+      "Version": "1.0.5",
+      "LastModified": "2026-11-29T12:23:44.445714",
+      "ContentHash": "e1610d0133896116",
+      "GitCommit": "8875a18a",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1626,10 +1624,10 @@
     },
     "docs/zh/deployment/jwt-persistence-deployment-checklist.md": {
       "FilePath": "docs/zh/deployment/jwt-persistence-deployment-checklist.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-10-30T15:24:49.935759",
-      "ContentHash": "be0a6d115f8bfac4",
-      "GitCommit": "51b84ed6",
+      "Version": "1.0.3",
+      "LastModified": "2026-11-29T12:23:44.497927",
+      "ContentHash": "92cfde865c39053e",
+      "GitCommit": "8875a18a",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1859,30 +1857,28 @@
     },
     "docs/zh/monitoring/alert_rules_guide.md": {
       "FilePath": "docs/zh/monitoring/alert_rules_guide.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:39.958612",
-      "ContentHash": "ed57eccf7af0484a",
-      "GitCommit": "c82b4559",
-      "Author": "Lincoln",
+      "Version": "1.0.1",
+      "LastModified": "2026-11-29T12:23:44.717993",
+      "ContentHash": "a330585eb07f72ed",
+      "GitCommit": "8875a18a",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "Dependencies": []
     },
     "docs/zh/monitoring/alerts.md": {
       "FilePath": "docs/zh/monitoring/alerts.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:40.028299",
-      "ContentHash": "de7a5c3f0470a55a",
-      "GitCommit": "97163311",
-      "Author": "Lincoln",
+      "Version": "1.0.1",
+      "LastModified": "2026-11-29T12:23:44.720008",
+      "ContentHash": "16d4526bc18e2584",
+      "GitCommit": "8875a18a",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/monitoring/metrics.md",
         "docs/zh/monitoring/performance.md",
         "docs/zh/monitoring/testing.md",
         "docs/zh/monitoring/troubleshooting.md"
-      ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      ]
     },
     "docs/zh/monitoring/configuration.md": {
       "FilePath": "docs/zh/monitoring/configuration.md",
@@ -1901,10 +1897,10 @@
     },
     "docs/zh/monitoring/dashboards.md": {
       "FilePath": "docs/zh/monitoring/dashboards.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-11-02T16:57:17.535178",
-      "ContentHash": "0e121ef5522b5856",
-      "GitCommit": "00fd96c1",
+      "Version": "1.0.2",
+      "LastModified": "2026-11-29T12:23:44.730259",
+      "ContentHash": "90a961491e3ad227",
+      "GitCommit": "8875a18a",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1978,10 +1974,10 @@
     },
     "docs/zh/monitoring/setup.md": {
       "FilePath": "docs/zh/monitoring/setup.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-11-14T05:23:17.393274",
-      "ContentHash": "a5471762e276b40c",
-      "GitCommit": "4ac22aa7",
+      "Version": "1.0.3",
+      "LastModified": "2026-11-29T12:23:44.772579",
+      "ContentHash": "a2875c70afee0e78",
+      "GitCommit": "8875a18a",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2355,10 +2351,10 @@
     },
     "docs/zh/troubleshooting/common-issues.md": {
       "FilePath": "docs/zh/troubleshooting/common-issues.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-11-29T11:27:38.614207",
-      "ContentHash": "09070b534f21d6a5",
-      "GitCommit": "786ef1e3",
+      "Version": "1.0.3",
+      "LastModified": "2026-11-29T12:23:45.103220",
+      "ContentHash": "cb1a17aa0fa4b938",
+      "GitCommit": "8875a18a",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -9474,7 +9470,143 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-11-29T11:27:38.635408",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/deployment/china-optimization.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T12:23:43.528974",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/deployment/docker.md",
+      "OldVersion": "1.0.4",
+      "NewVersion": "1.0.5",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T12:23:43.556277",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/deployment/jwt-persistence-deployment-checklist.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T12:23:43.595509",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/alert_rules_guide.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T12:23:43.816623",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/alerts.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T12:23:43.818419",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/dashboards.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T12:23:43.828211",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/index.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T12:23:43.854923",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/setup.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T12:23:43.868760",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/troubleshooting/common-issues.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T12:23:44.190956",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/deployment/china-optimization.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T12:23:44.418748",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/deployment/docker.md",
+      "OldVersion": "1.0.4",
+      "NewVersion": "1.0.5",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T12:23:44.445726",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/deployment/jwt-persistence-deployment-checklist.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T12:23:44.497937",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/alert_rules_guide.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T12:23:44.718005",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/alerts.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T12:23:44.720013",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/dashboards.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T12:23:44.730265",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/setup.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T12:23:44.772588",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/troubleshooting/common-issues.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T12:23:45.103232",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-11-29T11:27:38.641119"
+  "last_updated": "2026-11-29T12:23:45.140099"
 }
