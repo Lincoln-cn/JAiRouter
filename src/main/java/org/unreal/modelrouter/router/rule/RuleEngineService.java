@@ -12,6 +12,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
@@ -25,9 +27,27 @@ public class RuleEngineService {
 
     private static final Logger logger = LoggerFactory.getLogger(RuleEngineService.class);
 
+    /**
+     * 已编译正则的缓存上限（#1267）：规则数量本身有限，但 YAML 与运行时规则都可被改写，
+     * 留一个上限避免配置反复变更时缓存的 key 无界增长。
+     */
+    private static final int MAX_CACHED_PATTERNS = 256;
+
     private final RuleDefinitionProperties yamlProperties;
 
     private volatile List<RuleDefinition> rules = new ArrayList<>();
+
+    /**
+     * 已编译正则缓存（#1267）。
+     *
+     * <p>规则引擎对同一个请求会求值两次（选路与服务路由各一次，见 {@code ModelServiceRegistry}），
+     * 而每次条件匹配都重新 {@code Pattern.compile(regex)} ⇒ 同一批正则被反复编译。
+     * {@link Pattern} 本身线程安全，编译结果可以安全复用。</p>
+     *
+     * <p>值用 {@link Optional} 包一层：非法的正则（{@link PatternSyntaxException}）也缓存下来，
+     * 否则每次匹配都会重新编译并重复打同一条 warn 日志。</p>
+     */
+    private final Map<String, Optional<Pattern>> patternCache = new ConcurrentHashMap<>();
 
     /**
      * 单元测试构造(无 YAML 配置)
@@ -186,12 +206,32 @@ public class RuleEngineService {
     }
 
     private boolean matchesRegex(final String actual, final String regex) {
-        try {
-            return Pattern.compile(regex).matcher(actual).find();
-        } catch (PatternSyntaxException e) {
-            logger.warn("规则正则表达式非法: {}", regex);
-            return false;
+        final Optional<Pattern> compiled = compileCached(regex);
+        return compiled.isPresent() && compiled.get().matcher(actual).find();
+    }
+
+    /**
+     * 取编译后的正则，同一表达式只在首次使用时编译（#1267）。
+     *
+     * @param regex 正则表达式
+     * @return 编译结果；非法表达式返回 {@link Optional#empty()}（并已打过一条 warn）
+     */
+    private Optional<Pattern> compileCached(final String regex) {
+        final Optional<Pattern> cached = patternCache.get(regex);
+        if (cached != null) {
+            return cached;
         }
+        if (patternCache.size() >= MAX_CACHED_PATTERNS) {
+            patternCache.clear();
+        }
+        return patternCache.computeIfAbsent(regex, key -> {
+            try {
+                return Optional.of(Pattern.compile(key));
+            } catch (PatternSyntaxException e) {
+                logger.warn("规则正则表达式非法: {}", key);
+                return Optional.empty();
+            }
+        });
     }
 
     /**
