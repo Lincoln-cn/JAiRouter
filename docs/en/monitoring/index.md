@@ -19,7 +19,7 @@ JAiRouter offers multiple monitoring approaches:
 2. **[Dashboards](dashboards.md)** - Grafana dashboards and visualizations
 3. **[Alerts](alerts.md)** - Alert configuration and notifications
 4. **[Troubleshooting](troubleshooting.md)** - Monitoring-based troubleshooting
-5. - [Alerts Rules](alert_rules_guide.md) - Alert Rules instructions
+5. **[Alerts Rules](alert_rules_guide.md)** - Alert Rules instructions
 
 ## Built-in Monitoring Features
 
@@ -31,8 +31,12 @@ JAiRouter provides multiple health check endpoints:
 # Overall application health
 curl http://localhost:8080/actuator/health
 
-# Detailed health information
-curl http://localhost:8080/actuator/health/detailed
+# Detailed health information (management.endpoint.health.show-details: always
+# makes /actuator/health return component details; there is no /actuator/health/detailed)
+curl http://localhost:8080/actuator/health
+
+# JWT persistence health (custom endpoint, ADMIN required)
+curl http://localhost:8080/actuator/jwt-persistence-health
 
 # Readiness probe (for Kubernetes)
 curl http://localhost:8080/actuator/health/readiness
@@ -45,7 +49,7 @@ curl http://localhost:8080/actuator/health/liveness
 
 JAiRouter exposes metrics in multiple formats:
 
-🔑 **Admin credentials are required****: the `/actuator/**` calls below go through the **normal authentication chain** — only
+🔑 **Admin credentials are required**: the `/actuator/**` calls below go through the **normal authentication chain** — only
 > `/actuator/health` (including the `liveness` / `readiness` sub-paths), `/actuator/info` and
 > `/actuator/prometheus` are anonymous (for k8s probes and Prometheus scraping); everything else needs the
 > ADMIN role. **Without credentials you get `401 AUTH_MISSING`.**
@@ -80,10 +84,12 @@ Get detailed application information:
 # Application info
 curl http://localhost:8080/actuator/info
 
-# Environment details
+# Environment details (NOT exposed by default: add "env" to
+# management.endpoints.web.exposure.include; only the dev profile exposes "*")
 curl http://localhost:8080/actuator/env
 
-# Configuration properties
+# Configuration properties (NOT exposed by default: add "configprops" to the
+# exposure include list; only the dev profile exposes "*")
 curl http://localhost:8080/actuator/configprops
 ```
 
@@ -96,14 +102,14 @@ curl http://localhost:8080/actuator/configprops
 | `http.server.requests` | HTTP request duration and count | Timer |
 | `jairouter_requests_total` | Total requests by service type | Counter |
 | `jairouter_request_duration_seconds` | Request processing time | Timer |
-| `jairouter_request_errors_total` | Error count by type | Counter |
+| `jairouter_errors_total` | Total error count (per-category counters are `jairouter.errors.<category>`) | Counter |
 
 ### Load Balancer Metrics
 
 | Metric | Description | Type |
 |--------|-------------|------|
 | `jairouter_loadbalancer_selections_total` | Requests per instance | Counter |
-| `jairouter_loadbalancer_active_connections` | Active connections per instance | Gauge |
+| `jairouter_outbound_requests_inflight` | In-flight outbound HTTP requests | Gauge |
 | `jairouter_backend_health` | Instance health status | Gauge |
 
 ### Rate Limiter Metrics
@@ -111,7 +117,7 @@ curl http://localhost:8080/actuator/configprops
 | Metric | Description | Type |
 |--------|-------------|------|
 | `jairouter_rate_limit_events_total{result="allowed"}` | Allowed requests | Counter |
-| `jairouter_rate_limit_events_total{result="denied"}` | Denied requests | Counter |
+| `jairouter_rate_limit_events_total{result="rejected"}` | Rejected requests | Counter |
 | `jairouter_rate_limit_remaining` | Available tokens | Gauge |
 
 ### Circuit Breaker Metrics
@@ -119,8 +125,8 @@ curl http://localhost:8080/actuator/configprops
 | Metric | Description | Type |
 |--------|-------------|------|
 | `jairouter_circuit_breaker_state` | Circuit breaker state | Gauge |
-| `jairouter_circuit_breaker_events_total{result="failure"}` | Failure count | Counter |
-| `jairouter_circuit_breaker_events_total{result="success"}` | Success count | Counter |
+| `jairouter_circuit_breaker_events_total{event="failure"}` | Failure count | Counter |
+| `jairouter_circuit_breaker_events_total{event="success"}` | Success count | Counter |
 
 ## Quick Monitoring Setup
 
@@ -143,7 +149,7 @@ services:
     ports:
       - "9090:9090"
     volumes:
-      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'
@@ -158,8 +164,8 @@ services:
       - GF_SECURITY_ADMIN_PASSWORD=admin
     volumes:
       - grafana-storage:/var/lib/grafana
-      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
-      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
 
 volumes:
   grafana-storage:
@@ -168,7 +174,7 @@ volumes:
 ### Prometheus Configuration
 
 ```yaml
-# monitoring/prometheus.yml
+# monitoring/prometheus/prometheus.yml
 global:
   scrape_interval: 15s
   evaluation_interval: 15s
@@ -185,7 +191,7 @@ scrape_configs:
 ### Grafana Data Source
 
 ```yaml
-# monitoring/grafana/datasources/prometheus.yml
+# monitoring/grafana/provisioning/datasources/prometheus.yml
 apiVersion: 1
 datasources:
   - name: Prometheus
@@ -225,14 +231,14 @@ public class CustomMetrics {
 Track business-specific metrics:
 
 ```bash
-# Model usage statistics
-curl http://localhost:8080/actuator/metrics/jairouter.model.usage
+# Backend (model provider) calls
+curl http://localhost:8080/actuator/metrics/jairouter_backend_calls_total
 
-# Token consumption
-curl http://localhost:8080/actuator/metrics/jairouter.tokens.consumed
+# Backend call latency
+curl http://localhost:8080/actuator/metrics/jairouter_backend_call_duration_seconds
 
-# Cost tracking
-curl http://localhost:8080/actuator/metrics/jairouter.cost.total
+# Response cache size
+curl http://localhost:8080/actuator/metrics/jairouter.cache.response.size
 ```
 
 ## Alerting
@@ -240,7 +246,7 @@ curl http://localhost:8080/actuator/metrics/jairouter.cost.total
 ### Basic Alert Rules
 
 ```yaml
-# monitoring/alert-rules.yml
+# monitoring/prometheus/rules/jairouter-alerts.yml
 groups:
   - name: jairouter
     rules:
@@ -254,16 +260,20 @@ groups:
           description: "JAiRouter instance {{ $labels.instance }} has been down for more than 1 minute."
 
       - alert: HighErrorRate
-        expr: rate(jairouter_requests_errors_total[5m]) > 0.1
+        expr: |
+          (
+            sum(rate(jairouter_requests_total{status=~"4..|5.."}[5m])) by (instance) /
+            sum(rate(jairouter_requests_total[5m])) by (instance)
+          ) * 100 > 10
         for: 2m
         labels:
           severity: warning
         annotations:
           summary: "High error rate detected"
-          description: "Error rate is {{ $value }} errors per second."
+          description: "Error rate on {{ $labels.instance }} is {{ $value }}%."
 
       - alert: CircuitBreakerOpen
-        expr: jairouter_circuitbreaker_state == 1
+        expr: jairouter_circuit_breaker_state == 1
         for: 30s
         labels:
           severity: warning
@@ -364,11 +374,11 @@ Track application-specific performance:
 # Connection pool metrics
 curl http://localhost:8080/actuator/metrics/hikaricp.connections
 
-# HTTP client metrics
-curl http://localhost:8080/actuator/metrics/http.client.requests
+# Outbound HTTP client in-flight requests
+curl http://localhost:8080/actuator/metrics/jairouter.outbound.requests.inflight
 
 # Cache metrics (if using cache)
-curl http://localhost:8080/actuator/metrics/cache.gets
+curl http://localhost:8080/actuator/metrics/jairouter.cache.response.size
 ```
 
 ## Monitoring Best Practices
@@ -383,8 +393,8 @@ curl http://localhost:8080/actuator/metrics/cache.gets
 
 - Request success rate
 - Response time percentiles
-- Model usage patterns
-- Cost metrics
+- Backend call rates by service
+- Response cache hit ratios
 
 ### 3. Use Dashboards Effectively
 

@@ -15,14 +15,19 @@ This document provides diagnosis and solutions for common issues in the JAiRoute
 
 ### Monitoring Health Check
 
-Run the following commands for a quick health check:
+There is no dedicated health-check script in the repository. Use the bundled
+monitoring helpers or probe the application directly:
 
 ```bash
-# Windows
-.\scripts\monitoring-health-check.ps1
+# Windows: bundled monitoring test helpers
+.\scripts\monitoring\run-monitoring-tests.ps1
 
 # Linux/macOS
-./scripts/monitoring-health-check.sh
+./scripts/monitoring/run-monitoring-tests.sh
+
+# Probe the application (health and prometheus are anonymous)
+curl http://localhost:8080/actuator/health
+curl -o /dev/null -w '%{http_code}\n' http://localhost:8080/actuator/prometheus
 ```
 
 ### Manual Check Steps
@@ -38,7 +43,7 @@ curl http://localhost:8080/actuator/prometheus
 curl http://localhost:9090/-/healthy
 
 # 4. Check Grafana status
-curl http://localhost:3000/api/health
+curl http://localhost:3001/api/health
 
 # 5. Check AlertManager status
 curl http://localhost:9093/-/healthy
@@ -104,14 +109,15 @@ management:
 > ```
 
 ```bash
-# Check monitoring configuration
-curl http://localhost:8080/actuator/configprops | jq '.contexts.application.beans.monitoringConfiguration'
+# Check monitoring configuration (configprops is NOT exposed by default: add
+# "configprops" to management.endpoints.web.exposure.include first)
+curl http://localhost:8080/actuator/configprops | jq '.contexts.application.beans.monitoringProperties'
 
 # Check metrics registry
 curl http://localhost:8080/actuator/metrics
 
 # Check specific metrics
-curl http://localhost:8080/actuator/metrics/jairouter.requests.total
+curl http://localhost:8080/actuator/metrics/jairouter_requests_total
 ```
 
 **Possible Causes and Solutions**:
@@ -119,30 +125,27 @@ curl http://localhost:8080/actuator/metrics/jairouter.requests.total
 **Cause 1: Metrics collection disabled**
 ```yaml
 monitoring:
-  metrics:
-    enabled: true
-    enabled-categories:
-      - system
-      - business
-      - infrastructure
+  enabled: true
+  enabled-categories:
+    - system
+    - business
+    - infrastructure
 ```
 
 **Cause 2: Low sampling rate**
 ```yaml
 monitoring:
-  metrics:
-    sampling:
-      request-metrics: 1.0
-      backend-metrics: 1.0
+  sampling:
+    request-metrics: 1.0
+    backend-metrics: 1.0
 ```
 
 **Cause 3: Async processing queue full**
 ```yaml
 monitoring:
-  metrics:
-    performance:
-      buffer-size: 2000
-      batch-size: 500
+  performance:
+    buffer-size: 2000
+    batch-size: 500
 ```
 
 #### Issue 3: Inaccurate Metrics Data
@@ -167,15 +170,13 @@ curl http://localhost:8080/api/monitoring/config/snapshot
 **Solution**:
 ```yaml
 monitoring:
-  metrics:
-    # Increase sampling rate
-    sampling:
-      request-metrics: 1.0
-    
-    # Reduce batch processing delay
-    performance:
-      batch-size: 100
-      processing-timeout: 1s
+  # Increase sampling rate
+  sampling:
+    request-metrics: 1.0
+
+  # Reduce batch processing delay
+  performance:
+    batch-size: 100
 ```
 
 ### Prometheus Issues
@@ -202,7 +203,7 @@ docker logs prometheus | grep -i error
 
 **Network Issues**:
 ```yaml
-# docker-compose-monitoring.yml
+# docker-compose.monitoring.yml
 networks:
   monitoring:
     driver: bridge
@@ -263,7 +264,7 @@ command:
 **Diagnosis Steps**:
 ```bash
 # 1. Check data source connection
-curl http://localhost:3000/api/datasources/proxy/1/api/v1/query?query=up
+curl http://localhost:3001/api/datasources/proxy/1/api/v1/query?query=up
 
 # 2. Check query syntax
 curl "http://localhost:9090/api/v1/query?query=jairouter_requests_total"
@@ -422,8 +423,9 @@ route:
 # Check monitoring overhead
 curl http://localhost:8080/actuator/metrics/jvm.gc.pause
 
-# Check async processing status
-curl http://localhost:8080/actuator/metrics/performance
+# Check async processing status (no dedicated meter for the monitoring buffer;
+# inspect executor threads instead)
+curl http://localhost:8080/actuator/metrics/jvm.threads.live
 
 # Compare performance differences with monitoring enabled/disabled
 ```
@@ -433,24 +435,17 @@ curl http://localhost:8080/actuator/metrics/performance
 #### Performance Optimization Configuration
 ```yaml
 monitoring:
-  metrics:
-    # Enable async processing
-    performance:
-      async-processing: true
-      async-thread-pool-size: 4
-      batch-size: 500
-      buffer-size: 2000
-    
-    # Reduce sampling rate
-    sampling:
-      request-metrics: 0.1
-      backend-metrics: 0.5
-      infrastructure-metrics: 0.1
-    
-    # Optimize cache
-    memory:
-      cache-size: 5000
-      cache-expiry: 2m
+  # Enable async processing
+  performance:
+    async-processing: true
+    batch-size: 500
+    buffer-size: 2000
+
+  # Reduce sampling rate
+  sampling:
+    request-metrics: 0.1
+    backend-metrics: 0.5
+    infrastructure-metrics: 0.1
 ```
 
 ### Issue 11: Poor Prometheus Query Performance
@@ -554,10 +549,10 @@ echo "Collecting monitoring diagnostic information..."
 
 # Collect service status
 echo "=== Service Status ===" > ${LOG_DIR}/service-status.log
-docker-compose -f docker-compose-monitoring.yml ps >> ${LOG_DIR}/service-status.log
+docker-compose -f docker-compose.monitoring.yml ps >> ${LOG_DIR}/service-status.log
 
 # Collect configuration information
-echo "=== Configuration Information ===" >> troubleshoot.log
+echo "=== Configuration Information ===" >> ${LOG_DIR}/config.log
 curl -s http://localhost:8080/actuator/configprops | jq '.contexts.application.beans.monitoringConfiguration' >> ${LOG_DIR}/config.log
 
 # Collect metrics information
@@ -624,25 +619,25 @@ docker logs grafana | grep -i "auth\|login"
 #### 1. Complete Monitoring Stack Restart
 ```bash
 # Stop all services
-docker-compose -f docker-compose-monitoring.yml down
+docker-compose -f docker-compose.monitoring.yml down
 
 # Clean data (caution)
 docker volume prune
 
 # Restart
-docker-compose -f docker-compose-monitoring.yml up -d
+docker-compose -f docker-compose.monitoring.yml up -d
 ```
 
 #### 2. Individual Service Restart
 ```bash
 # Restart JAiRouter
-docker-compose -f docker-compose-monitoring.yml restart jairouter
+docker-compose -f docker-compose.monitoring.yml restart jairouter
 
 # Restart Prometheus
-docker-compose -f docker-compose-monitoring.yml restart prometheus
+docker-compose -f docker-compose.monitoring.yml restart prometheus
 
 # Restart Grafana
-docker-compose -f docker-compose-monitoring.yml restart grafana
+docker-compose -f docker-compose.monitoring.yml restart grafana
 ```
 
 #### 3. Configuration Reload

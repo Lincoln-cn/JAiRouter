@@ -24,7 +24,7 @@ When JAiRouter encounters issues, it is recommended to follow this systematic ap
 
 ### Diagnostic Tools
 - **Health Check Endpoint**: `/actuator/health`
-🔑 **Admin credentials are required****: the `/actuator/**` calls below go through the **normal authentication chain** — only
+🔑 **Admin credentials are required**: the `/actuator/**` calls below go through the **normal authentication chain** — only
 > `/actuator/health` (including the `liveness` / `readiness` sub-paths), `/actuator/info` and
 > `/actuator/prometheus` are anonymous (for k8s probes and Prometheus scraping); everything else needs the
 > ADMIN role. **Without credentials you get `401 AUTH_MISSING`.**
@@ -41,8 +41,8 @@ When JAiRouter encounters issues, it is recommended to follow this systematic ap
 > ```
 
 - **Monitoring Metrics Endpoint**: `/actuator/metrics`
-- **Configuration Information Endpoint**: `/actuator/configprops`
-- **Log Files**: `logs/jairouter-debug.log`
+- **Configuration Information Endpoint**: `/actuator/configprops` — **not exposed by default** (the default `exposure.include` list is `health,info,metrics,prometheus,jairouter-metrics,error-tracking`; add it explicitly, or use the `dev` profile where `*` is exposed)
+- **Log Files**: `logs/jairouter-all.log` (all levels), `logs/jairouter-error.log` (errors only), `logs/jairouter-structured.log` (JSON) — see `logback-spring.xml`
 
 ## Issue Classification
 
@@ -86,7 +86,7 @@ Provides detailed debugging techniques and tool usage methods:
 
 ### Basic Checks
 - [ ] Service started normally (`curl http://localhost:8080/actuator/health`)
-- [ ] Port listening normally (`netstat -tlnp | grep :8080`)
+- [ ] Port listening normally (`netstat -ano | findstr :8080` on Windows, `ss -tlnp | grep :8080` on Linux)
 - [ ] Configuration file format is correct
 - [ ] Java version meets requirements (Java 17+)
 
@@ -112,20 +112,20 @@ Provides detailed debugging techniques and tool usage methods:
 
 ### Key Monitoring Metrics
 ```bash
-# Service health status
+# Service health status (anonymous)
 curl http://localhost:8080/actuator/health
 
-# Request statistics
-curl http://localhost:8080/actuator/metrics/jairouter_requests_total
+# Request statistics (needs ADMIN)
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_requests_total
 
 # Response time
-curl http://localhost:8080/actuator/metrics/jairouter_request_duration_seconds
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_request_duration_seconds
 
 # JVM memory usage
-curl http://localhost:8080/actuator/metrics/jvm.memory.used
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jvm.memory.used
 
 # System CPU usage
-curl http://localhost:8080/actuator/metrics/system.cpu.usage
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/system.cpu.usage
 ```
 
 ### Alert Threshold Recommendations

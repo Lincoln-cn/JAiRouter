@@ -29,7 +29,7 @@ JAiRouter 提供了全面的监控功能，包括系统指标收集、Prometheus
 
 - **JAiRouter 应用**: http://localhost:8080
 - **Prometheus**: http://localhost:9090
-- **Grafana**: http://localhost:3000 (admin/jairouter2024)
+- **Grafana**: http://localhost:3001 (admin/admin；可用 `GRAFANA_USER` / `GRAFANA_PASSWORD` 覆盖)
 - **指标端点**: http://localhost:8080/actuator/prometheus
 
 ## 监控架构
@@ -76,9 +76,9 @@ graph TB
 - 线程池状态
 
 ### 业务指标
-- AI 模型调用统计
-- 服务类型分布
-- 用户会话跟踪
+- 后端（模型提供方）调用统计
+- 负载均衡选择分布
+- 响应缓存命中率
 - 请求响应时间
 
 ### 基础设施指标
@@ -122,11 +122,12 @@ histogram_quantile(0.95, sum(rate(jairouter_request_duration_seconds_bucket[5m])
 
 ### 业务指标
 ```promql
-# 模型调用成功率
-sum(rate(jairouter_model_calls_total{status="success"}[5m])) / sum(rate(jairouter_model_calls_total[5m]))
+# 后端调用错误率（4xx/5xx 占比）
+sum(rate(jairouter_requests_total{status=~"4..|5.."}[5m])) / sum(rate(jairouter_requests_total[5m]))
 
-# 活跃用户会话数
-sum(jairouter_user_sessions_active)
+# 响应缓存命中率
+sum(rate(jairouter_response_cache_hits_total[5m]))
+  / (sum(rate(jairouter_response_cache_hits_total[5m])) + sum(rate(jairouter_response_cache_misses_total[5m])))
 ```
 
 ### 基础设施

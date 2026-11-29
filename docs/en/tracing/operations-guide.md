@@ -71,8 +71,9 @@ jairouter:
     # Export configuration (v2.7.x optimized)
     exporter:
       type: "otlp"
+      # the OTLP exporter speaks HTTP/protobuf (path /v1/traces); 4317 is the gRPC port
       otlp:
-        endpoint: "http://otel-collector:4317"
+        endpoint: "http://otel-collector:4318"
         timeout: 10s
         compression: "gzip"
 
@@ -91,27 +92,26 @@ jairouter:
       buffer:
         size: 8192
       
-    # Security configuration
+    # Security configuration (issue #159 follow-up: `security.enabled` and
+    # `security.sensitive-headers` do not exist; sanitization is configured under
+    # security.sanitization — see TracingSecurityConfig)
     security:
-      enabled: true
-      sensitive-headers:
-        - "Authorization"
-        - "Cookie"
-        - "X-API-Key"
+      sanitization:
+        enabled: true
+        inherit-global-rules: true
+        sensitive-attributes:
+          - "authorization"
+          - "cookie"
+          - "x-api-key"
 ```
 
 #### JVM Tuning
 ```bash
-# Production JVM parameters
+# Production JVM parameters (JDK 17+: the -XX:+PrintGC* / -Xloggc family is deprecated)
 -Xmx8g -Xms8g
 -XX:+UseG1GC
 -XX:MaxGCPauseMillis=200
--XX:+UnlockExperimentalVMOptions
--XX:+UnlockDiagnosticVMOptions
--XX:+LogVMOutput
--XX:LogFile=/var/log/jairouter/gc.log
--XX:+PrintGCDetails
--XX:+PrintGCTimeStamps
+-Xlog:gc*:file=/var/log/jairouter/gc.log:time,uptime,level,tags:filecount=5,filesize=50M
 ```
 
 ## Monitoring and Alerting
@@ -131,19 +131,28 @@ scrape_configs:
 
 #### Key Metrics
 ```promql
-# Tracing export success rate
-rate(jairouter_tracing_spans_exported_total[5m]) / 
-rate(jairouter_tracing_spans_created_total[5m])
+# Trace requests (one per completed trace, tagged service/operation/status)
+rate(jairouter_trace_requests_total[5m])
 
-# Average response time
-jairouter_tracing_request_duration_seconds_sum / 
-jairouter_tracing_request_duration_seconds_count
+# Trace duration p95 (histogram; the recorder publishes percentile buckets)
+histogram_quantile(0.95, sum by (le, service) (rate(jairouter_trace_duration_seconds_bucket[5m])))
 
-# Memory usage ratio
-jairouter_tracing_memory_used_ratio
+# Error traces (tagged error_type)
+rate(jairouter_trace_errors_total[5m])
 
-# Error rate
-rate(jairouter_tracing_errors_total[5m])
+# Export success ratio (exporter level)
+sum(rate(jairouter_tracing_export_total{status="success"}[5m])) /
+sum(rate(jairouter_tracing_export_total[5m]))
+
+# Average exported batch size
+rate(jairouter_tracing_export_batch_size_sum[5m]) /
+rate(jairouter_tracing_export_batch_size_count[5m])
+
+# Sampling decisions
+rate(jairouter_tracing_sampling_decisions_total[5m])
+
+# Tracing heap usage ratio reported by the performance monitor, 0-100
+tracing_memory_usage
 ```
 
 ### Alert Rules
@@ -154,7 +163,10 @@ groups:
   - name: jairouter_tracing
     rules:
       - alert: TracingExportFailureHigh
-        expr: rate(jairouter_tracing_export_errors_total[5m]) > 0.05
+        expr: |
+          sum(rate(jairouter_tracing_export_total{status="failure"}[5m]))
+            /
+          sum(rate(jairouter_tracing_export_total[5m])) > 0.05
         for: 2m
         labels:
           severity: warning
@@ -164,7 +176,7 @@ groups:
           description: "Tracing data export failure rate exceeded 5% in the last 5 minutes"
           
       - alert: TracingMemoryUsageHigh
-        expr: jairouter_tracing_memory_used_ratio > 0.85
+        expr: tracing_memory_usage > 85
         for: 1m
         labels:
           severity: critical
@@ -173,7 +185,7 @@ groups:
           summary: "High tracing system memory usage"
           
       - alert: TracingSlowRequests
-        expr: histogram_quantile(0.95, jairouter_tracing_request_duration_seconds_bucket) > 5
+        expr: histogram_quantile(0.95, sum by (le) (rate(jairouter_trace_duration_seconds_bucket[5m]))) > 5
         for: 3m
         labels:
           severity: warning
@@ -194,7 +206,7 @@ groups:
         "type": "stat",
         "targets": [
           {
-            "expr": "rate(jairouter_tracing_requests_total[5m])",
+            "expr": "rate(jairouter_trace_requests_total[5m])",
             "legendFormat": "RPS"
           }
         ]
@@ -204,11 +216,11 @@ groups:
         "type": "timeseries",
         "targets": [
           {
-            "expr": "rate(jairouter_tracing_spans_exported_total[5m])",
+            "expr": "rate(jairouter_tracing_export_total{status=\"success\"}[5m])",
             "legendFormat": "Export Success"
           },
           {
-            "expr": "rate(jairouter_tracing_export_errors_total[5m])",
+            "expr": "rate(jairouter_tracing_export_total{status=\"failure\"}[5m])",
             "legendFormat": "Export Failed"
           }
         ]
@@ -225,8 +237,8 @@ groups:
 #### Span Memory Estimation
 ```bash
 # Each Span occupies approximately 2KB of memory
-# 1000 requests per second, 10% sampling rate, 5-minute Span TTL
-# Memory requirement = 1000 * 0.1 * 300 * 2KB ≈ 60MB
+# 1000 requests per second, 10% sampling rate; retention is bounded by max-spans-in-memory
+# Worst case = 10000 retained spans * 2KB ≈ 20MB
 
 # Recommended configuration
 jairouter:
@@ -280,8 +292,9 @@ jairouter:
 grep -r "password\|token\|secret" /var/log/jairouter/tracing.log
 
 # Check sensitive information in configuration
-curl -s http://localhost:8080/actuator/configprops | \
-  jq '.jairouter.tracing.security.sensitive_headers'
+curl -s -H "X-Jairouter-Token: $TOKEN" \
+  http://localhost:8080/api/tracing/actuator/config | \
+  jq '.security.sanitization.sensitiveAttributes'
 ```
 
 ### Access Control Audit
@@ -310,7 +323,7 @@ kubectl create secret generic tracing-config \
 
 ### Real-time Performance Monitoring
 
-🔑 **Admin credentials are required****: the `/actuator/**` calls below go through the **normal authentication chain** — only
+🔑 **Admin credentials are required**: the `/actuator/**` calls below go through the **normal authentication chain** — only
 > `/actuator/health` (including the `liveness` / `readiness` sub-paths), `/actuator/info` and
 > `/actuator/prometheus` are anonymous (for k8s probes and Prometheus scraping); everything else needs the
 > ADMIN role. **Without credentials you get `401 AUTH_MISSING`.**
@@ -329,6 +342,9 @@ kubectl create secret generic tracing-config \
 ```bash
 # Monitoring script example
 #!/bin/bash
+TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/jwt/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"<your admin password>"}' | jq -r .data.token)
 while true; do
     echo "=== $(date) ==="
     
@@ -339,7 +355,8 @@ while true; do
     echo "Memory: $(free -m | awk 'NR==2{printf "%.1f%%", $3*100/$2}')"
     
     # Tracing metrics
-    curl -s http://localhost:8080/actuator/metrics/jairouter.tracing.spans.active | \
+    curl -s -H "X-Jairouter-Token: $TOKEN" \
+      http://localhost:8080/actuator/metrics/jairouter_tracing_operations_total | \
       jq '.measurements[0].value'
     
     sleep 30
@@ -360,12 +377,16 @@ done
 ```bash
 # Daily configuration backup script
 #!/bin/bash
+TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/jwt/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"<your admin password>"}' | jq -r .data.token)
 DATE=$(date +%Y%m%d)
 BACKUP_DIR="/backup/jairouter-config"
 
 # Backup current configuration
 mkdir -p $BACKUP_DIR
-curl -s http://localhost:8080/actuator/configprops > \
+curl -s -H "X-Jairouter-Token: $TOKEN" \
+  http://localhost:8080/api/tracing/actuator/config > \
   $BACKUP_DIR/config-$DATE.json
 
 # Keep 30 days of backups
@@ -386,12 +407,17 @@ find $BACKUP_DIR -name "config-*.json" -mtime +30 -delete
 ```bash
 # Rolling upgrade script
 #!/bin/bash
+TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/jwt/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"<your admin password>"}' | jq -r .data.token)
 
 # 1. Health check
-curl -f http://localhost:8080/actuator/health/tracing || exit 1
+curl -f -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
+  | jq -e '.components.tracing' > /dev/null || exit 1
 
 # 2. Export current configuration
-curl -s http://localhost:8080/actuator/configprops > /tmp/pre-upgrade-config.json
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/tracing/actuator/config \
+  > /tmp/pre-upgrade-config.json
 
 # 3. Perform upgrade
 docker-compose pull jairouter
@@ -399,7 +425,8 @@ docker-compose up -d jairouter
 
 # 4. Post-upgrade verification
 sleep 30
-curl -f http://localhost:8080/actuator/health/tracing || {
+curl -f -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
+  | jq -e '.components.tracing' > /dev/null || {
     echo "Upgrade failed, rolling back..."
     docker-compose down
     # Rollback logic
@@ -411,16 +438,19 @@ curl -f http://localhost:8080/actuator/health/tracing || {
 ```bash
 # Maintenance mode script
 #!/bin/bash
-
+TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/jwt/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"<your admin password>"}' | jq -r .data.token)
 case $1 in
     "enter")
         # Enter maintenance mode
         echo "Entering maintenance mode..."
         
         # Reduce sampling rate to reduce load
-        curl -X PUT http://localhost:8080/api/admin/tracing/sampling-rate \
+        curl -X PUT http://localhost:8080/api/tracing/actuator/config \
              -H "Content-Type: application/json" \
-             -d '{"rate": 0.01}'
+             -H "X-Jairouter-Token: $TOKEN" \
+             -d '{"sampling": {"strategy": "ratio", "ratio": 0.01}}'
         
         # Wait for current spans to be processed
         sleep 60
@@ -431,9 +461,10 @@ case $1 in
         echo "Exiting maintenance mode..."
         
         # Restore normal sampling rate
-        curl -X PUT http://localhost:8080/api/admin/tracing/sampling-rate \
+        curl -X PUT http://localhost:8080/api/tracing/actuator/config \
              -H "Content-Type: application/json" \
-             -d '{"rate": 0.1}'
+             -H "X-Jairouter-Token: $TOKEN" \
+             -d '{"sampling": {"strategy": "ratio", "ratio": 0.1}}'
         ;;
 esac
 ```
@@ -444,13 +475,15 @@ esac
 
 #### 1. Tracing System Overload
 ```bash
-# Emergency sampling rate reduction
-curl -X PUT http://localhost:8080/api/admin/tracing/emergency-config \
-     -d '{"sampling_rate": 0.001, "reason": "system_overload"}'
+# Emergency sampling rate reduction (runtime update of jairouter.tracing.sampling)
+curl -X PUT http://localhost:8080/api/tracing/actuator/config \
+     -H "Content-Type: application/json" \
+     -H "X-Jairouter-Token: $TOKEN" \
+     -d '{"sampling": {"strategy": "ratio", "ratio": 0.001}}'
 
-# Temporarily disable tracing
-curl -X POST http://localhost:8080/api/admin/tracing/disable \
-     -d '{"duration": "1h", "reason": "emergency"}'
+# Temporarily disable tracing (there is no duration parameter; re-enable via /enable)
+curl -X POST http://localhost:8080/api/tracing/actuator/disable \
+     -H "X-Jairouter-Token: $TOKEN"
 ```
 
 #### 2. Exporter Failure
@@ -468,8 +501,9 @@ jairouter:
 #### 3. Memory Leak
 ```bash
 # Force GC and memory cleanup
-curl -X POST http://localhost:8080/actuator/gc
-curl -X POST http://localhost:8080/api/admin/tracing/force-cleanup
+# Force a memory cleanup of the tracing buffer (not a JVM System.gc())
+curl -X POST http://localhost:8080/api/tracing/performance/memory/gc \
+     -H "X-Jairouter-Token: $TOKEN"
 ```
 
 ### Emergency Contact

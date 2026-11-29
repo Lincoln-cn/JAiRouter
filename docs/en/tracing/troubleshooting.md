@@ -20,7 +20,7 @@ This document provides diagnosis and solutions for common issues with the JAiRou
 
 **Diagnosis Steps**:
 
-🔑 **Admin credentials are required****: the `/actuator/**` calls below go through the **normal authentication chain** — only
+🔑 **Admin credentials are required**: the `/actuator/**` calls below go through the **normal authentication chain** — only
 > `/actuator/health` (including the `liveness` / `readiness` sub-paths), `/actuator/info` and
 > `/actuator/prometheus` are anonymous (for k8s probes and Prometheus scraping); everything else needs the
 > ADMIN role. **Without credentials you get `401 AUTH_MISSING`.**
@@ -37,14 +37,16 @@ This document provides diagnosis and solutions for common issues with the JAiRou
 > ```
 
 ```bash
-# 1. Check if tracing is enabled
-curl http://localhost:8080/actuator/health/tracing
+# 1. Check if tracing is enabled (health component `tracing`; needs ADMIN)
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
+  | jq '.components.tracing'
 
-# 2. Check configuration
-curl http://localhost:8080/actuator/configprops | jq '.jairouter.tracing'
+# 2. Check the runtime view of jairouter.tracing
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/tracing/actuator/config | jq
 
-# 3. Check sampling rate
-curl http://localhost:8080/actuator/metrics/jairouter.tracing.sampling.rate
+# 3. Check the effective sampling configuration
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/tracing/actuator/config \
+  | jq '.sampling'
 ```
 
 **Common Causes and Solutions**:
@@ -90,14 +92,15 @@ logging:
 **Performance Analysis**:
 
 ```bash
-# View tracing-related metrics
-curl -s http://localhost:8080/actuator/metrics | grep tracing
+# List tracing-related meters (names contain `tracing` / `trace`)
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics \
+  | jq '.names[] | select(test("tracing|trace"))'
 
 # Check GC situation
-curl -s http://localhost:8080/actuator/metrics/jvm.gc.pause
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jvm.gc.pause
 
 # View thread usage
-curl -s http://localhost:8080/actuator/metrics/jvm.threads.live
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jvm.threads.live
 ```
 
 **Optimization Measures**:
@@ -134,15 +137,15 @@ jairouter:
 **Troubleshooting Steps**:
 
 ```bash
-# 1. Check Span count
-curl http://localhost:8080/actuator/metrics/jairouter.tracing.spans.active
+# 1. Check the heap usage ratio reported by the tracing performance monitor (0-100)
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/tracing_memory_usage
 
-# 2. Check memory usage
-jmap -histo <pid> | grep Span
+# 2. Check the async processor queue and drop counters
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
+  | jq '.components.tracing.details.asyncProcessor'
 
-# 3. Generate heap dump
-jcmd <pid> GC.run_finalization
-jcmd <pid> VM.gc
+# 3. Generate a heap dump
+jcmd <pid> GC.heap_dump /tmp/heap.hprof
 ```
 
 **Solutions**:
@@ -174,8 +177,8 @@ jairouter:
 # Validate YAML syntax
 python -c "import yaml; yaml.safe_load(open('application.yml'))"
 
-# Check configuration binding
-curl http://localhost:8080/actuator/configprops | jq '.jairouter.tracing'
+# Check configuration binding (runtime view of jairouter.tracing)
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/tracing/actuator/config | jq
 ```
 
 **Common Configuration Errors**:
@@ -202,7 +205,7 @@ jairouter:
       ratio: 1.0
     exporter:
       otlp:
-        endpoint: "http://localhost:4317"
+        endpoint: "http://localhost:4318"
 ```
 
 ### 2. Dynamic Configuration Update Failure
@@ -210,11 +213,11 @@ jairouter:
 **Diagnostic Methods**:
 
 ```bash
-# Check configuration service status
-curl http://localhost:8080/actuator/health/config
+# Component-level health view (needs ADMIN)
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health | jq '.components'
 
-# View configuration history
-curl http://localhost:8080/api/admin/config/history
+# Read the current runtime configuration (there is no configuration-history endpoint)
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/tracing/actuator/config | jq
 ```
 
 ## Exporter Issues
@@ -306,31 +309,34 @@ public TaskExecutor tracingTaskExecutor() {
 ```yaml
 logging:
   level:
-    org.unreal.modelrouter.tracing: DEBUG
+    org.unreal.modelrouter.monitor.tracing: DEBUG
     io.opentelemetry: DEBUG
 ```
 
-### 2. Use Debug Endpoints
+### 2. Use Query and Management Endpoints
 
 ```bash
-# View current active Spans
-curl http://localhost:8080/actuator/tracing/active-spans
+# Recent traces
+curl -s -H "X-Jairouter-Token: $TOKEN" 'http://localhost:8080/api/tracing/query/recent?limit=20' | jq
 
-# View tracing statistics
-curl http://localhost:8080/actuator/tracing/stats
+# Trace statistics
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/tracing/query/statistics | jq
 
-# Force export all Spans
-curl -X POST http://localhost:8080/actuator/tracing/flush
+# Export the buffered spans (last hour by default)
+curl -s -X POST -H "X-Jairouter-Token: $TOKEN" \
+  'http://localhost:8080/api/tracing/actuator/export?format=json' | jq
 ```
 
 ### 3. Local Testing Tools
 
 ```bash
-# Use curl to test tracing
-curl -H "X-Trace-Debug: true" http://localhost:8080/api/v1/chat/completions
+# Send a request, then look the trace up by traceId in the logs
+curl -s http://localhost:8080/api/v1/chat/completions \
+  -H 'Content-Type: application/json' -d '{}'
 
-# Check tracing information in response headers
-curl -I http://localhost:8080/health
+# Tracing state is not exposed through a response header; read it from the health component
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
+  | jq '.components.tracing'
 ```
 
 ## Monitoring Alerts
@@ -343,12 +349,15 @@ groups:
   - name: tracing_alerts
     rules:
       - alert: TracingExportFailure
-        expr: rate(jairouter_tracing_export_errors_total[5m]) > 0.1
+        expr: |
+          sum(rate(jairouter_tracing_export_total{status="failure"}[5m]))
+            /
+          sum(rate(jairouter_tracing_export_total[5m])) > 0.1
         labels:
           severity: warning
           
       - alert: TracingMemoryHigh
-        expr: jairouter_tracing_memory_used_ratio > 0.8
+        expr: tracing_memory_usage > 80
         labels:
           severity: critical
 ```
@@ -356,16 +365,32 @@ groups:
 ### 2. Health Checks
 
 ```bash
-# Set up tracing health check
-curl http://localhost:8080/actuator/health/tracing
+# Tracing health is a component of the main health endpoint (needs ADMIN for details)
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
+  | jq '.components.tracing'
 
-# Expected response
+# Expected shape (details.elapsed / values vary)
 {
   "status": "UP",
   "details": {
-    "exporter": "healthy",
-    "sampling": "active",
-    "memory": "normal"
+    "enabled": true,
+    "serviceName": "gateway",
+    "performanceStatus": "UP",
+    "asyncProcessor": {
+      "running": true,
+      "queueSize": 0,
+      "processedCount": 0,
+      "droppedCount": 0,
+      "successRate": 1.0
+    },
+    "memoryManager": {
+      "heapUsageRatio": 0.1,
+      "cacheSize": 0,
+      "cacheHitRatio": 0.0,
+      "pressureLevel": "LOW"
+    },
+    "openTelemetry": { "enabled": true, "sdkDisabled": false },
+    "exporter": { "type": "jaeger", "loggingEnabled": false }
   }
 }
 ```
