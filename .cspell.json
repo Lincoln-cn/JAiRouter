@@ -57,6 +57,8 @@
     "OIDC",
     "OTEL",
     "OTLP",
+    "OpenTelemetry",
+    "opentelemetry",
     "Ollama",
     "PKCS",
     "Pchina",
