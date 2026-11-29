@@ -168,7 +168,10 @@ Still open:
 
 ### Existing Foundation: Redis Shared-State Implementations
 
-The repository already ships Redis shared-state implementations (quota `RedisCounterBackend` + Lua, JWT blacklist, token persistence, `RedisApiKeyCache`, state persistence Tier1), but they are **all off by default**. The comment in `config/persistence/state-persistence-base.yml` already says "enable for cluster deployment". Relevant config keys:
+The repository already ships Redis shared-state implementations (quota `RedisCounterBackend` + Lua, JWT blacklist, token persistence, state persistence Tier1), but they are **all off by default**.
+
+> **The API key cache is not one of them**: `ApiKeyService` keeps a per-replica in-process `ConcurrentHashMap`; there is no shared implementation (a `RedisApiKeyCache` existed but was never injected anywhere, and was removed in #1261). Across replicas, revocations and new keys propagate by polling `jairouter.security.api-key.cache-refresh-interval-seconds` (default 60 seconds), so a revoked key can still be accepted by another replica for up to a minute.
+ The comment in `config/persistence/state-persistence-base.yml` already says "enable for cluster deployment". Relevant config keys:
 
 | Config key | Purpose | Default |
 |------------|---------|---------|

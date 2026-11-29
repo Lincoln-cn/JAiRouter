@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationListener;
 import org.springframework.stereotype.Component;
+import org.unreal.modelrouter.config.core.ConfigurationValidator;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,7 +21,7 @@ import java.util.List;
  * <ul>
  *   <li>服务器端口：1-65535 范围（否则错误）；{@code < 1024} 记警告（特权端口）</li>
  *   <li>负载均衡类型：round-robin, weighted, least-connections, ip-hash, random</li>
- *   <li>限流算法（{@code model.rate-limit.enabled=true} 时）：token-bucket, sliding-window, fixed-window</li>
+ *   <li>限流算法（{@code model.rate-limit.enabled=true} 时）：token-bucket, leaky-bucket, sliding-window, warm-up</li>
  *   <li>熔断器（{@code model.circuit-breaker.enabled=true} 时）：failureThreshold &gt; 0（&gt; 100 记警告）、
  *       timeout &gt; 0（&gt; 300000ms 记警告）</li>
  *   <li>存储类型：jpa, redis, memory, h2</li>
@@ -129,7 +130,9 @@ public class ConfigIntegrityValidator implements ApplicationListener<Application
 
     private void validateRouterConfig(List<String> errors, List<String> warnings) {
         // 负载均衡类型校验
-        List<String> validLbTypes = List.of("round-robin", "weighted", "least-connections", "ip-hash", "random");
+        // #1258：白名单取 ConfigurationValidator 的单一真相源，避免与 ComponentFactory 的 switch 再走岔
+        final List<String> validLbTypes = ConfigurationValidator.SUPPORTED_LOAD_BALANCER_TYPES
+                .stream().sorted().toList();
         if (!validLbTypes.contains(loadBalanceType.toLowerCase())) {
             errors.add("model.load-balance.type 无效（当前: " + loadBalanceType
                     + "，有效值: " + validLbTypes + ")");
@@ -139,7 +142,9 @@ public class ConfigIntegrityValidator implements ApplicationListener<Application
 
         // 限流算法校验
         if (rateLimitEnabled) {
-            List<String> validAlgorithms = List.of("token-bucket", "sliding-window", "fixed-window");
+            // #1258：同上；fixed-window 只是计数器指标标签，工厂没有对应实现，已从白名单移除
+            final List<String> validAlgorithms = ConfigurationValidator.SUPPORTED_RATE_LIMIT_ALGORITHMS
+                    .stream().sorted().toList();
             if (!validAlgorithms.contains(rateLimitAlgorithm.toLowerCase())) {
                 errors.add("model.rate-limit.algorithm 无效（当前: " + rateLimitAlgorithm
                         + "，有效值: " + validAlgorithms + ")");

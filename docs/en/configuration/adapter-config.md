@@ -344,6 +344,25 @@ curl -X POST http://localhost:8080/api/config/adapter \
 
 ---
 
+## Total timeout for non-streaming requests
+
+`jairouter.webclient.response-timeout-seconds` (default `60` seconds) is Reactor Netty's **per-read** timeout, not a total request timeout: as long as the upstream sends one byte every 59 seconds, a non-streaming request keeps hanging and holds a connection-pool slot plus a worker thread.
+
+The gateway therefore adds a separate total-duration cap:
+
+```yaml
+jairouter:
+  router:
+    non-streaming:
+      total-timeout-seconds: 600   # default 600 seconds (10 minutes)
+```
+
+- The cap applies to a **single upstream attempt**. Retries live one layer up (`BaseAdapter`) and restart the clock, so the worst case is roughly "retry count × this value".
+- The default is `600` seconds rather than `60`: non-streaming generation of long text taking 3-5 minutes is a normal scenario.
+- On timeout the client receives `504` with "downstream service timed out, please retry later", which is distinct from the pool-acquire timeout (`502`) so operators can tell "slow upstream" from "local queueing" at a glance.
+- `0` or a negative value disables the guard (not recommended).
+- Streaming requests are unaffected: they rely on `jairouter.streaming.idle-timeout` (default 5 minutes idle watchdog) plus the streaming transport timeout.
+
 ## Notes
 
 1. **Adapter name**: Only letters, numbers, underscores and hyphens allowed

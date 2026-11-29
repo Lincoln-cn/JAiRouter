@@ -113,32 +113,60 @@ public class ApiCallHistoryController {
     }
 
     /**
-     * 写入前的属主校验（issue #698）.
+     * 写入前的属主校验（issue #698、#1259）.
      *
      * <p>本端点在 RBAC 豁免清单上（仅要求已认证，见 {@code RbacExemptEndpoints}），而请求体里的
      * {@code apiKeyId} / {@code userId} 完全由调用方控制（{@link CallHistoryRecordDTO}），服务层原样落库。
-     * 若不校验，任何持有效 API Key 的主体都能把调用记录记到<b>他人</b>的 Key 上，污染调用历史、统计与控制台看板，
+     * 若不校验，任何已认证主体都能把调用记录记到<b>他人</b>的 Key 上，污染调用历史、统计与控制台看板，
      * 且这种行为不会报错。</p>
      *
-     * <p><b>收敛范围刻意最小</b>：仅当调用主体本身就是 API Key 时要求「只能写自己」
-     * （{@link ApiKeyAuthentication#getName()} 返回的是 keyId）；JWT / 管理面主体保持既有行为。
-     * 未声明 {@code apiKeyId} 时放行（无从矛盾）；主体为 {@code null} 时放行 —— 该端点仍要求认证，
-     * 未认证请求在安全链上已被拒绝。与 token-usage 的属主校验（issue #254）同口径。</p>
+     * <p><b>三分支（#1259 补齐第二、三支）</b>：</p>
+     * <ul>
+     *   <li><b>API Key 主体</b>：只能写自己（{@link ApiKeyAuthentication#getName()} 返回 keyId）；</li>
+     *   <li><b>管理员</b>：可代报（运维补录、迁移场景）；</li>
+     *   <li><b>其它 JWT 主体</b>（USER / VIEWER 等）：一律拒绝。本端点是<b>摄取面</b>，
+     *       仓内写入走进程内服务（不绕 HTTP），普通账号没有代报他人记录的理由。
+     *       #698 当时只补了第一支，普通 JWT 账号仍可任意写他人 {@code apiKeyId} / {@code userId}。</li>
+     * </ul>
+     *
+     * <p>未声明 {@code apiKeyId} 时 API Key 主体放行（无从矛盾）；主体为 {@code null} 时放行 ——
+     * 该端点仍要求认证，未认证请求在安全链上已被拒绝。与 {@code TokenUsageController} 的属主校验
+     * （issue #254 / #1059）同口径。</p>
      *
      * @param authentication 当前认证主体，可为 {@code null}
      * @param record         请求体，可为 {@code null}
      * @return 拒绝原因；{@code null} 表示放行
      */
     private String crossPrincipalWriteError(final Authentication authentication, final CallHistoryRecordDTO record) {
-        if (!(authentication instanceof ApiKeyAuthentication)) {
+        if (authentication == null) {
             return null;
         }
-        final String ownKeyId = authentication.getName();
-        final String claimedApiKeyId = record != null ? record.getApiKeyId() : null;
-        if (ownKeyId == null || claimedApiKeyId == null || ownKeyId.equals(claimedApiKeyId)) {
+        if (authentication instanceof ApiKeyAuthentication) {
+            final String ownKeyId = authentication.getName();
+            final String claimedApiKeyId = record != null ? record.getApiKeyId() : null;
+            if (ownKeyId == null || claimedApiKeyId == null || ownKeyId.equals(claimedApiKeyId)) {
+                return null;
+            }
+            return "API Key 主体只能写入自身的调用记录（声明的 apiKeyId 与当前 Key 不一致，已拒绝）";
+        }
+        if (hasAdministratorAuthority(authentication)) {
             return null;
         }
-        return "API Key 主体只能写入自身的调用记录（声明的 apiKeyId 与当前 Key 不一致，已拒绝）";
+        return "调用历史摄取面只接受 API Key 主体或管理员代报（当前主体无此权限）";
+    }
+
+    /**
+     * 判断主体是否具备管理员权限（{@code ROLE_ADMIN}）.
+     *
+     * <p>与 {@code TokenUsageController#hasAdministratorAuthority} 同实现：只看安全链已在用的
+     * {@code ROLE_} 前缀，不引入 {@code PermissionCodes} 依赖。</p>
+     *
+     * @param authentication 当前认证主体
+     * @return 含 {@code ROLE_ADMIN} 时返回 {@code true}
+     */
+    private static boolean hasAdministratorAuthority(final Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
     }
 
     /**

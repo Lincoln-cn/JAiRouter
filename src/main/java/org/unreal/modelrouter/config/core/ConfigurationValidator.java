@@ -32,6 +32,30 @@ public class ConfigurationValidator {
 
     private static final Logger logger = LoggerFactory.getLogger(ConfigurationValidator.class);
 
+    /**
+     * 负载均衡类型白名单（#1258）。
+     *
+     * <p><b>单一真相源</b>：{@code ComponentFactory#createLoadBalancer} 的 switch 分支必须与这里完全一致，
+     * 由 {@code LoadBalancerTypeWhitelistGuardTest} 双向守住。历史上三处白名单各不相同，造成两类事故：
+     * 文档在教的 {@code consistent-hash} 被启动期校验判为非法（{@code ConfigIntegrityValidator}
+     * 抛 {@code IllegalStateException}，进程起不来）；白名单放行的 {@code weighted} 在工厂里没有分支
+     * （落到 {@code default}，静默改用 random 并打一条 warn）。</p>
+     *
+     * <p>{@code weighted} 保留为合法值：{@code RandomLoadBalancer} 本身就是按实例权重抽取，
+     * 语义与「加权随机」一致，工厂里已为它显式建了分支。</p>
+     */
+    public static final Set<String> SUPPORTED_LOAD_BALANCER_TYPES = Set.of(
+            "random", "weighted", "round-robin", "least-connections", "ip-hash", "consistent-hash", "latency");
+
+    /**
+     * 限流算法白名单（#1258），与 {@code ComponentFactory#createRateLimiter} 的 switch 分支一致。
+     *
+     * <p>注意 {@code fixed-window} <b>不是</b>可配置算法：它只是 end-user / api-key 计数器的指标标签，
+     * 工厂里没有对应实现。此前它在本白名单内，配了会被放行、再静默回退 token-bucket。</p>
+     */
+    public static final Set<String> SUPPORTED_RATE_LIMIT_ALGORITHMS = Set.of(
+            "token-bucket", "leaky-bucket", "sliding-window", "warm-up");
+
     // IP地址正则表达式
     private static final Pattern IP_PATTERN = Pattern.compile(
             "^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$"
@@ -193,11 +217,8 @@ public class ConfigurationValidator {
         if (algorithm == null) {
             return false;
         }
-        String normalizedAlgorithm = algorithm.toLowerCase(java.util.Locale.ROOT);
-        return "token-bucket".equals(normalizedAlgorithm)
-                || "leaky-bucket".equals(normalizedAlgorithm)
-                || "sliding-window".equals(normalizedAlgorithm)
-                || "warm-up".equals(normalizedAlgorithm);
+        // #1258：引用白名单常量（此前手写列表含 fixed-window，而工厂没有该实现）
+        return SUPPORTED_RATE_LIMIT_ALGORITHMS.contains(algorithm.toLowerCase(java.util.Locale.ROOT));
     }
 
     /**
@@ -227,12 +248,8 @@ public class ConfigurationValidator {
         if (type == null) {
             return false;
         }
-        String normalizedType = type.toLowerCase(java.util.Locale.ROOT);
-        return "random".equals(normalizedType)
-                || "round-robin".equals(normalizedType)
-                || "least-connections".equals(normalizedType)
-                || "ip-hash".equals(normalizedType)
-                || "latency".equals(normalizedType);
+        // #1258：改为引用白名单常量，避免与 ComponentFactory 的 switch 再次走岔
+        return SUPPORTED_LOAD_BALANCER_TYPES.contains(type.toLowerCase(java.util.Locale.ROOT));
     }
 
     /**

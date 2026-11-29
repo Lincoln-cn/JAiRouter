@@ -47,14 +47,13 @@ jairouter:
         # 健康检查配置
         # ========================================
         health-checks:
+          # #1261：原先这里还有 redis.enabled / memory.enabled 两个子键，
+          # 但它们只门控两个从未被注入的服务（MemoryUsageHealthService /
+          # RedisConnectionHealthService），改它们不会有任何效果，已随那两个类一并删除。
+          # 真正在跑的健康检查由 JwtPersistenceHealthIndicator 与
+          # StorageHealthMetricsService#checkStorageHealth 内联实现。
           enabled: true
           check-interval: 60  # 秒
-          # Redis健康检查
-          redis:
-            enabled: true
-          # 内存存储健康检查
-          memory:
-            enabled: true
         # ========================================
         # 监控数据导出配置
         # ========================================

@@ -56,6 +56,9 @@ public class ComponentFactory {
         
         LoadBalancer loadBalancer = switch (config.getType().toLowerCase()) {
             case "random" -> new RandomLoadBalancer();
+            // #1258：weighted 的语义就是加权随机 —— RandomLoadBalancer 内部按 instance.weight 抽取。
+            // 此前没有这个分支，配置 weighted 会落到 default、静默改用 random 并打一条「不被支持」的 warn。
+            case "weighted" -> new RandomLoadBalancer();
             case "round-robin" -> new RoundRobinLoadBalancer();
             case "least-connections" -> new LeastConnectionsLoadBalancer();
             case "ip-hash" -> new IpHashLoadBalancer(config.getHashAlgorithm());

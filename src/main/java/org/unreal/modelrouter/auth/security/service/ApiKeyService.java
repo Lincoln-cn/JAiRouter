@@ -129,7 +129,7 @@ public class ApiKeyService {
                     .dailyUsage(new HashMap<>()).dailyTokenUsage(new HashMap<>()).build()).build();
             apiKeyCache.put(kh, ak); keyIdIndex.put(kid, kh);
             try {
-                apiKeyPersistenceService.saveApiKeysToStoreOrThrow(apiKeyCache);
+                apiKeyPersistenceService.upsertSingleApiKey(apiKeyCache, kh);
             } catch (IllegalStateException e) {
                 // #1245：持久化失败要回滚内存，否则本副本能用一个「重启就消失」的 Key
                 apiKeyCache.remove(kh); keyIdIndex.remove(kid);
@@ -180,7 +180,7 @@ public class ApiKeyService {
                 ak.setQuotaAlertThreshold(req.getQuotaAlertThreshold());
             }
             // #1245：失败要冒出去（接口返回错误），不能改了内存就报成功
-            apiKeyPersistenceService.saveApiKeysToStoreOrThrow(apiKeyCache);
+            apiKeyPersistenceService.upsertSingleApiKey(apiKeyCache, kh);
             log.info("更新API Key成功: {}", kid);
             return convertToVO(ak);
         });
@@ -194,7 +194,7 @@ public class ApiKeyService {
             if (kh == null) throw new IllegalArgumentException("API Key不存在: " + kid);
             final ApiKey removed = apiKeyCache.remove(kh); keyIdIndex.remove(kid);
             try {
-                apiKeyPersistenceService.saveApiKeysToStoreOrThrow(apiKeyCache);
+                apiKeyPersistenceService.removeSingleApiKey(kh);
             } catch (IllegalStateException e) {
                 // #1245：删不掉存储就把缓存恢复回去，避免「本副本已删、其它副本仍在用」
                 if (removed != null) { apiKeyCache.put(kh, removed); keyIdIndex.put(kid, kh); }
@@ -247,7 +247,7 @@ public class ApiKeyService {
             final boolean previous = ak.isEnabled();
             ak.setEnabled(true);
             try {
-                apiKeyPersistenceService.saveApiKeysToStoreOrThrow(apiKeyCache);
+                apiKeyPersistenceService.upsertSingleApiKey(apiKeyCache, kh);
             } catch (IllegalStateException e) {
                 ak.setEnabled(previous);   // #1245：没落库就退回原状态
                 throw e;
@@ -266,7 +266,7 @@ public class ApiKeyService {
             final boolean previous = ak.isEnabled();
             ak.setEnabled(false);
             try {
-                apiKeyPersistenceService.saveApiKeysToStoreOrThrow(apiKeyCache);
+                apiKeyPersistenceService.upsertSingleApiKey(apiKeyCache, kh);
             } catch (IllegalStateException e) {
                 ak.setEnabled(previous);   // #1245：没落库就退回原状态，别让「禁用」只停在本副本内存里
                 throw e;
@@ -449,7 +449,7 @@ public class ApiKeyService {
             }
             ak.getUsage().resetDaily();
             // #1245：重置也要可见地失败（计数器已在内存里重置，不落库其它副本会继续按旧值算）
-            apiKeyPersistenceService.saveApiKeysToStoreOrThrow(apiKeyCache);
+            apiKeyPersistenceService.upsertSingleApiKey(apiKeyCache, kh);
             log.info("重置API Key每日配额: {}", kid);
         });
     }

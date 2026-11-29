@@ -73,6 +73,13 @@ public class ApiKeyRotationScheduler {
             return;
         }
 
+        // 与 checkRotationNeeded 同口径（#1262）：本入口同样会调用 rotateExpiredKeys()，
+        // 而轮换不是幂等的 —— 两个副本同时轮换同一把 key 会让先发出的新 keyValue 立刻失效。
+        if (!taskLock.tryAcquire("apikey.rotation.daily", Duration.ofHours(24))) {
+            log.debug("其它副本已在本周期执行每日轮换检查，跳过");
+            return;
+        }
+
         log.info("开始执行每日密钥轮换状态检查任务");
 
         // 获取需要轮换的密钥统计
