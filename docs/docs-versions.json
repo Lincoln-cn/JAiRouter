@@ -2,10 +2,10 @@
   "versions": {
     "README-ZH.md": {
       "FilePath": "README-ZH.md",
-      "Version": "1.0.38",
-      "LastModified": "2026-11-28T15:58:29.234057",
-      "ContentHash": "8dee05e075494999",
-      "GitCommit": "09a05732",
+      "Version": "1.0.39",
+      "LastModified": "2026-11-29T06:23:18.046628",
+      "ContentHash": "0c0de42c9b4a9f97",
+      "GitCommit": "be236721",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -17,10 +17,10 @@
     },
     "README.md": {
       "FilePath": "README.md",
-      "Version": "1.0.40",
-      "LastModified": "2026-11-28T15:58:29.236852",
-      "ContentHash": "b55bb195cbd2a685",
-      "GitCommit": "09a05732",
+      "Version": "1.0.41",
+      "LastModified": "2026-11-29T06:23:18.049428",
+      "ContentHash": "d00498886367ac33",
+      "GitCommit": "be236721",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -111,10 +111,10 @@
     },
     "docs/en/configuration/adapter-config.md": {
       "FilePath": "docs/en/configuration/adapter-config.md",
-      "Version": "1.0.4",
-      "LastModified": "2026-11-28T11:53:46.281898",
-      "ContentHash": "317cb7cff65ea957",
-      "GitCommit": "a82e5e73",
+      "Version": "1.0.5",
+      "LastModified": "2026-11-29T06:23:18.100438",
+      "ContentHash": "44d0ddf71646bef5",
+      "GitCommit": "2e581ecb",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -460,10 +460,10 @@
     },
     "docs/en/deployment/kubernetes.md": {
       "FilePath": "docs/en/deployment/kubernetes.md",
-      "Version": "1.0.5",
-      "LastModified": "2026-11-12T21:04:53.364994",
-      "ContentHash": "faf386dcbe240128",
-      "GitCommit": "eaadada2",
+      "Version": "1.0.6",
+      "LastModified": "2026-11-29T06:23:18.322072",
+      "ContentHash": "078a6b2bf6d4e25d",
+      "GitCommit": "2e581ecb",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -862,10 +862,10 @@
     },
     "docs/en/reference/changelog.md": {
       "FilePath": "docs/en/reference/changelog.md",
-      "Version": "1.0.35",
-      "LastModified": "2026-11-28T15:58:29.907169",
-      "ContentHash": "8d0e4cfbf8827a37",
-      "GitCommit": "09a05732",
+      "Version": "1.0.36",
+      "LastModified": "2026-11-29T06:23:18.719585",
+      "ContentHash": "6e5c59067b5b6771",
+      "GitCommit": "be236721",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -917,10 +917,10 @@
     },
     "docs/en/reference/roadmap.md": {
       "FilePath": "docs/en/reference/roadmap.md",
-      "Version": "1.0.33",
-      "LastModified": "2026-11-28T15:58:29.965395",
-      "ContentHash": "9004ac87f2be2594",
-      "GitCommit": "15716ecf",
+      "Version": "1.0.34",
+      "LastModified": "2026-11-29T06:23:18.778321",
+      "ContentHash": "96cf6343cb584c58",
+      "GitCommit": "be236721",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1294,10 +1294,10 @@
     },
     "docs/zh/configuration/adapter-config.md": {
       "FilePath": "docs/zh/configuration/adapter-config.md",
-      "Version": "1.0.4",
-      "LastModified": "2026-11-28T11:53:46.939630",
-      "ContentHash": "2c5f71bcc062e300",
-      "GitCommit": "a82e5e73",
+      "Version": "1.0.5",
+      "LastModified": "2026-11-29T06:23:19.049707",
+      "ContentHash": "f3289b04fdddd581",
+      "GitCommit": "2e581ecb",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1641,10 +1641,10 @@
     },
     "docs/zh/deployment/kubernetes.md": {
       "FilePath": "docs/zh/deployment/kubernetes.md",
-      "Version": "1.0.6",
-      "LastModified": "2026-11-12T21:04:54.156751",
-      "ContentHash": "6ad52fce10ad6470",
-      "GitCommit": "eaadada2",
+      "Version": "1.0.7",
+      "LastModified": "2026-11-29T06:23:19.276799",
+      "ContentHash": "ad8113f88c24a881",
+      "GitCommit": "2e581ecb",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2051,10 +2051,10 @@
     },
     "docs/zh/reference/changelog.md": {
       "FilePath": "docs/zh/reference/changelog.md",
-      "Version": "1.0.35",
-      "LastModified": "2026-11-28T15:58:30.894482",
-      "ContentHash": "77baee3141125da9",
-      "GitCommit": "15716ecf",
+      "Version": "1.0.36",
+      "LastModified": "2026-11-29T06:23:19.696355",
+      "ContentHash": "53a205643312dfdd",
+      "GitCommit": "be236721",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -2107,10 +2107,10 @@
     },
     "docs/zh/reference/roadmap.md": {
       "FilePath": "docs/zh/reference/roadmap.md",
-      "Version": "1.0.33",
-      "LastModified": "2026-11-28T15:58:30.952900",
-      "ContentHash": "5202d0b7e8cf76cd",
-      "GitCommit": "15716ecf",
+      "Version": "1.0.34",
+      "LastModified": "2026-11-29T06:23:19.753747",
+      "ContentHash": "b8be3d41d422846e",
+      "GitCommit": "be236721",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -9259,7 +9259,87 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-11-28T15:58:30.952913",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "README-ZH.md",
+      "OldVersion": "1.0.38",
+      "NewVersion": "1.0.39",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T06:23:18.046638",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "README.md",
+      "OldVersion": "1.0.40",
+      "NewVersion": "1.0.41",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T06:23:18.049433",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/adapter-config.md",
+      "OldVersion": "1.0.4",
+      "NewVersion": "1.0.5",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T06:23:18.100448",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/deployment/kubernetes.md",
+      "OldVersion": "1.0.5",
+      "NewVersion": "1.0.6",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T06:23:18.322082",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/changelog.md",
+      "OldVersion": "1.0.35",
+      "NewVersion": "1.0.36",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T06:23:18.719596",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/roadmap.md",
+      "OldVersion": "1.0.33",
+      "NewVersion": "1.0.34",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T06:23:18.778331",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/adapter-config.md",
+      "OldVersion": "1.0.4",
+      "NewVersion": "1.0.5",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T06:23:19.049716",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/deployment/kubernetes.md",
+      "OldVersion": "1.0.6",
+      "NewVersion": "1.0.7",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T06:23:19.276809",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/changelog.md",
+      "OldVersion": "1.0.35",
+      "NewVersion": "1.0.36",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T06:23:19.696386",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/roadmap.md",
+      "OldVersion": "1.0.33",
+      "NewVersion": "1.0.34",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-29T06:23:19.753756",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-11-28T15:58:31.182181"
+  "last_updated": "2026-11-29T06:23:19.985519"
 }
