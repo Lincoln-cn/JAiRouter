@@ -44,11 +44,6 @@ import os
 import re
 import sys
 
-try:
-    import yaml
-except ImportError:  # pragma: no cover - CI 与本地都装了 pyyaml
-    yaml = None
-
 COMPOSE_REL = "docker-compose.monitoring.yml"
 OLD_COMPOSE_NAME = "docker-compose-monitoring.yml"
 LEGACY_PASSWORD = "jairouter2024"
@@ -101,48 +96,71 @@ def read_text(path):
         return handle.read()
 
 
+def parse_grafana_facts(text):
+    """零依赖解析 compose 里的 grafana 宿主端口与默认管理员密码（不依赖 pyyaml）。
+
+    返回 (host_port, admin_password, problems)。problems 非空即事实源不可用 ——
+    门闩宁可判红也不能「解析失败 = 没有不一致 = 通过」。
+    """
+    problems = []
+    grafana_indent = None
+    ports_indent = None
+    env_indent = None
+    host_port = None
+    admin_password = None
+
+    for raw in text.splitlines():
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+
+        if grafana_indent is None:
+            if stripped == "grafana:":
+                grafana_indent = indent
+            continue
+        if indent <= grafana_indent:
+            # 同级或更上级的键 ⇒ grafana 块结束
+            break
+
+        if stripped in ("ports:", "ports: []"):
+            ports_indent, env_indent = indent, None
+            continue
+        if stripped in ("environment:", "environment: []"):
+            env_indent, ports_indent = indent, None
+            continue
+
+        if ports_indent is not None and indent > ports_indent and stripped.startswith("-"):
+            match = re.search(r"""(\d+):(\d+)""", stripped)
+            if match and match.group(2) == "3000" and host_port is None:
+                host_port = int(match.group(1))
+            continue
+
+        if env_indent is not None and indent > env_indent:
+            match = re.match(r"""^-\s*GF_SECURITY_ADMIN_PASSWORD\s*=\s*(.+)$""", stripped)
+            if match:
+                value = match.group(1).strip().strip('"').strip("'")
+                default = re.match(r"^\$\{[A-Za-z0-9_]+:-(.*)\}$", value)
+                admin_password = default.group(1) if default else value
+
+    if grafana_indent is None:
+        problems.append("没有 grafana 服务")
+    else:
+        if host_port is None:
+            problems.append("grafana.ports 解析不出宿主端口")
+        if admin_password is None:
+            problems.append("environment 里没有 GF_SECURITY_ADMIN_PASSWORD")
+    return host_port, admin_password, problems
+
+
 def load_facts(root):
     """从事实源解析 Grafana 宿主端口与默认凭据；解析不出就抛 ValueError（反空转）。"""
     compose_path = os.path.join(root, COMPOSE_REL)
     if not os.path.isfile(compose_path):
         raise ValueError("事实源 %s 不存在" % COMPOSE_REL)
-    if yaml is None:
-        raise ValueError("缺少 pyyaml，无法解析 %s" % COMPOSE_REL)
-
-    try:
-        data = yaml.safe_load(read_text(compose_path)) or {}
-    except Exception as exc:  # noqa: BLE001 - 任何解析失败都算事实源坏掉
-        raise ValueError("解析 %s 失败: %s" % (COMPOSE_REL, exc))
-
-    services = data.get("services") or {}
-    grafana = services.get("grafana")
-    if not isinstance(grafana, dict):
-        raise ValueError("%s 里没有 grafana 服务" % COMPOSE_REL)
-
-    ports = grafana.get("ports") or []
-    host_port = None
-    for entry in ports:
-        # 形如 "3001:3000" 或 3001:3000（yaml 里不加引号会被解析成 int 的 key:value → str）
-        text = str(entry)
-        match = re.match(r"^(\d+):(\d+)$", text.strip())
-        if match:
-            host_port = int(match.group(1))
-            break
-    if host_port is None:
-        raise ValueError("%s 的 grafana.ports 解析不出宿主端口: %r" % (COMPOSE_REL, ports))
-
-    env = grafana.get("environment") or []
-    admin_password = None
-    for item in env:
-        text = str(item)
-        if text.startswith("GF_SECURITY_ADMIN_PASSWORD="):
-            value = text.split("=", 1)[1]
-            # ${GRAFANA_PASSWORD:-admin} 取 :- 之后的默认值
-            default = re.match(r"^\$\{[A-Za-z0-9_]+:-([^}]*)\}$", value)
-            admin_password = default.group(1) if default else value
-            break
-    if admin_password is None:
-        raise ValueError("%s 的 grafana.environment 里没有 GF_SECURITY_ADMIN_PASSWORD" % COMPOSE_REL)
+    host_port, admin_password, problems = parse_grafana_facts(read_text(compose_path))
+    if problems:
+        raise ValueError("%s: %s" % (COMPOSE_REL, "；".join(problems)))
 
     return {"host_port": host_port, "admin_password": admin_password}
 
