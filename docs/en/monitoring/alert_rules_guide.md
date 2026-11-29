@@ -435,7 +435,7 @@ This document details the Prometheus alert rules configuration for the JAiRouter
 
 - [Prometheus Alert Rules Documentation](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/)
 - [AlertManager Configuration Documentation](https://prometheus.io/docs/alerting/latest/configuration/)
-- [Grafana Dashboards](http://localhost:3000/d/jairouter-overview)
+- [Grafana Dashboards](http://localhost:3001/d/jairouter-overview)
 - [Prometheus Web Interface](http://localhost:9090/alerts)
 
 ## Contact Information

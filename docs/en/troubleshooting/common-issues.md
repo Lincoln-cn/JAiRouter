@@ -597,91 +597,102 @@ echo "=== Log Analysis Complete ==="
 ### Issue 17: JWT Token Persistence Not Working
 
 #### Symptoms
-- Tokens not being stored persistently
-- Token management APIs returning empty results
-- Blacklist not functioning properly
+- Token management APIs return empty results right after a restart
+- A revoked token is accepted again (the blacklist was not persisted)
+- The `security_audit` table and the token tables stay empty
 
 #### Diagnostic Steps
 ```bash
-# 1. Check JWT persistence configuration
-curl http://localhost:8080/actuator/configprops | grep jwt.persistence
+# The /actuator/** and /api/** endpoints below need a user with the ADMIN role.
+TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/jwt/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"<your admin password>"}' | jq -r .data.token)
 
-# 2. Check Redis connectivity (if using Redis storage)
-redis-cli -h localhost -p 6379 ping
+# 1. Persistence health (there is no /actuator/health/jwt-persistence component)
+curl -s -H "X-Jairouter-Token: $TOKEN" \
+  http://localhost:8080/actuator/jwt-persistence-health | jq
 
-# 3. Check token storage health
-curl http://localhost:8080/actuator/health/jwt-persistence
+# 2. What the store actually holds
+curl -s -H "X-Jairouter-Token: $TOKEN" \
+  "http://localhost:8080/api/auth/jwt/tokens?page=0&size=10" | jq '.data.totalElements'
 
-# 4. Check application logs for persistence errors
-tail -f logs/jairouter-debug.log | grep -i "jwt\|persistence\|redis"
+# 3. Redis connectivity (only matters when persistence.redis.enabled=true)
+redis-cli -h "${REDIS_HOST:-localhost}" -p "${REDIS_PORT:-6379}" ping
+
+# 4. Logs (the packaged file is jairouter-all.log, not jairouter-debug.log)
+tail -f logs/jairouter-all.log | grep -i "jwt\|persist"
 ```
+
+> `/actuator/configprops` is **not** exposed by default (`management.endpoints.web.exposure.include`
+> is `health,info,metrics,prometheus,jairouter-metrics,error-tracking`; only the `dev` profile opens `*`),
+> so do not use it to read these switches. Read `config/security/persistence-base.yml` instead.
 
 #### Solutions
 
-**Enable JWT Persistence**
+**Turn persistence on.** All keys below belong to `jairouter.security.jwt.persistence.*`; the first
+one is the master switch and defaults to `false`:
+
 ```yaml
 jairouter:
   security:
     jwt:
       persistence:
-        enabled: true
-        primary-storage: redis  # or memory
-        fallback-storage: memory
+        enabled: true          # master switch, default false
+        composite:
+          enabled: true        # Redis + store composite, default true
+        sync:
+          enabled: true        # keep both stores in sync, default true
+        startup-recovery:
+          enabled: true        # reload persisted tokens on boot, default true
+        redis:
+          enabled: true        # default false; also needs a reachable Redis
 ```
 
-**Check Redis Configuration**
+There is no `primary-storage` / `fallback-storage` key: the composite service writes Redis and the
+store together, reads Redis first, and falls back to the store. The store itself is JPA only —
+`store.type` accepts `jpa` or `h2`, and any other value (for example `file`) logs a warning and
+falls back to JPA.
+
+**Point Redis at the right host.** Connection settings live under `spring.data.redis.*` (the older
+`spring.redis.*` prefix is not bound by this project):
+
 ```yaml
 spring:
-  redis:
-    host: localhost
-    port: 6379
-    password: ${REDIS_PASSWORD:}
-    timeout: 5000ms
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      timeout: 5000ms
 ```
 
-**Verify Storage Health**
-```bash
-# Test Redis connectivity
-redis-cli -h localhost -p 6379 info replication
-
-# Check JWT keys in Redis
-redis-cli -h localhost -p 6379 keys "jwt:*"
-```
-
-### Issue 18: High Memory Usage with Token Storage
+### Issue 18: Token Storage Growing Without Bound
 
 #### Symptoms
-- Memory usage continuously increasing
-- OutOfMemoryError with token persistence enabled
-- Slow token operations
+- Memory or table size keeps growing while the number of active users is flat
+- Expired tokens are still returned by `/api/auth/jwt/tokens`
+- Cleanup runs never appear in the logs
 
 #### Diagnostic Steps
 ```bash
-# 1. Check token storage metrics
-curl http://localhost:8080/actuator/metrics/jairouter.jwt.tokens.active
+# 1. Cleanup statistics (also shows the last run)
+curl -s -H "X-Jairouter-Token: $TOKEN" \
+  http://localhost:8080/api/auth/jwt/cleanup/stats | jq
 
-# 2. Check memory usage
-curl http://localhost:8080/actuator/metrics/jvm.memory.used
+# 2. How many tokens are stored
+curl -s -H "X-Jairouter-Token: $TOKEN" \
+  "http://localhost:8080/api/auth/jwt/tokens?page=0&size=1" | jq '.data.totalElements'
 
-# 3. Check cleanup statistics
-curl http://localhost:8080/api/auth/jwt/blacklist/stats
+# 3. JVM side
+curl -s -H "X-Jairouter-Token: $TOKEN" \
+  http://localhost:8080/actuator/metrics/jvm.memory.used | jq '.measurements[0].value'
 ```
 
 #### Solutions
 
-**Configure Memory Limits**
-```yaml
-jairouter:
-  security:
-    jwt:
-      persistence:
-        memory:
-          max-tokens: 50000       # Limit memory storage
-          cleanup-threshold: 0.8  # Cleanup at 80%
-          lru-enabled: true       # Enable LRU eviction
-```
+**Tune the cleanup job.** All four keys below exist; there is no `memory.*` sub-tree:
 
-**Optimize Cleanup Schedule**
 ```yaml
 jairouter:
   security:
@@ -689,126 +700,118 @@ jairouter:
       persistence:
         cleanup:
           enabled: true
-          schedule: "0 */30 * * * ?"  # Every 30 minutes
-          retention-days: 7           # Shorter retention
-          batch-size: 2000           # Larger batches
+          schedule: "0 0 2 * * ?"   # daily at 02:00
+          retention-days: 30
+          batch-size: 1000
 ```
 
-**Manual Cleanup**
+**Clean up on demand.** The endpoint takes no request body — sending one has no effect:
+
 ```bash
-# Trigger manual cleanup
-curl -X POST http://localhost:8080/api/auth/jwt/cleanup \
-     -H "X-Jairouter-Token: admin_token" \
-     -H "Content-Type: application/json" \
-     -d '{"cleanupType": "ALL"}'
+curl -s -X POST -H "X-Jairouter-Token: $TOKEN" \
+  http://localhost:8080/api/auth/jwt/cleanup | jq
 ```
+
+Token storage is Redis plus JPA; there is no in-memory tier and therefore no
+`max-tokens` / `cleanup-threshold` / `lru-enabled` switch to tune.
 
 ### Issue 19: Redis Connection Failures
 
 #### Symptoms
-- JWT persistence falling back to memory
-- Redis connection timeout errors
-- Token operations failing intermittently
+- Warnings about Redis timeouts or refused connections in the logs
+- Token operations get slower, or silently fall back to the JPA store
+- `redis-cli ping` works but the application still reports errors
 
 #### Diagnostic Steps
 ```bash
-# 1. Check Redis server status
-redis-cli -h localhost -p 6379 info server
+# 1. Is Redis reachable at all?
+redis-cli -h "${REDIS_HOST:-localhost}" -p "${REDIS_PORT:-6379}" info server | head -5
 
-# 2. Test network connectivity
-telnet localhost 6379
+# 2. Which host/port did the application actually use?
+grep -i "redis" logs/jairouter-all.log | tail -20
 
-# 3. Check Redis logs
-tail -f /var/log/redis/redis-server.log
-
-# 4. Monitor connection pool
-curl http://localhost:8080/actuator/metrics/lettuce.command.completion
+# 3. Sanity check the JWT keys
+redis-cli keys "jwt:*"
 ```
 
 #### Solutions
 
-**Optimize Redis Configuration**
+**Check the shared Redis settings.** The project reads `spring.data.redis.*`;
+`spring.redis.*` and `spring.redis.lettuce.pool.*` are not bound:
+
 ```yaml
 spring:
-  redis:
-    lettuce:
-      pool:
-        max-active: 20
-        max-idle: 10
-        min-idle: 5
-        max-wait: 2000ms
-    timeout: 3000ms
-    connect-timeout: 2000ms
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 5000ms
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+          max-wait: -1ms
+        shutdown-timeout: 100ms
 ```
 
-**Configure Retry Logic**
+**There is no retry switch on the JWT side.** `jairouter.security.jwt.persistence.redis` only has
+`enabled`; timeouts come from `spring.data.redis.timeout`. Retry behaviour is whatever the client
+library does by default, not something this project configures.
+
+**If Redis is not available, turn the Redis store off instead of pointing it elsewhere:**
+
 ```yaml
 jairouter:
   security:
     jwt:
       persistence:
         redis:
-          retry-attempts: 3
-          connection-timeout: 3000
+          enabled: false   # keep the JPA store only
 ```
 
-**Enable Fallback Storage**
-```yaml
-jairouter:
-  security:
-    jwt:
-      persistence:
-        primary-storage: redis
-        fallback-storage: memory  # Automatic fallback
-```
-
-### Issue 20: Security Audit Log Issues
+### Issue 20: Security Audit Events Not Recorded
 
 #### Symptoms
-- Audit logs not being generated
-- Missing security events in logs
-- Audit log files growing too large
+- No rows in the `security_audit` table after a login or a failed API key check
+- No `logs/security-audit.log` file anywhere
+- The extended audit endpoints return empty pages
 
 #### Diagnostic Steps
 ```bash
-# 1. Check audit configuration
-curl http://localhost:8080/actuator/configprops | grep security.audit
+# 1. Is auditing enabled? (jairouter.security.audit.enabled, default true)
+grep -n "audit:" -A4 src/main/resources/config/security/persistence-base.yml
 
-# 2. Check audit log files
-ls -la logs/security-audit.log*
+# 2. Query what has been written (the extended controller is enabled by default)
+curl -s -H "X-Jairouter-Token: $TOKEN" \
+  "http://localhost:8080/api/security/audit/extended/security-events?page=0&size=10" | jq
 
-# 3. Test audit event generation
-curl -X POST http://localhost:8080/api/auth/jwt/login \
-     -H "Content-Type: application/json" \
-     -d '{"username":"test","password":"test"}'
-
-# 4. Check for audit errors
-grep -i "audit\|security" logs/jairouter-error.log
+# 3. Extended statistics
+curl -s -H "X-Jairouter-Token: $TOKEN" \
+  http://localhost:8080/api/security/audit/extended/statistics/extended | jq
 ```
 
 #### Solutions
 
-**Enable Security Auditing**
+**Turn auditing on and keep the retention window:**
+
 ```yaml
 jairouter:
   security:
     audit:
-      enabled: true
+      enabled: true       # default true
+      retentionDays: 30   # cleanup window for stored events
 ```
 
-**Configure Log Rotation**
-```yaml
-jairouter:
-  security:
-    audit:
-```
+Audit events are written to the database (table `security_audit`), **not** to a log file:
+`logback-audit.xml` is not referenced by `logback-spring.xml`, so `logs/security-audit.log` is never
+produced. If you need them on disk as well, add your own appender to `logback-spring.xml` — there is
+no `jairouter.security.audit.file` switch to turn one on.
 
-**Optimize Audit Performance**
-```yaml
-jairouter:
-  security:
-    audit:
-```
+**Audit log rotation is a Logback concern, not a configuration key.** The packaged
+`logback-spring.xml` already rotates `jairouter-all.log` / `jairouter-error.log` /
+`jairouter-structured.log`; edit that file rather than looking for
+`logging.logback.rollingpolicy.*`, which does not affect a custom XML configuration.
 
 ## Getting Help
 

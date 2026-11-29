@@ -302,7 +302,7 @@ class DocumentSyncChecker {
         $composeFiles = @(
             "docker-compose.yml",
             "docker-compose.dev.yml",
-            "docker-compose-monitoring.yml"
+            "docker-compose.monitoring.yml"
         )
         
         foreach ($composeFile in $composeFiles) {

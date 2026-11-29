@@ -12,6 +12,9 @@ on:
       # 而路径过滤原先不含该目录 ⇒ **改这些脚本不会触发本 workflow**
       # （与 #357 在 docs-version-management.yml 修掉的是同一类缺口）。
       - 'scripts/docs/**'
+      # 监控栈事实对账（#1272）的事实源与复述点。
+      - 'scripts/monitoring/**'
+      - 'docker-compose.monitoring.yml'
   push:
     branches: [ main, master ]
     paths: 
@@ -23,6 +26,9 @@ on:
       # 而路径过滤原先不含该目录 ⇒ **改这些脚本不会触发本 workflow**
       # （与 #357 在 docs-version-management.yml 修掉的是同一类缺口）。
       - 'scripts/docs/**'
+      # 监控栈事实对账（#1272）的事实源与复述点。
+      - 'scripts/monitoring/**'
+      - 'docker-compose.monitoring.yml'
 
 permissions:
   contents: read
@@ -125,6 +131,16 @@ jobs:
       run: |
         echo "🔍 对账 modular-config 的导入清单、application-config 的模块清单与真实配置树..."
         python3 scripts/docs/check-config-imports.py --project-root . --fail-on-error
+
+    - name: 自测监控栈事实对账脚本
+      run: |
+        echo "🧪 运行监控栈事实对账自测（宿主端口/默认密码解析 / 五类不一致 / changelog 与 Vite 豁免 / 反空转）..."
+        python3 scripts/docs/test_check_monitoring_facts.py
+
+    - name: 检查监控栈事实与仓库现状对账
+      run: |
+        echo "🔍 对账 docker-compose.monitoring.yml 与 docs/、scripts/ 里的复述点（#1272）..."
+        python3 scripts/docs/check-monitoring-facts.py --project-root . --fail-on-error
     
     - name: 上传链接检查报告
       uses: actions/upload-artifact@v4

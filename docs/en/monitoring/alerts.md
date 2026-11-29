@@ -499,7 +499,7 @@ receivers:
         actions:
           - type: button
             text: 'View Grafana'
-            url: 'http://localhost:3000'
+            url: 'http://localhost:3001'
           - type: button
             text: 'View Prometheus'
             url: 'http://localhost:9090'

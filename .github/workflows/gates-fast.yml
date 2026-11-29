@@ -32,6 +32,11 @@ on:
       - 'mkdocs.yml'
       # 检查器自身：改脚本必须能验证脚本（与 docs-quality.yml 补 scripts/docs/** 是同一口径）。
       - 'scripts/docs/**'
+      # 监控栈事实对账（#1272）：事实源是 docker-compose.monitoring.yml，复述点在
+      # scripts/monitoring/**（一键部署脚本的 -f 参数）。只改这两处同样会改变对账结果，
+      # 而此前它们都不在任何文档门闩的触发面内。
+      - 'scripts/monitoring/**'
+      - 'docker-compose.monitoring.yml'
       # 审计探测器（scripts/audit/**）的自测已接进本 workflow（#500）。
       # 缺这条时，"改探测器"的 PR 反而不会触发它的门闩 —— 正是最该生效的时刻。
       - 'scripts/audit/**'
@@ -54,6 +59,11 @@ on:
       - 'docs/**'
       - 'mkdocs.yml'
       - 'scripts/docs/**'
+      # 监控栈事实对账（#1272）：事实源是 docker-compose.monitoring.yml，复述点在
+      # scripts/monitoring/**（一键部署脚本的 -f 参数）。只改这两处同样会改变对账结果，
+      # 而此前它们都不在任何文档门闩的触发面内。
+      - 'scripts/monitoring/**'
+      - 'docker-compose.monitoring.yml'
       # 审计探测器（scripts/audit/**）的自测已接进本 workflow（#500）。
       # 缺这条时，"改探测器"的 PR 反而不会触发它的门闩 —— 正是最该生效的时刻。
       - 'scripts/audit/**'
@@ -199,9 +209,11 @@ jobs:
       run: |
         # 说明：本步骤是**占位**，为后续新增的快闸脚本预留接线位置。
         # 列表里的脚本若尚未落地，只打印跳过信息、不报错；落地后自动生效（无需再改 workflow 结构）。
-        # 现有项：check-capability-claims.py（路线图能力清单 ↔ 代码三类能力双向对账，已落地）。
+        # 现有项：check-capability-claims.py（路线图能力清单 ↔ 代码三类能力双向对账，已落地）；
+        #         check-monitoring-facts.py（监控栈 compose 事实 ↔ docs/scripts 复述点，已落地，见 #1272）。
         for entry in \
           "scripts/docs/check-capability-claims.py:--fail-on-error" \
+          "scripts/docs/check-monitoring-facts.py:--project-root . --fail-on-error" \
           ; do
           script="${entry%%:*}"
           args="${entry#*:}"

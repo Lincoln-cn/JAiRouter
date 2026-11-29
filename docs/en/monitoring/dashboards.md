@@ -25,9 +25,9 @@ This guide provides detailed instructions on how to use JAiRouter's Grafana dash
    ```
 
 2. **Access the Interface**
-   - URL: http://localhost:3000
+   - URL: http://localhost:3001
    - Username: admin
-   - Password: jairouter2024
+   - Password: admin
 
 3. **Verify Data Sources**
    - Navigate to Configuration → Data Sources

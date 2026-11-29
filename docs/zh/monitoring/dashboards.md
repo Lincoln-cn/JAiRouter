@@ -25,9 +25,9 @@
    ```
 
 2. **访问界面**
-   - URL: http://localhost:3000
+   - URL: http://localhost:3001
    - 用户名: admin
-   - 密码: jairouter2024
+   - 密码: admin
 
 3. **验证数据源**
    - 导航到 Configuration → Data Sources

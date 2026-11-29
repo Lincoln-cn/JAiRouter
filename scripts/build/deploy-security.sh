@@ -374,7 +374,7 @@ main() {
         
         if [[ "$enable_monitoring" == "true" ]]; then
             log_info "  - Prometheus: http://localhost:9090"
-            log_info "  - Grafana: http://localhost:3000 (admin/admin)"
+            log_info "  - Grafana: http://localhost:3001 (admin/admin)"
         fi
         
         log_info ""

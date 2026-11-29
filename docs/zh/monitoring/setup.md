@@ -23,7 +23,7 @@
 ### 网络端口
 - **JAiRouter**: 8080 (应用端口), 8081 (管理端口)
 - **Prometheus**: 9090
-- **Grafana**: 3000
+- **Grafana**: 3001
 - **AlertManager**: 9093
 
 ## 快速部署
@@ -61,7 +61,7 @@ mkdir -p monitoring/data/{prometheus,grafana,alertmanager}
 #### 2. 启动监控栈
 ```bash
 # 启动完整监控栈
-docker-compose -f docker-compose-monitoring.yml up -d
+docker-compose -f docker-compose.monitoring.yml up -d
 
 # 或者使用 Make 命令
 make compose-up-monitoring
@@ -70,10 +70,10 @@ make compose-up-monitoring
 #### 3. 验证服务状态
 ```bash
 # 检查服务状态
-docker-compose -f docker-compose-monitoring.yml ps
+docker-compose -f docker-compose.monitoring.yml ps
 
 # 检查服务日志
-docker-compose -f docker-compose-monitoring.yml logs
+docker-compose -f docker-compose.monitoring.yml logs
 ```
 
 ## 基础配置
@@ -196,7 +196,7 @@ providers:
 
 ### 完整监控栈配置
 
-创建 `docker-compose-monitoring.yml`：
+创建 `docker-compose.monitoring.yml`：
 
 ```yaml
 version: '3.8'
@@ -243,9 +243,9 @@ services:
   grafana:
     image: grafana/grafana:latest
     ports:
-      - "3000:3000"
+      - "3001:3000"
     environment:
-      - GF_SECURITY_ADMIN_PASSWORD=jairouter2024
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
       - GF_USERS_ALLOW_SIGN_UP=false
       - GF_INSTALL_PLUGINS=grafana-piechart-panel
     volumes:
@@ -287,7 +287,7 @@ networks:
 
 ```bash
 # 检查所有服务状态
-docker-compose -f docker-compose-monitoring.yml ps
+docker-compose -f docker-compose.monitoring.yml ps
 
 # 检查 JAiRouter 健康状态
 curl http://localhost:8080/actuator/health
@@ -322,8 +322,8 @@ curl http://localhost:8080/actuator/metrics/jairouter.requests.total
 
 ### 3. 验证 Grafana 仪表板
 
-1. 访问 http://localhost:3000
-2. 使用 admin/jairouter2024 登录
+1. 访问 http://localhost:3001
+2. 使用 admin/admin 登录
 3. 检查数据源连接状态
 4. 验证仪表板是否正常显示数据
 
@@ -536,10 +536,10 @@ docker cp grafana:/tmp/grafana-backup.tar.gz ./grafana-backup-$(date +%Y%m%d).ta
 
 ```bash
 # 拉取最新镜像
-docker-compose -f docker-compose-monitoring.yml pull
+docker-compose -f docker-compose.monitoring.yml pull
 
 # 重启服务
-docker-compose -f docker-compose-monitoring.yml up -d
+docker-compose -f docker-compose.monitoring.yml up -d
 ```
 
 ### 清理旧数据

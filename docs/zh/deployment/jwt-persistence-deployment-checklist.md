@@ -129,13 +129,13 @@ curl -H "X-Jairouter-Token: <token>" \
 
 ```bash
 # 启动监控栈
-docker-compose -f docker-compose-monitoring.yml up -d
+docker-compose -f docker-compose.monitoring.yml up -d
 
 # 验证 Prometheus
 curl http://localhost:9090/api/v1/targets
 
 # 验证 Grafana
-curl http://localhost:3000/api/health
+curl http://localhost:3001/api/health
 ```
 
 ## 部署后验证
@@ -399,7 +399,7 @@ JWT 持久化部署相关问题：
 | 8080 | JAiRouter | 主应用端口 |
 | 6379 | Redis | Redis 服务器端口 |
 | 9090 | Prometheus | 监控指标 |
-| 3000 | Grafana | 监控仪表板 |
+| 3001 | Grafana | 监控仪表板 |
 | 9093 | AlertManager | 告警管理 |
 | 9121 | Redis Exporter | Redis 指标 |
 

@@ -539,7 +539,7 @@ receivers:
         actions:
           - type: button
             text: '查看 Grafana'
-            url: 'http://localhost:3000'
+            url: 'http://localhost:3001'
           - type: button
             text: '查看 Prometheus'
             url: 'http://localhost:9090'

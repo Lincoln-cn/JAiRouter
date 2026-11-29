@@ -605,7 +605,7 @@ services:
     image: registry.cn-hangzhou.aliyuncs.com/acs/grafana:latest
     container_name: grafana-china
     ports:
-      - "3000:3000"
+      - "3001:3000"
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=admin
       - GF_INSTALL_PLUGINS=grafana-piechart-panel,grafana-worldmap-panel
@@ -912,7 +912,7 @@ function Test-Deployment {
             
             if ($Monitoring) {
                 Write-Host "  Prometheus: http://localhost:9090" -ForegroundColor White
-                Write-Host "  Grafana: http://localhost:3000 (admin/admin)" -ForegroundColor White
+                Write-Host "  Grafana: http://localhost:3001 (admin/admin)" -ForegroundColor White
             }
         }
     } catch {

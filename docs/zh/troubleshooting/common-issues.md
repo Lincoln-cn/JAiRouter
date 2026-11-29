@@ -567,6 +567,222 @@ grep -i "connection\|refused\|timeout" $LOG_FILE | tail -5
 echo "=== 日志分析完成 ==="
 ```
 
+## JWT 令牌持久化问题
+
+### 问题 17: JWT 令牌持久化不生效
+
+#### 症状
+- 重启后令牌管理接口返回空列表
+- 已吊销的令牌又能用（黑名单没落盘）
+- `security_audit` 表与令牌表一直是空的
+
+#### 诊断步骤
+```bash
+# 下面用到的 /actuator/** 与 /api/** 接口都需要 ADMIN 角色
+TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/jwt/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"<你的管理员密码>"}' | jq -r .data.token)
+
+# 1. 持久化健康状态（不存在 /actuator/health/jwt-persistence 这个组件）
+curl -s -H "X-Jairouter-Token: $TOKEN" \
+  http://localhost:8080/actuator/jwt-persistence-health | jq
+
+# 2. 存储里到底有什么
+curl -s -H "X-Jairouter-Token: $TOKEN" \
+  "http://localhost:8080/api/auth/jwt/tokens?page=0&size=10" | jq '.data.totalElements'
+
+# 3. Redis 连通性（只在 persistence.redis.enabled=true 时有意义）
+redis-cli -h "${REDIS_HOST:-localhost}" -p "${REDIS_PORT:-6379}" ping
+
+# 4. 日志（随包日志文件名是 jairouter-all.log，不是 jairouter-debug.log）
+tail -f logs/jairouter-all.log | grep -i "jwt\|persist"
+```
+
+> `/actuator/configprops` **默认不暴露**（`management.endpoints.web.exposure.include` 为
+> `health,info,metrics,prometheus,jairouter-metrics,error-tracking`，只有 `dev` profile 开了 `*`），
+> 别用它读这些开关。直接看 `config/security/persistence-base.yml`。
+
+#### 解决方案
+
+**打开持久化。** 下面的键都属于 `jairouter.security.jwt.persistence.*`，第一个是总开关，默认 `false`：
+
+```yaml
+jairouter:
+  security:
+    jwt:
+      persistence:
+        enabled: true          # 总开关，默认 false
+        composite:
+          enabled: true        # Redis + 存储的复合策略，默认 true
+        sync:
+          enabled: true        # 双向同步，默认 true
+        startup-recovery:
+          enabled: true        # 启动时恢复已持久化的令牌，默认 true
+        redis:
+          enabled: true        # 默认 false；还需要一个可达的 Redis
+```
+
+没有 `primary-storage` / `fallback-storage` 这两个键：复合实现是「同时写 Redis 与存储、读时先
+Redis 再回落存储」。存储侧只有 JPA 一种实现 —— `store.type` 只接受 `jpa` 或 `h2`，写别的值
+（例如 `file`）会打一条警告并回退到 JPA。
+
+**让 Redis 指向正确的地址。** 连接信息在 `spring.data.redis.*` 下（旧前缀 `spring.redis.*`
+本项目不绑定）：
+
+```yaml
+spring:
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      timeout: 5000ms
+```
+
+### 问题 18: 令牌存储无限增长
+
+#### 症状
+- 活跃用户数没变，内存或表体积却持续增长
+- 过期令牌仍能被 `/api/auth/jwt/tokens` 查出来
+- 日志里看不到清理任务执行
+
+#### 诊断步骤
+```bash
+# 1. 清理统计（含最后一次执行时间）
+curl -s -H "X-Jairouter-Token: $TOKEN" \
+  http://localhost:8080/api/auth/jwt/cleanup/stats | jq
+
+# 2. 当前存了多少令牌
+curl -s -H "X-Jairouter-Token: $TOKEN" \
+  "http://localhost:8080/api/auth/jwt/tokens?page=0&size=1" | jq '.data.totalElements'
+
+# 3. JVM 侧
+curl -s -H "X-Jairouter-Token: $TOKEN" \
+  http://localhost:8080/actuator/metrics/jvm.memory.used | jq '.measurements[0].value'
+```
+
+#### 解决方案
+
+**调整清理任务。** 下面四个键都真实存在，没有 `memory.*` 子树：
+
+```yaml
+jairouter:
+  security:
+    jwt:
+      persistence:
+        cleanup:
+          enabled: true
+          schedule: "0 0 2 * * ?"   # 每天 02:00
+          retention-days: 30
+          batch-size: 1000
+```
+
+**需要立即清理时手动触发。** 该接口不读请求体，带 body 没有作用：
+
+```bash
+curl -s -X POST -H "X-Jairouter-Token: $TOKEN" \
+  http://localhost:8080/api/auth/jwt/cleanup | jq
+```
+
+令牌存储是「Redis + JPA」，没有内存层，因此也没有
+`max-tokens` / `cleanup-threshold` / `lru-enabled` 这类开关可调。
+
+### 问题 19: Redis 连接失败
+
+#### 症状
+- 日志里出现 Redis 超时或连接被拒
+- 令牌操作变慢，或者静默回落到 JPA 存储
+- `redis-cli ping` 正常，但应用仍报错
+
+#### 诊断步骤
+```bash
+# 1. Redis 本身是否可达
+redis-cli -h "${REDIS_HOST:-localhost}" -p "${REDIS_PORT:-6379}" info server | head -5
+
+# 2. 应用实际用的是哪个地址/端口
+grep -i "redis" logs/jairouter-all.log | tail -20
+
+# 3. 核对 JWT 相关键
+redis-cli keys "jwt:*"
+```
+
+#### 解决方案
+
+**检查共享的 Redis 配置。** 本项目读 `spring.data.redis.*`；`spring.redis.*` 与
+`spring.redis.lettuce.pool.*` 都不会被绑定：
+
+```yaml
+spring:
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 5000ms
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+          max-wait: -1ms
+        shutdown-timeout: 100ms
+```
+
+**JWT 侧没有重试开关。** `jairouter.security.jwt.persistence.redis` 下只有 `enabled`；超时来自
+`spring.data.redis.timeout`。重试行为取决于客户端库的默认策略，本项目没有提供对应配置项。
+
+**Redis 不可用时，关掉 Redis 存储，而不是把它指向别处：**
+
+```yaml
+jairouter:
+  security:
+    jwt:
+      persistence:
+        redis:
+          enabled: false   # 只保留 JPA 存储
+```
+
+### 问题 20: 安全审计事件没有落库
+
+#### 症状
+- 登录成功或 API Key 校验失败后，`security_audit` 表里没有新行
+- 全环境找不到 `logs/security-audit.log`
+- 扩展审计接口返回空页
+
+#### 诊断步骤
+```bash
+# 1. 审计是否开启（jairouter.security.audit.enabled，默认 true）
+grep -n "audit:" -A4 src/main/resources/config/security/persistence-base.yml
+
+# 2. 查已经写入的事件（扩展审计控制器默认启用）
+curl -s -H "X-Jairouter-Token: $TOKEN" \
+  "http://localhost:8080/api/security/audit/extended/security-events?page=0&size=10" | jq
+
+# 3. 扩展统计
+curl -s -H "X-Jairouter-Token: $TOKEN" \
+  http://localhost:8080/api/security/audit/extended/statistics/extended | jq
+```
+
+#### 解决方案
+
+**打开审计并保留留存窗口：**
+
+```yaml
+jairouter:
+  security:
+    audit:
+      enabled: true       # 默认 true
+      retentionDays: 30   # 已存事件的清理窗口
+```
+
+审计事件写入数据库（表 `security_audit`），**不写日志文件**：`logback-audit.xml` 没有被
+`logback-spring.xml` 引用，所以 `logs/security-audit.log` 永远不会产生。若还需要落盘，请在
+`logback-spring.xml` 里自己加 appender —— 不存在 `jairouter.security.audit.file` 这类开关。
+
+**审计日志轮转属于 Logback 的事，不是配置键。** 随包的 `logback-spring.xml` 已经为
+`jairouter-all.log` / `jairouter-error.log` / `jairouter-structured.log` 配好了轮转；要改就改这个
+文件，别去找 `logging.logback.rollingpolicy.*`，它对自定义 XML 不生效。
+
 ## 获得帮助
 
 如果以上解决方案无法解决您的问题，请：
