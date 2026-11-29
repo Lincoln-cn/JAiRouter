@@ -104,6 +104,7 @@ public class ApiKeyPersistenceService {
         }
         try {
             final List<Object> merged = new ArrayList<>();
+            ApiKey storedEntry = null;
             final Map<String, Object> stored = storeManager.getConfig(API_KEYS_STORE_KEY);
             final Object storedKeys = stored == null ? null : stored.get(STORE_API_KEYS);
             if (storedKeys instanceof List<?> list) {
@@ -111,12 +112,28 @@ public class ApiKeyPersistenceService {
                     final ApiKey existing = item instanceof ApiKey apiKey
                             ? apiKey
                             : objectMapper.convertValue(item, ApiKey.class);
-                    if (existing != null && !keyHash.equals(existing.getKeyHash())) {
+                    if (existing == null) {
+                        continue;
+                    }
+                    if (keyHash.equals(existing.getKeyHash())) {
+                        storedEntry = existing;
+                    } else {
                         merged.add(existing);
                     }
                 }
             }
-            merged.add(current);
+            if (storedEntry == null) {
+                // #1257：存储里已经没有这条 Key（兄弟副本删除生效了），这里必须**不写回** ——
+                // 否则等于用本副本的旧快照把被删的 Key 复活。
+                log.debug("跳过用量写回：存储中已不存在该 Key，keyHash={}", keyHash);
+                return;
+            }
+            // #1257：配置字段（enabled / description / permissions / expiresAt …）一律以存储为准，
+            // 本副本缓存只是读快照；只把「用量」这一项合并进去。
+            if (current.getUsage() != null) {
+                storedEntry.setUsage(current.getUsage());
+            }
+            merged.add(storedEntry);
             final Map<String, Object> config = new HashMap<>();
             config.put(STORE_API_KEYS, merged);
             storeManager.saveConfig(API_KEYS_STORE_KEY, config);

@@ -19,9 +19,11 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -58,7 +60,9 @@ class ApiKeyPersistenceSingleKeySaveTest {
     void onlyTargetKeyIsOverwritten() {
         final Map<String, Object> storedConfig = new HashMap<>();
         storedConfig.put(ApiKeyPersistenceService.STORE_API_KEYS,
-                new ArrayList<>(List.of(apiKeyAsStoredMap("hash-b", "key-b", 5L))));
+                new ArrayList<>(List.of(
+                        apiKeyAsStoredMap("hash-a", "key-a", 10L),
+                        apiKeyAsStoredMap("hash-b", "key-b", 5L))));
         when(storeManager.getConfig(DEFAULT_STORE_KEY)).thenReturn(storedConfig);
 
         final Map<String, ApiKey> cache = new ConcurrentHashMap<>();
@@ -75,6 +79,82 @@ class ApiKeyPersistenceSingleKeySaveTest {
         assertEquals(42L, tokensOf(saved, "hash-a"), "目标 Key 用内存里的最新值");
         assertEquals(5L, tokensOf(saved, "hash-b"),
                 "非目标 Key 必须沿用存储版本，不能被本副本的陈旧快照覆盖");
+    }
+
+    @Test
+    @DisplayName("PST-1257-001 存储里的 enabled=false 不会被本副本缓存的 enabled=true 覆盖")
+    void storedDisabledStateWins() {
+        final Map<String, Object> storedConfig = new HashMap<>();
+        storedConfig.put(ApiKeyPersistenceService.STORE_API_KEYS,
+                new ArrayList<>(List.of(apiKeyAsStoredMap("hash-a", "key-a", 10L, false, null))));
+        when(storeManager.getConfig(DEFAULT_STORE_KEY)).thenReturn(storedConfig);
+
+        final Map<String, ApiKey> cache = new ConcurrentHashMap<>();
+        final ApiKey cached = apiKey("key-a", "hash-a", 42L);
+        cached.setEnabled(true);
+        cache.put("hash-a", cached);
+
+        service.saveSingleApiKey(cache, "hash-a");
+
+        final List<?> saved = captureSaved();
+        final ApiKey persisted = toApiKey(saved.get(0));
+        assertFalse(persisted.isEnabled(),
+                "配置字段以存储为准：兄弟副本的禁用不能被本副本缓存的启用视图覆盖回来");
+        assertEquals(42L, tokenSumOf(persisted), "用量仍应更新");
+    }
+
+    @Test
+    @DisplayName("PST-1257-002 存储里已无该 Key 时不写回（避免被删的 Key 复活）")
+    void missingStoredEntryIsNotWrittenBack() {
+        final Map<String, Object> storedConfig = new HashMap<>();
+        storedConfig.put(ApiKeyPersistenceService.STORE_API_KEYS,
+                new ArrayList<>(List.of(apiKeyAsStoredMap("hash-b", "key-b", 5L))));
+        when(storeManager.getConfig(DEFAULT_STORE_KEY)).thenReturn(storedConfig);
+
+        final Map<String, ApiKey> cache = new ConcurrentHashMap<>();
+        cache.put("hash-a", apiKey("key-a", "hash-a", 42L));
+
+        service.saveSingleApiKey(cache, "hash-a");
+
+        verify(storeManager, never()).saveConfig(eq(DEFAULT_STORE_KEY), any());
+    }
+
+    @Test
+    @DisplayName("PST-1257-003 描述等配置字段以存储为准，用量取缓存")
+    void storedConfigurationFieldsWin() {
+        final Map<String, Object> storedConfig = new HashMap<>();
+        storedConfig.put(ApiKeyPersistenceService.STORE_API_KEYS,
+                new ArrayList<>(List.of(apiKeyAsStoredMap("hash-a", "key-a", 10L, true, "storage-side"))));
+        when(storeManager.getConfig(DEFAULT_STORE_KEY)).thenReturn(storedConfig);
+
+        final ApiKey cached = apiKey("key-a", "hash-a", 42L);
+        cached.setDescription("cache-side");
+        final Map<String, ApiKey> cache = new ConcurrentHashMap<>();
+        cache.put("hash-a", cached);
+
+        service.saveSingleApiKey(cache, "hash-a");
+
+        final ApiKey persisted = toApiKey(captureSaved().get(0));
+        assertEquals("storage-side", persisted.getDescription(), "描述以存储为准");
+        assertEquals(42L, tokenSumOf(persisted), "用量取本副本最新值");
+    }
+
+    private List<?> captureSaved() {
+        final ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(storeManager).saveConfig(eq(DEFAULT_STORE_KEY), captor.capture());
+        return (List<?>) captor.getValue().get(ApiKeyPersistenceService.STORE_API_KEYS);
+    }
+
+    private static ApiKey toApiKey(final Object item) {
+        return item instanceof ApiKey ak
+                ? ak
+                : org.unreal.modelrouter.common.util.JacksonHelper.createNewObjectMapper()
+                        .convertValue(item, ApiKey.class);
+    }
+
+    private static long tokenSumOf(final ApiKey apiKey) {
+        return apiKey.getUsage().getDailyTokenUsage()
+                .values().stream().mapToLong(Long::longValue).sum();
     }
 
     private static long tokensOf(final List<?> saved, final String keyHash) {
@@ -105,6 +185,17 @@ class ApiKeyPersistenceSingleKeySaveTest {
         map.put("keyId", keyId);
         map.put("keyHash", keyHash);
         map.put("usage", Map.of("dailyTokenUsage", Map.of("2026-01-01", tokens)));
+        return map;
+    }
+
+    private static Map<String, Object> apiKeyAsStoredMap(final String keyHash, final String keyId,
+                                                         final long tokens, final boolean enabled,
+                                                         final String description) {
+        final Map<String, Object> map = apiKeyAsStoredMap(keyHash, keyId, tokens);
+        map.put("enabled", enabled);
+        if (description != null) {
+            map.put("description", description);
+        }
         return map;
     }
 }
