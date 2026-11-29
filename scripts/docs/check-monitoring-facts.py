@@ -203,8 +203,8 @@ def scan(root, facts):
             if LEGACY_PASSWORD in line:
                 problems.append(
                     (rel, lineno, "GRAFANA_PASSWORD",
-                     "写死 %s，但 %s 的默认密码是 %s"
-                     % (LEGACY_PASSWORD, COMPOSE_REL, facts["admin_password"]))
+                     "写死了一个仓库配置里不存在的 Grafana 管理员密码，"
+                     "应以 %s 的 GF_SECURITY_ADMIN_PASSWORD 默认值为准" % COMPOSE_REL)
                 )
 
             # 判据 2a：Grafana 访问地址（同一行既提到 Grafana 又给出 localhost:PORT）
@@ -256,8 +256,9 @@ def main(argv=None):
         print("总计：无法对账（事实源解析失败即判红，避免“解析失败=通过”）")
         return 1
 
-    print("事实源 %s：Grafana 宿主端口 %d，默认密码 %s"
-          % (COMPOSE_REL, facts["host_port"], facts["admin_password"]))
+    # 只报端口，不回显密码值：凭据不是对账结论的一部分，日志里也不需要它
+    print("事实源 %s：Grafana 宿主端口 %d，默认凭据已从 compose 解析"
+          % (COMPOSE_REL, facts["host_port"]))
 
     problems, scanned, legacy_hits = scan(root, facts)
 
