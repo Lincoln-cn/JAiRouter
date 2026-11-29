@@ -93,7 +93,7 @@ check_rules:
       - "Dockerfile.china"
       - "docker-compose.yml"
       - "docker-compose.dev.yml"
-      - "docker-compose-monitoring.yml"
+      - "docker-compose.monitoring.yml"
     
     # 端口配置检查
     port_configs:

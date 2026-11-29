@@ -23,7 +23,7 @@ This document describes how to set up and configure the monitoring features of J
 ### Network Ports
 - **JAiRouter**: 8080 (application port), 8081 (management port)
 - **Prometheus**: 9090
-- **Grafana**: 3000
+- **Grafana**: 3001
 - **AlertManager**: 9093
 
 ## Quick Deployment
@@ -61,7 +61,7 @@ mkdir -p monitoring/data/{prometheus,grafana,alertmanager}
 #### 2. Start monitoring stack
 ```bash
 # Start complete monitoring stack
-docker-compose -f docker-compose-monitoring.yml up -d
+docker-compose -f docker-compose.monitoring.yml up -d
 
 # Or use Make command
 make compose-up-monitoring
@@ -70,10 +70,10 @@ make compose-up-monitoring
 #### 3. Verify service status
 ```bash
 # Check service status
-docker-compose -f docker-compose-monitoring.yml ps
+docker-compose -f docker-compose.monitoring.yml ps
 
 # Check service logs
-docker-compose -f docker-compose-monitoring.yml logs
+docker-compose -f docker-compose.monitoring.yml logs
 ```
 
 ## Basic Configuration
@@ -196,7 +196,7 @@ providers:
 
 ### Complete Monitoring Stack Configuration
 
-Create `docker-compose-monitoring.yml`:
+Create `docker-compose.monitoring.yml`:
 
 ```yaml
 version: '3.8'
@@ -243,9 +243,9 @@ services:
   grafana:
     image: grafana/grafana:latest
     ports:
-      - "3000:3000"
+      - "3001:3000"
     environment:
-      - GF_SECURITY_ADMIN_PASSWORD=jairouter2024
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
       - GF_USERS_ALLOW_SIGN_UP=false
       - GF_INSTALL_PLUGINS=grafana-piechart-panel
     volumes:
@@ -287,7 +287,7 @@ networks:
 
 ```bash
 # Check all service status
-docker-compose -f docker-compose-monitoring.yml ps
+docker-compose -f docker-compose.monitoring.yml ps
 
 # Check JAiRouter health status
 curl http://localhost:8080/actuator/health
@@ -324,8 +324,8 @@ curl http://localhost:8080/actuator/metrics/jairouter.requests.total
 
 ### 3. Verify Grafana Dashboard
 
-1. Visit http://localhost:3000
-2. Log in with admin/jairouter2024
+1. Visit http://localhost:3001
+2. Log in with admin/admin
 3. Check data source connection status
 4. Verify dashboard displays data correctly
 
@@ -538,10 +538,10 @@ docker cp grafana:/tmp/grafana-backup.tar.gz ./grafana-backup-$(date +%Y%m%d).ta
 
 ```bash
 # Pull latest images
-docker-compose -f docker-compose-monitoring.yml pull
+docker-compose -f docker-compose.monitoring.yml pull
 
 # Restart services
-docker-compose -f docker-compose-monitoring.yml up -d
+docker-compose -f docker-compose.monitoring.yml up -d
 ```
 
 ### Clean Up Old Data

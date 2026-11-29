@@ -130,13 +130,13 @@ curl -H "X-Jairouter-Token: <token>" \
 
 ```bash
 # Start monitoring stack
-docker-compose -f docker-compose-monitoring.yml up -d
+docker-compose -f docker-compose.monitoring.yml up -d
 
 # Verify Prometheus
 curl http://localhost:9090/api/v1/targets
 
 # Verify Grafana
-curl http://localhost:3000/api/health
+curl http://localhost:3001/api/health
 ```
 
 ## Post-Deployment Verification
@@ -402,7 +402,7 @@ For issues or questions regarding JWT persistence deployment:
 | 8080 | JAiRouter | Main application port |
 | 6379 | Redis | Redis server port |
 | 9090 | Prometheus | Monitoring metrics |
-| 3000 | Grafana | Monitoring dashboard |
+| 3001 | Grafana | Monitoring dashboard |
 | 9093 | AlertManager | Alert management |
 | 9121 | Redis Exporter | Redis metrics |
 

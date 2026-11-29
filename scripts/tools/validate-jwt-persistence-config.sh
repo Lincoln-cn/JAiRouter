@@ -245,10 +245,10 @@ Deployment:
 □ Wait for Redis to be healthy
 □ Start JAiRouter: docker-compose up -d jairouter
 □ Verify application health: curl http://localhost:8080/actuator/health
-□ Verify JWT persistence: curl http://localhost:8080/actuator/health/jwt-persistence
+□ Verify JWT persistence: curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/jwt-persistence-health
 
 Post-deployment:
-□ Start monitoring stack: docker-compose -f docker-compose-monitoring.yml up -d
+□ Start monitoring stack: docker-compose -f docker-compose.monitoring.yml up -d
 □ Configure Grafana dashboards
 □ Test JWT token operations
 □ Verify audit logging

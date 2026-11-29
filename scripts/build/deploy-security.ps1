@@ -434,7 +434,7 @@ function Main {
             
             if ($EnableMonitoring) {
                 Log-Info "  - Prometheus: http://localhost:9090"
-                Log-Info "  - Grafana: http://localhost:3000 (admin/admin)"
+                Log-Info "  - Grafana: http://localhost:3001 (admin/admin)"
             }
             
             Log-Info ""

@@ -434,7 +434,7 @@
 
 - [Prometheus告警规则文档](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/)
 - [AlertManager配置文档](https://prometheus.io/docs/alerting/latest/configuration/)
-- [Grafana仪表板](http://localhost:3000/d/jairouter-overview)
+- [Grafana仪表板](http://localhost:3001/d/jairouter-overview)
 - [Prometheus Web界面](http://localhost:9090/alerts)
 
 ## 联系方式

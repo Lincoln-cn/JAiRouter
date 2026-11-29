@@ -81,7 +81,7 @@ validate_configs() {
     
     # 检查必要的配置文件是否存在
     local required_files=(
-        "docker-compose-monitoring.yml"
+        "docker-compose.monitoring.yml"
         "monitoring/prometheus/prometheus.yml"
         "monitoring/grafana/provisioning/datasources/prometheus.yml"
         "monitoring/grafana/provisioning/dashboards/jairouter-dashboards.yml"
@@ -96,7 +96,7 @@ validate_configs() {
     done
     
     # 验证Docker Compose配置
-    if ! docker-compose -f docker-compose-monitoring.yml config &> /dev/null; then
+    if ! docker-compose -f docker-compose.monitoring.yml config &> /dev/null; then
         log_error "Docker Compose配置文件验证失败"
         exit 1
     fi
@@ -108,7 +108,7 @@ validate_configs() {
 pull_images() {
     log_info "拉取Docker镜像..."
     
-    docker-compose -f docker-compose-monitoring.yml pull
+    docker-compose -f docker-compose.monitoring.yml pull
     
     log_success "Docker镜像拉取完成"
 }
@@ -118,10 +118,10 @@ start_services() {
     log_info "启动监控服务..."
     
     # 停止可能存在的旧服务
-    docker-compose -f docker-compose-monitoring.yml down 2>/dev/null || true
+    docker-compose -f docker-compose.monitoring.yml down 2>/dev/null || true
     
     # 启动服务
-    docker-compose -f docker-compose-monitoring.yml up -d
+    docker-compose -f docker-compose.monitoring.yml up -d
     
     log_success "监控服务启动完成"
 }
@@ -174,7 +174,7 @@ verify_services() {
     # 检查服务健康状态
     local health_checks=(
         "http://localhost:9090/-/healthy|Prometheus"
-        "http://localhost:3000/api/health|Grafana"
+        "http://localhost:3001/api/health|Grafana"
         "http://localhost:9093/-/healthy|AlertManager"
     )
     
@@ -197,9 +197,9 @@ show_access_info() {
     echo "=========================================="
     echo "服务访问信息："
     echo "=========================================="
-    echo "🎯 Grafana仪表板:     http://localhost:3000"
+    echo "🎯 Grafana仪表板:     http://localhost:3001"
     echo "   用户名: admin"
-    echo "   密码: jairouter2024"
+    echo "   密码: admin"
     echo ""
     echo "📊 Prometheus:        http://localhost:9090"
     echo "🚨 AlertManager:      http://localhost:9093"
@@ -212,10 +212,10 @@ show_access_info() {
     echo "=========================================="
     echo "常用命令："
     echo "=========================================="
-    echo "查看服务状态:   docker-compose -f docker-compose-monitoring.yml ps"
-    echo "查看服务日志:   docker-compose -f docker-compose-monitoring.yml logs -f [service]"
-    echo "停止监控栈:     docker-compose -f docker-compose-monitoring.yml down"
-    echo "重启监控栈:     docker-compose -f docker-compose-monitoring.yml restart"
+    echo "查看服务状态:   docker-compose -f docker-compose.monitoring.yml ps"
+    echo "查看服务日志:   docker-compose -f docker-compose.monitoring.yml logs -f [service]"
+    echo "停止监控栈:     docker-compose -f docker-compose.monitoring.yml down"
+    echo "重启监控栈:     docker-compose -f docker-compose.monitoring.yml restart"
     echo ""
     echo "🔧 配置文件位置："
     echo "   Prometheus:        monitoring/prometheus/prometheus.yml"
@@ -234,7 +234,7 @@ show_access_info() {
 cleanup() {
     if [[ $? -ne 0 ]]; then
         log_error "部署过程中出现错误，正在清理..."
-        docker-compose -f docker-compose-monitoring.yml down 2>/dev/null || true
+        docker-compose -f docker-compose.monitoring.yml down 2>/dev/null || true
     fi
 }
 
@@ -289,14 +289,14 @@ case "${1:-}" in
         ;;
     --clean)
         log_info "清理现有监控栈..."
-        docker-compose -f docker-compose-monitoring.yml down -v
+        docker-compose -f docker-compose.monitoring.yml down -v
         docker system prune -f
         log_success "清理完成"
         exit 0
         ;;
     --status)
         log_info "检查监控栈状态..."
-        docker-compose -f docker-compose-monitoring.yml ps
+        docker-compose -f docker-compose.monitoring.yml ps
         exit 0
         ;;
     "")

@@ -359,7 +359,7 @@ services:
     image: grafana/grafana:latest
     container_name: grafana
     ports:
-      - "3000:3000"
+      - "3001:3000"
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=admin
     volumes:
@@ -485,7 +485,7 @@ docker-compose down
 
 # Monitoring port mapping
 -p 9090:9090    # Prometheus
--p 3000:3000    # Grafana
+-p 3001:3000    # Grafana
 ```
 
 ### 2. Network Modes
@@ -606,7 +606,7 @@ docker-compose -f docker-compose.monitoring.yml up -d
 
 # Access the monitoring UI
 # Prometheus: http://localhost:9090
-# Grafana: http://localhost:3000 (admin/admin)
+# Grafana: http://localhost:3001 (admin/admin)
 ```
 
 ## Log Management
