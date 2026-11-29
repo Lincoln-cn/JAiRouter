@@ -37,10 +37,23 @@ public final class ClientIpRateLimiterCache {
     // Caffeine 缓存：serviceType:dimension:keyValue -> RateLimiter
     private final Cache<String, RateLimiter> cache;
 
+    /**
+     * 默认构造：容量 10000、30 分钟无访问过期（#1267 之前的硬编码值）。
+     */
     public ClientIpRateLimiterCache() {
+        this(MAX_SIZE, EXPIRE_MINUTES);
+    }
+
+    /**
+     * 可配置构造（#1267）：容量与过期时间由调用方传入，避免硬编码。
+     *
+     * @param maxSize       最大条目数
+     * @param expireMinutes 无访问过期时间（分钟）
+     */
+    public ClientIpRateLimiterCache(final int maxSize, final int expireMinutes) {
         this.cache = Caffeine.newBuilder()
-                .maximumSize(MAX_SIZE)
-                .expireAfterAccess(EXPIRE_MINUTES, TimeUnit.MINUTES)
+                .maximumSize(maxSize)
+                .expireAfterAccess(expireMinutes, TimeUnit.MINUTES)
                 .removalListener((String key, RateLimiter value, RemovalCause cause) -> {
                     if (cause.wasEvicted()) {
                         evictionCount.incrementAndGet();
@@ -51,7 +64,7 @@ public final class ClientIpRateLimiterCache {
                 .build();
 
         LOGGER.info("ClientIpRateLimiterCache initialized: maxSize={}, expireAfterAccess={}min",
-                MAX_SIZE, EXPIRE_MINUTES);
+                maxSize, expireMinutes);
     }
 
     /**

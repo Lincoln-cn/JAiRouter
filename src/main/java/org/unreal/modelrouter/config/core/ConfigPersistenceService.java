@@ -2,10 +2,8 @@ package org.unreal.modelrouter.config.core;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.unreal.modelrouter.config.core.event.ConfigurationChangedEvent;
 import org.unreal.modelrouter.persistence.jpa.JpaStoreManager;
 
 import java.util.Map;
@@ -22,7 +20,6 @@ public class ConfigPersistenceService {
     private static final String CURRENT_KEY = "model-router-config";
 
     private final JpaStoreManager storeManager;
-    private final ApplicationEventPublisher eventPublisher;
     private final VersionControlService versionControlService;
 
     /**
@@ -57,23 +54,7 @@ public class ConfigPersistenceService {
             final String userId) {
         Integer version = versionControlService.createNewVersion(config, description, userId);
         storeManager.saveConfig(CURRENT_KEY, config);
-        publishConfigChangedEvent(config, version, description, userId);
         return version;
     }
 
-    /**
-     * 发布配置变更事件
-     */
-    private void publishConfigChangedEvent(final Map<String, Object> config, final Integer version,
-                                          final String description, final String userId) {
-        try {
-            eventPublisher.publishEvent(new ConfigurationChangedEvent(
-                    this, CURRENT_KEY, config, version,
-                    org.unreal.modelrouter.config.core.event.ConfigurationChangedEvent.ChangeType.UPDATE,
-                    userId));
-            log.debug("配置变更事件已发布，版本: {}", version);
-        } catch (Exception e) {
-            log.error("发布配置变更事件失败", e);
-        }
-    }
 }

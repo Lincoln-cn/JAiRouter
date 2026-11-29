@@ -53,7 +53,14 @@ public class RateLimitManager {
             new ConcurrentHashMap<>();                               // v2.8.8: 规则级(按 ruleId keyed)
 
     // v2.7.10: 使用 Caffeine 缓存替代 ConcurrentHashMap，解决内存泄漏风险
-    private final ClientIpRateLimiterCache clientIpRateLimiterCache = new ClientIpRateLimiterCache();
+    // #1267：容量与过期时间改为可配置，构造推迟到 @PostConstruct（此时 @Value 已注入）
+    @Value("${jairouter.ratelimit.client-ip-cache.max-size:10000}")
+    private int clientIpCacheMaxSize = 10000;
+
+    @Value("${jairouter.ratelimit.client-ip-cache.expire-minutes:30}")
+    private int clientIpCacheExpireMinutes = 30;
+
+    private ClientIpRateLimiterCache clientIpRateLimiterCache;
 
     /** 跨副本限流的 Redis key 前缀（#161） */
     private static final String REDIS_KEY_PREFIX = "jairouter:ratelimit:";
@@ -92,6 +99,12 @@ public class RateLimitManager {
      * <p>客户端维度不受影响：那一路是惰性求值（{@code clientIpRateLimiterCache} 的 loader），
      * 创建时机已在注入之后。</p>
      */
+    @PostConstruct
+    void initClientIpCache() {
+        this.clientIpRateLimiterCache =
+                new ClientIpRateLimiterCache(clientIpCacheMaxSize, clientIpCacheExpireMinutes);
+    }
+
     @PostConstruct
     void reinitializeDistributedLimiters() {
         if (!distributedRateLimitEnabled) {
