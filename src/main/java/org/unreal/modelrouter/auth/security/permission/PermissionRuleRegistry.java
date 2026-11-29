@@ -152,7 +152,9 @@ public class PermissionRuleRegistry {
                         PermissionCodes.MONITORING_TOKENUSAGE_SELF_READ),
                 PermissionRule.get("/api/v1/circuit-breaker-monitor/**", PermissionCodes.CB_MONITORING_READ),
                 PermissionRule.write("/api/v1/circuit-breaker-monitor/**", PermissionCodes.CONFIG_CIRCUITBREAKER_WRITE),
-                PermissionRule.any("/api/rate-limiter/**", PermissionCodes.RL_MONITORING_READ),
+                // #1263：该前缀下只有 GET（RateLimitMonitorController 的 status/metrics/summary/prometheus-info），
+                // 原先用 any() 让任意方法都挂只读码 —— 将来加写端点会自动继承它。#514 同族。
+                PermissionRule.get("/api/rate-limiter/**", PermissionCodes.RL_MONITORING_READ),
                 PermissionRule.get("/api/v1/routing-monitor/**", PermissionCodes.MONITORING_ROUTING_READ),
                 PermissionRule.write("/api/v1/routing-monitor/**", PermissionCodes.LB_CONFIG_WRITE),
                 PermissionRule.get("/api/monitoring/metrics/**", PermissionCodes.MONITORING_METRICS_READ),

@@ -160,7 +160,9 @@ public class RoutingEventRecorder {
         }
 
         List<RoutingEvent> all = buffer.getAll();
-        int size = Math.min(limit, all.size());
+        // #1263：limit 由调用方的 @RequestParam 直接给出，负数会让 subList 抛
+        // IllegalArgumentException（对外表现为 500），这里统一夹到 [0, 实际条数]。
+        int size = Math.max(0, Math.min(limit, all.size()));
         List<RoutingEvent> result = new ArrayList<>(all.subList(0, size));
         Collections.reverse(result); // 最新在前
         return result;
@@ -329,9 +331,11 @@ public class RoutingEventRecorder {
             );
 
             return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(exportData);
-        } catch (Exception e) {
-            log.error("Failed to export history as JSON: {}", e.getMessage());
-            return "{\"error\": \"" + e.getMessage() + "\"}";
+        } catch (RuntimeException e) {
+            // #1263：导出失败时返回固定的合法 JSON。原先手工拼接 e.getMessage()，
+            // 消息里含引号/换行就会产出非法 JSON，同时把内部异常细节回给了调用方。
+            log.error("Failed to export history as JSON", e);
+            return "{\"error\":\"export-failed\",\"message\":\"导出失败，请稍后重试\"}";
         }
     }
 

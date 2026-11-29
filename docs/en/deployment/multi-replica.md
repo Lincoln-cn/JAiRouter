@@ -450,7 +450,7 @@ jairouter:
 
 ## Known gaps
 
-The following are recorded but not yet implemented — multi-replica deployments should be aware:
+The following are **known semantic limits rather than defects** (#1263); multi-replica deployments should be aware:
 
 - **Permission cache invalidation does not actively propagate across pods.** The
   `RolePermissionService` cache (`Caffeine`, 5-minute write expiry) is invalidated only in the local
@@ -459,3 +459,17 @@ The following are recorded but not yet implemented — multi-replica deployments
 - **Each replica runs DDL itself.** Flyway migrations run on each replica at startup and Flyway takes
   its own lock for concurrent runs; for cross-version upgrades it is still best to let one replica
   finish migrating before rolling the rest.
+- **Un-blacklisting a JWT takes up to 1 hour to spread.** Blacklisting is read from Redis on every
+  request, so it is immediate on all replicas; but the "not blacklisted" verdict carries an in-process
+  negative cache with a hard-coded TTL, and `removeFromBlacklist` only clears the local copy. After
+  replica A un-blacklists a token, replica B may keep rejecting it for up to an hour. Restart that
+  replica (or wait for the negative cache to expire) if you need it immediately.
+- **Blacklist storage failures default to allow.** `jairouter.security.jwt.blacklist-fail-closed-when-unavailable`
+  is `false` by default, so when Redis is down every replica accepts tokens that were blacklisted.
+  Set it to `true` if you would rather reject everything while the store is unavailable.
+- **Circuit breaker state and adaptive thresholds are per replica.** Each replica keeps its own state
+  machine, so the effective failure threshold with N replicas is N times the single-replica value.
+  Persisted snapshots are for the console only and are not restored at startup.
+- **Metric export carries no `instance` label.** With `monitoring.metrics.export.http.enabled` on, N
+  replicas pushing the same metric names overwrite each other. Prefer Prometheus scrape mode (labels
+  come from the scrape target) over push mode in multi-replica deployments.

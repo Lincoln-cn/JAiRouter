@@ -28,6 +28,7 @@ import org.unreal.modelrouter.monitor.service.TokenUsageService;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import jakarta.validation.Valid;
 
 /**
  * Token 使用量统计控制器
@@ -54,7 +55,7 @@ public class TokenUsageController {
     @PostMapping("/record")
     @Operation(summary = "记录 Token 使用量", description = "记录单次 AI 模型调用的 Token 使用量")
     public ResponseEntity<RouterResponse<Void>> recordTokenUsage(
-            @RequestBody final TokenUsageRecordDTO record,
+            @Valid @RequestBody final TokenUsageRecordDTO record,
             final Authentication authentication) {
 
         final String rejection = crossPrincipalWriteError(authentication, record.getApiKeyId());
@@ -73,7 +74,7 @@ public class TokenUsageController {
     @PostMapping("/record/batch")
     @Operation(summary = "批量记录 Token 使用量", description = "批量记录 AI 模型调用的 Token 使用量")
     public ResponseEntity<RouterResponse<Void>> recordTokenUsageBatch(
-            @RequestBody final List<TokenUsageRecordDTO> records,
+            @Valid @RequestBody final List<TokenUsageRecordDTO> records,
             final Authentication authentication) {
 
         if (records != null) {

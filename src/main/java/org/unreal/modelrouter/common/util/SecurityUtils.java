@@ -66,34 +66,10 @@ public class SecurityUtils {
         }
     }
     
-    /**
-     * 从ServerWebExchange中提取客户端IP地址
-     * @param exchange ServerWebExchange
-     * @return 客户端IP地址
-     */
-    public static String extractClientIp(final ServerWebExchange exchange) {
-        ServerHttpRequest request = exchange.getRequest();
-        
-        // 检查X-Forwarded-For头
-        String xForwardedFor = request.getHeaders().getFirst("X-Forwarded-For");
-        if (xForwardedFor != null && !xForwardedFor.isEmpty()) {
-            return xForwardedFor.split(",")[0].trim();
-        }
-        
-        // 检查X-Real-IP头
-        String xRealIp = request.getHeaders().getFirst("X-Real-IP");
-        if (xRealIp != null && !xRealIp.isEmpty()) {
-            return xRealIp;
-        }
-        
-        // 使用远程地址
-        if (request.getRemoteAddress() != null) {
-            return request.getRemoteAddress().getAddress().getHostAddress();
-        }
-        
-        return "unknown";
-    }
-    
+    // #1263：原先这里还有一个静态 extractClientIp(ServerWebExchange)，它直接信任
+    // X-Forwarded-For 的第一跳、没有受信代理判断，已由 ClientIpUtils#getClientIpAddress
+    // （内部走 ClientIpResolver + TrustedProxyPolicy）取代，全仓零调用方，故删除。
+
     /**
      * 从ServerWebExchange中提取User-Agent
      * @param exchange ServerWebExchange
