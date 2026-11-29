@@ -258,13 +258,12 @@ public class ModelCallAnalyzer {
     }
 
     /**
-     * 定时任务：每分钟刷新 QPS 并持久化
+     * 定时任务：每分钟刷新 QPS
      */
     @Scheduled(fixedRate = 60000)
     public void scheduledRefresh() {
         refreshQps();
-        statsRepository.persist();
-        logger.debug("模型调用统计已刷新并持久化");
+        logger.debug("模型调用统计已刷新");
     }
 
     /**

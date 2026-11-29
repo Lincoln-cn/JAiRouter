@@ -1,12 +1,9 @@
 package org.unreal.modelrouter.persistence.repository;
 
-import tools.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.unreal.modelrouter.monitor.dto.ModelCallStats;
-import org.unreal.modelrouter.persistence.store.StoreManager;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -26,7 +23,6 @@ import java.util.concurrent.atomic.AtomicLong;
  * v2.0.0 新增功能：
  * - 内存存储模型调用统计
  * - 支持按模型名称、服务类型查询
- * - 支持统计数据的持久化和恢复
  * - 支持 QPS 计算
  * 
  * @author JAiRouter Team
@@ -37,11 +33,8 @@ public class ModelCallStatsRepository {
 
     private static final Logger logger = LoggerFactory.getLogger(ModelCallStatsRepository.class);
 
-    private static final String STORE_KEY_PREFIX = "model.callstats.";
     private static final long QPS_WINDOW_MS = 60000; // 1 分钟窗口
 
-    private final StoreManager storeManager;
-    private final ObjectMapper objectMapper;
 
     // 主缓存：key = "serviceType:modelName" -> stats
     private final Map<String, ModelCallStats> statsCache = new ConcurrentHashMap<>();
@@ -53,12 +46,6 @@ public class ModelCallStatsRepository {
     private final AtomicLong totalCallsCounter = new AtomicLong(0);
     private final AtomicLong totalSuccessCounter = new AtomicLong(0);
     private final AtomicLong totalFailureCounter = new AtomicLong(0);
-
-    @Autowired
-    public ModelCallStatsRepository(final StoreManager storeManager, final ObjectMapper objectMapper) {
-        this.storeManager = storeManager;
-        this.objectMapper = objectMapper;
-    }
 
     /**
      * 获取或创建统计对象
@@ -337,89 +324,6 @@ public class ModelCallStatsRepository {
      */
     public void clearAll() {
         clear();
-    }
-
-    /**
-     * 持久化统计到存储
-     *
-     * @return 是否成功
-     */
-    public boolean persist() {
-        try {
-            Map<String, Object> allData = new HashMap<>();
-            for (Map.Entry<String, ModelCallStats> entry : statsCache.entrySet()) {
-                allData.put(entry.getKey(), entry.getValue());
-            }
-            Map<String, Object> jsonData = new java.util.HashMap<>();
-            jsonData.put("data", allData);
-            jsonData.put("timestamp", System.currentTimeMillis());
-            storeManager.saveConfig(STORE_KEY_PREFIX + "all", jsonData);
-            logger.debug("持久化模型统计成功，共 {} 条记录", statsCache.size());
-            return true;
-        } catch (Exception e) {
-            logger.error("持久化模型统计失败：{}", e.getMessage());
-            return false;
-        }
-    }
-
-    /**
-     * 从存储恢复统计
-     *
-     * @return 是否成功
-     */
-    @SuppressWarnings("unchecked")
-    public boolean restore() {
-        try {
-            Map<String, Object> configData = storeManager.getConfig(STORE_KEY_PREFIX + "all");
-            if (configData == null) {
-                return false;
-            }
-            Object dataObj = configData.get("data");
-            if (!(dataObj instanceof Map)) {
-                return false;
-            }
-            Map<String, Map<String, Object>> data = (Map<String, Map<String, Object>>) dataObj;
-            if (data == null || data.isEmpty()) {
-                logger.debug("未找到持久化的模型统计");
-                return false;
-            }
-            for (Map.Entry<String, Map<String, Object>> entry : data.entrySet()) {
-                String[] parts = entry.getKey().split(":");
-                if (parts.length == 2) {
-                    String serviceType = parts[0];
-                    String modelName = parts[1];
-                    Map<String, Object> statsData = entry.getValue();
-
-                    ModelCallStats stats = getOrCreate(serviceType, modelName);
-                    // 恢复字段
-                    if (statsData.containsKey("totalCalls")) {
-                        stats.setTotalCalls(((Number) statsData.get("totalCalls")).longValue());
-                    }
-                    if (statsData.containsKey("successCount")) {
-                        stats.setSuccessCount(((Number) statsData.get("successCount")).longValue());
-                    }
-                    if (statsData.containsKey("failureCount")) {
-                        stats.setFailureCount(((Number) statsData.get("failureCount")).longValue());
-                    }
-                    if (statsData.containsKey("avgResponseTime")) {
-                        stats.setAvgResponseTime(((Number) statsData.get("avgResponseTime")).doubleValue());
-                    }
-                    if (statsData.containsKey("minResponseTime")) {
-                        stats.setMinResponseTime(((Number) statsData.get("minResponseTime")).longValue());
-                    }
-                    if (statsData.containsKey("maxResponseTime")) {
-                        stats.setMaxResponseTime(((Number) statsData.get("maxResponseTime")).longValue());
-                    }
-                    stats.setSuccessRate(stats.calculateSuccessRate());
-                    stats.setHealthStatus(stats.determineHealthStatus());
-                }
-            }
-            logger.info("恢复模型统计成功，共 {} 条记录", data.size());
-            return true;
-        } catch (Exception e) {
-            logger.error("恢复模型统计失败：{}", e.getMessage());
-            return false;
-        }
     }
 
     /**

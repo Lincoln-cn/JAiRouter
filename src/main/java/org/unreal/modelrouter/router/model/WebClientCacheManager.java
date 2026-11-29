@@ -8,8 +8,10 @@ import org.unreal.modelrouter.monitor.tracing.client.RequestIdPropagationFilter;
 import org.unreal.modelrouter.monitor.tracing.client.TracingWebClientFactory;
 import org.unreal.modelrouter.router.http.WebClientPool;
 
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+
+import java.util.concurrent.TimeUnit;
 
 /**
  * WebClient 缓存管理器
@@ -20,7 +22,17 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class WebClientCacheManager {
 
-    private final Map<String, WebClient> cache = new ConcurrentHashMap<>();
+    /**
+     * WebClient 缓存（#1267）：原实现是无上限 {@code ConcurrentHashMap}，键虽来自配置里的实例地址，
+     * 但配置可被反复改写（每个不同的 baseUrl + 流式标记都是一个条目）⇒ 长期运行会只增不减。
+     * 改为有界 + 1 小时无访问过期；被淘汰的条目下次访问时重建，语义不变。
+     */
+    private static final int MAX_ENTRIES = 500;
+
+    private final Cache<String, WebClient> cache = Caffeine.newBuilder()
+            .maximumSize(MAX_ENTRIES)
+            .expireAfterAccess(1, TimeUnit.HOURS)
+            .build();
 
     /**
      * 获取或创建 WebClient
@@ -44,7 +56,7 @@ public class WebClientCacheManager {
      * @return WebClient
      */
     public WebClient getOrCreate(final String baseUrl, final boolean streaming) {
-        return cache.computeIfAbsent(streaming ? baseUrl + "|streaming" : baseUrl,
+        return cache.get(streaming ? baseUrl + "|streaming" : baseUrl,
                 key -> createWebClient(baseUrl, streaming));
     }
 
@@ -107,13 +119,13 @@ public class WebClientCacheManager {
      * 清除缓存
      */
     public void clear() {
-        cache.clear();
+        cache.invalidateAll();
     }
 
     /**
      * 获取缓存大小
      */
     public int size() {
-        return cache.size();
+        return (int) cache.estimatedSize();
     }
 }

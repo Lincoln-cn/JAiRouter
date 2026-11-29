@@ -27,7 +27,7 @@ class ModelCallStatsRepositoryTest {
     void setUp() {
         // 由于 StoreManager 需要 Spring 容器，这里使用 null 测试核心逻辑
         // 实际使用时会通过 Spring 注入
-        repository = new ModelCallStatsRepository(null, null);
+        repository = new ModelCallStatsRepository();
     }
 
     @Test
