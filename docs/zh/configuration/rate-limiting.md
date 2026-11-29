@@ -584,11 +584,9 @@ ratelimit:
 按客户端 IP 计数时，每个出现过的 IP 都会在进程内建一个限流器。缓存容量与过期时间可配置，默认 `10000` 条、`30` 分钟无访问过期：
 
 ```yaml
-jairouter:
-  ratelimit:
-    client-ip-cache:
-      max-size: 10000        # 最多保留多少个 IP 的限流器，超出后按最近最少使用淘汰
-      expire-minutes: 30     # 多久没出现就回收
+jairouter.ratelimit.client-ip-cache:
+  max-size: 10000        # 最多保留多少个 IP 的限流器，超出后按最近最少使用淘汰
+  expire-minutes: 30     # 多久没出现就回收
 ```
 
 这两个值在副本启动时装配，改动需重启。条目被淘汰不会放宽限流：该 IP 下次请求时重新建一个满桶；但把 `max-size` 设得远小于真实客户端规模，等于让限流只对「最近出现的那批 IP」生效，不建议这么做。

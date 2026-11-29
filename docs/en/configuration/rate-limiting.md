@@ -577,11 +577,9 @@ single-script check — see [Multi-replica deployment](../deployment/multi-repli
 When counting per client IP, every IP ever seen gets a limiter created in-process. Both the cache capacity and the idle expiry are configurable; the defaults are `10000` entries and a `30` minute idle timeout:
 
 ```yaml
-jairouter:
-  ratelimit:
-    client-ip-cache:
-      max-size: 10000        # how many per-IP limiters to keep; least-recently-used are evicted first
-      expire-minutes: 30     # drop an IP after it has been idle this long
+jairouter.ratelimit.client-ip-cache:
+  max-size: 10000        # how many per-IP limiters to keep; least-recently-used are evicted first
+  expire-minutes: 30     # drop an IP after it has been idle this long
 ```
 
 Both values are wired when the replica starts, so changing them needs a restart. Eviction does not relax throttling: the next request from that IP simply builds a fresh full bucket. Setting `max-size` far below the real client population means throttling only covers the most recently seen IPs, which is not recommended.
