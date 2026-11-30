@@ -115,6 +115,9 @@ class DefaultJwtTokenValidatorRefreshWindowTest {
         @DisplayName("未过期令牌照常刷新（回归保护）")
         void nonExpiredTokenStillRefreshes() {
             final String active = tokenValidFor(15 * 60 * 1000L);
+            // #1279 修复后拉黑旧令牌的写入失败不再被吞掉，此处须显式模拟写入成功
+            when(blacklistService.addToBlacklist(anyString(), org.mockito.ArgumentMatchers.anyLong()))
+                    .thenReturn(Mono.just(true));
 
             StepVerifier.create(validator.refreshToken(active))
                     .assertNext(newToken -> assertNotEquals(active, newToken))

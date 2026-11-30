@@ -410,14 +410,17 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
                 if (enhancedBlacklistService != null) {
                     String tokenId = extractTokenId(token);
                     return enhancedBlacklistService.addToBlacklist(tokenId, ttlSeconds)
-                        .doOnNext(success -> {
+                        .flatMap(success -> {
                             if (success) {
                                 log.info("令牌已通过增强服务加入黑名单: tokenId={}, ttl={}s", tokenId, ttlSeconds);
-                            } else {
-                                log.error("通过增强服务加入黑名单失败: tokenId={}", tokenId);
+                                return Mono.<Void>empty();
                             }
+                            // #1279：黑名单写入失败必须让调用方看见，不得返回成功
+                            log.error("通过增强服务加入黑名单失败: tokenId={}", tokenId);
+                            return Mono.error(blacklistWriteFailure());
                         })
-                        .then();
+                        .onErrorMap(ex -> ex instanceof SecurityException ? ex
+                                : blacklistWriteFailure());
                 }
 
                 // 降级到原有的Redis方式
@@ -431,20 +434,34 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
 
                 return redisTemplate.opsForValue()
                     .set(blacklistKey, "blacklisted", Duration.ofSeconds(ttlSeconds))
-                    .doOnNext(success -> {
+                    .flatMap(success -> {
                         if (success) {
                             log.info("令牌已通过Redis加入黑名单: jti={}, ttl={}s", finalJti, ttlSeconds);
-                        } else {
-                            log.error("通过Redis加入黑名单失败: jti={}", finalJti);
+                            return Mono.<Void>empty();
                         }
+                        // #1279：黑名单写入失败必须让调用方看见，不得返回成功
+                        log.error("通过Redis加入黑名单失败: jti={}", finalJti);
+                        return Mono.error(blacklistWriteFailure());
                     })
-                    .then();
+                    .onErrorMap(ex -> ex instanceof SecurityException ? ex
+                            : blacklistWriteFailure());
 
+            } catch (ExpiredJwtException e) {
+                // 已过期令牌无需拉黑（刷新链路依赖该语义容忍过期旧令牌）
+                log.debug("令牌已过期，无需加入黑名单");
+                return Mono.<Void>empty();
             } catch (Exception e) {
+                // #1279：解析失败即撤销失败，不再静默吞掉
                 log.error("将JWT令牌加入黑名单时发生错误: {}", e.getMessage(), e);
-                return Mono.<Void>empty(); // 出错时静默失败
+                return Mono.<Void>error(blacklistWriteFailure());
             }
         }).flatMap(mono -> mono);
+    }
+
+    /** #1279：黑名单写入失败的统一错误（TOKEN_REVOKE_FAILED，controller 沿用该失败形状）。 */
+    private SecurityException blacklistWriteFailure() {
+        return new SecurityException("将令牌加入黑名单失败",
+                ErrorCode.TOKEN_REVOKE_FAILED.code(), ErrorCode.TOKEN_REVOKE_FAILED.status());
     }
 
     @Override

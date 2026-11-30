@@ -23,6 +23,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
@@ -80,6 +81,7 @@ class DefaultJwtTokenValidatorRefreshBlacklistTest {
     @DisplayName("未进黑名单的令牌仍可正常刷新（回归保护）")
     void activeTokenCanStillBeRefreshed() {
         when(blacklistService.isBlacklisted(anyString())).thenReturn(Mono.just(false));
+        when(blacklistService.addToBlacklist(anyString(), anyLong())).thenReturn(Mono.just(true));
 
         final String oldToken = token();
         final String oldJti = claimsOf(oldToken).getId();

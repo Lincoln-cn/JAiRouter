@@ -149,11 +149,8 @@ public class JwtTokenManagementService {
                     // 添加到黑名单
                     Mono<Void> addToBlacklist = Mono.empty();
                     if (jwtBlacklistService != null) {
-                        addToBlacklist = jwtBlacklistService.addToBlacklist(tokenHash, reason, revokedBy)
-                                .onErrorResume(ex -> {
-                                    log.warn("添加到黑名单失败: {}", ex.getMessage());
-                                    return Mono.empty();
-                                });
+                        // #1279：黑名单写入失败必须上抛，不得吞掉
+                        addToBlacklist = jwtBlacklistService.addToBlacklist(tokenHash, reason, revokedBy);
                     }
 
                     return Mono.when(saveToken, addToBlacklist);

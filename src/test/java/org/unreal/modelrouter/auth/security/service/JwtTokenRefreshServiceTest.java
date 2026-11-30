@@ -8,6 +8,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.unreal.modelrouter.common.exception.AuthenticationException;
+import org.unreal.modelrouter.common.exception.SecurityException;
+import org.unreal.modelrouter.common.constants.ErrorCode;
 import org.unreal.modelrouter.auth.security.authentication.JwtTokenValidator;
 import org.unreal.modelrouter.auth.security.config.properties.JwtConfig;
 import org.unreal.modelrouter.auth.security.config.properties.SecurityProperties;
@@ -159,17 +161,21 @@ class JwtTokenRefreshServiceTest {
     }
     
     @Test
-    void testRevokeToken_RedisFailure_ShouldStillComplete() {
+    void testRevokeToken_BlacklistStorageFailure_ShouldPropagateError() {
         // 准备测试数据
         String token = "valid.jwt.token";
         
-        // 模拟Redis操作失败
-        RuntimeException redisException = new RuntimeException("Redis connection failed");
-        when(jwtTokenValidator.blacklistToken(token)).thenReturn(Mono.error(redisException));
+        // 模拟黑名单存储操作失败（issue #1279：失败必须让调用方看见，不得吞掉假装成功）
+        SecurityException storageException = new SecurityException("将令牌加入黑名单失败",
+                ErrorCode.TOKEN_REVOKE_FAILED.code(), ErrorCode.TOKEN_REVOKE_FAILED.status());
+        when(jwtTokenValidator.blacklistToken(token)).thenReturn(Mono.error(storageException));
         
-        // 执行测试（应该仍然完成，因为会加入内存黑名单）
+        // 执行测试（撤销失败必须以错误结束）
         StepVerifier.create(tokenRefreshService.revokeToken(token))
-            .verifyComplete();
+            .expectErrorMatches(throwable -> 
+                throwable instanceof SecurityException &&
+                ((SecurityException) throwable).getErrorCode().equals(ErrorCode.TOKEN_REVOKE_FAILED.code()))
+            .verify();
         
         // 验证JWT验证器被调用
         verify(jwtTokenValidator).blacklistToken(token);
@@ -310,43 +316,12 @@ class JwtTokenRefreshServiceTest {
         StepVerifier.create(tokenRefreshService.getBlacklistStats())
             .assertNext(stats -> {
                 assertThat(stats).isNotNull();
-                assertThat(stats).containsKey("memoryBlacklistSize");
                 assertThat(stats).containsKey("blacklistEnabled");
                 assertThat(stats).containsKey("lastCleanupTime");
                 
                 assertThat(stats.get("blacklistEnabled")).isEqualTo(true);
-                assertThat(stats.get("memoryBlacklistSize")).isInstanceOf(Integer.class);
                 assertThat(stats.get("lastCleanupTime")).isInstanceOf(Long.class);
             })
-            .verifyComplete();
-    }
-    
-    @Test
-    void testCleanupExpiredBlacklistEntries_ShouldNotThrowException() {
-        // 执行测试（应该不抛出异常）
-        tokenRefreshService.cleanupExpiredBlacklistEntries();
-        
-        // 验证方法执行完成
-        // 这个测试主要是确保方法不会抛出异常
-    }
-    
-    @Test
-    void testMemoryBlacklistFunctionality_ShouldWorkCorrectly() {
-        // 准备测试数据
-        String token = "test.jwt.token";
-        
-        // 模拟Redis操作失败，应该使用内存黑名单
-        RuntimeException redisException = new RuntimeException("Redis connection failed");
-        when(jwtTokenValidator.blacklistToken(token)).thenReturn(Mono.error(redisException));
-        when(jwtTokenValidator.isTokenBlacklisted(token)).thenReturn(Mono.error(redisException));
-        
-        // 先撤销令牌（应该加入内存黑名单）
-        StepVerifier.create(tokenRefreshService.revokeToken(token))
-            .verifyComplete();
-        
-        // 然后检查令牌有效性（应该从内存黑名单中检查到）
-        StepVerifier.create(tokenRefreshService.isTokenValid(token))
-            .expectNext(false) // 应该返回false，因为在内存黑名单中
             .verifyComplete();
     }
 }
