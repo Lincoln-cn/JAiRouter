@@ -70,6 +70,8 @@ class NonStreamingParseErrorLogTest {
 
         when(client.post()).thenReturn(uriSpec);
         when(uriSpec.uri(anyString())).thenReturn(bodySpec);
+        // #1280：出站守卫把展开后的 URI 直接交给 uri(...)，走的是 uri(URI) 重载而不是 uri(String)。
+        when(uriSpec.uri(any(java.net.URI.class))).thenReturn(bodySpec);
         when(bodySpec.contentType(any(MediaType.class))).thenReturn(bodySpec);
         when(bodySpec.header(anyString(), any(String[].class))).thenReturn(bodySpec);
         when(bodySpec.body(any(BodyInserter.class))).thenReturn(bodySpec);
@@ -80,6 +82,9 @@ class NonStreamingParseErrorLogTest {
 
         final ModelInstance instance = new ModelInstance();
         instance.setName("inst-1");
+        // #1280：出站前会做「展开后与 baseUrl 同源」的断言，实例必须给出可用的 baseUrl。
+        // 本用例只关心「不可解析响应体不进日志」，baseUrl 取一个与 path 同源的常规值即可。
+        instance.setBaseUrl("https://api.example.com");
 
         final ServerHttpRequest httpRequest = mock(ServerHttpRequest.class);
         when(httpRequest.getAttributes()).thenReturn(new HashMap<>(Map.of()));
