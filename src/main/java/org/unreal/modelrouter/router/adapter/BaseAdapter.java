@@ -285,7 +285,8 @@ public abstract class BaseAdapter implements ServiceCapability {
                                 errorCode, modelName, serviceType, selectedInstance,
                                 throwable.getClass().getSimpleName());
                     }
-                    // #827：媒体类服务（TTS/STT/生图/编辑）不幂等，只在建连失败时重试
+                    // #827/#1277：按失败阶段区分 —— 只有建连失败（请求未写出）才安全重试；
+                    // 媒体类非幂等、chat/embeddings 读超时可能已被上游计费，细节判定在 RetryPolicy
                     final boolean willRetry = retryPolicy.canRetry(retryCount, throwable)
                             && retryPolicy.isRetryableForService(throwable, serviceType);
                     // #719：结算只在最终结果落一次。首次尝试就 settleFailure 会把凭据的 CAS 置成已结算，

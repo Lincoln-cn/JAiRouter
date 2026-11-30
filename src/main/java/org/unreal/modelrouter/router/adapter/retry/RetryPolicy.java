@@ -2,6 +2,7 @@ package org.unreal.modelrouter.router.adapter.retry;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
@@ -56,6 +57,17 @@ public class RetryPolicy {
     private final double multiplier;
 
     /**
+     * 非幂等请求（chat / embeddings 等按次计费的服务）在响应读超时后是否仍换实例重试（#1277）。
+     *
+     * <p>默认 {@code false}：读超时意味着请求已完整写出、上游可能已经开始生成并计费，
+     * 重试会造成重复计费与上游孤儿生成结果。设为 {@code true} 恢复旧行为（读超时也重试），
+     * 仅建议在「已确认上游对超时请求不计费」的部署里使用。</p>
+     *
+     * <p>配置键：{@code jairouter.router.retry.non-idempotent-timeout}（默认 {@code false}）。</p>
+     */
+    private boolean nonIdempotentTimeoutRetry;
+
+    /**
      * 构造函数 - 使用默认配置
      */
     public RetryPolicy() {
@@ -80,6 +92,19 @@ public class RetryPolicy {
         this.initialDelay = initialDelay;
         this.maxDelay = maxDelay;
         this.multiplier = multiplier;
+    }
+
+    /**
+     * 设置「非幂等请求响应读超时后是否仍重试」开关（#1277）。
+     *
+     * <p>Spring 按 {@code jairouter.router.retry.non-idempotent-timeout}（默认 {@code false}）
+     * 注入；测试可通过本方法覆盖取值。</p>
+     *
+     * @param nonIdempotentTimeoutRetry {@code true} 表示读超时后仍重试（可能重复计费）
+     */
+    @Value("${jairouter.router.retry.non-idempotent-timeout:false}")
+    public void setNonIdempotentTimeoutRetry(final boolean nonIdempotentTimeoutRetry) {
+        this.nonIdempotentTimeoutRetry = nonIdempotentTimeoutRetry;
     }
 
     /**
@@ -204,11 +229,16 @@ public class RetryPolicy {
     }
 
     /**
-     * #827：按服务类型判断是否重试 —— 不幂等的服务只在「请求根本没发出去」时重试。
+     * #827 / #1277：按「失败发生的阶段」判断是否重试 —— 请求没写出去才安全，写出去之后重试可能重复计费。
      *
-     * <p>TTS / STT / 生图 / 图像编辑的请求不可重复下发：上游可能已经生成内容并计费，
+     * <p>#827：TTS / STT / 生图 / 图像编辑的请求不可重复下发：上游可能已经生成内容并计费，
      * 只是响应没回到网关。对这类服务重试 5xx 或读超时，会把「1 次失败」放大成
      * 「2 次计费」，用户拿到的是其中一次的结果，另一次白付钱。</p>
+     *
+     * <p>#1277：chat / embeddings 虽然「重复下发」对响应语义幂等，但上游按次计费 ——
+     * 响应读超时意味着请求已完整写出、上游可能已开始生成并计费，换实例重发同样会重复计费。
+     * 因此这两类只在「请求根本没发出去」时重试（与媒体类同口径），除非显式设置
+     * {@code jairouter.router.retry.non-idempotent-timeout=true} 恢复旧行为。</p>
      *
      * <p>唯一安全的例外是「连接建立失败」——请求连上游的 TCP 连接都没建起来，
      * 可以确定上游没有收到请求（见 {@link #neverReachedUpstream(Throwable)}）。</p>
@@ -222,16 +252,31 @@ public class RetryPolicy {
         if (!isRetryable(error)) {
             return false;
         }
-        if (!isNonIdempotent(serviceType)) {
-            return true;
-        }
+        // 阶段判定：建连失败 = 请求从未写出，对任何服务都可安全重试
         if (neverReachedUpstream(error)) {
-            logger.debug("媒体类服务（{}）仅在建连失败时重试：{}", serviceType, error.getClass().getSimpleName());
+            logger.debug("建连失败（请求未写出），可安全重试：{}", error.getClass().getSimpleName());
             return true;
         }
-        logger.warn("媒体类服务（{}）不重试非建连失败，避免重复下发与重复计费：{}",
-                serviceType, error.getClass().getSimpleName());
-        return false;
+        // 走到这里 = 请求可能已完整写出、上游可能已经开始处理
+        if (isNonIdempotent(serviceType)) {
+            logger.warn("媒体类服务（{}）不重试非建连失败，避免重复下发与重复计费：{}",
+                    serviceType, error.getClass().getSimpleName());
+            return false;
+        }
+        // #1277：chat / embeddings 的响应读超时 = 请求已写出且上游可能已生成并计费
+        if (isPerRequestBilled(serviceType) && isResponseReadTimeout(error)) {
+            if (nonIdempotentTimeoutRetry) {
+                logger.warn("[可能重复计费] {} 响应读超时后按 jairouter.router.retry.non-idempotent-timeout=true 重试，"
+                                + "上游可能已对前一次请求生成并计费：{}",
+                        serviceType, error.getClass().getSimpleName());
+                return true;
+            }
+            logger.warn("[可能重复计费] {} 响应读超时，请求已写出且上游可能已生成并计费，"
+                            + "不重试以避免重复计费（如需恢复旧行为请设置 jairouter.router.retry.non-idempotent-timeout=true）：{}",
+                    serviceType, error.getClass().getSimpleName());
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -245,6 +290,49 @@ public class RetryPolicy {
                 || serviceType == ModelServiceRegistry.ServiceType.stt
                 || serviceType == ModelServiceRegistry.ServiceType.imgGen
                 || serviceType == ModelServiceRegistry.ServiceType.imgEdit;
+    }
+
+    /**
+     * 该服务类型是否按请求计费（#1277）：同一逻辑请求重复下发会被上游重复计费。
+     *
+     * <p>chat / embeddings 的「重复请求」对响应语义幂等（同样的输入产出同样的输出），
+     * 但上游对每次请求独立计费，超时后换实例重发会把 1 次计费放大成 N 次。
+     * rerank 同为按次计费的 POST，但不在 #1277 的处置范围内，暂保持原行为。</p>
+     *
+     * @param serviceType 服务类型
+     * @return true 表示重复下发会重复计费
+     */
+    static boolean isPerRequestBilled(final ModelServiceRegistry.ServiceType serviceType) {
+        return serviceType == ModelServiceRegistry.ServiceType.chat
+                || serviceType == ModelServiceRegistry.ServiceType.embedding;
+    }
+
+    /**
+     * 请求是否死于「响应读超时」（#1277）：请求已完整写出，上游可能已经开始生成并计费。
+     *
+     * <p>沿 cause 链找（与 {@link #neverReachedUpstream(Throwable)} 同为深度 8），
+     * 因为 Reactor Netty 的读超时（{@code io.netty.handler.timeout.ReadTimeoutException}）
+     * 会被 Spring 包进 {@code WebClientRequestException} 才到达判定处。同时认 JDK 的
+     * {@link java.util.concurrent.TimeoutException} / {@link java.net.SocketTimeoutException}
+     * 与 Netty 的 {@code io.netty.handler.timeout.TimeoutException}
+     * （与 {@code ErrorResponseBuilder#isUpstreamTimeout} 的口径一致）。</p>
+     *
+     * @param error 异常
+     * @return true 表示响应读超时（请求已写出）
+     */
+    static boolean isResponseReadTimeout(final Throwable error) {
+        Throwable current = error;
+        int depth = 0;
+        while (current != null && depth < 8) {
+            if (current instanceof java.util.concurrent.TimeoutException
+                    || current instanceof java.net.SocketTimeoutException
+                    || current instanceof io.netty.handler.timeout.TimeoutException) {
+                return true;
+            }
+            current = current.getCause();
+            depth++;
+        }
+        return false;
     }
 
     /**

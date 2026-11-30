@@ -682,7 +682,8 @@ Since v2.9.6, when a call fails with a retryable error (connection error / 5xx /
 - **All-failed fallback**: if all instances failed or only one exists, fall back to retrying the same instance (existing behavior); retry count remains bounded by `RetryPolicy`
 - **Non-retryable errors** (e.g. 4xx) do not switch instance or retry
 - Enabled by default, no extra config; retry limit follows the per-service-type retry configuration
-- **Non-idempotent services retry only when the request never reached the upstream** (#827): `tts` / `stt` / `imgGen` / `imgEdit` may already have produced and billed a result, so retries are limited to connection-level failures (connection refused / DNS failure / no route). 5xx and read timeouts are returned as-is. `chat` / `embedding` / `rerank` are unaffected.
+- **Non-idempotent services retry only when the request never reached the upstream** (#827): `tts` / `stt` / `imgGen` / `imgEdit` may already have produced and billed a result, so retries are limited to connection-level failures (connection refused / DNS failure / no route). 5xx and read timeouts are returned as-is.
+- **`chat` / `embedding` read timeouts are not retried either** (#1277): a read timeout means the request was fully written and the upstream may have already generated and billed it, so switching instance and resending would double-charge. Connection-level failures still retry. Set `jairouter.router.retry.non-idempotent-timeout: true` to restore the old retry-on-timeout behavior (each retry may be billed). `rerank` is unaffected.
 
 ### 3. Load Balancing Issue Diagnosis
 
