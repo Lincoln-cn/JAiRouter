@@ -27,7 +27,7 @@ spec:
         fsGroup: 10010
       containers:
         - name: schema-init
-          image: sodlinken/jairouter:latest
+          image: sodlinken/jairouter:3.9.2
           imagePullPolicy: IfNotPresent
           # 迁移专用入口（issue #193）：`migrate` profile 同时设定「非 Web」与「跑完即退出」，
           # **退出码反映成败** —— 0 = 启动与迁移全部通过；非 0 = 启动或迁移失败。

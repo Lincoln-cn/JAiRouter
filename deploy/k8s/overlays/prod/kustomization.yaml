@@ -8,8 +8,10 @@ kind: Kustomization
 #      Secret / 环境变量提供）；
 #   2. 已阅读 docs/zh/deployment/multi-replica.md。
 #
-# 本 overlay 不修改镜像 tag——生产请用 kustomize edit set image 或在此显式覆盖，
-# 不要沿用 latest。
+# 镜像版本已在 base 固定为 sodlinken/jairouter:<版本号>（见 base/deployment.yaml），
+# base 已不使用 latest。升级方式：改 base/deployment.yaml 里的版本号，或用
+# kustomize edit set image sodlinken/jairouter=sodlinken/jairouter:<新版本> 覆盖；
+# 如需临时验证也可在此显式覆盖镜像。
 
 namespace: jairouter
 
