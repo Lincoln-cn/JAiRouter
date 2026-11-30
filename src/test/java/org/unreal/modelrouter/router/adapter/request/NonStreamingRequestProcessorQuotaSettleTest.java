@@ -56,7 +56,7 @@ import static org.mockito.Mockito.when;
  *
  * <p>用真实 {@link WebClient}（自定义 {@code ExchangeFunction}，无网络）驱动真实处理器 +
  * 真实 {@link TokenUsageExtractor} + 真实账本，验证非流式在 token 落库点结算、
- * 下游错误时回滚，以及无 usage 响应时保留预留估算值（不错误冲正为 0）。</p>
+ * 下游错误时回滚，以及无 usage / 空响应时把预留按 0 冲正（#1276，不再「预留即计费」）。</p>
  *
  * <p>仅 {@link TokenUsageService}（DB 落库协作方）为 Mockito 桩。</p>
  *
@@ -160,6 +160,42 @@ class NonStreamingRequestProcessorQuotaSettleTest {
         assertFalse(settled.isFailed());
         assertTrue(tokenCount(QuotaWindow.MINUTE) > 0L, "估算出的用量必须记入账本");
         assertEquals(1L, requestCount(QuotaWindow.MINUTE));
+    }
+
+    @Test
+    @DisplayName("上游 200 + 空 body：预留按 0 冲正（#1276），请求数保留")
+    void emptyBody_shouldSettleReservation() {
+        final ServerHttpRequest httpRequest = requestWithReservation();
+
+        final WebClient client = clientOf(jsonResponse(HttpStatus.OK, ""));
+        final ResponseEntity<?> response = invoke(client, httpRequest).block(java.time.Duration.ofSeconds(10));
+
+        assertNotNull(response);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        final QuotaReservation settled = QuotaReservation.from(httpRequest);
+        assertTrue(settled.isSettled(), "#1276: 空 body 也必须结算，否则预估 token 被永久占用");
+        assertFalse(settled.isFailed());
+        assertEquals(0L, tokenCount(QuotaWindow.MINUTE), "0 用量按 0 冲正：预估 token 全额退回");
+        assertEquals(1L, requestCount(QuotaWindow.MINUTE), "成功结算请求数保留");
+    }
+
+    @Test
+    @DisplayName("上游 200 + choices 空数组且请求无文本：无可估用量也结算（#1276），按 0 冲正")
+    void emptyChoicesAndNoText_shouldSettleWithZero() {
+        final ServerHttpRequest httpRequest = requestWithReservation();
+
+        final WebClient client = clientOf(jsonResponse(HttpStatus.OK,
+            "{\"model\":\"gpt-4\",\"choices\":[]}"));
+        final ResponseEntity<?> response = invoke(client, httpRequest, emptyTextChatRequest())
+            .block(java.time.Duration.ofSeconds(10));
+
+        assertNotNull(response);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        final QuotaReservation settled = QuotaReservation.from(httpRequest);
+        assertTrue(settled.isSettled(), "#1276: 无 usage 且无可估文本也必须结算");
+        assertFalse(settled.isFailed());
+        assertEquals(0L, tokenCount(QuotaWindow.MINUTE), "估算总量为 0 时按 0 冲正，不得虚增");
+        assertEquals(1L, requestCount(QuotaWindow.MINUTE), "成功结算请求数保留");
     }
 
     // ==================== 失败路径：整笔回滚 ====================
@@ -268,8 +304,21 @@ class NonStreamingRequestProcessorQuotaSettleTest {
      * @return 响应 Mono
      */
     private Mono<? extends ResponseEntity<?>> invoke(final WebClient client, final ServerHttpRequest httpRequest) {
+        return invoke(client, httpRequest, chatRequest());
+    }
+
+    /**
+     * 执行非流式请求（可指定请求体，如无消息文本的请求）。
+     *
+     * @param client      WebClient
+     * @param httpRequest 请求
+     * @param request     请求体
+     * @return 响应 Mono
+     */
+    private Mono<? extends ResponseEntity<?>> invoke(final WebClient client,
+            final ServerHttpRequest httpRequest, final ChatDTO.Request request) {
         return processor.processRequest(
-            chatRequest(),
+            request,
             "Bearer downstream",
             client,
             "/v1/chat/completions",
@@ -277,7 +326,7 @@ class NonStreamingRequestProcessorQuotaSettleTest {
             ServiceType.chat,
             String.class,
             "openai-compat",
-            request -> request,
+            req -> req,
             response -> response,
             null,
             httpRequest,
@@ -353,6 +402,16 @@ class NonStreamingRequestProcessorQuotaSettleTest {
         return new ChatDTO.Request("gpt-4",
             List.of(new ChatDTO.Message("user", "hello", null)),
             false, 256, 0.0, null, null, null, null, null, null, null);
+    }
+
+    /**
+     * 构建无消息文本的 chat 请求对象（验证「无可估用量」时按 0 冲正的路径）。
+     *
+     * @return 请求
+     */
+    private ChatDTO.Request emptyTextChatRequest() {
+        return new ChatDTO.Request("gpt-4",
+            List.of(), false, 256, 0.0, null, null, null, null, null, null, null);
     }
 
     /**
