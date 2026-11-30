@@ -30,6 +30,7 @@ import org.unreal.modelrouter.common.controller.response.RouterResponse;
 import org.unreal.modelrouter.common.exception.DownstreamServiceException;
 import org.unreal.modelrouter.monitor.callhistory.config.CallHistoryProperties;
 import org.unreal.modelrouter.monitor.callhistory.config.RecordLevel;
+import org.unreal.modelrouter.router.adapter.OutboundRequestUriGuard;
 import org.unreal.modelrouter.router.adapter.builder.RequestBuilder;
 import org.unreal.modelrouter.router.adapter.handler.MultipartRequestHandler;
 import org.unreal.modelrouter.router.adapter.metrics.AdapterMetricsRecorder;
@@ -190,9 +191,21 @@ public class NonStreamingRequestProcessor {
         logger.debug("发送请求到下游服务: instance={}, path={}, auth={}",
                 instanceName, path, authorization != null ? "***" : "null");
 
+        // issue #1280：出站同源断言（纵深防御）——若 path 绕过写入侧校验（如绝对 URL），
+        // 展开结果会丢弃 baseUrl 并改写目标地址；这里在构造请求前拒绝，不发出任何请求，
+        // 以 Mono.error 交给上游错误链（不静默放行、不破坏已建响应流）。
+        final java.net.URI targetUri;
+        try {
+            targetUri = OutboundRequestUriGuard.resolveSameOriginUri(selectedInstance.getBaseUrl(), path);
+        } catch (RuntimeException ex) {
+            logger.error("出站 URL 同源校验失败，拒绝请求: instance={}, baseUrl={}, path={}",
+                    instanceName, selectedInstance.getBaseUrl(), path);
+            return Mono.error(ex);
+        }
+
         // 2. 构建请求 - 不在这里设置 Authorization，统一由实例 headers 处理
         WebClient.RequestBodySpec requestSpec = client.post()
-                .uri(path);
+                .uri(targetUri);
 
         // 3. 配置请求头
         if (multipartHandler != null) {

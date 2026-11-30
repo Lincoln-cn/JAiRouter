@@ -220,7 +220,9 @@ public class ConfigSyncService {
                 .serviceConfigId(serviceConfigId)
                 .instanceName((String) instanceConfig.get("name"))
                 .baseUrl(safeBaseUrl)
-                .path((String) instanceConfig.get("path"))
+                // issue #1280：path 只能是相对路径（绝对 URL 会让出站 URI 丢弃 baseUrl）
+                .path(org.unreal.modelrouter.config.core.helper.InstancePathValidator
+                        .validateInstancePath((String) instanceConfig.get("path")))
                 .weight(instanceConfig.get("weight") != null ? ((Number) instanceConfig.get("weight")).intValue() : 1)
                 .status("ACTIVE")
                 .healthStatus("UNKNOWN")
@@ -238,7 +240,9 @@ public class ConfigSyncService {
                     .validateOutboundBaseUrl((String) instanceConfig.get("baseUrl")));
         }
         if (instanceConfig.get("path") != null) {
-            entity.setPath((String) instanceConfig.get("path"));
+            // issue #1280：path 只能是相对路径（绝对 URL 会让出站 URI 丢弃 baseUrl）
+            entity.setPath(org.unreal.modelrouter.config.core.helper.InstancePathValidator
+                    .validateInstancePath((String) instanceConfig.get("path")));
         }
         if (instanceConfig.get("weight") != null) {
             entity.setWeight(((Number) instanceConfig.get("weight")).intValue());

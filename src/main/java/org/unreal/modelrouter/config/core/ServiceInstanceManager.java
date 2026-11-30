@@ -125,6 +125,18 @@ public class ServiceInstanceManager {
     }
 
     /**
+     * 出站 path 写入侧校验（issue #1280）：实例 path 只能是相对路径。
+     *
+     * <p>绝对 URL 的 path 会让 Spring 的 URI 构造丢弃 baseUrl、直接把 path 当目标地址，
+     * 从而绕过对云元数据等地址的封禁；协议相对地址（{@code //host/...}）与控制字符同理。</p>
+     *
+     * @throws IllegalArgumentException path 违规（含原因的中文消息）
+     */
+    private static String safeInstancePath(final String rawPath) {
+        return org.unreal.modelrouter.config.core.helper.InstancePathValidator.validateInstancePath(rawPath);
+    }
+
+    /**
      * 创建实例
      */
     @Transactional
@@ -139,7 +151,7 @@ public class ServiceInstanceManager {
                 .instanceName(request.getName())
                 .instanceId(instanceUuid)
                 .baseUrl(safeBaseUrl)
-                .path(request.getPath())
+                .path(safeInstancePath(request.getPath()))
                 .weight(request.getWeight() != null ? request.getWeight() : 1)
                 // issue #354：写入侧按词表校验/归一（非 active/inactive ⇒ 400），
                 // 不再静默接受 "HEALTHY" 这类会让实例被可用性过滤排除的取值。
@@ -181,7 +193,8 @@ public class ServiceInstanceManager {
             entity.setBaseUrl(safeBaseUrl(request.getBaseUrl()));
         }
         if (request.getPath() != null) {
-            entity.setPath(request.getPath());
+            // issue #1280：path 只能是相对路径，落库前校验
+            entity.setPath(safeInstancePath(request.getPath()));
         }
         if (request.getWeight() != null) {
             entity.setWeight(request.getWeight());
