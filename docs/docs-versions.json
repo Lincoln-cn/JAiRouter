@@ -226,10 +226,10 @@
     },
     "docs/en/configuration/load-balancing.md": {
       "FilePath": "docs/en/configuration/load-balancing.md",
-      "Version": "1.0.6",
-      "LastModified": "2026-11-13T13:47:56.691177",
-      "ContentHash": "6f58f4d48f746f5c",
-      "GitCommit": "dfb5f116",
+      "Version": "1.0.7",
+      "LastModified": "2026-11-30T19:19:36.396597",
+      "ContentHash": "cb4e46059abcd952",
+      "GitCommit": "298b3d22",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1406,10 +1406,10 @@
     },
     "docs/zh/configuration/load-balancing.md": {
       "FilePath": "docs/zh/configuration/load-balancing.md",
-      "Version": "1.0.6",
-      "LastModified": "2026-11-13T13:47:57.499188",
-      "ContentHash": "7ab1a7ea7e7106c2",
-      "GitCommit": "dfb5f116",
+      "Version": "1.0.7",
+      "LastModified": "2026-11-30T19:19:37.063615",
+      "ContentHash": "ec61ca1022b47128",
+      "GitCommit": "298b3d22",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -9638,7 +9638,23 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-11-30T18:33:58.445363",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/load-balancing.md",
+      "OldVersion": "1.0.6",
+      "NewVersion": "1.0.7",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-30T19:19:36.396609",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/load-balancing.md",
+      "OldVersion": "1.0.6",
+      "NewVersion": "1.0.7",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-30T19:19:37.063627",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-11-30T18:33:58.585657"
+  "last_updated": "2026-11-30T19:19:37.648273"
 }
