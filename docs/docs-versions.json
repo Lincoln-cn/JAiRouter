@@ -60,10 +60,10 @@
     },
     "docs/en/api-reference/management-api.md": {
       "FilePath": "docs/en/api-reference/management-api.md",
-      "Version": "1.0.11",
-      "LastModified": "2026-11-28T11:53:46.263451",
-      "ContentHash": "7229b6a8f010481c",
-      "GitCommit": "a82e5e73",
+      "Version": "1.0.12",
+      "LastModified": "2026-11-30T18:33:56.884274",
+      "ContentHash": "96e973704b0b123d",
+      "GitCommit": "64bc55ad",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1017,10 +1017,10 @@
     },
     "docs/en/security/rbac-permissions.md": {
       "FilePath": "docs/en/security/rbac-permissions.md",
-      "Version": "1.0.7",
-      "LastModified": "2026-11-18T02:42:15.222264",
-      "ContentHash": "5fb57c115c97ac90",
-      "GitCommit": "c594608d",
+      "Version": "1.0.8",
+      "LastModified": "2026-11-30T18:33:57.583620",
+      "ContentHash": "55273e0a4a413041",
+      "GitCommit": "64bc55ad",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1241,10 +1241,10 @@
     },
     "docs/zh/api-reference/management-api.md": {
       "FilePath": "docs/zh/api-reference/management-api.md",
-      "Version": "1.0.11",
-      "LastModified": "2026-11-28T11:53:46.921067",
-      "ContentHash": "2f2d7f660db1cb4f",
-      "GitCommit": "a82e5e73",
+      "Version": "1.0.12",
+      "LastModified": "2026-11-30T18:33:57.738509",
+      "ContentHash": "72ea2a2f1de28db5",
+      "GitCommit": "64bc55ad",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2205,10 +2205,10 @@
     },
     "docs/zh/security/rbac-permissions.md": {
       "FilePath": "docs/zh/security/rbac-permissions.md",
-      "Version": "1.0.7",
-      "LastModified": "2026-11-18T02:42:15.839177",
-      "ContentHash": "0976ffdee97eec7e",
-      "GitCommit": "c594608d",
+      "Version": "1.0.8",
+      "LastModified": "2026-11-30T18:33:58.445353",
+      "ContentHash": "dd1ee78f2320e985",
+      "GitCommit": "64bc55ad",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -9606,7 +9606,39 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-11-29T12:23:45.103232",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/api-reference/management-api.md",
+      "OldVersion": "1.0.11",
+      "NewVersion": "1.0.12",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-30T18:33:56.884282",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/security/rbac-permissions.md",
+      "OldVersion": "1.0.7",
+      "NewVersion": "1.0.8",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-30T18:33:57.583632",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/api-reference/management-api.md",
+      "OldVersion": "1.0.11",
+      "NewVersion": "1.0.12",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-30T18:33:57.738520",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/security/rbac-permissions.md",
+      "OldVersion": "1.0.7",
+      "NewVersion": "1.0.8",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-11-30T18:33:58.445363",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-11-30T11:03:33.240959"
+  "last_updated": "2026-11-30T18:33:58.585657"
 }
