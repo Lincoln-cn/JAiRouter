@@ -65,8 +65,8 @@ class JwtAuthLoginBruteForceTest {
         ReflectionTestUtils.setField(guard, "maxFailuresPerPrincipal", 3);
         ReflectionTestUtils.setField(guard, "maxFailuresPerIp", 100);
 
-        controller = new JwtAuthController(tokenRefreshService, accountManager, securityProperties, guard,
-                mock(org.unreal.modelrouter.auth.security.authentication.JwtTokenValidator.class));
+        // issue #1278：JwtAuthController 已移除 JwtTokenValidator 依赖（刷新端点改为匿名可达、凭请求体令牌自证）
+        controller = new JwtAuthController(tokenRefreshService, accountManager, securityProperties, guard);
 
         final JwtConfig jwtConfig = mock(JwtConfig.class);
         lenient().when(jwtConfig.getExpirationMinutes()).thenReturn(60L);

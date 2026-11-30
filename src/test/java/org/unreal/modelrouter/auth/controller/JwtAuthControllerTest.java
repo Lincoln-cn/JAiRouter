@@ -9,8 +9,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
 import org.unreal.modelrouter.auth.security.config.properties.JwtConfig;
 import org.unreal.modelrouter.auth.security.config.properties.SecurityProperties;
 import org.unreal.modelrouter.auth.security.ratelimit.LoginBruteForceGuard;
@@ -25,8 +23,6 @@ import org.unreal.modelrouter.common.dto.TokenRefreshRequest;
 import org.unreal.modelrouter.common.exception.ApiException;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
-
-import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -56,9 +52,6 @@ class JwtAuthControllerTest {
 
     @Mock
     private LoginBruteForceGuard loginBruteForceGuard;
-
-    @Mock
-    private org.unreal.modelrouter.auth.security.authentication.JwtTokenValidator jwtTokenValidator;
 
     @InjectMocks
     private JwtAuthController controller;
@@ -165,8 +158,8 @@ class JwtAuthControllerTest {
             lenient().when(tokenRefreshService.refreshToken(anyString(), any(), any()))
                     .thenReturn(Mono.just("new-jwt-token"));
 
-            // When
-            Mono<RouterResponse<JwtTokenInfo>> result = controller.refreshToken(testRefreshRequest, null, null);
+            // When：issue #1278 起签名不再带 Authentication —— 端点匿名可达，凭请求体令牌自证
+            Mono<RouterResponse<JwtTokenInfo>> result = controller.refreshToken(testRefreshRequest, null);
 
             // Then
             StepVerifier.create(result)
@@ -176,84 +169,31 @@ class JwtAuthControllerTest {
         }
 
         @Test
-        @DisplayName("刷新失败")
+        @DisplayName("刷新失败：401 且不签发新令牌")
         void testRefreshToken_failed() {
             // Given
             lenient().when(tokenRefreshService.refreshToken(anyString(), any(), any()))
                     .thenReturn(Mono.error(new RuntimeException("Token expired")));
 
             // When
-            Mono<RouterResponse<JwtTokenInfo>> result = controller.refreshToken(testRefreshRequest, null, null);
+            Mono<RouterResponse<JwtTokenInfo>> result = controller.refreshToken(testRefreshRequest, null);
 
             // Then
-            // issue #94: 刷新失败以 ApiException 结束链路（TOKEN_REFRESH_FAILED 未命中语义码规则 -> 500）
+            // issue #1278: 刷新失败语义 = 401（JWT_REFRESH_FAILED），不再落 TOKEN_REFRESH_FAILED
+            // 的 500 —— 令牌无效/过期/已撤销都是鉴权失败，不是服务端故障
             StepVerifier.create(result)
                     .expectErrorSatisfies(ex -> {
                         assertInstanceOf(ApiException.class, ex);
                         ApiException apiEx = (ApiException) ex;
-                        assertEquals("TOKEN_REFRESH_FAILED", apiEx.getErrorCode());
-                        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, apiEx.getStatus());
+                        assertEquals("JWT_REFRESH_FAILED", apiEx.getErrorCode());
+                        assertEquals(HttpStatus.UNAUTHORIZED, apiEx.getStatus());
                     })
                     .verify();
         }
     }
 
-    @Nested
-    @DisplayName("POST /api/auth/jwt/refresh - 令牌属主校验（issue #1060）")
-    class RefreshOwnershipTests {
-
-        private Authentication principal(final String name) {
-            return new UsernamePasswordAuthenticationToken(name, null, List.of());
-        }
-
-        @Test
-        @DisplayName("刷新本人令牌：放行")
-        void refreshOwnToken_isAccepted() {
-            when(jwtTokenValidator.extractSubject("test-token")).thenReturn(Mono.just("alice"));
-            when(tokenRefreshService.refreshToken(anyString(), any(), any()))
-                    .thenReturn(Mono.just("new-jwt-token"));
-
-            Mono<RouterResponse<JwtTokenInfo>> result =
-                    controller.refreshToken(testRefreshRequest, principal("alice"), null);
-
-            StepVerifier.create(result)
-                    .expectNextMatches(response -> response.isSuccess()
-                            && "new-jwt-token".equals(response.getData().getToken()))
-                    .verifyComplete();
-        }
-
-        @Test
-        @DisplayName("刷新他人令牌：403 且不调用刷新服务")
-        void refreshForeignToken_isRejected() {
-            when(jwtTokenValidator.extractSubject("test-token")).thenReturn(Mono.just("bob"));
-
-            Mono<RouterResponse<JwtTokenInfo>> result =
-                    controller.refreshToken(testRefreshRequest, principal("alice"), null);
-
-            StepVerifier.create(result)
-                    .expectErrorSatisfies(ex -> {
-                        assertInstanceOf(ApiException.class, ex);
-                        assertEquals("FORBIDDEN", ((ApiException) ex).getErrorCode());
-                    })
-                    .verify();
-            verify(tokenRefreshService, never()).refreshToken(anyString(), any(), any());
-        }
-
-        @Test
-        @DisplayName("令牌无法解析时按刷新失败处理")
-        void unparsableToken_failsAsRefreshError() {
-            when(jwtTokenValidator.extractSubject("test-token"))
-                    .thenReturn(Mono.error(new IllegalStateException("bad signature")));
-
-            Mono<RouterResponse<JwtTokenInfo>> result =
-                    controller.refreshToken(testRefreshRequest, principal("alice"), null);
-
-            StepVerifier.create(result)
-                    .expectErrorSatisfies(ex -> {
-                        assertInstanceOf(ApiException.class, ex);
-                        assertEquals("TOKEN_REFRESH_FAILED", ((ApiException) ex).getErrorCode());
-                    })
-                    .verify();
-        }
-    }
+    // 注：issue #1060 的「令牌属主比对」用例（RefreshOwnershipTests）随 #1278 一并移除 ——
+    // 刷新端点改为匿名可达、凭请求体令牌自证，controller 不再持有 Authentication，
+    // 没有第二个主体可与令牌 subject 比对。防越权改由「验签 + 刷新窗口 + 账号状态 +
+    // 未撤销黑名单」四关承担（见 JwtAuthControllerRefreshSecurityTest）。
 }

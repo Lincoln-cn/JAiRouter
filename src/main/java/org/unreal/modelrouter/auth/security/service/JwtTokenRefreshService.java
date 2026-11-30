@@ -75,31 +75,35 @@ public class JwtTokenRefreshService {
         
         log.debug("开始刷新JWT令牌");
         
-        return jwtTokenValidator.extractUserId(currentToken)
-            .flatMap(userId -> 
-                jwtTokenValidator.refreshToken(currentToken)
-                    .flatMap(newToken -> {
-                        // 记录审计日志
-                        Mono<Void> auditMono = Mono.empty();
-                        if (auditService != null) {
-                            String oldTokenId = TokenHashUtils.hashToken(currentToken);
-                            String newTokenId = TokenHashUtils.hashToken(newToken);
-                            auditMono = auditService.auditTokenRefreshed(userId, oldTokenId, newTokenId, ipAddress)
-                                .onErrorResume(ex -> {
-                                    log.warn("记录令牌刷新审计失败: {}", ex.getMessage());
-                                    return Mono.empty();
-                                });
+        return jwtTokenValidator.refreshToken(currentToken)
+            .flatMap(newToken -> {
+                // issue #1278：审计用的 userId 从**刷新后的新令牌**提取 —— 本链路的契约是
+                // 「已过期 token 换新 token」（前端每 30 分钟就干这件事），旧令牌可能已经过期，
+                // 严格的 extractUserId（内部 parseToken 过期即抛）若作为前置门槛，会把合法请求
+                // 挡在刷新窗口判断之前。新旧令牌的 subject 同源（doRefreshToken 保留原 subject），
+                // userId 口径不变；提取失败只影响审计记录，不影响刷新结果。
+                Mono<Void> auditMono = jwtTokenValidator.extractUserId(newToken)
+                    .flatMap(userId -> {
+                        if (auditService == null) {
+                            return Mono.empty();
                         }
-                        
-                        // 如果启用了持久化，保存新令牌并撤销旧令牌
-                        Mono<Void> persistMono = Mono.empty();
-                        if (jwtPersistenceService != null) {
-                            persistMono = saveTokenOnRefresh(currentToken, newToken);
-                        }
-                        
-                        return Mono.when(auditMono, persistMono).thenReturn(newToken);
+                        String oldTokenId = TokenHashUtils.hashToken(currentToken);
+                        String newTokenId = TokenHashUtils.hashToken(newToken);
+                        return auditService.auditTokenRefreshed(userId, oldTokenId, newTokenId, ipAddress);
                     })
-            )
+                    .onErrorResume(ex -> {
+                        log.warn("记录令牌刷新审计失败: {}", ex.getMessage());
+                        return Mono.empty();
+                    });
+                
+                // 如果启用了持久化，保存新令牌并撤销旧令牌
+                Mono<Void> persistMono = Mono.empty();
+                if (jwtPersistenceService != null) {
+                    persistMono = saveTokenOnRefresh(currentToken, newToken);
+                }
+                
+                return Mono.when(auditMono, persistMono).thenReturn(newToken);
+            })
             .doOnSuccess(newToken -> log.debug("JWT令牌刷新成功"))
             .doOnError(error -> {
                 log.warn("JWT令牌刷新失败: {}", error.getMessage());
@@ -402,7 +406,9 @@ public class JwtTokenRefreshService {
      * 在令牌刷新时保存新令牌并撤销旧令牌
      */
     private Mono<Void> saveTokenOnRefresh(final String oldToken, final String newToken) {
-        return jwtTokenValidator.extractUserId(oldToken)
+        // issue #1278：userId 从新令牌提取 —— 旧令牌可能已过期，严格 extractUserId 会抛，
+        // 于是过期令牌刷新后旧令牌的 REVOKED 标记与新令牌元数据双双缺写。新旧 subject 同源。
+        return jwtTokenValidator.extractUserId(newToken)
             .flatMap(userId -> {
                 // 撤销旧令牌
                 String oldTokenHash = TokenHashUtils.hashToken(oldToken);
@@ -431,7 +437,9 @@ public class JwtTokenRefreshService {
             final String oldToken, final String newToken,
             final String deviceInfo, final String ipAddress,
             final String userAgent) {
-        return jwtTokenValidator.extractUserId(oldToken)
+        // issue #1278：同 saveTokenOnRefresh —— userId 从新令牌提取，避免旧令牌已过期时
+        // 严格 extractUserId 抛错导致元数据缺写。
+        return jwtTokenValidator.extractUserId(newToken)
             .flatMap(userId -> {
                 // 撤销旧令牌
                 String oldTokenHash = TokenHashUtils.hashToken(oldToken);

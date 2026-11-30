@@ -216,7 +216,7 @@ JAiRouter 自 **v2.9.8** 起提供**数据驱动的 RBAC（基于角色的访问
 | 方法 + 路径 | 豁免理由 |
 |-------------|----------|
 | `write /api/v1/**`（POST/PUT/DELETE/PATCH） | AI 服务代理面（chat / embeddings / rerank / audio / images）：授权由 API-Key 服务类型权限 + 配额控制，**不走 URL 权限矩阵**。API-Key 主体仅携带 `ROLE_<SERVICE>`，若登记权限码规则会 403 全部 API-Key 服务调用 |
-| `POST /api/auth/jwt/refresh` | 自助刷新本人令牌；任意登录用户可用，无属主越权面（令牌即身份） |
+| `POST /api/auth/jwt/refresh` | 自助刷新本人令牌；匿名可达，凭请求体里的令牌自证（令牌即身份，无属主越权面）；controller 内四关校验（验签与签发者、刷新窗口、账号状态、未撤销），任一失败返回 401 且不签发 |
 | `POST /api/auth/jwt/revoke` | 自助撤销本人令牌；方法级 `@PreAuthorize(hasRole('ADMIN') or authentication.name == #request.userId)` 已约束属主 |
 | `GET /api/auth/jwt/tokens` | 自助令牌列表；方法级 `@PreAuthorize` 约束属主；登记权限码规则会破坏普通用户管理本人令牌 |
 | `GET /api/auth/permissions` | 当前登录用户自身权限码；控制台菜单渲染依赖 |

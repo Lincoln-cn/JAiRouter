@@ -178,6 +178,13 @@ public class SecurityConfiguration {
                 .pathMatchers(org.springframework.http.HttpMethod.POST, "/api/auth/jwt/login").permitAll()
                 // JWT验证端点允许匿名访问（用于验证令牌有效性）
                 .pathMatchers(org.springframework.http.HttpMethod.POST, "/api/auth/jwt/validate").permitAll()
+                // issue #1278: 刷新端点必须匿名放行 —— 调用方手上是**已过期**的 token
+                // （要用它换新 token），Authorization 头里的凭据本来就不可用；令牌自证与
+                // 全部校验（验签/签发者/刷新窗口/账号状态/未撤销，任一失败 401 且不签发）
+                // 在 JwtAuthController.refreshToken 与刷新链内完成。同 #1174 的教训：
+                // permitAll 只管授权，认证由 filter 在建链前完成，AUTH_EXCLUDED_PATHS 里
+                // 也必须有同一路径。
+                .pathMatchers(org.springframework.http.HttpMethod.POST, "/api/auth/jwt/refresh").permitAll()
                 // issue #1174: SLA 接入的两条端点必须匿名 —— 调用方手上只有一次性接入令牌或
                 // 长期刷新凭据，都还没有被认证层识别的网关凭据，`/api/**` 的权限矩阵进不来。
                 // 令牌/凭据本身的校验（一次性、TTL、来源 IP、吊销、账号启用）在 SlaAccessService

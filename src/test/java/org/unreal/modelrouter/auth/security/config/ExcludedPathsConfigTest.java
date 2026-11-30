@@ -80,6 +80,15 @@ class ExcludedPathsConfigTest {
     }
 
     @Test
+    @DisplayName("P1 issue #1278：刷新端点必须留在认证排除清单（防止被误删后前端 30 分钟刷新再次全挂）")
+    void authJwtRefresh_mustStayAuthExcluded() {
+        assertTrue(ExcludedPathsConfig.isAuthExcluded("/api/auth/jwt/refresh"),
+                "/api/auth/jwt/refresh 必须认证排除：刷新凭据是**已过期**的令牌，只能放在请求体里自证，"
+                        + "不能要求 Authorization 头（#1174 教训：permitAll 只管授权，认证由过滤器建链前完成，"
+                        + "AUTH_EXCLUDED_PATHS 与 permitAll 两处必须同时存在该路径）");
+    }
+
+    @Test
     @DisplayName("P1：/ws/** 不得排除认证（监控 WebSocket 需校验 token）")
     void wsPaths_mustNotBeAuthExcluded() {
         assertFalse(ExcludedPathsConfig.isAuthExcluded("/ws/routing-monitor"),

@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.security.core.Authentication;
 import org.unreal.modelrouter.common.constants.ErrorCode;
 import org.unreal.modelrouter.common.controller.response.RouterResponse;
 import org.unreal.modelrouter.common.dto.JwtTokenInfo;
@@ -20,7 +19,6 @@ import org.unreal.modelrouter.common.dto.LoginRequest;
 import org.unreal.modelrouter.common.dto.LoginResponse;
 import org.unreal.modelrouter.common.dto.TokenRefreshRequest;
 import org.unreal.modelrouter.auth.security.config.properties.SecurityProperties;
-import org.unreal.modelrouter.auth.security.authentication.JwtTokenValidator;
 import org.unreal.modelrouter.auth.security.ratelimit.LoginBruteForceGuard;
 import org.unreal.modelrouter.auth.security.service.AccountManager;
 import org.unreal.modelrouter.auth.security.service.JwtTokenRefreshService;
@@ -30,6 +28,7 @@ import reactor.core.publisher.Mono;
 import java.time.LocalDateTime;
 import org.unreal.modelrouter.common.exception.ApiException;
 import org.unreal.modelrouter.common.exception.ClientErrors;
+import org.unreal.modelrouter.common.exception.SecurityException;
 
 /**
  * JWT认证控制器
@@ -47,11 +46,6 @@ public class JwtAuthController {
     private final AccountManager accountManager;
     private final SecurityProperties securityProperties;
     private final LoginBruteForceGuard loginBruteForceGuard;
-    /**
-     * 用于刷新端点的主体比对（issue #1060）。与 {@code DefaultJwtTokenValidator} 同受
-     * {@code jairouter.security.jwt.enabled=true} 约束，二者同生同死，故可直接强依赖。
-     */
-    private final JwtTokenValidator jwtTokenValidator;
 
     @Autowired(required = false)
     private JwtPersistenceService jwtPersistenceService;
@@ -119,57 +113,50 @@ public class JwtAuthController {
     /**
      * 刷新JWT令牌
      *
-     * <p>issue #1060：请求体里的令牌可以是任意字符串，本端点此前只要求「请求已认证」就把
-     * 它交给刷新服务 ⇒ 任一登录用户拿他人令牌即可代为续期（刷新窗口内可把将失效的令牌
-     * 续到窗口之外）。现在要求<b>令牌主体就是调用者本人</b>。</p>
+     * <p>issue #1278：本端点此前既不在 {@code ExcludedPathsConfig.AUTH_EXCLUDED_PATHS} 也不在
+     * {@code SecurityConfiguration} 的 permitAll 清单里，{@code SpringSecurityAuthenticationFilter}
+     * 在授权判定之前就以 {@code AUTH_MISSING} 写 401 —— 它要求 Authorization 头，而前端
+     * {@code frontend/src/utils/request.ts} 恰恰把 {@code /auth/jwt/refresh} 排除在「带 Authorization
+     * 头」之外（刷新要用<b>已过期</b>的 token 换新 token），请求根本走不到这里：前端每 30 分钟
+     * 刷新必然失败并被清 token 登出，{@code jwt.refresh-expiration-days} 在 HTTP 链路上形同虚设。
+     * 现两处清单同时放行该路径，令牌校验全部由本方法与刷新链自行完成，任一项失败返回
+     * <b>401 且不签发任何新令牌</b>：</p>
+     * <ul>
+     *   <li>验签 + 算法白名单 + 签发者：jjwt {@code verifyWith} / {@code requireIssuer} 严格解析
+     *       （{@code DefaultJwtTokenValidator.parseClaimsForRefresh}），不自行解析 payload；</li>
+     *   <li>刷新窗口（{@code jwt.refresh-expiration-days}）：过期后超出窗口即拒；</li>
+     *   <li>账号状态（issue #704）：被删除 / 被禁用的账户不得续期；</li>
+     *   <li>未撤销（issue #694）：走真实黑名单存储（增强黑名单服务 / Redis），不依赖
+     *       {@code JwtTokenRefreshService} 的内存兜底 Map。</li>
+     * </ul>
+     *
+     * <p>issue #1060 的「令牌主体 == 调用者」属主比对在本形态下<b>不再适用</b>：端点现在匿名可达，
+     * 调用方唯一凭据就是请求体里的令牌本身（bearer 自证），没有第二主体可比对。防「代人续期」
+     * 由上述四关 + 旧令牌拉黑兜底 —— 持有他人仍在刷新窗口内的令牌即可续期，与 bearer 令牌
+     * 「持有即代表本人」的既有语义一致。</p>
      */
     @PostMapping("/refresh")
-    @Operation(summary = "刷新JWT令牌", description = "使用当前令牌获取新的JWT令牌")
+    @Operation(summary = "刷新JWT令牌", description = "使用请求体里的令牌换取新JWT令牌（令牌自证，无需 Authorization 头）")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "令牌刷新成功"),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "当前令牌无效或已过期"),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "请求参数错误")
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "令牌缺失、验签失败、已被撤销、超出刷新窗口或账号不可用")
     })
     public Mono<RouterResponse<JwtTokenInfo>> refreshToken(
             @Parameter(description = "令牌刷新请求") @RequestBody final TokenRefreshRequest request,
-            final Authentication authentication,
             final org.springframework.web.server.ServerWebExchange exchange) {
-
-        log.debug("收到JWT令牌刷新请求: user={}", authentication != null ? authentication.getName() : "anonymous");
 
         String clientIp = getClientIpAddress(exchange);
         String userAgent = exchange != null ? exchange.getRequest().getHeaders().getFirst("User-Agent") : null;
 
-        // 未认证主体在安全链上已被拒绝，这里只在有主体时做属主比对（既保持既有单测的
-        // authentication == null 形态可用，也不给匿名调用留下任何路径）。
-        if (authentication == null) {
-            return doRefreshToken(request, clientIp, userAgent, authentication);
-        }
+        log.debug("收到JWT令牌刷新请求: ip={}", clientIp);
 
-        return jwtTokenValidator.extractSubject(request.getToken())
-                .flatMap(tokenSubject -> {
-                    if (!authentication.getName().equals(tokenSubject)) {
-                        log.warn("拒绝刷新：令牌主体与当前认证主体不一致: tokenSubject={}, caller={}",
-                                tokenSubject, authentication.getName());
-                        return Mono.error(ApiException.of(ErrorCode.FORBIDDEN.code(),
-                                "只能刷新当前登录主体自己的令牌"));
-                    }
-                    return doRefreshToken(request, clientIp, userAgent, authentication);
-                })
-                .onErrorResume(ex -> {
-                    if (ex instanceof ApiException apiException) {
-                        return Mono.error(apiException);
-                    }
-                    log.warn("JWT令牌刷新失败（主体解析阶段）: {}", ex.getMessage(), ex);
-                    return Mono.error(ClientErrors.api(ex, ErrorCode.TOKEN_REFRESH_FAILED, "令牌刷新失败"));
-                });
+        return doRefreshToken(request, clientIp, userAgent);
     }
 
     private Mono<RouterResponse<JwtTokenInfo>> doRefreshToken(
             final TokenRefreshRequest request,
             final String clientIp,
-            final String userAgent,
-            final Authentication authentication) {
+            final String userAgent) {
         return tokenRefreshService.refreshToken(request.getToken(), clientIp, userAgent)
                 .flatMap(newToken -> {
                     JwtTokenInfo response = new JwtTokenInfo();
@@ -178,7 +165,7 @@ public class JwtAuthController {
                     response.setMessage("令牌刷新成功");
                     response.setTimestamp(LocalDateTime.now());
 
-                    if (jwtPersistenceService != null && authentication != null) {
+                    if (jwtPersistenceService != null) {
                         return tokenRefreshService.saveTokenOnRefreshWithContext(
                                 request.getToken(), newToken,
                                 userAgent, clientIp, userAgent)
@@ -192,10 +179,15 @@ public class JwtAuthController {
                     }
                 })
                 .onErrorResume(ex -> {
-                    // #1197：异常原文只进日志；此前这里还创建了一个从未被使用的 JwtTokenInfo，
-                    // 一并删除（创建后立即 return Mono.error，属残留对象）
+                    if (ex instanceof SecurityException securityEx) {
+                        // 刷新链已判定出具体拒绝原因（令牌不能为空 / 已被列入黑名单 / 超出刷新窗口 /
+                        // 账户被禁用 / 验签与签发者不符…），语义错误码与 401 原样透传，不再被改写成
+                        // 「令牌刷新失败」（issue #1073 的教训：改写后错误码与日志都失去分辨力）。
+                        return Mono.error(securityEx);
+                    }
+                    // #1197：异常原文只进日志；未识别的失败统一 401 JWT_REFRESH_FAILED，不签发任何令牌
                     log.warn("JWT令牌刷新失败: {}", ex.getMessage(), ex);
-                    return Mono.error(ClientErrors.api(ex, ErrorCode.TOKEN_REFRESH_FAILED, "令牌刷新失败"));
+                    return Mono.error(ClientErrors.api(ex, ErrorCode.JWT_REFRESH_FAILED, "令牌刷新失败"));
                 });
     }
 
