@@ -189,6 +189,47 @@ class StreamingRequestProcessorQuotaSettleTest {
         assertFalse(QuotaReservation.from(httpRequest).isFailed());
     }
 
+    @Test
+    @DisplayName("流式空流（200 + 无任何 chunk）：预留按 0 冲正（#1276），请求数保留")
+    void streamingEmptyStream_shouldSettleWithZero() {
+        final ServerHttpRequest httpRequest = requestWithReservation(ESTIMATED_TOKENS);
+        final WebClient client = clientOf(sseResponse());
+
+        final ResponseEntity<?> response = processor.processStreamingRequest(
+            chatRequest(), "Bearer downstream", client, "/v1/chat/completions",
+            instance, ServiceType.chat, "openai-compat", httpRequest).block(java.time.Duration.ofSeconds(10));
+
+        assertNotNull(response);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        StepVerifier.create(sseBody(response)).verifyComplete();
+
+        final QuotaReservation reservation = QuotaReservation.from(httpRequest);
+        assertTrue(reservation.isSettled(), "#1276: 空流也必须结算，否则预估 token 被永久占用");
+        assertFalse(reservation.isFailed());
+        assertEquals(0L, tokenCount(QuotaWindow.MINUTE), "0 用量按 0 冲正：预估 token 全额退回");
+        assertEquals(1L, requestCount(QuotaWindow.MINUTE), "成功结算请求数保留");
+    }
+
+    @Test
+    @DisplayName("流式无内容帧（choices 空数组、无 usage）：预留按 0 冲正（#1276）")
+    void streamingEmptyContentFrame_shouldSettleWithZero() {
+        final ServerHttpRequest httpRequest = requestWithReservation(ESTIMATED_TOKENS);
+        final WebClient client = clientOf(sseResponse(
+            "data: {\"model\":\"gpt-4\",\"choices\":[]}"));
+
+        final ResponseEntity<?> response = processor.processStreamingRequest(
+            chatRequest(), "Bearer downstream", client, "/v1/chat/completions",
+            instance, ServiceType.chat, "openai-compat", httpRequest).block(java.time.Duration.ofSeconds(10));
+
+        StepVerifier.create(sseBody(response)).expectNextCount(1).verifyComplete();
+
+        final QuotaReservation reservation = QuotaReservation.from(httpRequest);
+        assertTrue(reservation.isSettled(), "#1276: 无内容帧也必须结算");
+        assertFalse(reservation.isFailed());
+        assertEquals(0L, tokenCount(QuotaWindow.MINUTE), "无内容、无 usage 时按 0 冲正，不得虚增");
+        assertEquals(1L, requestCount(QuotaWindow.MINUTE), "成功结算请求数保留");
+    }
+
     // ==================== 失败 / 中断路径：整笔回滚 ====================
 
     @Test

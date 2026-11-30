@@ -84,12 +84,13 @@ public class TokenUsageExtractor {
     }
 
     /**
-     * 从下游服务响应中提取 token 使用量并记录，同时完成配额结算（v3.1 PR-2）。
+     * 从下游服务响应中提取 token 使用量并记录，同时完成配额结算（v3.1 PR-2 + #1276）。
      *
      * <p>配额结算发生在“实际 token 落库点”：按 {@code 实际 − 估算} 冲正预留
-     * （{@link QuotaReservation#settleSuccess(QuotaReservation, long)}）。响应不含 usage 或
-     * 总量为 0 时本方法提前返回，预留保持原估算值（记账口径退化为“预留即计费”），
-     * 不会被错误冲正为 0。</p>
+     * （{@link QuotaReservation#settleSuccess(QuotaReservation, long)}）。#1276 修正：
+     * 响应不含 usage、总量为 0、文本无法估算或解析异常时，本方法仍然结算，把预留按 0 冲正
+     * （预估 token 全额退回；成功结算请求数保留 +1）。此前这些出口提前返回、预留保持原
+     * 估算值（“预留即计费”），会导致预估 token 被永久占用直到配额窗口滚动。</p>
      *
      * @param bodyStr        下游响应体
      * @param adapterType    适配器类型
@@ -124,6 +125,8 @@ public class TokenUsageExtractor {
                                               final String instanceName,
                                               final String apiKeyId,
                                               final QuotaReservation quotaReservation) {
+        // #1276: 无论解析/落库走到哪条出口，预留都必须结算，actualTotalTokens 记录应结算量。
+        long actualTotalTokens = 0L;
         try {
             final JsonNode jsonNode = objectMapper.readTree(bodyStr);
 
@@ -182,15 +185,23 @@ public class TokenUsageExtractor {
 
             final String model = jsonNode.has("model") ? jsonNode.get("model").asText() : "unknown";
             recordUsage(model, adapterType, instanceName, apiKeyId,
-                    promptTokens, completionTokens, totalTokens, quotaReservation, estimated);
+                    promptTokens, completionTokens, totalTokens, estimated);
+            actualTotalTokens = totalTokens;
 
         } catch (Exception e) {
             logger.debug("Failed to extract token usage from response: {}", e.getMessage());
+        } finally {
+            // #1276: 无条件结算预留 —— 解析异常、无 usage 且无可估文本、落库异常都要结算：
+            // 用量为 0 时按 0 冲正（预估 token 全额退回），否则预留（请求数 +1 + 预估 token）
+            // 会永久占用配额直到窗口滚动。成功结算请求数保留 +1（QuotaSettlement.requestDelta
+            // 对成功结算恒为 0）；失败/中断路径由调用方 settleFailure/settlePartial 先行结算，
+            // QuotaReservation 自带恰一次防重，重复调用被忽略。
+            QuotaReservation.settleSuccess(quotaReservation, actualTotalTokens);
         }
     }
 
     /**
-     * 落库 + 更新 Key 的累计用量 + 冲正配额预留（恰一次）。
+     * 落库 + 更新 Key 的累计用量（配额结算统一由调用方在 finally 执行，见 #1276）。
      */
     void recordUsage(final String model,
                      final String adapterType,
@@ -199,7 +210,6 @@ public class TokenUsageExtractor {
                      final long promptTokens,
                      final long completionTokens,
                      final long totalTokens,
-                     final QuotaReservation quotaReservation,
                      final boolean estimated) {
         // 记录到 TokenUsage 表
         if (tokenUsageRecorder != null) {
@@ -225,9 +235,6 @@ public class TokenUsageExtractor {
 
         // 更新 API Key 的每日 Token 使用量配额
         updateApiKeyTokenUsage(apiKeyId, totalTokens);
-
-        // v3.1 PR-2: 配额结算 — 按实际用量冲正预留（恰一次）
-        QuotaReservation.settleSuccess(quotaReservation, totalTokens);
 
         if (estimated) {
             logger.debug("Non-streaming token usage estimated: adapter={}, instance={}, model={}, prompt={}, "

@@ -425,6 +425,9 @@ public class NonStreamingRequestProcessor {
 
                         if (bodyStr == null || bodyStr.isEmpty()) {
                             downstreamData = null;
+                            // #1276: 上游 200 + 空 body 也要结算预留（0 用量按 0 冲正），
+                            // 否则预留（请求数 +1 + 预估 token）会永久占用配额直到窗口滚动。
+                            QuotaReservation.settleSuccess(quotaReservation, 0L);
                         } else {
                             downstreamData = objectMapper.readValue(bodyStr, Object.class);
 

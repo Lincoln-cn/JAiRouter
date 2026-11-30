@@ -1095,10 +1095,6 @@ public class StreamingRequestProcessor {
                                    final String apiKeyId,
                                    final boolean success,
                                    final QuotaReservation quotaReservation) {
-        if (tokenUsageRecorder == null) {
-            return;
-        }
-
         long finalPromptTokens = promptTokens;
         long finalCompletionTokens = completionTokens;
         long finalTotalTokens = totalTokens;
@@ -1114,8 +1110,8 @@ public class StreamingRequestProcessor {
                     adapterType, instanceName, finalPromptTokens, finalCompletionTokens, finalTotalTokens);
         }
 
-        // 只有当有实际 token 使用量时才记录
-        if (finalTotalTokens > 0) {
+        // 只有当有实际 token 使用量时才记录（落库与配额结算解耦，结算见方法末尾 #1276）
+        if (tokenUsageRecorder != null && finalTotalTokens > 0) {
             try {
                 // 获取 traceId
                 String traceId = TracingContextHolder.getCurrentTraceId();
@@ -1141,9 +1137,6 @@ public class StreamingRequestProcessor {
                 // 更新 API Key 的每日 Token 使用量配额
                 updateApiKeyTokenUsage(apiKeyId, finalTotalTokens);
 
-                // v3.1 PR-2: 配额结算 — 按实际用量冲正预留（恰一次；失败/中断路径回滚）
-                QuotaReservation.settleSuccess(quotaReservation, finalTotalTokens);
-
                 // v2.9.0: 记录 KV 缓存命中/未命中指标
                 if (metricsCollector != null && (cacheHitTokens > 0 || cacheMissTokens > 0)) {
                     metricsCollector.recordCacheTokenUsage(adapterType, instanceName,
@@ -1156,10 +1149,19 @@ public class StreamingRequestProcessor {
         }
 
         // v2.9.0: 即使 totalTokens==0，如果有缓存命中信息也记录指标
-        if (finalTotalTokens == 0 && metricsCollector != null && (cacheHitTokens > 0 || cacheMissTokens > 0)) {
+        if (tokenUsageRecorder != null && finalTotalTokens == 0 && metricsCollector != null
+                && (cacheHitTokens > 0 || cacheMissTokens > 0)) {
             metricsCollector.recordCacheTokenUsage(adapterType, instanceName,
                     cacheHitTokens, cacheMissTokens);
         }
+
+        // v3.1 PR-2 + #1276: 配额结算 — 按实际用量冲正预留（恰一次；失败/中断路径回滚）。
+        // #1276: 结算不能绑在「拿到实际 token 用量」的条件块内 —— 上游 200 但流为空/无 usage
+        // 时 finalTotalTokens 保持 0，此前整个 if 被跳过，预留（请求数 +1 + 预估 token）会
+        // 永久占用配额直到窗口滚动。现在所有终止路径都结算：用量为 0 时按 0 冲正（预估 token
+        // 全额退回）；error/cancel 路径的调用方已先 settleFailure/settlePartial，预留自带
+        // AtomicBoolean 恰一次防重，重复调用会被忽略。
+        QuotaReservation.settleSuccess(quotaReservation, finalTotalTokens);
     }
 
     /**
