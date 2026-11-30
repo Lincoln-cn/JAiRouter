@@ -3,6 +3,9 @@ version: '3.8'
 services:
   jairouter:
     image: sodlinken/jairouter:alpine
+    build:
+      context: .
+      dockerfile: Dockerfile
     container_name: jairouter
     ports:
       - "9900:8080"
