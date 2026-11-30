@@ -102,7 +102,7 @@ JAiRouter 提供完整的管理 API，用于动态配置管理、服务实例管
 ```
 
 #### `POST /api/auth/jwt/refresh`
-使用刷新令牌刷新访问令牌。
+使用请求体里的令牌换取新令牌。匿名可达（请求不带 Authorization 头，刷新凭据可能是**已过期**的令牌）；校验由 controller 自行完成：验签与签发者、刷新窗口（`jwt.refresh-expiration-days`）、账号状态、未撤销（黑名单），任一失败返回 401 且不签发新令牌。
 
 #### `POST /api/auth/jwt/revoke`
 撤销当前令牌。

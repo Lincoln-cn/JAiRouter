@@ -96,7 +96,7 @@ Login and obtain JWT token.
 ```
 
 #### `POST /api/auth/jwt/refresh`
-Refresh access token using refresh token.
+Exchange the token in the request body for a new one. Reachable anonymously (the request carries no Authorization header, since the refresh credential may already be expired); the controller validates it itself: signature and issuer, refresh window (`jwt.refresh-expiration-days`), account status, and not revoked (blacklist). Any failure returns 401 and issues no new token.
 
 #### `POST /api/auth/jwt/revoke`
 Revoke current token.

@@ -318,7 +318,11 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
             }
 
             // 降级到原有的Redis检查
-            Claims claims = parseToken(token);
+            // issue #1278：必须用「允许已过期」的 parseClaimsForRefresh —— 黑名单判定不能因为
+            // 令牌已过期就短路放行：「已撤销 + 已过期 + 仍在刷新窗口内」的令牌会绕过黑名单直接
+            // 续期（parseToken 过期即抛 ExpiredJwtException，落到下面 catch 的「出错时默认不在
+            // 黑名单中」）。验签与签发者校验仍然严格（parseClaimsForRefresh 只容忍 exp 过期）。
+            Claims claims = parseClaimsForRefresh(token);
             String jti = claims.getId();
 
             if (jti == null) {
@@ -462,21 +466,6 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
                         ErrorCode.JWT_USER_ID_EXTRACTION_FAILED.code());
             }
         });
-    }
-
-    /**
-     * 提取令牌主体（issue #1060）。
-     *
-     * <p>与 {@link #extractUserId(String)} 走同一个 {@link #parseToken(String)}，因此失败语义一致
-     * （签名/issuer 不合法或已过期都会终止）；唯一区别是**只认 subject**，不做 userId 声明回落，
-     * 以便与 {@code JwtAuthentication#getName()} 的口径对齐。</p>
-     */
-    @Override
-    public Mono<String> extractSubject(final String token) {
-        return Mono.fromCallable(() -> parseToken(token).getSubject())
-            .onErrorMap(JwtException.class, e -> new AuthenticationException(
-                "无法从JWT令牌中提取主体: " + e.getMessage(),
-                ErrorCode.JWT_USER_ID_EXTRACTION_FAILED.code()));
     }
 
     /**

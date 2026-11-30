@@ -216,7 +216,7 @@ Endpoints in `RbacExemptEndpoints` are **intentionally unregistered** "authentic
 | Method + path | Reason |
 |---------------|--------|
 | `write /api/v1/**` (POST/PUT/DELETE/PATCH) | AI service proxy surface (chat / embeddings / rerank / audio / images): authorization is the API-Key service-type permission + quota, **not** the URL matrix. API-Key principals carry only `ROLE_<SERVICE>`; registering a code rule here would 403 every API-Key service call |
-| `POST /api/auth/jwt/refresh` | Self-service refresh of one's own token; available to any logged-in user, no ownership-escalation surface (the token is the identity) |
+| `POST /api/auth/jwt/refresh` | Self-service refresh of one's own token; anonymously reachable and authenticated by the token in the request body (the token is the identity, so there is no ownership-escalation surface); the controller enforces four checks (signature and issuer, refresh window, account status, not revoked) and returns 401 without issuing anything on failure |
 | `POST /api/auth/jwt/revoke` | Self-service revoke of one's own token; method-level `@PreAuthorize(hasRole('ADMIN') or authentication.name == #request.userId)` already constrains ownership |
 | `GET /api/auth/jwt/tokens` | Self-service token list; method-level `@PreAuthorize` constrains ownership; registering a code rule would break ordinary users managing their own tokens |
 | `GET /api/auth/permissions` | The caller's own permission codes; console menu rendering depends on it |

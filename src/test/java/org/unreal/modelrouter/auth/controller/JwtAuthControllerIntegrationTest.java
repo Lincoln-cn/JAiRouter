@@ -8,7 +8,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.core.Authentication;
 import org.springframework.http.HttpStatus;
 import org.unreal.modelrouter.auth.security.config.properties.SecurityProperties;
 import org.unreal.modelrouter.auth.security.config.properties.JwtConfig;
@@ -54,12 +53,6 @@ class JwtAuthControllerIntegrationTest {
     @Mock
     private LoginBruteForceGuard loginBruteForceGuard;
 
-    @Mock
-    private Authentication authentication;
-
-    @Mock
-    private org.unreal.modelrouter.auth.security.authentication.JwtTokenValidator jwtTokenValidator;
-
     @InjectMocks
     private JwtAuthController controller;
 
@@ -76,9 +69,7 @@ class JwtAuthControllerIntegrationTest {
         // issue #697：登录链先过一次失败频控，未锁定 = 空完成
         lenient().when(loginBruteForceGuard.checkNotLocked(anyString(), anyString()))
                 .thenReturn(Mono.empty());
-        // issue #1060：刷新端点会先比对「令牌主体」与「调用者主体」，这里让二者一致
-        lenient().when(authentication.getName()).thenReturn("admin");
-        lenient().when(jwtTokenValidator.extractSubject(anyString())).thenReturn(Mono.just("admin"));
+        // issue #1278：刷新端点改为匿名可达、凭请求体令牌自证，不再有 Authentication 属主比对
     }
 
     // ==================== 登录测试 ====================
@@ -174,9 +165,7 @@ class JwtAuthControllerIntegrationTest {
             when(tokenRefreshService.refreshToken(anyString(), any(), any()))
                     .thenReturn(Mono.just(newToken));
 
-            when(authentication.getName()).thenReturn("admin");
-
-            Mono<RouterResponse<JwtTokenInfo>> result = controller.refreshToken(request, authentication, null);
+            Mono<RouterResponse<JwtTokenInfo>> result = controller.refreshToken(request, null);
 
             StepVerifier.create(result)
                     .assertNext(response -> {
@@ -196,16 +185,15 @@ class JwtAuthControllerIntegrationTest {
             when(tokenRefreshService.refreshToken(anyString(), any(), any()))
                     .thenReturn(Mono.error(new RuntimeException("Token expired")));
 
-            when(authentication.getName()).thenReturn("admin");
-
-            Mono<RouterResponse<JwtTokenInfo>> result = controller.refreshToken(request, authentication, null);
+            Mono<RouterResponse<JwtTokenInfo>> result = controller.refreshToken(request, null);
 
             StepVerifier.create(result)
                     .expectErrorSatisfies(ex -> {
                         assertInstanceOf(ApiException.class, ex);
                         ApiException apiEx = (ApiException) ex;
-                        assertEquals("TOKEN_REFRESH_FAILED", apiEx.getErrorCode());
-                        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, apiEx.getStatus());
+                        // issue #1278: 刷新失败 = 鉴权失败 401（JWT_REFRESH_FAILED），不是服务端故障
+                        assertEquals("JWT_REFRESH_FAILED", apiEx.getErrorCode());
+                        assertEquals(HttpStatus.UNAUTHORIZED, apiEx.getStatus());
                     })
                     .verify();
         }
@@ -219,16 +207,15 @@ class JwtAuthControllerIntegrationTest {
             when(tokenRefreshService.refreshToken(anyString(), any(), any()))
                     .thenReturn(Mono.error(new RuntimeException("Invalid token")));
 
-            when(authentication.getName()).thenReturn("admin");
-
-            Mono<RouterResponse<JwtTokenInfo>> result = controller.refreshToken(request, authentication, null);
+            Mono<RouterResponse<JwtTokenInfo>> result = controller.refreshToken(request, null);
 
             StepVerifier.create(result)
                     .expectErrorSatisfies(ex -> {
                         assertInstanceOf(ApiException.class, ex);
                         ApiException apiEx = (ApiException) ex;
-                        assertEquals("TOKEN_REFRESH_FAILED", apiEx.getErrorCode());
-                        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, apiEx.getStatus());
+                        // issue #1278: 同上，失败语义统一 401
+                        assertEquals("JWT_REFRESH_FAILED", apiEx.getErrorCode());
+                        assertEquals(HttpStatus.UNAUTHORIZED, apiEx.getStatus());
                     })
                     .verify();
         }

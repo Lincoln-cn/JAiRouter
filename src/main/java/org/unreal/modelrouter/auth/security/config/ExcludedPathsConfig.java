@@ -68,11 +68,20 @@ public class ExcludedPathsConfig {
         // （AUTH_MISSING），根本走不到授权判定。单测直接调 service/controller，
         // 不经过 filter，所以这类「permitAll 加了、排除清单没加」的漏只能在
         // 真机请求上暴露（本轮就是这样被发现的）。
+        // issue #1278（前端每 30 分钟刷新必然失败并被登出）：刷新端点必须在这里排除 ——
+        // 它要用**已过期**的 token 换新 token（前端 frontend/src/utils/request.ts 明确把
+        // /auth/jwt/refresh 排除在「带 Authorization 头」之外），凭据在请求体里自证，
+        // 不能要求 Authorization 头；否则 SpringSecurityAuthenticationFilter 在建链前就以
+        // AUTH_MISSING 写 401，根本走不到 controller 的令牌校验（与 #1174 的教训同源：
+        // permitAll 只管授权，认证由 filter 在建链前完成，两处必须同时加）。
+        // 令牌自身的校验（验签 + 签发者 + 刷新窗口 + 账号状态 + 未撤销，任一失败 401 且不签发）
+        // 由 JwtAuthController.refreshToken 与刷新链完成，见该方法的 javadoc。
         AUTH_EXCLUDED_PATHS = Set.of(
             "/health",
             "/metrics",
             "/api/auth/jwt/login",
             "/api/auth/jwt/validate",
+            "/api/auth/jwt/refresh",
             "/api/auth/sla/bootstrap",
             "/api/auth/sla/refresh",
             "/favicon.ico",
