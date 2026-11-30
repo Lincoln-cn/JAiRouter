@@ -281,7 +281,7 @@ class JwtTokenManagementServiceTest {
         }
 
         @Test
-        @DisplayName("JWT-013: 撤销时黑名单服务失败不影响结果")
+        @DisplayName("JWT-013: 撤销时黑名单服务失败必须让调用方看见（issue #1279）")
         void testRevokeTokenByHash_BlacklistServiceFails() {
             // Given
             when(jwtPersistenceService.findByTokenHash(sampleTokenHash)).thenReturn(Mono.just(sampleTokenInfo));
@@ -293,9 +293,11 @@ class JwtTokenManagementServiceTest {
             Mono<Void> result = tokenManagementService.revokeTokenByHash(
                 sampleTokenHash, "测试", "admin");
 
-            // Then
+            // Then：黑名单写入失败不再被吞掉（issue #1279），撤销必须以错误结束
             StepVerifier.create(result)
-                .verifyComplete();
+                .expectErrorMatches(ex -> ex instanceof RuntimeException
+                        && ex.getMessage().contains("黑名单服务异常"))
+                .verify();
         }
 
         @Test

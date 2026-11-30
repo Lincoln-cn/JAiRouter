@@ -102,11 +102,9 @@ public class EnhancedJwtBlacklistService {
                         return Mono.just(false);
                     }
                 })
-                .onErrorResume(ex -> {
-                    log.error("令牌加入黑名单时发生异常: tokenId={}, error={}", trimmedTokenId, ex.getMessage());
-                    // Redis失败时，至少本地缓存已经生效
-                    return Mono.just(true);
-                });
+                .doOnError(ex ->
+                    // #1279：Redis 写入失败必须让调用方看见（本地缓存虽已生效，但持久化失败≠撤销成功）
+                    log.error("令牌加入黑名单时发生异常: tokenId={}, error={}", trimmedTokenId, ex.getMessage()));
     }
 
     /**

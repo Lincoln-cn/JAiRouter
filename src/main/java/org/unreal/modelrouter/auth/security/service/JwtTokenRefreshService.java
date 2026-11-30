@@ -20,7 +20,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * JWT令牌刷新服务
@@ -48,9 +47,6 @@ public class JwtTokenRefreshService {
     // 审计服务（用于记录JWT操作）
     @Autowired(required = false)
     private ExtendedSecurityAuditService auditService;
-    
-    // 内存黑名单缓存（当Redis不可用时的备选方案）
-    private final Map<String, Long> memoryBlacklist = new ConcurrentHashMap<>();
     
     /**
      * 刷新JWT令牌
@@ -152,20 +148,9 @@ public class JwtTokenRefreshService {
                     .then(updateTokenStatusOnRevoke(token, reason, revokedBy))
                     .then(recordTokenRevokeAudit(userId, token, reason, revokedBy))
             )
-            .doOnSuccess(v -> {
-                log.debug("JWT令牌撤销成功");
-                // 同时加入内存黑名单作为备选
-                addToMemoryBlacklist(token);
-            })
-            .doOnError(error -> {
-                log.warn("JWT令牌撤销失败: {}", error.getMessage());
-                // Redis失败时至少加入内存黑名单
-                addToMemoryBlacklist(token);
-            })
-            .onErrorResume(ex -> {
-                // 即使Redis操作失败，也认为撤销成功（因为已加入内存黑名单）
-                return Mono.empty();
-            });
+            .doOnSuccess(v -> log.debug("JWT令牌撤销成功"))
+            // #1279：黑名单存储写入失败必须让调用方看见，不得吞掉错误假装撤销成功
+            .doOnError(error -> log.warn("JWT令牌撤销失败: {}", error.getMessage()));
     }
     
     /**
@@ -193,11 +178,6 @@ public class JwtTokenRefreshService {
      */
     public Mono<Boolean> isTokenValid(final String token) {
         if (token == null || token.trim().isEmpty()) {
-            return Mono.just(false);
-        }
-        
-        // 首先检查内存黑名单
-        if (isInMemoryBlacklist(token)) {
             return Mono.just(false);
         }
         
@@ -249,26 +229,14 @@ public class JwtTokenRefreshService {
         return Mono.fromRunnable(() -> {
             tokens.parallelStream().forEach(token -> {
                 if (token != null && !token.trim().isEmpty()) {
-                    revokeToken(token).subscribe();
+                    // #1279：失败必须留痕（批量接口仍逐个 fire-and-forget，响应形状不变）
+                    revokeToken(token)
+                        .subscribe(null, error -> log.warn("批量撤销中令牌撤销失败: {}", error.getMessage()));
                 }
             });
         }).then()
         .doOnSuccess(v -> log.debug("批量撤销JWT令牌完成"))
         .doOnError(error -> log.warn("批量撤销JWT令牌失败: {}", error.getMessage()));
-    }
-    
-    /**
-     * 清理过期的内存黑名单条目
-     */
-    public void cleanupExpiredBlacklistEntries() {
-        long currentTime = System.currentTimeMillis();
-        
-        memoryBlacklist.entrySet().removeIf(entry -> {
-            long expirationTime = entry.getValue();
-            return currentTime > expirationTime;
-        });
-        
-        log.debug("清理过期的内存黑名单条目，当前条目数: {}", memoryBlacklist.size());
     }
     
     /**
@@ -278,57 +246,11 @@ public class JwtTokenRefreshService {
     public Mono<Map<String, Object>> getBlacklistStats() {
         return Mono.fromCallable(() -> {
             Map<String, Object> stats = new HashMap<>();
-            stats.put("memoryBlacklistSize", memoryBlacklist.size());
             stats.put("blacklistEnabled", securityProperties.getJwt().isBlacklistEnabled());
             stats.put("lastCleanupTime", System.currentTimeMillis());
             
             return stats;
         });
-    }
-    
-    /**
-     * 将令牌加入内存黑名单
-     */
-    private void addToMemoryBlacklist(final String token) {
-        try {
-            // 计算令牌过期时间（简单实现：使用配置的过期时间）
-            long expirationTime = System.currentTimeMillis() 
-            + (securityProperties.getJwt().getExpirationMinutes() * 60 * 1000);
-            
-            String tokenHash = String.valueOf(token.hashCode());
-            memoryBlacklist.put(tokenHash, expirationTime);
-            
-            log.debug("令牌已加入内存黑名单: {}", tokenHash);
-            
-        } catch (Exception e) {
-            log.warn("将令牌加入内存黑名单时发生错误", e);
-        }
-    }
-    
-    /**
-     * 检查令牌是否在内存黑名单中
-     */
-    private boolean isInMemoryBlacklist(final String token) {
-        try {
-            String tokenHash = String.valueOf(token.hashCode());
-            Long expirationTime = memoryBlacklist.get(tokenHash);
-            
-            if (expirationTime == null) {
-                return false;
-            }
-            
-            // 检查是否过期
-            if (System.currentTimeMillis() > expirationTime) {
-                memoryBlacklist.remove(tokenHash);
-                return false;
-            }
-            
-            return true;
-            
-        } catch (Exception e) {
-            log.warn("检查内存黑名单时发生错误", e);
-            return false;
-        }
     }
     
     /**
@@ -498,11 +420,8 @@ public class JwtTokenRefreshService {
         
         Mono<Void> addToBlacklist = Mono.empty();
         if (jwtBlacklistService != null) {
-            addToBlacklist = jwtBlacklistService.addToBlacklist(tokenHash, reason, revokedBy)
-                .onErrorResume(ex -> {
-                    log.warn("添加到黑名单失败: {}", ex.getMessage());
-                    return Mono.empty();
-                });
+            // #1279：黑名单写入失败必须上抛，不得吞掉（记账与审计失败仍降级，不阻断撤销主链）
+            addToBlacklist = jwtBlacklistService.addToBlacklist(tokenHash, reason, revokedBy);
         }
         
         return Mono.when(updateStatus, addToBlacklist);
