@@ -102,7 +102,7 @@ Exchange the token in the request body for a new one. Reachable anonymously (the
 Revoke current token.
 
 #### `POST /api/auth/jwt/revoke/batch`
-Revoke multiple tokens in batch.
+Revoke multiple tokens in batch. The response body is a revoke summary (`total`/`succeeded`/`failed`/`failures`, with per-item failure reasons and no token material); an all-failed batch returns an error, while partial failure returns success with the failure count.
 
 #### `POST /api/auth/jwt/validate`
 Validate a JWT token. **Available anonymously** — the console calls it before sign-in to decide whether a locally cached token is still usable.

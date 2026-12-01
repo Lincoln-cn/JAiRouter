@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.unreal.modelrouter.common.constants.ErrorCode;
 import org.unreal.modelrouter.common.controller.response.RouterResponse;
+import org.unreal.modelrouter.common.dto.BatchRevokeResult;
 import org.unreal.modelrouter.common.dto.BatchTokenRevokeRequest;
 import org.unreal.modelrouter.common.dto.JwtApiResponse;
 import org.unreal.modelrouter.common.dto.JwtTokenInfo;
@@ -229,17 +230,22 @@ public class JwtTokenController {
     }
 
     /**
-     * 批量撤销JWT令牌
+     * 批量撤销JWT令牌（issue #1297）
+     *
+     * <p>等待全部令牌撤销完成后才返回，响应体携带聚合摘要
+     * （{@link BatchRevokeResult}：total/succeeded/failed/failures）：
+     * 全部成功返回摘要；部分失败返回摘要并在 failures 里逐条留痕；
+     * 全部失败返回 {@code BATCH_TOKEN_REVOKE_FAILED} 错误，不得吞错假成功。</p>
      */
     @PostMapping("/revoke/batch")
-    @Operation(summary = "批量撤销JWT令牌", description = "批量将多个JWT令牌加入黑名单")
+    @Operation(summary = "批量撤销JWT令牌", description = "批量将多个JWT令牌加入黑名单，等待全部完成后返回聚合摘要（total/succeeded/failed/failures）")
     @ApiResponses({
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "批量撤销成功"),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "请求参数错误"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "批量撤销完成（全部成功，或部分失败时返回失败留痕摘要）"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "请求参数错误或全部令牌撤销失败"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "权限不足")
     })
     @PreAuthorize("hasRole('ADMIN')")
-    public Mono<RouterResponse<JwtApiResponse>> revokeTokensBatch(
+    public Mono<RouterResponse<BatchRevokeResult>> revokeTokensBatch(
             @Parameter(description = "批量令牌撤销请求") @RequestBody final BatchTokenRevokeRequest request,
             final Authentication authentication) {
 
@@ -251,34 +257,42 @@ public class JwtTokenController {
         boolean areTokenHashes = request.getTokens().stream()
                 .allMatch(token -> token != null && !token.contains(".") && token.length() < 100);
         
-        Mono<Void> batchRevokeMono;
+        Mono<BatchRevokeResult> batchRevokeMono;
         if (areTokenHashes) {
-            // 批量撤销tokenHash
+            // 批量撤销tokenHash；管理服务缺失时如实记为全部失败（issue #1297：不得吞错假成功）
             batchRevokeMono = jwtTokenManagementService != null
                     ? jwtTokenManagementService.batchRevokeTokensByHash(request.getTokens(), request.getReason(),
                             authentication != null ? authentication.getName() : "system")
-                    : Mono.empty();
+                    : Mono.just(BatchRevokeResult.allFailed(request.getTokens().size(), "令牌管理服务未启用"));
         } else {
-            // 批量撤销完整token
+            // 批量撤销完整token（撤销本体 = 黑名单；持久化状态同步的失败保留原语义只记日志）
             batchRevokeMono = tokenRefreshService.revokeTokens(request.getTokens())
-                    .then(jwtTokenManagementService != null
-                            ? jwtTokenManagementService.batchUpdateTokenStatus(request.getTokens(), TokenStatus.REVOKED,
-                                    request.getReason() != null ? request.getReason() : "批量撤销",
-                                    authentication != null ? authentication.getName() : "system")
-                            : Mono.empty());
+                    .flatMap(revokeResult -> jwtTokenManagementService != null
+                            ? jwtTokenManagementService
+                                    .batchUpdateTokenStatus(request.getTokens(), TokenStatus.REVOKED,
+                                            request.getReason() != null ? request.getReason() : "批量撤销",
+                                            authentication != null ? authentication.getName() : "system")
+                                    .thenReturn(revokeResult)
+                            : Mono.just(revokeResult));
         }
         
         return batchRevokeMono
-                .then(Mono.fromCallable(() -> {
-                    JwtApiResponse response = new JwtApiResponse();
-                    response.setSuccess(true);
-                    response.setMessage(String.format("成功撤销%d个令牌", request.getTokens().size()));
-                    response.setTimestamp(LocalDateTime.now());
-
-                    return RouterResponse.success(response, "批量撤销令牌成功");
-                }))
+                .flatMap(result -> {
+                    if (result.getTotal() > 0 && result.getSucceeded() == 0) {
+                        // issue #1297：全部失败不得假成功
+                        log.warn("批量JWT令牌撤销全部失败: total={}, failures={}", result.getTotal(), result.getFailures());
+                        return Mono.error(ClientErrors.api(
+                                new IllegalStateException("批量撤销全部失败"),
+                                ErrorCode.BATCH_TOKEN_REVOKE_FAILED,
+                                String.format("批量撤销失败：0/%d个令牌撤销成功", result.getTotal())));
+                    }
+                    String message = result.getFailed() > 0
+                            ? String.format("批量撤销完成：成功%d个，失败%d个", result.getSucceeded(), result.getFailed())
+                            : String.format("成功撤销%d个令牌", result.getSucceeded());
+                    return Mono.just(RouterResponse.success(result, message));
+                })
                 .onErrorResume(ex -> {
-                    // #1197：异常原文只进日志；JwtApiResponse 此前未被返回，一并删除
+                    // #1197：异常原文只进日志
                     log.warn("批量JWT令牌撤销失败: {}", ex.getMessage(), ex);
 
                     return Mono.error(ClientErrors.api(

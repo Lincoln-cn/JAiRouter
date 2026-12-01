@@ -77,6 +77,7 @@
       "batchRevokeSuccess": "Successfully revoked {count} tokens",
       "batchRevokeFailed": "Failed to batch revoke",
       "batchRevokeFailedDetail": "Failed to batch revoke: {error}",
+      "batchRevokePartial": "Batch revoke completed: {succeeded} succeeded, {failed} failed",
       "batchRevokeConfirmMessage": "Revoke {count} tokens in batch? This cannot be undone."
     }
   }

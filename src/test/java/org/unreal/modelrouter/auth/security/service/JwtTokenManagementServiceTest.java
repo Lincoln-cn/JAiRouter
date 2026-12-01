@@ -10,6 +10,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.unreal.modelrouter.common.dto.BatchRevokeResult;
 import org.unreal.modelrouter.common.dto.JwtTokenInfo;
 import org.unreal.modelrouter.common.dto.TokenStatus;
 import reactor.core.publisher.Mono;
@@ -353,11 +354,16 @@ class JwtTokenManagementServiceTest {
             when(jwtBlacklistService.addToBlacklist(anyString(), anyString(), anyString())).thenReturn(Mono.empty());
 
             // When
-            Mono<Void> result = tokenManagementService.batchRevokeTokensByHash(
+            Mono<BatchRevokeResult> result = tokenManagementService.batchRevokeTokensByHash(
                 tokenHashes, "批量撤销", "admin");
 
-            // Then
+            // Then - issue #1297：等待全部完成后返回聚合摘要
             StepVerifier.create(result)
+                .assertNext(summary -> {
+                    assertEquals(2, summary.getTotal());
+                    assertEquals(2, summary.getSucceeded());
+                    assertEquals(0, summary.getFailed());
+                })
                 .verifyComplete();
         }
 
@@ -365,11 +371,15 @@ class JwtTokenManagementServiceTest {
         @DisplayName("JWT-016: 空列表静默返回")
         void testBatchRevokeTokensByHash_EmptyList() {
             // When
-            Mono<Void> result = tokenManagementService.batchRevokeTokensByHash(
+            Mono<BatchRevokeResult> result = tokenManagementService.batchRevokeTokensByHash(
                 Collections.emptyList(), "测试", "admin");
 
-            // Then
+            // Then - 空摘要不报错
             StepVerifier.create(result)
+                .assertNext(summary -> {
+                    assertEquals(0, summary.getTotal());
+                    assertEquals(0, summary.getFailed());
+                })
                 .verifyComplete();
         }
 
@@ -387,11 +397,17 @@ class JwtTokenManagementServiceTest {
             when(jwtBlacklistService.addToBlacklist(anyString(), anyString(), anyString())).thenReturn(Mono.empty());
 
             // When
-            Mono<Void> result = tokenManagementService.batchRevokeTokensByHash(
+            Mono<BatchRevokeResult> result = tokenManagementService.batchRevokeTokensByHash(
                 tokenHashes, "批量撤销", "admin");
 
-            // Then - 应该完成而不是报错
+            // Then - issue #1297：完成而不是报错，但失败必须在摘要里留痕
             StepVerifier.create(result)
+                .assertNext(summary -> {
+                    assertEquals(2, summary.getTotal());
+                    assertEquals(1, summary.getSucceeded());
+                    assertEquals(1, summary.getFailed());
+                    assertEquals(1, summary.getFailures().size());
+                })
                 .verifyComplete();
         }
     }

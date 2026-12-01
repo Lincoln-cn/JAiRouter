@@ -265,10 +265,16 @@ class JwtTokenRefreshServiceTest {
         // 模拟JWT验证器成功将令牌加入黑名单
         when(jwtTokenValidator.blacklistToken(anyString())).thenReturn(Mono.empty());
         
-        // 执行测试
+        // 执行测试（issue #1297：批量撤销返回可感知的摘要，全部成功时 failed=0）
         StepVerifier.create(tokenRefreshService.revokeTokens(tokens))
+            .assertNext(summary -> {
+                assertThat(summary.getTotal()).isEqualTo(3);
+                assertThat(summary.getSucceeded()).isEqualTo(3);
+                assertThat(summary.getFailed()).isEqualTo(0);
+                assertThat(summary.getFailures()).isEmpty();
+            })
             .verifyComplete();
-        
+
         // 验证JWT验证器被调用了3次
         verify(jwtTokenValidator, times(3)).blacklistToken(anyString());
     }
@@ -277,9 +283,13 @@ class JwtTokenRefreshServiceTest {
     void testRevokeTokens_EmptyList_ShouldComplete() {
         // 准备测试数据
         List<String> tokens = List.of();
-        
-        // 执行测试
+
+        // 执行测试（issue #1297：空列表返回空摘要，不报错）
         StepVerifier.create(tokenRefreshService.revokeTokens(tokens))
+            .assertNext(summary -> {
+                assertThat(summary.getTotal()).isEqualTo(0);
+                assertThat(summary.getFailed()).isEqualTo(0);
+            })
             .verifyComplete();
         
         // 验证JWT验证器未被调用
@@ -288,8 +298,12 @@ class JwtTokenRefreshServiceTest {
     
     @Test
     void testRevokeTokens_NullList_ShouldComplete() {
-        // 执行测试
+        // 执行测试（issue #1297：null 列表返回空摘要，不报错）
         StepVerifier.create(tokenRefreshService.revokeTokens(null))
+            .assertNext(summary -> {
+                assertThat(summary.getTotal()).isEqualTo(0);
+                assertThat(summary.getFailed()).isEqualTo(0);
+            })
             .verifyComplete();
         
         // 验证JWT验证器未被调用
@@ -304,10 +318,15 @@ class JwtTokenRefreshServiceTest {
         // 模拟JWT验证器成功将令牌加入黑名单
         when(jwtTokenValidator.blacklistToken(anyString())).thenReturn(Mono.empty());
         
-        // 执行测试
+        // 执行测试（issue #1297：跳过 null/空串后逐条计入摘要）
         StepVerifier.create(tokenRefreshService.revokeTokens(tokens))
+            .assertNext(summary -> {
+                assertThat(summary.getTotal()).isEqualTo(3);
+                assertThat(summary.getSucceeded()).isEqualTo(3);
+                assertThat(summary.getFailed()).isEqualTo(0);
+            })
             .verifyComplete();
-        
+
         // 验证JWT验证器被调用了3次（跳过了null和空字符串）
         verify(jwtTokenValidator, times(3)).blacklistToken(anyString());
     }

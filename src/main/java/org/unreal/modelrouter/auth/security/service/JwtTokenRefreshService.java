@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.unreal.modelrouter.common.constants.ErrorCode;
+import org.unreal.modelrouter.common.dto.BatchRevokeResult;
 import org.unreal.modelrouter.common.dto.JwtTokenInfo;
 import org.unreal.modelrouter.common.dto.TokenStatus;
 import org.unreal.modelrouter.common.exception.AuthenticationException;
@@ -13,7 +14,9 @@ import org.unreal.modelrouter.auth.security.authentication.JwtTokenValidator;
 import org.unreal.modelrouter.auth.security.config.properties.SecurityProperties;
 import org.unreal.modelrouter.common.util.TokenHashUtils;
 import org.unreal.modelrouter.auth.security.audit.ExtendedSecurityAuditService;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -218,28 +221,58 @@ public class JwtTokenRefreshService {
     }
     
     /**
-     * 批量撤销令牌
-     * @param tokens 要撤销的令牌列表
-     * @return 操作结果
+     * 批量撤销单批并发度上限：逐条撤销是 Redis/DB 写入，全并发会打爆存储；
+     * 8 足以吃满存储吞吐，又给 boundedElastic 留出余量。
      */
-    public Mono<Void> revokeTokens(final List<String> tokens) {
+    private static final int BATCH_REVOKE_CONCURRENCY = 8;
+
+    /**
+     * 批量撤销令牌（issue #1297）
+     *
+     * <p>必须等待全部令牌撤销完成后才完成返回的 {@link Mono}。旧实现
+     * {@code Mono.fromRunnable} + {@code subscribe} 逐个 fire-and-forget：HTTP 200 返回时
+     * 可能一条都没写进黑名单。现在逐条并发撤销并聚合结果；单条失败不中断其余令牌
+     * （#1279 语义：失败必须留痕，由 {@link BatchRevokeResult#getFailures()} 体现，
+     * 不再只靠日志吞掉）。每个令牌的撤销链路切到 {@link Schedulers#boundedElastic()}
+     * 订阅，避免在 Netty 事件循环线程上跑可能阻塞的 Redis/DB 写入。</p>
+     *
+     * @param tokens 要撤销的令牌列表（null/空白令牌被跳过，不计入 total）
+     * @return 批量撤销结果摘要（total/succeeded/failed/failures），空列表返回空摘要
+     */
+    public Mono<BatchRevokeResult> revokeTokens(final List<String> tokens) {
         if (tokens == null || tokens.isEmpty()) {
-            return Mono.empty();
+            return Mono.just(BatchRevokeResult.empty());
         }
         
-        log.debug("开始批量撤销{}个JWT令牌", tokens.size());
+        final List<String> validTokens = tokens.stream()
+                .filter(token -> token != null && !token.trim().isEmpty())
+                .toList();
         
-        return Mono.fromRunnable(() -> {
-            tokens.parallelStream().forEach(token -> {
-                if (token != null && !token.trim().isEmpty()) {
-                    // #1279：失败必须留痕（批量接口仍逐个 fire-and-forget，响应形状不变）
-                    revokeToken(token)
-                        .subscribe(null, error -> log.warn("批量撤销中令牌撤销失败: {}", error.getMessage()));
-                }
-            });
-        }).then()
-        .doOnSuccess(v -> log.debug("批量撤销JWT令牌完成"))
-        .doOnError(error -> log.warn("批量撤销JWT令牌失败: {}", error.getMessage()));
+        if (validTokens.isEmpty()) {
+            return Mono.just(BatchRevokeResult.empty());
+        }
+        
+        log.debug("开始批量撤销{}个JWT令牌", validTokens.size());
+        
+        return Flux.fromIterable(validTokens)
+                .index()
+                .flatMap(entry -> {
+                    final long position = entry.getT1();
+                    final String token = entry.getT2();
+                    return revokeToken(token)
+                            .subscribeOn(Schedulers.boundedElastic())
+                            .thenReturn(BatchRevokeResult.singleSuccess())
+                            .onErrorResume(error -> {
+                                // #1279：单条失败必须留痕且不得吞掉（由聚合结果 failures 体现）
+                                log.warn("批量撤销中令牌撤销失败: {}", error.getMessage());
+                                return Mono.just(BatchRevokeResult.singleFailure(
+                                        "令牌#" + (position + 1) + ": " + error.getMessage()));
+                            });
+                }, BATCH_REVOKE_CONCURRENCY)
+                .collectList()
+                .map(BatchRevokeResult::aggregate)
+                .doOnSuccess(result -> log.debug("批量撤销JWT令牌完成: {}", result))
+                .doOnError(error -> log.warn("批量撤销JWT令牌失败: {}", error.getMessage()));
     }
     
     /**
