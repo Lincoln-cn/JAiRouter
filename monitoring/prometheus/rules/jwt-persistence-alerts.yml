@@ -1,7 +1,28 @@
+# JWT 持久化相关告警规则（issue #1327 重建）
+#
+# 重建原则：只保留引用【真实注册指标】的规则；没有对应指标的规则直接删除（原位留注释说明恢复条件），
+# 不留永远不触发的规则。数据来源（渲染名由 src/test/java/org/unreal/modelrouter/monitor/monitoring/
+# security/JwtPersistenceAlertRulesGuardTest 用 PrometheusMeterRegistry.scrape() 实测核对）：
+#   jairouter_security_jwt_*        monitor/monitoring/security/SecurityMetrics.java（:61 :65 :69 :73）
+#   jairouter_security_violations_* monitor/monitoring/security/SecurityMetrics.java（:87，打点方
+#                                   SecurityAlertService#triggerAlert，由 SecurityAlertScheduler 周期检查触发）
+#   jwt_cleanup_*                   auth/security/service/impl/JwtCleanupMetrics.java（:23 :27 :31 :35）
+#   jwt_storage_*                   auth/security/metrics/StorageHealthMetricsService.java（:245-:277）
+#   jairouter_audit_*               auth/security/audit/AuditMetricsService.java（:63 :69 :75 :81 :87）
+# 渲染约定（Micrometer → Prometheus）：Counter 渲染名追加 _total；Timer 渲染名追加 _seconds_sum /
+# _seconds_count（没有 _bucket，因此不能用 histogram_quantile，只能用比值/平均值口径）。
+#
+# 注意 job 前缀差异：monitoring/prometheus/prometheus.yml 的 jairouter-jwt-persistence job 会 keep
+# jairouter_security_jwt_.* 族并把 jairouter_security_jwt_(.*) 重命名为 jwt_${1}。本文件按代码埋点的
+# 原始渲染名书写，在 jairouter job（无 metric_relabel 过滤）下直接可用；若在 jairouter-jwt-persistence
+# job 下使用，JWT 族需按该 rename 规则换名（如 jairouter_security_jwt_validations_total 改为
+# jwt_validations_total）。jwt_cleanup_* / jwt_storage_* / jairouter_audit_* 不在该 job 的 keep 正则内，
+# 只能在 jairouter job 下使用。
 groups:
   - name: jwt-persistence.rules
     rules:
-      # JWT Token Storage Alerts
+      # ---- 抓取健康 ----
+      # 数据来源：monitoring/prometheus/prometheus.yml 的 jairouter-jwt-persistence job（Prometheus 抓取健康指标 up）
       - alert: JWTTokenStorageDown
         expr: up{job="jairouter-jwt-persistence"} == 0
         for: 1m
@@ -13,31 +34,37 @@ groups:
           description: "JWT token persistence service has been down for more than 1 minute"
           runbook_url: "https://docs.jairouter.com/troubleshooting/jwt-persistence"
 
+      # ---- 存储内存（JVM 堆）----
+      # 数据来源：StorageHealthMetricsService.java:269 Gauge jwt.storage.memory.usage.percent（注册标签 component="jwt-persistence"）
+      # 前提：jairouter.security.monitoring.jwt-persistence.enabled=true（默认 false，未开启时 jwt_storage_* 族无数据）
       - alert: JWTTokenStorageHighMemoryUsage
-        expr: jairouter_security_storage_memory_usage_bytes / jairouter_security_storage_memory_max_bytes > 0.85
+        expr: jwt_storage_memory_usage_percent > 85
         for: 5m
         labels:
           severity: warning
           component: jwt-persistence
         annotations:
           summary: "JWT token storage high memory usage"
-          description: "JWT token storage memory usage is above 85% for more than 5 minutes"
+          description: "JVM memory usage percent is above 85% for more than 5 minutes"
           runbook_url: "https://docs.jairouter.com/troubleshooting/jwt-persistence#memory-usage"
 
+      # 数据来源：同上（StorageHealthMetricsService.java:269 Gauge jwt.storage.memory.usage.percent）
       - alert: JWTTokenStorageMemoryFull
-        expr: jairouter_security_storage_memory_usage_bytes / jairouter_security_storage_memory_max_bytes > 0.95
+        expr: jwt_storage_memory_usage_percent > 95
         for: 2m
         labels:
           severity: critical
           component: jwt-persistence
         annotations:
           summary: "JWT token storage memory nearly full"
-          description: "JWT token storage memory usage is above 95% for more than 2 minutes"
+          description: "JVM memory usage percent is above 95% for more than 2 minutes"
           runbook_url: "https://docs.jairouter.com/troubleshooting/jwt-persistence#memory-full"
 
-      # Redis Connection Alerts
+      # ---- Redis 连接 ----
+      # 数据来源：StorageHealthMetricsService.java:245 Gauge jwt.storage.redis.connection.status（0=down，1=up；
+      # 未配置 RedisTemplate 或 ping 失败时置 0）
       - alert: JWTRedisConnectionDown
-        expr: redis_up{service="redis"} == 0
+        expr: jwt_storage_redis_connection_status == 0
         for: 1m
         labels:
           severity: critical
@@ -47,161 +74,120 @@ groups:
           description: "Redis connection for JWT persistence is down for more than 1 minute"
           runbook_url: "https://docs.jairouter.com/troubleshooting/jwt-persistence#redis-connection"
 
-      - alert: JWTRedisHighMemoryUsage
-        expr: redis_memory_used_bytes / redis_memory_max_bytes > 0.8
-        for: 5m
-        labels:
-          severity: warning
-          component: redis
-        annotations:
-          summary: "JWT Redis high memory usage"
-          description: "Redis memory usage for JWT persistence is above 80% for more than 5 minutes"
-          runbook_url: "https://docs.jairouter.com/troubleshooting/jwt-persistence#redis-memory"
+      # [issue #1327 删除] JWTRedisHighMemoryUsage（原 expr: redis_memory_used_bytes / redis_memory_max_bytes > 0.8）
+      #   原因：redis_memory_used_bytes / redis_memory_max_bytes 是 redis-exporter 指标，prometheus.yml 的
+      #   redis job 被注释未启用；应用侧只有 jwt_storage_redis_memory_usage_bytes（StorageHealthMetricsService.java:275，
+      #   当前占位实现恒 0）且没有内存上限基准，无法计算比值。
+      #   恢复条件：启用 redis-exporter 并确认指标可用，或在 StorageHealthMetricsService 补内存上限指标后再建规则。
 
-      - alert: JWTRedisSlowQueries
-        expr: rate(redis_slowlog_length[5m]) > 0.1
-        for: 2m
-        labels:
-          severity: warning
-          component: redis
-        annotations:
-          summary: "JWT Redis slow queries detected"
-          description: "Redis is experiencing slow queries for JWT operations"
-          runbook_url: "https://docs.jairouter.com/troubleshooting/jwt-persistence#redis-performance"
+      # [issue #1327 删除] JWTRedisSlowQueries（原 expr: rate(redis_slowlog_length[5m]) > 0.1）
+      #   原因：redis_slowlog_length 是 redis-exporter 指标（同上未启用），应用侧没有 Redis 慢查询埋点。
+      #   恢复条件：启用 redis-exporter 并确认指标可用。
 
-      # JWT Token Operation Alerts
+      # ---- JWT 验证操作 ----
+      # 数据来源：SecurityMetrics.java:61 Counter jairouter.security.jwt.validations（标签 result=success|failure，
+      # 打点 SecurityMetrics.java:144-145，调用方 DefaultJwtTokenValidator）
       - alert: JWTTokenHighErrorRate
-        expr: rate(jairouter_security_jwt_operations_total{result="error"}[5m]) / rate(jairouter_security_jwt_operations_total[5m]) > 0.05
+        expr: sum(rate(jairouter_security_jwt_validations_total{result="failure"}[5m])) / sum(rate(jairouter_security_jwt_validations_total[5m])) > 0.05
         for: 2m
         labels:
           severity: warning
           component: jwt-operations
         annotations:
-          summary: "High JWT token operation error rate"
-          description: "JWT token operations error rate is above 5% for more than 2 minutes"
+          summary: "High JWT validation failure rate"
+          description: "JWT validation failure rate is above 5% for more than 2 minutes"
           runbook_url: "https://docs.jairouter.com/troubleshooting/jwt-persistence#operation-errors"
 
+      # 数据来源：SecurityMetrics.java:73 Timer jairouter.security.jwt.validation.duration（调用方 DefaultJwtTokenValidator）
+      # 注：Micrometer Timer 渲染名只有 _seconds_sum/_seconds_count、没有 _bucket，无法用 histogram_quantile
+      # 算 P95，故按平均值口径告警（与 docs 里 slow_query_duration 的处理同口径，见 issue #1329）。
       - alert: JWTTokenOperationLatencyHigh
-        expr: histogram_quantile(0.95, rate(jairouter_security_jwt_operation_duration_seconds_bucket[5m])) > 1.0
+        expr: sum(rate(jairouter_security_jwt_validation_duration_seconds_sum[5m])) / sum(rate(jairouter_security_jwt_validation_duration_seconds_count[5m])) > 1.0
         for: 5m
         labels:
           severity: warning
           component: jwt-operations
         annotations:
-          summary: "High JWT token operation latency"
-          description: "95th percentile JWT token operation latency is above 1 second for more than 5 minutes"
+          summary: "High JWT validation latency"
+          description: "Average JWT validation latency is above 1 second for more than 5 minutes"
           runbook_url: "https://docs.jairouter.com/troubleshooting/jwt-persistence#operation-latency"
 
-      - alert: JWTBlacklistSizeGrowth
-        expr: increase(jairouter_security_jwt_blacklist_size[1h]) > 1000
-        for: 0m
-        labels:
-          severity: warning
-          component: jwt-blacklist
-        annotations:
-          summary: "JWT blacklist size growing rapidly"
-          description: "JWT blacklist has grown by more than 1000 entries in the last hour"
-          runbook_url: "https://docs.jairouter.com/troubleshooting/jwt-persistence#blacklist-growth"
+      # [issue #1327 删除] JWTBlacklistSizeGrowth（原 expr: increase(jairouter_security_jwt_blacklist_size[1h]) > 1000）
+      #   原因：jwt.blacklist.size 由 JwtPersistenceMetricsService 注册，但该服务的 updateBlacklistSize 全仓
+      #   零调用方（gauge 恒 0），且该服务默认不是 Bean（jairouter.security.monitoring.jwt-persistence.enabled
+      #   默认 false），以此告警会产生假信号。
+      #   恢复条件：接线 updateBlacklistSize（或在 JwtCleanupServiceImpl 清理路径维护黑名单计数）后再建规则。
 
-      # JWT Cleanup Alerts
+      # ---- JWT 清理 ----
+      # 数据来源：JwtCleanupMetrics.java:35 Counter jwt.cleanup.failures（打点方 JwtCleanupServiceImpl）
       - alert: JWTCleanupFailed
-        expr: jairouter_security_jwt_cleanup_last_success_timestamp < (time() - 86400)
+        expr: increase(jwt_cleanup_failures_total[24h]) > 0
         for: 0m
         labels:
           severity: warning
           component: jwt-cleanup
         annotations:
-          summary: "JWT cleanup has not run successfully"
-          description: "JWT cleanup has not run successfully for more than 24 hours"
+          summary: "JWT cleanup failures detected"
+          description: "JWT cleanup recorded at least one failure in the last 24 hours"
           runbook_url: "https://docs.jairouter.com/troubleshooting/jwt-persistence#cleanup-failed"
 
+      # 数据来源：JwtCleanupMetrics.java:23 Timer jwt.cleanup.duration（打点方 JwtCleanupServiceImpl）
+      # 注：Timer 无 _bucket，按平均值口径告警（见上方 JWTTokenOperationLatencyHigh 的说明）。
       - alert: JWTCleanupHighDuration
-        expr: jairouter_security_jwt_cleanup_duration_seconds > 300
+        expr: sum(rate(jwt_cleanup_duration_seconds_sum[10m])) / sum(rate(jwt_cleanup_duration_seconds_count[10m])) > 300
         for: 0m
         labels:
           severity: warning
           component: jwt-cleanup
         annotations:
           summary: "JWT cleanup taking too long"
-          description: "JWT cleanup operation took more than 5 minutes to complete"
+          description: "Average JWT cleanup duration is above 5 minutes"
           runbook_url: "https://docs.jairouter.com/troubleshooting/jwt-persistence#cleanup-performance"
 
-      # Security Audit Alerts
+      # ---- 审计与安全事件 ----
+      # 数据来源：AuditMetricsService.java:75 Counter jairouter_audit_events_failure_total（标签 application="jairouter"，
+      # 打点方 ExtendedSecurityAuditServiceImpl#persist 落库失败时）
       - alert: JWTSecurityAuditHighFailureRate
-        expr: rate(jairouter_security_audit_events_total{result="failure"}[5m]) > 10
+        expr: rate(jairouter_audit_events_failure_total[5m]) > 10
         for: 1m
         labels:
           severity: critical
           component: security-audit
         annotations:
-          summary: "High JWT security audit failure rate"
-          description: "JWT security audit is recording more than 10 failures per second"
+          summary: "High audit event failure rate"
+          description: "Audit event write failures are being recorded at more than 10 per second"
           runbook_url: "https://docs.jairouter.com/troubleshooting/jwt-persistence#audit-failures"
 
+      # 数据来源：SecurityMetrics.java:87 Counter jairouter.security.violations（标签 violation_type、severity，
+      # 打点方 SecurityAlertService#triggerAlert，SecurityAlertScheduler 每 5 分钟周期检查触发）
       - alert: JWTSuspiciousActivity
-        expr: rate(jairouter_security_audit_events_total{event_type="suspicious_activity"}[5m]) > 1
+        expr: increase(jairouter_security_violations_total[5m]) > 0
         for: 0m
         labels:
           severity: critical
           component: security-audit
         annotations:
-          summary: "JWT suspicious activity detected"
-          description: "Suspicious JWT-related activity has been detected"
+          summary: "Security alert triggered"
+          description: "At least one security violation (violation_type/severity labels) was recorded in the last 5 minutes"
           runbook_url: "https://docs.jairouter.com/troubleshooting/jwt-persistence#suspicious-activity"
 
-      - alert: JWTAuditLogStorageFull
-        expr: jairouter_security_audit_storage_usage_bytes / jairouter_security_audit_storage_max_bytes > 0.9
-        for: 5m
-        labels:
-          severity: warning
-          component: security-audit
-        annotations:
-          summary: "JWT audit log storage nearly full"
-          description: "JWT audit log storage is above 90% capacity"
-          runbook_url: "https://docs.jairouter.com/troubleshooting/jwt-persistence#audit-storage"
+      # [issue #1327 删除] JWTAuditLogStorageFull（原 expr: jairouter_security_audit_storage_usage_bytes /
+      # jairouter_security_audit_storage_max_bytes > 0.9）
+      #   原因：全仓没有审计存储占用/上限埋点（AuditMetricsService 只有事件计数与写入耗时指标）。
+      #   恢复条件：在审计存储层补占用与上限指标后再建规则。
 
-      # API Key Operation Alerts
-      - alert: APIKeyHighUsageRate
-        expr: rate(jairouter_security_api_key_operations_total[5m]) > 100
-        for: 5m
-        labels:
-          severity: warning
-          component: api-key-operations
-        annotations:
-          summary: "High API key usage rate"
-          description: "API key operations rate is above 100 per second for more than 5 minutes"
-          runbook_url: "https://docs.jairouter.com/troubleshooting/jwt-persistence#api-key-usage"
+      # [issue #1327 删除] APIKeyHighUsageRate（原 expr: rate(jairouter_security_api_key_operations_total[5m]) > 100）
+      #   原因：全仓没有 API Key 操作埋点；jairouter.security.apikeys.active 只被
+      #   DashboardMetricsController.java:140 读取、无任何注册点。
+      #   恢复条件：在 API Key 校验/创建/吊销路径补操作计数指标后再建规则。
 
-      - alert: APIKeyValidationErrors
-        expr: rate(jairouter_security_api_key_validation_errors_total[5m]) > 5
-        for: 2m
-        labels:
-          severity: warning
-          component: api-key-operations
-        annotations:
-          summary: "High API key validation error rate"
-          description: "API key validation errors are above 5 per second for more than 2 minutes"
-          runbook_url: "https://docs.jairouter.com/troubleshooting/jwt-persistence#api-key-validation"
+      # [issue #1327 删除] APIKeyValidationErrors（原 expr: rate(jairouter_security_api_key_validation_errors_total[5m]) > 5）
+      #   原因：同上，没有 API Key 校验失败埋点。恢复条件：在 API Key 校验失败路径补计数指标后再建规则。
 
-      # Storage Failover Alerts
-      - alert: JWTStorageFailover
-        expr: jairouter_security_storage_failover_active == 1
-        for: 0m
-        labels:
-          severity: warning
-          component: jwt-storage
-        annotations:
-          summary: "JWT storage failover activated"
-          description: "JWT storage has failed over from primary to fallback storage"
-          runbook_url: "https://docs.jairouter.com/troubleshooting/jwt-persistence#storage-failover"
+      # [issue #1327 删除] JWTStorageFailover（原 expr: jairouter_security_storage_failover_active == 1）
+      #   原因：全仓没有 failover 状态埋点；StorageHealthMetricsService 的 jwt.storage.composite.status 是
+      #   健康聚合状态，不是主备切换语义。
+      #   恢复条件：在 CompositeJwtPersistenceServiceImpl 的主备切换路径补 failover 状态指标后再建规则。
 
-      - alert: JWTStorageFailoverDuration
-        expr: time() - jairouter_security_storage_failover_timestamp > 3600
-        for: 0m
-        labels:
-          severity: critical
-          component: jwt-storage
-        annotations:
-          summary: "JWT storage failover duration too long"
-          description: "JWT storage has been in failover mode for more than 1 hour"
-          runbook_url: "https://docs.jairouter.com/troubleshooting/jwt-persistence#storage-failover-duration"
+      # [issue #1327 删除] JWTStorageFailoverDuration（原 expr: time() - jairouter_security_storage_failover_timestamp > 3600）
+      #   原因：同上，没有 failover 时间戳埋点。恢复条件：同 JWTStorageFailover。

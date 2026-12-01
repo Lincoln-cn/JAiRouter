@@ -162,8 +162,12 @@ The slow query alert system exports the following Prometheus metrics:
 # Slow query total counter
 slow_query_total{operation="chat_request", severity="warning"}
 
-# Slow query response time distribution
-slow_query_duration_seconds{operation="chat_request"}
+# Slow query response time (Timer: rendered as two series _sum / _count; no _bucket, query the average)
+slow_query_duration_sum{operation="chat_request"}
+slow_query_duration_count{operation="chat_request"}
+
+# Average response time (seconds) query example:
+# sum(rate(slow_query_duration_sum[5m])) by (operation) / sum(rate(slow_query_duration_count[5m])) by (operation)
 
 # Slow query threshold multiplier
 slow_query_threshold_multiplier{operation="chat_request"}

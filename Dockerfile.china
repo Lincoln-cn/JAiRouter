@@ -1,4 +1,20 @@
-# 单阶段构建 Dockerfile for JAiRouter
+# JAiRouter 国内构建版 Dockerfile（单阶段构建）
+#
+# 用途：面向国内构建网络环境的镜像构建（issue #1328：此前文件名的「china」只停留在注释里，
+# apt 仍走官方源 archive.ubuntu.com，国内网络下会超时/502，健康检查用的 wget 也不存在）。
+# 与主 Dockerfile 的区别：
+#   1. 构建方式：本文件单阶段、直接复制 target/ 下的 fat jar（ENTRYPOINT 用 java -jar）；
+#      主 Dockerfile 是多阶段 + Spring Boot 分层 JAR（层缓存友好、镜像更小，ENTRYPOINT 用
+#      JarLauncher）。构建网络通畅时优先用主 Dockerfile。
+#   2. 镜像源：本文件支持 --build-arg APT_MIRROR=<镜像站> 把 apt 源替换为国内镜像（如
+#      mirrors.tuna.tsinghua.edu.cn、mirrors.aliyun.com）；不传该参数时保持官方源，
+#      行为与主 Dockerfile 一致，不影响现有构建。
+#   3. 依赖：本文件只装 curl（健康检查用）；主 Dockerfile 额外装 tzdata。
+#   4. 目录与 JVM：本文件 /app 权限 766（含 config-dev 目录）、JAVA_OPTS -Xms512m；
+#      主 Dockerfile 为 755、-Xms256m。
+#
+# 基底 eclipse-temurin:17-jre 实测为 Ubuntu（/etc/apt/sources.list.d/ubuntu.sources，deb822 格式），
+# 未预装 wget；健康检查使用 curl（下方 apt 安装保证其存在且版本确定，实测基底自带 /usr/bin/curl）。
 FROM eclipse-temurin:17-jre
 
 # 设置维护者信息
@@ -8,7 +24,19 @@ LABEL description="JAiRouter - AI Model Service Routing and Load Balancing Gatew
 ARG APP_VERSION=dev
 LABEL version="${APP_VERSION}"
 
-# 安装健康检查所需工具（基础镜像 eclipse-temurin:17-jre 为 Debian，未预装 wget）
+# 国内镜像源（可选）：传 --build-arg APT_MIRROR=mirrors.tuna.tsinghua.edu.cn 时把 apt 源
+# 替换为该镜像站的 Ubuntu 仓库（archive 与 security 两路）；不传（默认空）保持官方源。
+ARG APT_MIRROR=
+RUN set -eux; \
+    if [ -n "${APT_MIRROR}" ]; then \
+        sed -i \
+            -e "s|http://archive.ubuntu.com/ubuntu|https://${APT_MIRROR}/ubuntu|g" \
+            -e "s|http://security.ubuntu.com/ubuntu|https://${APT_MIRROR}/ubuntu|g" \
+            /etc/apt/sources.list.d/ubuntu.sources; \
+        echo "apt source switched to https://${APT_MIRROR}/ubuntu"; \
+    fi
+
+# 安装健康检查所需工具（HEALTHCHECK 用 curl；该基底未预装 wget）
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
@@ -53,21 +81,23 @@ ENV JAIROUTER_SECURITY_SANITIZATION_REQUEST_ENABLED=true
 ENV JAIROUTER_SECURITY_SANITIZATION_RESPONSE_ENABLED=true
 ENV JAIROUTER_SECURITY_AUDIT_ENABLED=true
 
-# API Key 配置环境变量
-ENV ADMIN_API_KEY=""
-ENV USER_API_KEY=""
+# API Key 配置环境变量（与主 Dockerfile 同步 #677：ADMIN_API_KEY / USER_API_KEY 只被迁移脚本
+# 生成的配置以 ${…} 形式引用，随包配置里没有任何位置读它们，导出空值只会误导运维 ——
+# 需要时由部署侧显式传。）
+# ENV ADMIN_API_KEY=""
+# ENV USER_API_KEY=""
 
-# JWT 配置环境变量
-ENV JWT_SECRET=""
+# JWT 配置（与主 Dockerfile 同步 #677：不要设置默认空值，让 Spring 使用配置文件中的默认值）
+# ENV JWT_SECRET=""
 ENV JWT_ALGORITHM=HS256
 ENV JWT_EXPIRATION_MINUTES=60
 
-# Redis 缓存配置环境变量
+# Redis 缓存配置环境变量（与主 Dockerfile 同步 #677：不再导出 REDIS_TIMEOUT —— 随包配置里
+# 没有任何键读它，真实键是 spring.data.redis.timeout，由 config/security/persistence-base.yml 固定。）
 ENV REDIS_HOST=localhost
 ENV REDIS_PORT=6379
 ENV REDIS_PASSWORD=""
 ENV REDIS_DATABASE=0
-ENV REDIS_TIMEOUT=2000
 
 # 暴露端口
 EXPOSE 8080
@@ -75,7 +105,7 @@ EXPOSE 8080
 # 切换到应用用户
 USER jairouter
 
-# 健康检查
+# 健康检查（curl 由上方 apt 步骤安装；基底无 wget，见 issue #1328）
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD curl -f http://localhost:8080/actuator/health/liveness || exit 1
 

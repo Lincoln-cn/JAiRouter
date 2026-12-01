@@ -189,7 +189,7 @@ groups:
 
       # 慢查询检测
       - alert: SlowQueriesDetected
-        expr: increase(jairouter_slow_queries_total[5m]) > 5
+        expr: increase(slow_query_total[5m]) > 5
         for: 1m
         labels:
           severity: warning
@@ -276,7 +276,7 @@ groups:
           
       # 高频慢查询
       - alert: HighSlowQueryRate
-        expr: rate(jairouter_slow_queries_total[5m]) > 1
+        expr: rate(slow_query_total[5m]) > 1
         for: 2m
         labels:
           severity: critical

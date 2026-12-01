@@ -25,7 +25,6 @@ help: ## 显示帮助信息
 clean: ## 清理构建产物
 	@echo "清理构建产物..."
 	mvn clean
-	docker system prune -f
 
 # 编译
 .PHONY: compile
@@ -168,7 +167,7 @@ docker-stop: ## 停止 Docker 容器
 .PHONY: docker-logs
 docker-logs: ## 查看 Docker 容器日志
 	@echo "查看生产环境容器日志..."
-	docker logs -f $(PROJECT_NAME)-prod
+	@docker logs -f $(PROJECT_NAME) 2>/dev/null || docker logs -f $(PROJECT_NAME)-prod 2>/dev/null || { echo "未找到容器 $(PROJECT_NAME) 或 $(PROJECT_NAME)-prod，请先启动（make prod 或 docker compose up）"; exit 1; }
 
 # Docker 查看开发环境日志
 .PHONY: docker-logs-dev
@@ -180,7 +179,7 @@ docker-logs-dev: ## 查看开发环境 Docker 容器日志
 .PHONY: health-check
 health-check: ## 执行应用健康检查
 	@echo "执行应用健康检查..."
-	@curl -f http://localhost:$(APP_PORT)/actuator/health || curl -f http://localhost:8080/actuator/health || echo "健康检查失败（已尝试端口 $(APP_PORT) 与 8080）"
+	@curl -f http://localhost:$(APP_PORT)/actuator/health || curl -f http://localhost:8080/actuator/health || { echo "健康检查失败（已尝试端口 $(APP_PORT) 与 8080）"; exit 1; }
 
 # 显示应用信息
 .PHONY: info
@@ -216,10 +215,12 @@ docker-clean: ## 清理 Docker 资源
 	-docker stop $(PROJECT_NAME) $(PROJECT_NAME)-prod $(PROJECT_NAME)-dev
 	-docker rm $(PROJECT_NAME) $(PROJECT_NAME)-prod $(PROJECT_NAME)-dev
 	-docker rmi $(DOCKER_IMAGE):$(VERSION) $(DOCKER_IMAGE):latest $(DOCKER_IMAGE):$(VERSION)-dev $(DOCKER_IMAGE):$(VERSION)-alpine $(DOCKER_IMAGE):$(VERSION)-distroless $(DOCKER_IMAGE):alpine $(DOCKER_IMAGE):distroless
-	@if docker ps --filter "name=^$(PROJECT_NAME)" --format '{{.Names}}' | grep -q .; then 
-		echo "仍有 $(PROJECT_NAME) 相关容器在运行，跳过 docker system prune"; 
-	else 
-		docker system prune -f; 
+	@if docker ps --filter "name=^$(PROJECT_NAME)" --format '{{.Names}}' | grep -q .; then \
+		echo "仍有 $(PROJECT_NAME) 相关容器在运行，跳过 docker system prune"; \
+	elif [ "$(FORCE)" = "1" ]; then \
+		docker system prune -f; \
+	else \
+		echo "docker system prune 未执行：它会清理系统中所有未使用的镜像/网络，不限本项目；如确需执行请用 FORCE=1 make docker-clean"; \
 	fi
 
 # ========================================
