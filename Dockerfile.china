@@ -8,6 +8,11 @@ LABEL description="JAiRouter - AI Model Service Routing and Load Balancing Gatew
 ARG APP_VERSION=dev
 LABEL version="${APP_VERSION}"
 
+# 安装健康检查所需工具（基础镜像 eclipse-temurin:17-jre 为 Debian，未预装 wget）
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
 # 创建应用用户（安全最佳实践）
 RUN groupadd -r -g 10010 jairouter && \
     useradd -r -u 10010 -g 10010 jairouter
@@ -72,7 +77,7 @@ USER jairouter
 
 # 健康检查
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
-    CMD wget --no-verbose --tries=1 --spider http://localhost:8080/actuator/health/liveness || exit 1
+    CMD curl -f http://localhost:8080/actuator/health/liveness || exit 1
 
 # 启动应用
 ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar \"$@\"", "--"]

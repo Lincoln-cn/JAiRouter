@@ -6,6 +6,8 @@ PROJECT_NAME := jairouter
 ARTIFACT_ID := model-router
 VERSION := $(shell mvn help:evaluate -Dexpression=project.version -q -DforceStdout 2>/dev/null || echo "1.0-SNAPSHOT")
 DOCKER_IMAGE := $(PROJECT_NAME)/$(ARTIFACT_ID)
+# 应用对外端口：三个 compose 文件均为 9900:8080（本地 mvn spring-boot:run 为 8080，可用 make health-check APP_PORT=8080 覆盖）
+APP_PORT ?= 9900
 
 # 默认目标
 .DEFAULT_GOAL := help
@@ -112,7 +114,7 @@ docker-run: ## 运行生产环境 Docker 容器
 	@mkdir -p logs config config-store data
 	docker run -d \
 		--name $(PROJECT_NAME)-prod \
-		-p 8080:8080 \
+		-p 9900:8080 \
 		-e SPRING_PROFILES_ACTIVE=prod \
 		-v $$(pwd)/config:/app/config:ro \
 		-v $$(pwd)/logs:/app/logs \
@@ -128,7 +130,7 @@ docker-run-dev: ## 运行开发环境 Docker 容器
 	@mkdir -p logs config config-store data
 	docker run -d \
 		--name $(PROJECT_NAME)-dev \
-		-p 8080:8080 \
+		-p 9900:8080 \
 		-p 5005:5005 \
 		-e SPRING_PROFILES_ACTIVE=dev \
 		-v $$(pwd)/config:/app/config \
@@ -159,8 +161,8 @@ compose-down: ## 停止 Docker Compose 服务
 .PHONY: docker-stop
 docker-stop: ## 停止 Docker 容器
 	@echo "停止 Docker 容器..."
-	-docker stop $(PROJECT_NAME)-prod $(PROJECT_NAME)-dev
-	-docker rm $(PROJECT_NAME)-prod $(PROJECT_NAME)-dev
+	-docker stop $(PROJECT_NAME) $(PROJECT_NAME)-prod $(PROJECT_NAME)-dev
+	-docker rm $(PROJECT_NAME) $(PROJECT_NAME)-prod $(PROJECT_NAME)-dev
 
 # Docker 查看日志
 .PHONY: docker-logs
@@ -178,7 +180,7 @@ docker-logs-dev: ## 查看开发环境 Docker 容器日志
 .PHONY: health-check
 health-check: ## 执行应用健康检查
 	@echo "执行应用健康检查..."
-	@curl -f http://localhost:8080/actuator/health || echo "健康检查失败"
+	@curl -f http://localhost:$(APP_PORT)/actuator/health || curl -f http://localhost:8080/actuator/health || echo "健康检查失败（已尝试端口 $(APP_PORT) 与 8080）"
 
 # 显示应用信息
 .PHONY: info
@@ -190,10 +192,10 @@ info: ## 显示应用信息
 	@echo "  Docker镜像: $(DOCKER_IMAGE):$(VERSION)"
 	@echo ""
 	@echo "访问地址:"
-	@echo "  应用主页: http://localhost:8080"
-	@echo "  API文档: http://localhost:8080/swagger-ui/index.html"
-	@echo "  健康检查: http://localhost:8080/actuator/health"
-	@echo "  监控指标: http://localhost:8080/actuator/prometheus"
+	@echo "  应用主页: http://localhost:$(APP_PORT)"
+	@echo "  API文档: http://localhost:$(APP_PORT)/swagger-ui/index.html"
+	@echo "  健康检查: http://localhost:$(APP_PORT)/actuator/health"
+	@echo "  监控指标: http://localhost:$(APP_PORT)/actuator/prometheus"
 
 # 完整构建流程
 .PHONY: build-all
@@ -211,10 +213,14 @@ prod: docker-build docker-stop docker-run ## 快速启动生产环境
 .PHONY: docker-clean
 docker-clean: ## 清理 Docker 资源
 	@echo "清理 Docker 资源..."
-	-docker stop $(PROJECT_NAME)-prod $(PROJECT_NAME)-dev
-	-docker rm $(PROJECT_NAME)-prod $(PROJECT_NAME)-dev
+	-docker stop $(PROJECT_NAME) $(PROJECT_NAME)-prod $(PROJECT_NAME)-dev
+	-docker rm $(PROJECT_NAME) $(PROJECT_NAME)-prod $(PROJECT_NAME)-dev
 	-docker rmi $(DOCKER_IMAGE):$(VERSION) $(DOCKER_IMAGE):latest $(DOCKER_IMAGE):$(VERSION)-dev $(DOCKER_IMAGE):$(VERSION)-alpine $(DOCKER_IMAGE):$(VERSION)-distroless $(DOCKER_IMAGE):alpine $(DOCKER_IMAGE):distroless
-	docker system prune -f
+	@if docker ps --filter "name=^$(PROJECT_NAME)" --format '{{.Names}}' | grep -q .; then 
+		echo "仍有 $(PROJECT_NAME) 相关容器在运行，跳过 docker system prune"; 
+	else 
+		docker system prune -f; 
+	fi
 
 # ========================================
 # 监控栈相关命令 (v1.9.5)

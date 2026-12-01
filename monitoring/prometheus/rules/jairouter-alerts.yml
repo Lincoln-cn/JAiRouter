@@ -54,30 +54,28 @@ groups:
       # 响应时间告警
       - alert: JAiRouterHighLatency
         expr: |
-          histogram_quantile(0.95, 
-            sum(rate(jairouter_request_duration_seconds_bucket[5m])) by (le, service)
-          ) > 2
+          sum(rate(jairouter_request_duration_seconds_sum[5m])) by (service) /
+          sum(rate(jairouter_request_duration_seconds_count[5m])) by (service) > 2
         for: 3m
         labels:
           severity: warning
           service: jairouter
         annotations:
           summary: "JAiRouter响应时间过高"
-          description: "服务 {{ $labels.service }} 的95%分位响应时间为 {{ $value | humanizeDuration }}，超过2秒阈值"
+          description: "服务 {{ $labels.service }} 的平均响应时间为 {{ $value | humanizeDuration }}，超过2秒阈值"
 
       # 严重响应时间告警
       - alert: JAiRouterCriticalLatency
         expr: |
-          histogram_quantile(0.95, 
-            sum(rate(jairouter_request_duration_seconds_bucket[5m])) by (le, service)
-          ) > 5
+          sum(rate(jairouter_request_duration_seconds_sum[5m])) by (service) /
+          sum(rate(jairouter_request_duration_seconds_count[5m])) by (service) > 5
         for: 1m
         labels:
           severity: critical
           service: jairouter
         annotations:
           summary: "JAiRouter响应时间严重过高"
-          description: "服务 {{ $labels.service }} 的95%分位响应时间为 {{ $value | humanizeDuration }}，超过5秒严重阈值"
+          description: "服务 {{ $labels.service }} 的平均响应时间为 {{ $value | humanizeDuration }}，超过5秒严重阈值"
 
       # 请求量异常告警
       - alert: JAiRouterLowRequestVolume
@@ -94,7 +92,7 @@ groups:
       # 慢查询告警
       - alert: JAiRouterSlowQueriesDetected
         expr: |
-          increase(jairouter_slow_queries_total[5m]) > 5
+          increase(slow_query_total[5m]) > 5
         for: 1m
         labels:
           severity: warning
@@ -106,7 +104,7 @@ groups:
       # 高频慢查询告警
       - alert: JAiRouterHighSlowQueryRate
         expr: |
-          rate(jairouter_slow_queries_total[5m]) > 1
+          rate(slow_query_total[5m]) > 1
         for: 2m
         labels:
           severity: critical
@@ -133,22 +131,21 @@ groups:
       # 后端服务响应时间告警
       - alert: JAiRouterBackendHighLatency
         expr: |
-          histogram_quantile(0.95, 
-            sum(rate(jairouter_backend_call_duration_seconds_bucket[5m])) by (le, adapter)
-          ) > 3
+          sum(rate(jairouter_backend_call_duration_seconds_sum[5m])) by (adapter) /
+          sum(rate(jairouter_backend_call_duration_seconds_count[5m])) by (adapter) > 3
         for: 2m
         labels:
           severity: warning
           service: jairouter
         annotations:
           summary: "JAiRouter后端服务响应慢"
-          description: "后端适配器 {{ $labels.adapter }} 的95%分位响应时间为 {{ $value | humanizeDuration }}，超过3秒阈值"
+          description: "后端适配器 {{ $labels.adapter }} 的平均响应时间为 {{ $value | humanizeDuration }}，超过3秒阈值"
 
       # 后端服务错误率告警
       - alert: JAiRouterBackendHighErrorRate
         expr: |
           (
-            sum(rate(jairouter_backend_calls_total{status="error"}[5m])) by (adapter) /
+            sum(rate(jairouter_backend_calls_total{status="failure"}[5m])) by (adapter) /
             sum(rate(jairouter_backend_calls_total[5m])) by (adapter)
           ) * 100 > 15
         for: 2m
@@ -165,14 +162,14 @@ groups:
     rules:
       # 熔断器开启告警
       - alert: JAiRouterCircuitBreakerOpen
-        expr: jairouter_circuit_breaker_state == 2
+        expr: jairouter_circuit_breaker_state >= 1
         for: 30s
         labels:
           severity: warning
           service: jairouter
         annotations:
           summary: "JAiRouter熔断器开启"
-          description: "服务 {{ $labels.service }} 的熔断器已开启，可能存在下游服务问题"
+          description: "服务 {{ $labels.service }} 的熔断器处于非关闭状态（值 {{ $value }}：1=OPEN，2=HALF_OPEN），可能存在下游服务问题"
 
       # 限流器触发告警
       - alert: JAiRouterRateLimitTriggered
@@ -232,7 +229,7 @@ groups:
       # GC频率告警
       - alert: JAiRouterHighGCRate
         expr: |
-          rate(jvm_gc_collection_seconds_count[5m]) > 0.2
+          rate(jvm_gc_pause_seconds_count[5m]) > 0.2
         for: 3m
         labels:
           severity: warning
@@ -244,7 +241,7 @@ groups:
       # 线程数告警
       - alert: JAiRouterHighThreadCount
         expr: |
-          jvm_threads_current > 200
+          jvm_threads_live_threads > 200
         for: 2m
         labels:
           severity: warning
@@ -261,8 +258,8 @@ groups:
       - alert: JAiRouterModelCallFailureRate
         expr: |
           (
-            sum(rate(jairouter_backend_calls_total{status="error"}[5m])) by (service, adapter) /
-            sum(rate(jairouter_backend_calls_total[5m])) by (service, adapter)
+            sum(rate(jairouter_backend_calls_total{status="failure"}[5m])) by (adapter) /
+            sum(rate(jairouter_backend_calls_total[5m])) by (adapter)
           ) * 100 > 20
         for: 2m
         labels:
@@ -270,40 +267,38 @@ groups:
           service: jairouter
         annotations:
           summary: "JAiRouter模型调用失败率高"
-          description: "服务 {{ $labels.service }} 的适配器 {{ $labels.adapter }} 在过去5分钟内的失败率为 {{ $value | humanizePercentage }}，超过20%阈值"
+          description: "适配器 {{ $labels.adapter }} 在过去5分钟内的失败率为 {{ $value | humanizePercentage }}，超过20%阈值"
 
       # 请求大小异常告警
       - alert: JAiRouterLargeRequestSize
         expr: |
-          histogram_quantile(0.95, 
-            sum(rate(jairouter_request_size_bytes_bucket[5m])) by (le, service)
-          ) > 1048576
+          sum(rate(jairouter_request_size_bytes_sum[5m])) by (service) /
+          sum(rate(jairouter_request_size_bytes_count[5m])) by (service) > 1048576
         for: 3m
         labels:
           severity: warning
           service: jairouter
         annotations:
           summary: "JAiRouter请求大小异常"
-          description: "服务 {{ $labels.service }} 的95%分位请求大小为 {{ $value | humanize }}，超过1MB阈值"
+          description: "服务 {{ $labels.service }} 的平均请求大小为 {{ $value | humanize }}，超过1MB阈值"
 
       # 响应大小异常告警
       - alert: JAiRouterLargeResponseSize
         expr: |
-          histogram_quantile(0.95, 
-            sum(rate(jairouter_response_size_bytes_bucket[5m])) by (le, service)
-          ) > 5242880
+          sum(rate(jairouter_response_size_bytes_sum[5m])) by (service) /
+          sum(rate(jairouter_response_size_bytes_count[5m])) by (service) > 5242880
         for: 3m
         labels:
           severity: warning
           service: jairouter
         annotations:
           summary: "JAiRouter响应大小异常"
-          description: "服务 {{ $labels.service }} 的95%分位响应大小为 {{ $value | humanize }}，超过5MB阈值"
+          description: "服务 {{ $labels.service }} 的平均响应大小为 {{ $value | humanize }}，超过5MB阈值"
 
       # 并发连接数告警
       - alert: JAiRouterHighConcurrentConnections
         expr: |
-          jairouter_active_connections > 100
+          jairouter_sse_active_connections > 100
         for: 2m
         labels:
           severity: warning
@@ -312,34 +307,12 @@ groups:
           summary: "JAiRouter并发连接数过高"
           description: "服务 {{ $labels.service }} 的活跃连接数为 {{ $value }}，超过100个连接"
 
-      # 请求队列积压告警
-      - alert: JAiRouterRequestQueueBacklog
-        expr: |
-          jairouter_request_queue_size > 50
-        for: 1m
-        labels:
-          severity: warning
-          service: jairouter
-        annotations:
-          summary: "JAiRouter请求队列积压"
-          description: "服务 {{ $labels.service }} 的请求队列大小为 {{ $value }}，存在积压情况"
-
+      # （#1299 已移除）JAiRouterRequestQueueBacklog：jairouter_request_queue_size 在代码中无埋点；如需此告警请先在代码中埋点
   # JAiRouter安全告警
   - name: jairouter.security
     interval: 30s
     rules:
-      # 异常IP访问告警
-      - alert: JAiRouterSuspiciousIPActivity
-        expr: |
-          sum(rate(jairouter_requests_total[5m])) by (client_ip) > 100
-        for: 2m
-        labels:
-          severity: warning
-          service: jairouter
-        annotations:
-          summary: "JAiRouter检测到可疑IP活动"
-          description: "IP地址 {{ $labels.client_ip }} 在过去5分钟内的请求率为 {{ $value | humanize }} req/s，可能存在异常访问"
-
+      # （#1299 已移除）JAiRouterSuspiciousIPActivity：client_ip 无埋点（requests_total 标签为 service/method/status），告警恒为空序列；如需此告警请先在代码中埋点
       # 认证失败率告警
       - alert: JAiRouterHighAuthFailureRate
         expr: |
@@ -422,24 +395,13 @@ groups:
   - name: jairouter.dependencies
     interval: 30s
     rules:
-      # 数据库连接告警
-      - alert: JAiRouterDatabaseConnectionIssue
-        expr: |
-          jairouter_database_connections_active / jairouter_database_connections_max > 0.8
-        for: 2m
-        labels:
-          severity: warning
-          service: jairouter
-        annotations:
-          summary: "JAiRouter数据库连接池使用率高"
-          description: "数据库连接池使用率为 {{ $value | humanizePercentage }}，可能影响性能"
-
+      # （#1299 已移除）JAiRouterDatabaseConnectionIssue：jairouter_database_connections_active/max 在代码中无埋点；如需此告警请先在代码中埋点
       # 缓存命中率告警
       - alert: JAiRouterLowCacheHitRate
         expr: |
           (
-            sum(rate(jairouter_cache_hits_total[5m])) /
-            (sum(rate(jairouter_cache_hits_total[5m])) + sum(rate(jairouter_cache_misses_total[5m])))
+            sum(rate(jairouter_metrics_cache_hits_total[5m])) /
+            (sum(rate(jairouter_metrics_cache_hits_total[5m])) + sum(rate(jairouter_metrics_cache_misses_total[5m])))
           ) * 100 < 70
         for: 5m
         labels:
@@ -449,17 +411,7 @@ groups:
           summary: "JAiRouter缓存命中率低"
           description: "缓存命中率为 {{ $value | humanizePercentage }}，低于70%阈值，可能影响性能"
 
-      # 外部API调用超时告警
-      - alert: JAiRouterExternalAPITimeout
-        expr: |
-          sum(rate(jairouter_external_api_timeouts_total[5m])) > 5
-        for: 2m
-        labels:
-          severity: warning
-          service: jairouter
-        annotations:
-          summary: "JAiRouter外部API调用超时频繁"
-          description: "外部API调用超时频率为 {{ $value | humanize }} 次/秒，可能存在网络或服务问题"
+      # （#1299 已移除）JAiRouterExternalAPITimeout：jairouter_external_api_timeouts_total 在代码中无埋点；如需此告警请先在代码中埋点
   # JAiRouter 异常管理告警（v1.9.4 新增）
   - name: jairouter.exception
     interval: 30s
@@ -467,7 +419,7 @@ groups:
       # 高频错误代码告警
       - alert: JAiRouterFrequentErrorCode
         expr: |
-          sum(rate(jairouter_errors_by_error_code[5m])) by (error_code) > 10
+          sum(rate(jairouter_errors_by_error_code_total[5m])) by (error_code) > 10
         for: 2m
         labels:
           severity: warning
@@ -479,7 +431,7 @@ groups:
       # 致命错误告警
       - alert: JAiRouterFatalException
         expr: |
-          jairouter_errors_by_severity{severity="FATAL"} > 0
+          jairouter_errors_by_severity_total{severity="FATAL"} > 0
         for: 0m
         labels:
           severity: critical
@@ -491,7 +443,7 @@ groups:
       # 严重错误率告警
       - alert: JAiRouterHighSeverityErrorRate
         expr: |
-          sum(rate(jairouter_errors_by_severity{severity="ERROR"}[5m])) > 5
+          sum(rate(jairouter_errors_by_severity_total{severity="ERROR"}[5m])) > 5
         for: 2m
         labels:
           severity: critical
@@ -503,7 +455,7 @@ groups:
       # 模块错误率告警
       - alert: JAiRouterModuleHighErrorRate
         expr: |
-          sum(rate(jairouter_errors_by_module{module="adapter"}[5m])) > 20
+          sum(rate(jairouter_errors_by_module_total{module="adapter"}[5m])) > 20
         for: 3m
         labels:
           severity: warning
@@ -515,7 +467,7 @@ groups:
       # 模型调用错误告警
       - alert: JAiRouterModelErrorRate
         expr: |
-          sum(rate(jairouter_errors_by_model[5m])) by (model) > 10
+          sum(rate(jairouter_errors_by_model_total[5m])) by (model) > 10
         for: 2m
         labels:
           severity: warning
@@ -527,7 +479,7 @@ groups:
       # 认证错误突增告警
       - alert: JAiRouterAuthErrorSpike
         expr: |
-          sum(rate(jairouter_errors_by_error_code{error_code=~"AUTH_.*"}[5m])) > 50
+          sum(rate(jairouter_errors_by_error_code_total{error_code=~"AUTH_.*"}[5m])) > 50
         for: 1m
         labels:
           severity: warning
@@ -539,7 +491,7 @@ groups:
       # 下游服务错误告警
       - alert: JAiRouterDownstreamErrorSpike
         expr: |
-          sum(rate(jairouter_errors_by_error_code{error_code=~"DOWN_.*"}[5m])) > 30
+          sum(rate(jairouter_errors_by_error_code_total{error_code=~"DOWN_.*"}[5m])) > 30
         for: 2m
         labels:
           severity: warning
@@ -551,7 +503,7 @@ groups:
       # 超时错误告警
       - alert: JAiRouterTimeoutErrorRate
         expr: |
-          sum(rate(jairouter_errors_by_error_code{error_code=~"TIME_.*"}[5m])) > 5
+          sum(rate(jairouter_errors_by_error_code_total{error_code=~"TIME_.*"}[5m])) > 5
         for: 3m
         labels:
           severity: warning
@@ -563,7 +515,7 @@ groups:
       # 验证错误率高（客户端问题）
       - alert: JAiRouterValidationErrorRate
         expr: |
-          sum(rate(jairouter_errors_by_error_code{error_code=~"VAL_.*"}[5m])) > 100
+          sum(rate(jairouter_errors_by_error_code_total{error_code=~"VAL_.*"}[5m])) > 100
         for: 5m
         labels:
           severity: info
@@ -575,7 +527,7 @@ groups:
       # 系统错误告警
       - alert: JAiRouterSystemErrorDetected
         expr: |
-          sum(rate(jairouter_errors_by_error_code{error_code=~"SYS_.*"}[5m])) > 5
+          sum(rate(jairouter_errors_by_error_code_total{error_code=~"SYS_.*"}[5m])) > 5
         for: 1m
         labels:
           severity: critical

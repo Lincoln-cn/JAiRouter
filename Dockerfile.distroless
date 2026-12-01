@@ -28,10 +28,14 @@ RUN set -eux; \
 # 使用 Spring Boot 工具提取分层（利用 Docker 缓存）
 RUN java -Djarmode=tools -jar app.jar extract --layers --launcher --destination extracted
 
+# 预创建运行时日志目录（logback-audit.xml 写 logs/audit/*），
+# 最终镜像以 nonroot 运行、无 shell 可 mkdir，故在此阶段建好后 COPY 过去
+RUN mkdir -p /app/runtime/logs/audit
+
 # =============================================================================
 # 阶段 2: 最终运行镜像 (Distroless)
 # =============================================================================
-FROM gcr.io/distroless/java17-debian12:latest
+FROM gcr.io/distroless/java17-debian12:nonroot
 
 # 设置元数据
 LABEL maintainer="JAiRouter Team"
@@ -44,11 +48,12 @@ LABEL org.opencontainers.image.source="https://github.com/sodlinken/jairouter"
 WORKDIR /app
 
 # 复制 Spring Boot 分层内容
-# 注意: Distroless 默认使用 nonroot 用户 (uid=65532)
-COPY --from=extract-layer /app/extracted/dependencies/ ./
-COPY --from=extract-layer /app/extracted/spring-boot-loader/ ./
-COPY --from=extract-layer /app/extracted/snapshot-dependencies/ ./
-COPY --from=extract-layer /app/extracted/application/ ./
+# 说明: 基底使用 :nonroot 变体，应用以 nonroot 用户 (uid=65532) 运行（:latest 变体是 root）
+COPY --from=extract-layer --chown=65532:65532 /app/extracted/dependencies/ ./
+COPY --from=extract-layer --chown=65532:65532 /app/extracted/spring-boot-loader/ ./
+COPY --from=extract-layer --chown=65532:65532 /app/extracted/snapshot-dependencies/ ./
+COPY --from=extract-layer --chown=65532:65532 /app/extracted/application/ ./
+COPY --from=extract-layer --chown=65532:65532 /app/runtime/logs/ ./logs/
 
 # 环境变量（Distroless 不支持 ENV 指令设置 JAVA_OPTS）
 # 通过 Kubernetes/运行时传入

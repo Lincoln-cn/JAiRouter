@@ -319,6 +319,10 @@ volumes:
   redis-data:
     driver: local
 
+# external 网络名必须与主栈 docker-compose.yml 实际创建的 <project>_jairouter-network 一致。
+# 默认裸名 jairouter-network 兼容手工创建的网络；scripts/monitoring-stack.sh 会
+# export JAIROUTER_NETWORK_NAME=<project>_jairouter-network 后再 up。
 networks:
   jairouter-network:
     external: true
+    name: ${JAIROUTER_NETWORK_NAME:-jairouter-network}
