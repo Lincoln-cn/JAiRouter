@@ -58,6 +58,8 @@ import org.unreal.modelrouter.router.ratelimit.apikey.ApiKeyMinuteRateLimitServi
 import org.unreal.modelrouter.router.ratelimit.enduser.EndUserRateLimitCounter;
 import org.unreal.modelrouter.router.ratelimit.enduser.EndUserRateLimitProperties;
 import org.unreal.modelrouter.router.ratelimit.enduser.EndUserRateLimitService;
+import org.unreal.modelrouter.router.rule.RuleDecision;
+import org.unreal.modelrouter.router.rule.RuleDecisionHolder;
 import org.unreal.modelrouter.router.loadbalancer.AffinityContextHolder;
 import org.unreal.modelrouter.router.loadbalancer.SelectedInstanceHolder;
 import org.unreal.modelrouter.router.model.ModelRouterProperties;
@@ -156,6 +158,14 @@ public class ServiceRequestHandler {
 
     /** 本次请求是否流式（语义缓存的流式命中要按 SSE 帧回放）. */
     public static final String SEMANTIC_STREAM_ATTRIBUTE = "JAIR_SEMANTIC_STREAM";
+
+    /**
+     * issue #1285: 本请求命中了「改变响应目标维度」的规则，已跳过缓存读写。
+     *
+     * <p>写侧同样要据此跳过——否则被规则重写到其它目标的响应会以原模型/原适配器的键
+     * 落进缓存，之后未触发规则的同类请求就会读到错目标的响应（串目标）。</p>
+     */
+    public static final String RULE_SKIPS_CACHE_ATTRIBUTE = "JAIR_RULE_SKIPS_CACHE";
 
     /**
      * v3.1: OpenAI 原生响应标记（{@code /v1} 原生面）.
@@ -578,15 +588,50 @@ public class ServiceRequestHandler {
                         "Client-dimension rate limit exceeded for service type '" + serviceType + "'"));
             }
 
+            // issue #1285: 规则引擎前置判定 — 必须早于缓存命中生效。
+            // 修复前规则引擎只在 selectInstance 内部执行，缓存命中直接 return ⇒ 命中缓存的请求
+            // 完全绕过规则引擎：被规则限流(RATE_LIMIT)的调用方蹭到缓存就能无限调；被规则重写目标
+            // (TARGET_*/LB_STRATEGY)的请求拿到原目标的缓存响应（缓存键不含目标维度）。
+            // 现在读缓存之前先求值：
+            //   1. 访问控制(RATE_LIMIT)先于缓存生效：超限 429 —— 不读缓存、不预扣配额/服务级限流；
+            //   2. 改变响应目标维度的规则命中时跳过缓存读取（缓存键不含目标维度，命中会串目标；
+            //      跳过后规则在 selectInstance 内正常生效，语义缓存分支一并跳过）；
+            //   3. 求值结果经 RuleDecisionHolder 传给 selectInstance 复用：规则命中统计(recordHit)
+            //      与 RATE_LIMIT 扣减都只在决策生效点执行一次，防双计/双扣。
+            RuleDecision ruleDecision = registry.evaluateRules(
+                    serviceType, modelName, clientIp, requestHeaders);
+            RuleDecisionHolder.setEvaluated(ruleDecision);
+            final boolean ruleSkipsCache = ruleDecision != null && ruleDecision.changesRoutingTarget();
+            if (ruleSkipsCache && httpRequest != null) {
+                // issue #1285: 跳过读缓存不够，写缓存同样要跳过。精确缓存键与语义缓存 scope/文本
+                // 都挂在请求属性上（处理器在请求开始时读取），命中规则时先摘除它们，再打标记，
+                // 让处理器在写缓存阶段也整体跳过（非流式的语义 scope 是就地构造的，单靠摘属性盖不住）。
+                httpRequest.getAttributes().remove(CACHE_KEY_ATTRIBUTE);
+                httpRequest.getAttributes().remove(SEMANTIC_TEXT_ATTRIBUTE);
+                httpRequest.getAttributes().remove(SEMANTIC_TENANT_SCOPE_ATTRIBUTE);
+                httpRequest.getAttributes().remove(SEMANTIC_PUBLIC_SCOPE_ATTRIBUTE);
+                httpRequest.getAttributes().remove(SEMANTIC_STREAM_ATTRIBUTE);
+                httpRequest.getAttributes().put(RULE_SKIPS_CACHE_ATTRIBUTE, Boolean.TRUE);
+            }
+            try {
+                registry.enforceRuleRateLimit(ruleDecision, serviceType, modelName, clientIp);
+            } catch (ResponseStatusException ruleLimitError) {
+                // 与 selectInstance 内限流拒绝同形：补 Retry-After 后以 429 终止
+                applyRateLimitRetryHints(exchange, ruleLimitError.getStatusCode().value());
+                return Mono.error(ruleLimitError);
+            }
+
             // v2.9.10: 服务级限流预扣 + 缓存提前短路
             // 当缓存键存在时（缓存启用+请求可缓存），在 selectInstance 前：
             //   1. 预扣服务级限流（限流是硬边界，超限 429 优先于缓存——即使缓存有值也不放行）
             //   2. 标记已限流（selectInstance 内部跳过重复扣减，保持恰一次语义）
             //   3. 查缓存：命中直接返回（省去实例选择开销）；未命中继续 selectInstance
             // 无缓存键时（disabled/非确定性/无 DTO）：不预扣、不标记——selectInstance 内部限流（行为与现状完全一致）
+            // issue #1285: 目标重写类规则命中(ruleSkipsCache)时视为非缓存路径 —— 不预扣、不读缓存，
+            // 服务级限流改由 selectInstance 内部扣减（与无缓存键路径一致）
             Object cacheKey = httpRequest != null
                     ? httpRequest.getAttributes().get(CACHE_KEY_ATTRIBUTE) : null;
-            boolean cachePathActive = cacheKey instanceof String key && !key.isBlank();
+            boolean cachePathActive = cacheKey instanceof String key && !key.isBlank() && !ruleSkipsCache;
 
             if (cachePathActive && rateLimitManager != null) {
                 if (!rateLimitManager.tryAcquireService(serviceType, clientIp, modelName)) {
@@ -601,8 +646,10 @@ public class ServiceRequestHandler {
 
             try {
                 // v2.9.10: 响应缓存读 — 限流预扣后、selectInstance 之前(命中直接跳过实例选择)
-                ResponseEntity<?> cachedResponse =
-                        cacheResolver().readCached(httpRequest, serviceType, modelName, exchange);
+                // issue #1285: 目标重写类规则命中(ruleSkipsCache)时不读缓存 —— 缓存键不含目标维度，
+                // 命中会返回原目标的响应；语义缓存分支同样跳过，规则在 selectInstance 内正常生效
+                ResponseEntity<?> cachedResponse = ruleSkipsCache ? null
+                        : cacheResolver().readCached(httpRequest, serviceType, modelName, exchange);
                 if (cachedResponse != null) {
                     return Mono.just(cachedResponse);
                 }
@@ -685,6 +732,9 @@ public class ServiceRequestHandler {
         } finally {
             // #689: 亲和性上下文的唯一清理点 —— 覆盖限流早退、缓存命中、异常与正常返回
             AffinityContextHolder.clear();
+            // issue #1285: 规则求值暂存的唯一清理点 —— 同样覆盖限流早退(429)、缓存命中、异常与
+            // 正常返回；必须放在这一层（规则限流拒绝发生在内层 try 之前，内层 finally 覆盖不到）
+            RuleDecisionHolder.clear();
         }
     }
 
