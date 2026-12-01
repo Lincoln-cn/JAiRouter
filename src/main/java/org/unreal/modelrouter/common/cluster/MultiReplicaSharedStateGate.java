@@ -39,8 +39,10 @@ public final class MultiReplicaSharedStateGate {
      *
      * @param key         配置键
      * @param consequence 未开启时的后果
+     * @param redisBacked 是否存在 Redis 共享实现（{@code false} = 该能力当前只有单副本实现，
+     *                    开关只能作为「运维已知悉并接受各副本独立」的显式声明，FAIL 模式不因它 fail-fast）
      */
-    public record SharedStateSwitch(String key, String consequence) {
+    public record SharedStateSwitch(String key, String consequence, boolean redisBacked) {
     }
 
     /**
@@ -51,25 +53,37 @@ public final class MultiReplicaSharedStateGate {
     public static final List<SharedStateSwitch> SHARED_STATE_SWITCHES = List.of(
             new SharedStateSwitch(
                     "jairouter.security.jwt.blacklist.redis.enabled",
-                    "在副本 A 吊销的令牌在副本 B 仍被放行"),
+                    "在副本 A 吊销的令牌在副本 B 仍被放行",
+                    true),
             new SharedStateSwitch(
                     "jairouter.security.jwt.persistence.redis.enabled",
-                    "令牌状态各副本独立，重启后可能丢失已签发状态"),
+                    "令牌状态各副本独立，重启后可能丢失已签发状态",
+                    true),
             new SharedStateSwitch(
                     "jairouter.security.cache.redis.enabled",
-                    "API Key 缓存各副本独立，吊销/新建不跨副本生效"),
+                    "API Key 缓存各副本独立，吊销/新建不跨副本生效",
+                    true),
             new SharedStateSwitch(
                     "jairouter.quota.distributed.enabled",
-                    "配额计数每副本一份，实际放行量约为配置值 × 副本数"),
+                    "配额计数每副本一份，实际放行量约为配置值 × 副本数",
+                    true),
             new SharedStateSwitch(
                     "jairouter.persistence.redis.enabled",
-                    "状态持久化退坡到本机 H2/文件，不做跨节点共享"),
+                    "状态持久化退坡到本机 H2/文件，不做跨节点共享",
+                    true),
             new SharedStateSwitch(
                     "jairouter.ratelimit.distributed.enabled",
-                    "终端用户限流计数每副本一份，实际放行量约为配置值 × 副本数"),
+                    "终端用户限流计数每副本一份，实际放行量约为配置值 × 副本数",
+                    true),
             new SharedStateSwitch(
                     "jairouter.semantic-cache.redis.enabled",
-                    "语义缓存条目各副本独立，命中率约摊薄为单副本的 1/N"));
+                    "语义缓存条目各副本独立，命中率约摊薄为单副本的 1/N",
+                    true),
+            new SharedStateSwitch(
+                    "jairouter.auth.login-bruteforce.shared-state-enabled",
+                    "登录失败计数（LoginBruteForceGuard）各副本独立，攻击者把尝试分摊到多副本可降低被锁概率"
+                            + "（实际阈值约为配置值 × 副本数）",
+                    false));
 
     private MultiReplicaSharedStateGate() {
     }
@@ -155,12 +169,17 @@ public final class MultiReplicaSharedStateGate {
     /**
      * 按模式处置：{@link Mode#FAIL} 且需要关注时抛出异常。
      *
+     * <p>FAIL 只对「有 Redis 共享实现、开一下开关就能修好」的缺口 fail-fast；对
+     * {@code redisBacked=false} 的条目（能力当前只有单副本实现，开关无法真正让状态跨副本共享）
+     * 不 fail-fast —— 否则多副本 + FAIL 模式将永远起不来。这类条目仍进告警，
+     * 运维可把对应开关设为 {@code true} 显式声明「已知悉并接受」来消音。</p>
+     *
      * @param mode       检查模式
      * @param assessment 评估结果
-     * @throws IllegalStateException 当模式为 {@link Mode#FAIL} 且确有开关未开
+     * @throws IllegalStateException 当模式为 {@link Mode#FAIL} 且确有可修复的开关未开
      */
     public static void enforce(final Mode mode, final Assessment assessment) {
-        if (mode == Mode.FAIL && assessment.needsAttention()) {
+        if (mode == Mode.FAIL && assessment.needsAttention() && assessment.hasRedisBackedGap()) {
             throw new IllegalStateException(describe(assessment));
         }
     }
@@ -177,6 +196,9 @@ public final class MultiReplicaSharedStateGate {
         for (String key : assessment.disabledSwitches()) {
             sb.append(System.lineSeparator()).append("  - ").append(key);
             consequenceOf(key).ifPresent(consequence -> sb.append(" → ").append(consequence));
+            if (!isRedisBacked(key)) {
+                sb.append("（该能力暂无 Redis 共享实现，将开关设为 true 仅表示已知悉并接受各副本独立）");
+            }
         }
         sb.append(System.lineSeparator())
                 .append("单副本部署可忽略；多副本请开启上述开关（详见 docs/zh/deployment/multi-replica.md），")
@@ -189,6 +211,14 @@ public final class MultiReplicaSharedStateGate {
                 .filter(item -> item.key().equals(key))
                 .map(SharedStateSwitch::consequence)
                 .findFirst();
+    }
+
+    private static boolean isRedisBacked(final String key) {
+        return SHARED_STATE_SWITCHES.stream()
+                .filter(item -> item.key().equals(key))
+                .map(SharedStateSwitch::redisBacked)
+                .findFirst()
+                .orElse(true);
     }
 
     private static boolean isSet(final String value) {
@@ -210,6 +240,15 @@ public final class MultiReplicaSharedStateGate {
          */
         public boolean needsAttention() {
             return multiReplica && !disabledSwitches.isEmpty();
+        }
+
+        /**
+         * 缺口中是否含「有 Redis 共享实现、开启开关即可修复」的条目（FAIL 模式只对这类 fail-fast）。
+         *
+         * @return 是否存在可修复缺口
+         */
+        public boolean hasRedisBackedGap() {
+            return disabledSwitches.stream().anyMatch(MultiReplicaSharedStateGate::isRedisBacked);
         }
     }
 }

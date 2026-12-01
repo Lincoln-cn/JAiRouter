@@ -59,6 +59,17 @@ class SharedStateReachabilityGateTest {
     }
 
     @Test
+    @DisplayName("无 Redis 实现的共享态开关（登录失败计数）设 true 也不算 Redis 依赖，不探连通性（issue #1302）")
+    void nonRedisBackedSwitchIsNotARedisDependency() {
+        final Map<String, Boolean> switches = new LinkedHashMap<>();
+        switches.put("jairouter.auth.login-bruteforce.shared-state-enabled", true);
+        switches.put("jairouter.security.cache.redis.enabled", true);
+
+        final List<String> enabled = SharedStateReachabilityGate.enabledSwitches(switches);
+        assertEquals(List.of("jairouter.security.cache.redis.enabled"), enabled);
+    }
+
+    @Test
     @DisplayName("RA-825-004: 超时配置越界钳制，非法值回落默认")
     void parseTimeoutClamps() {
         assertEquals(2000L, SharedStateReachabilityGate.parseTimeoutMs(null));
