@@ -13,6 +13,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.common.constants.ErrorCode;
 import org.unreal.modelrouter.common.exception.AuthenticationException;
@@ -20,11 +23,14 @@ import org.unreal.modelrouter.auth.security.authentication.JwtTokenValidator;
 import org.unreal.modelrouter.auth.security.config.properties.SecurityProperties;
 import org.unreal.modelrouter.auth.security.model.JwtAuthentication;
 import org.unreal.modelrouter.auth.security.model.JwtPrincipal;
+import org.unreal.modelrouter.auth.security.service.AccountManager;
 import org.unreal.modelrouter.auth.security.service.EnhancedJwtBlacklistService;
 import org.unreal.modelrouter.auth.security.service.JwtAccountStatusVerifier;
+import org.unreal.modelrouter.auth.security.service.RolePermissionService;
 import org.unreal.modelrouter.common.exception.SecurityException;
 import org.unreal.modelrouter.monitor.monitoring.security.SecurityMetrics;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
@@ -87,6 +93,21 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
      */
     @Autowired
     private JwtAccountStatusVerifier accountStatusVerifier;
+
+    /**
+     * 账号加载器（issue #1294）：刷新时用于重新解析账号的最新角色与权限。
+     *
+     * <p>容器内必有该 Bean（{@link org.unreal.modelrouter.auth.controller.JwtAuthController}
+     * 构造依赖 {@link AccountManager}，{@code jairouter.security.jwt.enabled=true} 时两者同生），
+     * 因此用 {@code required=false} 只是为了单测手工 new 本类不必注入；为 null 时刷新退回
+     * 「复制旧声明」语义，与 {@link #enhancedBlacklistService} 同一惯例。</p>
+     */
+    @Autowired(required = false)
+    private AccountManager accountManager;
+
+    /** 角色→权限码查询服务（issue #1294）：刷新时用重算出的角色换最新权限码。 */
+    @Autowired(required = false)
+    private RolePermissionService rolePermissionService;
 
     @Override
     public Mono<Authentication> validateToken(final String token) {
@@ -233,6 +254,54 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
      * @param token 旧令牌
      * @return 新令牌
      */
+    /** issue #1294：刷新时的「最新角色 + 最新权限码」重算结果。 */
+    private record RolePermissionRefresh(List<String> roles, List<String> permissions) {
+    }
+
+    /**
+     * issue #1294：刷新时重新解析账号的最新角色与权限，取代「旧令牌声明原样复制」。
+     *
+     * <p>授权判定只读令牌里的 roles/permissions，管理员移除角色后若刷新仍携带旧声明，
+     * 被移除者可借反复刷新把权限无限延续（刷新窗口内可无限续期）。这里与登录签发同源：
+     * 角色取 {@link AccountManager#loadUserByUsername} 的授权集，权限码取
+     * {@link RolePermissionService#getPermissionCodesForRoles}；账号库访问是阻塞 JPA，
+     * 放 {@link Schedulers#boundedElastic()} 上执行（issue #1296 同口径）。</p>
+     *
+     * <p>失败语义与刷新失败一致（401）：账号已删除/禁用（加载抛
+     * {@link UsernameNotFoundException}）或重算后权限已清空，都拒绝刷新，
+     * 而不是带着旧权限继续放行。</p>
+     */
+    private Mono<RolePermissionRefresh> recomputeRolesAndPermissions(final String subject, final Claims oldClaims) {
+        if (accountManager == null || rolePermissionService == null) {
+            // 手工构造（单测）时退回旧声明复制，保持既有刷新语义
+            return Mono.just(new RolePermissionRefresh(extractRoles(oldClaims), extractPermissions(oldClaims)));
+        }
+        return Mono.fromCallable(() -> {
+                    UserDetails details = accountManager.loadUserByUsername(subject);
+                    List<String> freshRoles = details.getAuthorities().stream()
+                            .map(GrantedAuthority::getAuthority)
+                            .toList();
+                    List<String> freshPermissions = rolePermissionService.getPermissionCodesForRoles(freshRoles);
+                    return new RolePermissionRefresh(freshRoles, freshPermissions);
+                })
+                .subscribeOn(Schedulers.boundedElastic())
+                .onErrorMap(UsernameNotFoundException.class, ex -> {
+                    log.warn("拒绝刷新：账号不存在或已被禁用: subject={}", subject);
+                    return new AuthenticationException(
+                            "JWT令牌对应的账户不存在或已被禁用",
+                            ErrorCode.JWT_INVALID.code());
+                })
+                .flatMap(recomputed -> {
+                    if (recomputed.permissions().isEmpty()) {
+                        log.warn("拒绝刷新：账号角色或权限已清空: subject={}, roles={}", subject, recomputed.roles());
+                        return Mono.error(new AuthenticationException(
+                                "JWT令牌对应的账户权限已清空",
+                                ErrorCode.JWT_INVALID.code()));
+                    }
+                    return Mono.just(recomputed);
+                });
+    }
+
     private Mono<String> doRefreshToken(final String token) {
         try {
             // 解析当前令牌。
@@ -243,7 +312,7 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
             // 检查是否可以刷新（通常检查是否在刷新窗口内）
             Date now = new Date();
             Date expiration = claims.getExpiration();
-            long refreshWindowMs = Duration.ofDays(securityProperties.getJwt().getRefreshExpirationDays()).toMillis();
+            long refreshWindowMs = refreshWindowMillis();
 
             if (now.getTime() - expiration.getTime() > refreshWindowMs) {
                 return Mono.error(new AuthenticationException("JWT令牌超出刷新窗口", ErrorCode.JWT_REFRESH_EXPIRED.code()));
@@ -251,7 +320,6 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
 
             // 创建新令牌（#704：账户被删除/禁用后连刷新也不许通过，否则撤销窗口可被无限续期）
             final String subject = claims.getSubject();
-            final List<String> roles = extractRoles(claims);
             return verifyAccountActive(subject)
                 .flatMap(active -> {
                     if (!active) {
@@ -260,23 +328,34 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
                                 "JWT令牌对应的账户不存在或已被禁用",
                                 ErrorCode.JWT_INVALID.code()));
                     }
-                    Map<String, Object> additionalClaims = new HashMap<>();
+                    // issue #1294：刷新时重新解析账号的最新角色与权限。
+                    // 授权判定（PermissionAuthorizationManager）只读令牌里的 roles/permissions，
+                    // 若把旧声明照搬进新令牌，管理员移除角色后被移除者可借刷新无限延续权限。
+                    return recomputeRolesAndPermissions(subject, claims)
+                            .flatMap(recomputed -> {
+                                Map<String, Object> additionalClaims = new HashMap<>();
 
-                    // 保留原有的自定义声明。
-                    // #694：必须排除 jti —— generateToken 已经生成新的 jti，若把旧 jti 当普通声明再写一遍，
-                    // 会把新令牌的 jti 覆盖回旧值：同一秒内刷新会产出与旧令牌完全相同的字符串，
-                    // 而旧 jti 刚刚被拉黑 ⇒ 新令牌立刻不可用。
-                    claims.forEach((key, value) -> {
-                        if (!key.equals("sub") && !key.equals("iss") 
-                        && !key.equals("exp") && !key.equals("iat")
-                        && !key.equals("nbf") && !key.equals("jti")) {
-                            additionalClaims.put(key, value);
-                        }
-                    });
+                                // 保留原有的自定义声明。
+                                // #694：必须排除 jti —— generateToken 已经生成新的 jti，若把旧 jti 当普通声明再写一遍，
+                                // 会把新令牌的 jti 覆盖回旧值：同一秒内刷新会产出与旧令牌完全相同的字符串，
+                                // 而旧 jti 刚刚被拉黑 ⇒ 新令牌立刻不可用。
+                                // #1294：roles/permissions 同样必须排除 —— 它们以重算值为准，
+                                // 否则旧声明会经 additionalClaims 把 generateToken 写入的新值覆盖回去。
+                                claims.forEach((key, value) -> {
+                                    if (!key.equals("sub") && !key.equals("iss")
+                                            && !key.equals("exp") && !key.equals("iat")
+                                            && !key.equals("nbf") && !key.equals("jti")
+                                            && !key.equals(ROLES_CLAIM) && !key.equals(PERMISSIONS_CLAIM)) {
+                                        additionalClaims.put(key, value);
+                                    }
+                                });
+                                additionalClaims.put(PERMISSIONS_CLAIM, recomputed.permissions());
 
-                    // 将旧令牌加入黑名单，然后签发新令牌
-                    return blacklistToken(token)
-                            .then(Mono.fromCallable(() -> generateToken(subject, roles, additionalClaims)));
+                                // 将旧令牌加入黑名单，然后签发新令牌
+                                return blacklistToken(token)
+                                        .then(Mono.fromCallable(() ->
+                                                generateToken(subject, recomputed.roles(), additionalClaims)));
+                            });
                 })
                 .doOnSuccess(refreshed -> {
                     if (securityMetrics != null) {
@@ -395,14 +474,21 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
 
         return Mono.fromCallable(() -> {
             try {
-                Claims claims = parseToken(token);
+                // issue #1318：必须用「容忍过期」的 parseClaimsForRefresh —— 拉黑恰恰发生在
+                // 「已过期但仍在刷新窗口内」的续期链路上，用 parseToken 会在这里抛
+                // ExpiredJwtException，旧令牌于是永远进不了黑名单、可被反复续期换新。
+                // 验签与签发者校验仍然严格（parseClaimsForRefresh 只容忍 exp 过期）。
+                Claims claims = parseClaimsForRefresh(token);
 
-                // 计算令牌剩余有效期
+                // issue #1318：黑名单条目必须活到「刷新窗口」结束 —— 过期令牌在窗口内仍可换出
+                // 新令牌（issue #1073），若 TTL 只算 exp-now，过期令牌的 TTL 立即归零 ⇒ 拉黑等于没拉黑。
                 Date expiration = claims.getExpiration();
-                long ttlSeconds = Math.max(0, (expiration.getTime() - System.currentTimeMillis()) / 1000);
+                long ttlSeconds = (expiration.getTime() + refreshWindowMillis()
+                        - System.currentTimeMillis()) / 1000;
 
                 if (ttlSeconds <= 0) {
-                    log.debug("令牌已过期，无需加入黑名单");
+                    // 令牌连刷新窗口都已走完：既不能校验通过、也不能续期，确实无需拉黑
+                    log.debug("令牌已过期且超出刷新窗口，无需加入黑名单");
                     return Mono.<Void>empty();
                 }
 
@@ -447,8 +533,9 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
                             : blacklistWriteFailure());
 
             } catch (ExpiredJwtException e) {
-                // 已过期令牌无需拉黑（刷新链路依赖该语义容忍过期旧令牌）
-                log.debug("令牌已过期，无需加入黑名单");
+                // issue #1318：走到这里只可能是 parseClaimsForRefresh 都取不到载荷（claims == null），
+                // 无法计算 TTL，跳过是唯一选择；「过期但仍在刷新窗口内」的正常情况已在上面拉黑。
+                log.debug("令牌载荷不可用，无法加入黑名单: {}", e.getMessage());
                 return Mono.<Void>empty();
             } catch (Exception e) {
                 // #1279：解析失败即撤销失败，不再静默吞掉
@@ -469,6 +556,35 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
         return Mono.fromCallable(() -> {
             try {
                 Claims claims = parseToken(token);
+                String userId = claims.get(USER_ID_CLAIM, String.class);
+
+                if (userId == null) {
+                    userId = claims.getSubject(); // 如果没有userId声明，使用subject
+                }
+
+                return userId;
+
+            } catch (JwtException e) {
+                throw new AuthenticationException(
+                        "无法从JWT令牌中提取用户ID: " + e.getMessage(),
+                        ErrorCode.JWT_USER_ID_EXTRACTION_FAILED.code());
+            }
+        });
+    }
+
+    /**
+     * 提取用户ID（容忍令牌已过期）——撤销链路专用（issue #1318）。
+     *
+     * <p>用户要撤掉的往往正是「已过期但仍在刷新窗口内」的令牌，而 {@link #extractUserId(String)}
+     * 走严格解析、过期即抛 {@link ExpiredJwtException}，会让这类撤销在取属主/审计的一步就失败。
+     * 本方法改用 {@link #parseClaimsForRefresh(String)}：<strong>只容忍 {@code exp} 过期</strong>，
+     * 验签与签发者校验依旧严格 —— 伪造令牌拿不到属主，安全底线不放宽。</p>
+     */
+    @Override
+    public Mono<String> extractUserIdAllowExpired(final String token) {
+        return Mono.fromCallable(() -> {
+            try {
+                Claims claims = parseClaimsForRefresh(token);
                 String userId = claims.get(USER_ID_CLAIM, String.class);
 
                 if (userId == null) {
@@ -559,6 +675,16 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
     }
 
     /**
+     * 刷新窗口（毫秒）：{@code refresh-expiration-days} 的毫秒值。
+     *
+     * <p>issue #1318：该窗口决定「过期令牌还能续期多久」，黑名单条目的 TTL 必须覆盖到窗口
+     * 结束（{@code blacklistToken}），否则过期令牌在整个窗口内都能绕过黑名单反复续期。</p>
+     */
+    private long refreshWindowMillis() {
+        return Duration.ofDays(securityProperties.getJwt().getRefreshExpirationDays()).toMillis();
+    }
+
+    /**
      * 黑名单存储不可用时是否拒绝令牌（fail-closed）。默认 false 保持历史放行语义（issue #118）。
      */
     private boolean isBlacklistFailClosedWhenUnavailable() {
@@ -628,7 +754,11 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
      */
     private String extractTokenId(final String token) {
         try {
-            Claims claims = parseToken(token);
+            // issue #1318：必须用「容忍过期」的 parseClaimsForRefresh —— 黑名单键取 jti，
+            // 而拉黑与查询都发生在「令牌已过期但仍在刷新窗口内」的场景。若这里退回哈希键，
+            // 同一枚令牌未过期时以 jti 入黑名单、过期后却按哈希键查询 ⇒ 查不到自己那条记录，
+            // 已撤销的过期令牌仍能续期。验签与签发者校验仍然严格。
+            Claims claims = parseClaimsForRefresh(token);
             String jti = claims.getId();
 
             if (jti != null && !jti.trim().isEmpty()) {

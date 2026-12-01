@@ -258,7 +258,7 @@ public class ExceptionManagementController {
      */
     @GetMapping("/dashboard")
     @Operation(summary = "获取仪表盘数据", description = "获取异常管理仪表盘所需的核心数据")
-    public ResponseEntity<RouterResponse<Map<String, Object>>> getDashboardData(
+    public reactor.core.publisher.Mono<ResponseEntity<RouterResponse<Map<String, Object>>>> getDashboardData(
             @Parameter(description = "开始时间 (ISO-8601)")
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
@@ -267,23 +267,31 @@ public class ExceptionManagementController {
             @Parameter(description = "结束时间 (ISO-8601)")
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
-            final LocalDateTime endTime) {
+            final LocalDateTime endTime,
 
-        // 获取统计信息
-        ExceptionStatisticsDTO statistics = exceptionManagementService.getExceptionStatistics(startTime, endTime);
-        
-        // 获取最近事件
-        List<ExceptionEventDTO> recentEvents = exceptionManagementService.getRecentExceptionEvents(5);
+            final org.springframework.security.core.Authentication authentication) {
 
-        // 构建仪表盘数据
-        Map<String, Object> dashboardData = new HashMap<>();
-        dashboardData.put("statistics", statistics);
-        dashboardData.put("recentEvents", recentEvents);
-        dashboardData.put("timeRange", Map.of(
-                "startTime", statistics.getStartTime(),
-                "endTime", statistics.getEndTime()
-        ));
+        return dataScopeResolver
+                .resolveWithKeys(authentication, "monitoring:exceptions:read", "monitoring:exceptions:self:read")
+                .map(scope -> {
+                    // 获取统计信息（本人视角只算自己范围内的异常）
+                    ExceptionStatisticsDTO statistics =
+                            exceptionManagementService.getExceptionStatistics(startTime, endTime, scope);
 
-        return ResponseEntity.ok(RouterResponse.success(dashboardData));
+                    // 获取最近事件（同样按数据范围过滤）
+                    List<ExceptionEventDTO> recentEvents =
+                            exceptionManagementService.getRecentExceptionEvents(5, scope);
+
+                    // 构建仪表盘数据
+                    Map<String, Object> dashboardData = new HashMap<>();
+                    dashboardData.put("statistics", statistics);
+                    dashboardData.put("recentEvents", recentEvents);
+                    dashboardData.put("timeRange", Map.of(
+                            "startTime", statistics.getStartTime(),
+                            "endTime", statistics.getEndTime()
+                    ));
+
+                    return ResponseEntity.ok(RouterResponse.success(dashboardData));
+                });
     }
 }

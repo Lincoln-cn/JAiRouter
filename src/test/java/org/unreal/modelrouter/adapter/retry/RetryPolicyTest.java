@@ -108,7 +108,7 @@ class RetryPolicyTest {
     @Test
     void testCanRetry_WithinLimit() {
         // When
-        boolean result = retryPolicy.canRetry(0, new Exception("test"));
+        boolean result = retryPolicy.canRetry(0, new Exception("test"), org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType.chat);
 
         // Then
         assertTrue(result);
@@ -117,10 +117,25 @@ class RetryPolicyTest {
     @Test
     void testCanRetry_ExceedLimit() {
         // When
-        boolean result = retryPolicy.canRetry(5, new Exception("test"));
+        boolean result = retryPolicy.canRetry(5, new Exception("test"), org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType.chat);
 
         // Then
         assertFalse(result);
+    }
+
+    @Test
+    void testCanRetry_chatAtMostTwoRetries() {
+        Exception error = new Exception("test");
+        assertTrue(retryPolicy.canRetry(0, error, org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType.chat));
+        assertTrue(retryPolicy.canRetry(1, error, org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType.chat));
+        assertFalse(retryPolicy.canRetry(2, error, org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType.chat));
+    }
+
+    @Test
+    void testCanRetry_ttsAtMostOneRetry() {
+        Exception error = new Exception("test");
+        assertTrue(retryPolicy.canRetry(0, error, org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType.tts));
+        assertFalse(retryPolicy.canRetry(1, error, org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType.tts));
     }
 
     @Test

@@ -33,6 +33,7 @@ import org.unreal.modelrouter.monitor.callhistory.config.RecordLevel;
 import org.unreal.modelrouter.router.adapter.OutboundRequestUriGuard;
 import org.unreal.modelrouter.router.adapter.builder.RequestBuilder;
 import org.unreal.modelrouter.router.adapter.handler.MultipartRequestHandler;
+import org.unreal.modelrouter.router.adapter.ResponseBodyLogSummary;
 import org.unreal.modelrouter.router.adapter.metrics.AdapterMetricsRecorder;
 import org.unreal.modelrouter.router.cache.ResponseCacheService;
 import org.unreal.modelrouter.router.model.InstanceKeys;
@@ -44,10 +45,7 @@ import org.unreal.modelrouter.router.handler.ServiceRequestHandler;
 import org.unreal.modelrouter.router.model.ModelRouterProperties.ModelInstance;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -172,6 +170,9 @@ public class NonStreamingRequestProcessor {
         // v2.9.9: 从请求属性读取响应缓存键（由 ServiceRequestHandler 认证阶段生成；
         // 流式/非确定性/未启用请求键为空 → 写缓存自然跳过）
         final String responseCacheKey = extractResponseCacheKey(httpRequest);
+        // issue #1285: 规则命中「改变响应目标维度」时 handler 会打上该标记——本次请求的响应
+        // 不能写缓存（语义缓存的 scope 在此处就地构造，摘属性盖不住，必须显式跳过写入）。
+        final boolean ruleSkipsCache = skipsCacheWrite(httpRequest);
 
         // 1. 请求转换
         Object transformedRequest = transformRequestFn.apply(request);
@@ -254,7 +255,7 @@ public class NonStreamingRequestProcessor {
             result = processJsonResponse(requestSpec, transformedRequest, instanceName,
                     adapterType, serviceType, requestStartTime, path, transformResponseFn, multipartHandler,
                     capturedKeyId, responseCacheKey, requestedModel, capturedRequestBody, selectedInstance,
-                    quotaReservation, isNativeResponse(httpRequest), callTraceId);
+                    quotaReservation, isNativeResponse(httpRequest), callTraceId, ruleSkipsCache);
         }
         // #719：失败结算交给 BaseAdapter 在「确定不再重试」时统一执行；这里只在取消时立刻回滚
         // （取消不会重试，且不结算会让预留一直挂着）。
@@ -349,6 +350,18 @@ public class NonStreamingRequestProcessor {
     /**
      * 处理 JSON 响应（v2.9.2: 支持请求/响应体捕获）
      */
+    /**
+     * issue #1285: 本次请求是否被 handler 标记为「跳过缓存写入」。
+     *
+     * <p>规则命中「改变响应目标维度」（TARGET_*、LB_STRATEGY）时，响应会来自被重写后的目标，
+     * 而缓存键不含目标维度——把它写进缓存会让之后未触发规则的同类请求读到错目标的响应，
+     * 因此写侧必须与读侧一起跳过。</p>
+     */
+    static boolean skipsCacheWrite(final ServerHttpRequest request) {
+        return request != null && Boolean.TRUE.equals(
+                request.getAttributes().get(ServiceRequestHandler.RULE_SKIPS_CACHE_ATTRIBUTE));
+    }
+
     private Mono<? extends ResponseEntity<?>> processJsonResponse(
             final WebClient.RequestBodySpec requestSpec,
             final Object transformedRequest,
@@ -366,7 +379,8 @@ public class NonStreamingRequestProcessor {
             final ModelInstance selectedInstance,
             final QuotaReservation quotaReservation,
             final boolean nativeResponse,
-            final String callTraceId) {
+            final String callTraceId,
+            final boolean ruleSkipsCache) {
         final String piiScopeId = java.util.UUID.randomUUID().toString();
 
         // 支持multipart请求（如STT）
@@ -385,7 +399,17 @@ public class NonStreamingRequestProcessor {
                         outboundBody = piiTokenized;
                     }
                 } catch (RuntimeException e) {
-                    logger.warn("可逆脱敏失败，按原文转发: {}", e.getMessage());
+                    if (reversiblePiiService.failOnError()) {
+                        // #1289 fail-closed：脱敏是安全边界 —— 失败即拒绝本次请求，
+                        // 绝不把未脱敏的明文发给上游。错误体由中央处理器渲染为固定文案，
+                        // 不含异常细节与 PII（见 ReactiveGlobalExceptionHandler 的脱敏分支）。
+                        logger.error("可逆脱敏失败，拒绝本次请求（fail-closed，不向下游转发明文）", e);
+                        return Mono.error(new org.unreal.modelrouter.common.exception.SanitizationException(
+                                "数据脱敏不可用，请求被拒绝", e,
+                                org.unreal.modelrouter.common.constants.ErrorCode.SANITIZATION_FAILED.code()));
+                    }
+                    logger.warn("可逆脱敏失败，按原文转发（jairouter.pii.reversible.fail-on-error=false）: {}",
+                            e.getMessage());
                 }
             }
             requestBody = org.springframework.web.reactive.function.BodyInserters.fromValue(outboundBody);
@@ -406,9 +430,11 @@ public class NonStreamingRequestProcessor {
                 .toEntity(String.class)
                 .flatMap(responseEntity -> {
                     if (!responseEntity.getStatusCode().is2xxSuccessful()) {
-                        String bodyStr = responseEntity.getBody() != null ? responseEntity.getBody() : "";
+                        // #1303: 错误消息（会进 ERROR 日志、也会回给调用方）不得携带响应体原文，
+                        // 上游错误页/纯文本里可能有 PII —— 只给长度与摘要。
                         return Mono.<ResponseEntity<?>>error(new ResponseStatusException(
-                                responseEntity.getStatusCode(), "下游服务异常: " + bodyStr));
+                                responseEntity.getStatusCode(), "下游服务异常: "
+                                + ResponseBodyLogSummary.summarizeForLog(responseEntity.getBody())));
                     }
 
                     try {
@@ -459,8 +485,12 @@ public class NonStreamingRequestProcessor {
 
                         // v2.9.9: 响应缓存写 — 仅 2xx 成功分支到达此处(非2xx 已先行短路)；
                         // 流式/非确定性/未启用请求键为空，此处不写
-                        cacheSuccessfulResponse(responseCacheKey, transformedData,
-                                SemanticCacheScope.tenant(capturedKeyId, null, requestedModel), capturedRequestBody);
+                        // issue #1285: 规则命中「改变响应目标维度」时整体跳过写入，避免串目标污染缓存
+                        if (!ruleSkipsCache) {
+                            cacheSuccessfulResponse(responseCacheKey, transformedData,
+                                    SemanticCacheScope.tenant(capturedKeyId, null, requestedModel),
+                                    capturedRequestBody);
+                        }
 
                         // v2.9.2: 记录治理 - 异步记录含请求/响应体的调用历史
                         if (metricsRecorder != null) {
@@ -563,11 +593,6 @@ public class NonStreamingRequestProcessor {
     }
 
     /**
-     * #725: 响应体摘要的 SHA-256 前缀长度（够在服务端保全的原文里对齐，不构成内容泄漏）.
-     */
-    private static final int BODY_DIGEST_PREFIX = 16;
-
-    /**
      * #725: 下游响应体解析失败时的日志出口 —— 只记长度与 SHA-256 摘要，正文一律不落日志.
      *
      * <p>响应体含用户 prompt / 模型补全内容（可能还有 PII），ERROR 级日志会随日志采集长期外流。
@@ -588,27 +613,8 @@ public class NonStreamingRequestProcessor {
      * @return 形如 {@code 42 chars/48 bytes sha256=1f3c9a...} 的摘要；{@code null} 体返回 {@code "null"}
      */
     static String summarizeBodyForLog(final Object body) {
-        if (body == null) {
-            return "null";
-        }
-        final String text = body.toString();
-        final byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
-        return text.length() + " chars/" + bytes.length + " bytes sha256=" + sha256Prefix(bytes);
-    }
-
-    private static String sha256Prefix(final byte[] bytes) {
-        try {
-            final byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
-            final StringBuilder hex = new StringBuilder(digest.length * 2);
-            for (byte b : digest) {
-                hex.append(Character.forDigit((b >> 4) & 0xF, 16));
-                hex.append(Character.forDigit(b & 0xF, 16));
-            }
-            return hex.substring(0, BODY_DIGEST_PREFIX);
-        } catch (NoSuchAlgorithmException e) {
-            // SHA-256 是 JDK 必带算法；真缺失时宁可不给摘要也不能退化成输出正文
-            return "unavailable";
-        }
+        // #1303: 口径抽到公共出口 ResponseBodyLogSummary（同一摘要格式），此处保留签名供 #725 既有测试调用
+        return ResponseBodyLogSummary.summarizeForLog(body);
     }
 
     private String extractResponseCacheKey(final ServerHttpRequest httpRequest) {        if (httpRequest == null) {

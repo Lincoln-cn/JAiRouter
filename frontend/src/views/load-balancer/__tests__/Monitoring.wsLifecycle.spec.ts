@@ -77,9 +77,11 @@ class MockWebSocket {
   onclose: (() => void) | null = null
   onerror: ((e: unknown) => void) | null = null
   readonly url: string
+  readonly protocols: string[]
 
-  constructor(url: string) {
+  constructor(url: string, protocols?: string | string[]) {
     this.url = url
+    this.protocols = Array.isArray(protocols) ? protocols : (protocols ? [protocols] : [])
     MockWebSocket.instances.push(this)
   }
 
@@ -103,6 +105,7 @@ describe('load-balancer Monitoring WebSocket 生命周期（issue #130）', () =
   })
 
   afterEach(() => {
+    localStorage.removeItem('admin_token')
     vi.useRealTimers()
     vi.unstubAllGlobals()
   })
@@ -119,5 +122,21 @@ describe('load-balancer Monitoring WebSocket 生命周期（issue #130）', () =
     vi.advanceTimersByTime(3000)
 
     expect(MockWebSocket.instances.length).toBe(1)
+  })
+
+  it('令牌走 Sec-WebSocket-Protocol 子协议，URL 不再携带 token（issue #1292）', () => {
+    localStorage.setItem('admin_token', 'test-jwt-token')
+
+    const wrapper = mount(Monitoring, { global: { plugins: [i18n, pinia], stubs } })
+    expect(MockWebSocket.instances.length).toBe(1)
+
+    const ws = MockWebSocket.instances[0]
+    // 令牌不得进 URL（会落入 access log、代理日志、浏览器历史与 Referer）
+    expect(ws.url).not.toContain('token=')
+    expect(ws.url).not.toContain('test-jwt-token')
+    // 契约：子协议 = jairrouter.v1 + bearer.<jwt>
+    expect(ws.protocols).toEqual(['jairrouter.v1', 'bearer.test-jwt-token'])
+
+    wrapper.unmount()
   })
 })

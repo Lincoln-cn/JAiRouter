@@ -3,6 +3,7 @@ package org.unreal.modelrouter.auth.filter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.unreal.modelrouter.common.ws.WsTokenSubProtocol;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.security.core.Authentication;
@@ -19,8 +20,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>背景：{@code /ws/**} 之外路径的完整 URL（含 query）会进结构化日志与 tracing span，
  * 从 query 取凭据等于把令牌明文写进日志 / APM。这里锁住「非 /ws/** 不再回退 query」。</p>
+ *
+ * <p>issue #1292 追加：{@code /ws/**} 上 JWT 的 query 通道（{@code ?token=} /
+ * {@code ?access_token=}）也已废除 —— 浏览器改走 {@code Sec-WebSocket-Protocol} 子协议；
+ * 仅 API Key 的 query 回退保留。</p>
  */
-@DisplayName("DefaultAuthenticationConverter query 凭据作用域（#695）")
+@DisplayName("DefaultAuthenticationConverter query 凭据作用域（#695 / #1292）")
 class DefaultAuthenticationConverterQueryScopeTest {
 
     private DefaultAuthenticationConverter converter;
@@ -73,11 +78,23 @@ class DefaultAuthenticationConverterQueryScopeTest {
     }
 
     @Test
-    @DisplayName("WebSocket 握手：/ws/** 仍然可以从 query 取凭据（回归）")
-    void websocketPath_queryTokenStillWorks() {
-        Authentication auth = converter.convert(get("/ws/routing-monitor?token=jwt-ws")).block();
+    @DisplayName("WebSocket 握手：/ws/** 的 ?token= 通道已废除（#1292，凭据不得进 URL）")
+    void websocketPath_queryTokenNoLongerWorks() {
+        assertTrue(converter.convert(get("/ws/routing-monitor?token=jwt-ws")).blockOptional().isEmpty(),
+                "/ws/** 不再从 query 取 JWT，凭据走 Sec-WebSocket-Protocol 子协议");
+    }
+
+    @Test
+    @DisplayName("WebSocket 握手：/ws/** 从子协议提取 JWT（#1292 契约）")
+    void websocketPath_subProtocolJwtExtracted() {
+        ServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/ws/routing-monitor")
+                        .header(WsTokenSubProtocol.SEC_WEBSOCKET_PROTOCOL, "jairrouter.v1", "bearer.sub-ws-tok")
+                        .build());
+
+        Authentication auth = converter.convert(exchange).block();
 
         assertInstanceOf(JwtAuthentication.class, auth);
-        assertEquals("jwt-ws", auth.getCredentials());
+        assertEquals("sub-ws-tok", auth.getCredentials());
     }
 }

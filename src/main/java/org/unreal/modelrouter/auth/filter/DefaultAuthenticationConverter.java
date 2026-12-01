@@ -12,13 +12,14 @@ import reactor.core.publisher.Mono;
 
 import java.util.List;
 import org.unreal.modelrouter.common.util.IpUtils;
+import org.unreal.modelrouter.common.ws.WsTokenSubProtocol;
 
 /**
  * 默认的认证转换器
  */
 public final class DefaultAuthenticationConverter implements ServerAuthenticationConverter {
 
-    /** 允许从 query 取凭据的路径前缀（WebSocket 握手，见 {@link #isWebSocketHandshake}）。 */
+    /** WebSocket 握手凭据作用域（JWT 走子协议，API Key 保留 query 回退；见 {@link #isWebSocketHandshake}）。 */
     private static final String WEBSOCKET_PATH_PREFIX = "/ws/";
 
     /**
@@ -50,13 +51,16 @@ public final class DefaultAuthenticationConverter implements ServerAuthenticatio
             jwtToken = extractJwtToken(exchange);
         }
 
-        // 头缺失时回落 query —— 仅限 WebSocket 握手（#695）
+        // 头缺失时的 WebSocket 握手回落（#695）—— JWT 通道已按 #1292 改走子协议：
         //
-        // 浏览器 new WebSocket 无法携带自定义头，/ws/** 只能从 query 取凭据；其它路径的完整
-        // URL 会被结构化日志与 tracing span 原样记录，凭据放在 query 里等于明文落盘，故不再回退。
+        // 浏览器 new WebSocket 无法携带自定义头，JWT 从 Sec-WebSocket-Protocol
+        // （jairrouter.v1, bearer.<jwt>）提取；不再接受 ?token= / ?access_token= —— query 里的
+        // 凭据会随 URL 落入 access log、代理日志、浏览器历史与 Referer。其余路径的完整 URL 会被
+        // 结构化日志与 tracing span 原样记录，query 凭据等于明文落盘，故不回退。
+        // API Key 的 query 回退暂予保留（#1292 只覆盖 JWT），同族泄漏面在 issue 里另行记录。
         if (isWebSocketHandshake(exchange)) {
             if (jwtToken == null && securityProperties.getJwt().isEnabled()) {
-                jwtToken = firstQueryParam(exchange, "token", "access_token");
+                jwtToken = WsTokenSubProtocol.extractJwt(exchange);
             }
             if (apiKey == null && securityProperties.getApiKey().isEnabled()) {
                 apiKey = firstQueryParam(exchange, "api_key", "apiKey");
@@ -145,8 +149,9 @@ public final class DefaultAuthenticationConverter implements ServerAuthenticatio
     /**
      * 是否 WebSocket 握手请求。
      *
-     * <p>只有 {@code /ws/**} 允许从 query 取凭据：这是浏览器 {@code new WebSocket} 无法设置
-     * 自定义头时唯一的传参通道；其余路径的 query 会随完整 URL 进入日志 / span（#695）。</p>
+     * <p>只有 {@code /ws/**} 允许回落 query 取 API Key：浏览器 {@code new WebSocket} 无法设置
+     * 自定义头。JWT 已改走 {@code Sec-WebSocket-Protocol} 子协议（issue #1292）；其余路径的
+     * query 会随完整 URL 进入日志 / span（#695）。</p>
      */
     private static boolean isWebSocketHandshake(final ServerWebExchange exchange) {
         final String path = exchange.getRequest().getPath().value();
@@ -154,7 +159,7 @@ public final class DefaultAuthenticationConverter implements ServerAuthenticatio
     }
 
     /**
-     * 按参数名顺序返回第一个非空 query 参数值（用于 WebSocket 握手 token）。
+     * 按参数名顺序返回第一个非空 query 参数值（用于 WebSocket 握手 API Key 回退）。
      */
     private static String firstQueryParam(final ServerWebExchange exchange, final String... names) {
         if (names == null) {

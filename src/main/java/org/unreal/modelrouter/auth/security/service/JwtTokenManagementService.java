@@ -4,8 +4,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.unreal.modelrouter.common.dto.BatchRevokeResult;
 import org.unreal.modelrouter.common.dto.TokenStatus;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -23,6 +26,11 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class JwtTokenManagementService {
+
+    /**
+     * 批量撤销的单批并发度上限（与 {@link JwtTokenRefreshService} 同值）。
+     */
+    private static final int BATCH_REVOKE_CONCURRENCY = 8;
 
     // Optional services
     @Autowired(required = false)
@@ -158,33 +166,50 @@ public class JwtTokenManagementService {
     }
 
     /**
-     * 批量通过tokenHash撤销令牌
+     * 批量通过tokenHash撤销令牌（issue #1297）
+     *
+     * <p>等待全部令牌撤销完成后才完成返回的 {@link Mono}；单条失败不中断其余令牌
+     * （#1279 语义：失败必须留痕，由 {@link BatchRevokeResult#getFailures()} 体现，
+     * 不再只靠日志吞掉）。每个令牌的撤销链路切到 {@link Schedulers#boundedElastic()}
+     * 订阅，避免在 Netty 事件循环线程上跑可能阻塞的 JPA/Redis 写入。</p>
      *
      * @param tokenHashes 令牌哈希值列表
      * @param reason 撤销原因
      * @param revokedBy 操作者
-     * @return Mono<Void>
+     * @return 批量撤销结果摘要（total/succeeded/failed/failures），空列表返回空摘要
      */
-    public Mono<Void> batchRevokeTokensByHash(final List<String> tokenHashes,
-                                               final String reason, final String revokedBy) {
+    public Mono<BatchRevokeResult> batchRevokeTokensByHash(final List<String> tokenHashes,
+                                                           final String reason, final String revokedBy) {
         if (jwtPersistenceService == null) {
             return Mono.error(new RuntimeException("令牌持久化服务未启用"));
         }
 
         if (tokenHashes == null || tokenHashes.isEmpty()) {
-            return Mono.empty();
+            return Mono.just(BatchRevokeResult.empty());
         }
 
-        // 并行处理所有tokenHash
-        List<Mono<Void>> revokeTasks = tokenHashes.stream()
-                .map(tokenHash -> revokeTokenByHash(tokenHash, reason, revokedBy)
-                        .onErrorResume(ex -> {
-                            log.warn("撤销令牌失败: tokenHash={}, error={}", tokenHash, ex.getMessage());
-                            return Mono.empty();
-                        }))
-                .toList();
+        log.info("批量撤销令牌: count={}, reason={}, revokedBy={}",
+                tokenHashes.size(), reason, revokedBy);
 
-        return Mono.when(revokeTasks);
+        // 逐个撤销并聚合每个令牌的结果（issue #1297：等待全部完成、失败留痕不得吞掉）
+        return Flux.fromIterable(tokenHashes)
+                .index()
+                .flatMap(entry -> {
+                    final long position = entry.getT1();
+                    final String tokenHash = entry.getT2();
+                    return revokeTokenByHash(tokenHash, reason, revokedBy)
+                            .subscribeOn(Schedulers.boundedElastic())
+                            .thenReturn(BatchRevokeResult.singleSuccess())
+                            .onErrorResume(ex -> {
+                                log.warn("撤销令牌失败: tokenHash={}, error={}", tokenHash, ex.getMessage());
+                                return Mono.just(BatchRevokeResult.singleFailure(
+                                        "令牌#" + (position + 1) + ": " + ex.getMessage()));
+                            });
+                }, BATCH_REVOKE_CONCURRENCY)
+                .collectList()
+                .map(BatchRevokeResult::aggregate)
+                .doOnSuccess(result -> log.debug("批量撤销令牌完成: {}", result))
+                .doOnError(error -> log.warn("批量撤销令牌失败: {}", error.getMessage()));
     }
 
     /**

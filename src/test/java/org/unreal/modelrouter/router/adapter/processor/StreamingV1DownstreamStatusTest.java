@@ -51,6 +51,13 @@ import static org.mockito.Mockito.when;
  * 因此本类的断言形态随之为「外层 Mono 200 + 流 / 失败在流内抛出」—— 与 legacy 面同形。
  * **要求（客户端看到真实状态）未变**：HTTP 层的守住在 {@code StreamingErrorPathRuntimeTest}
  * （{@code face=v1 mode=before429} ⇒ 429）。</p>
+ *
+ * <p><b>#1300 更新：断言形态再变回「失败在 Mono 阶段抛出」</b>——「外层 Mono 200 + 冷流、
+ * 错误在订阅 body 时才出现」意味着上游 HTTP 错误发生在
+ * {@code BaseAdapter.processRequestWithRetry} 的 {@code onErrorResume} 已退出之后，
+ * 流式配置的 {@code maxRetries} 形同虚设（issue #1300）。改为 {@code toEntityFlux} 后：
+ * 响应头阶段的错误（非 2xx / 建连失败）在 Mono 内抛出 ⇒ 可被重试上下文捕获并换实例重试；
+ * 拿到 2xx 之后才组装冷流。客户端可见的状态保真要求不变。</p>
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -82,18 +89,14 @@ class StreamingV1DownstreamStatusTest {
     }
 
     @Test
-    @DisplayName("/v1 面 + 下游 429 ⇒ 以 429 结束（保真，便于客户端退避重试）")
-    void v1Face_downstream429_failsFastWithSameStatus() {
-        // #356 之后本类的断言形态变了（形状，不是要求）：错误从「外层 Mono」挪进「响应体流内」，
-        // 与 legacy 面同形 —— 因为旧实现用 exchangeToMono 把 body flux 交回框架，
-        // 会让**正常流也返回空体**。客户端可见的状态保真由两处共同守住：
-        //   ① 本用例（处理器层：流内抛出的 ResponseStatusException 带真实状态）；
-        //   ② StreamingErrorPathRuntimeTest.v1FaceKeepsDownstream429（HTTP 层：客户端真的看到 429）。
-        final ResponseEntity<?> response = stream("/v1/chat/completions",
-                errorResponse(HttpStatus.TOO_MANY_REQUESTS)).block(Duration.ofSeconds(10));
-        assertEquals(HttpStatus.OK, response == null ? null : response.getStatusCode(),
-                "外层 Mono 先给 200 + 流（与 legacy 面同形），失败在订阅响应体时抛出");
-        StepVerifier.create(sseBody(response))
+    @DisplayName("#1300：/v1 面 + 下游 429 ⇒ 错误在 Mono 阶段抛出（重试上下文可捕获，状态保真）")
+    void v1Face_downstream429_failsInOuterMono() {
+        // #1300：修复前外层 Mono 一创建就完成（200 + 冷流），上游 HTTP 错误发生在订阅 body 时 ——
+        // 那时 BaseAdapter.processRequestWithRetry 的 onErrorResume 已退出，重试不会发生。
+        // 本用例直接断言「订阅 Mono 本身就抛出带真实状态的异常」：这是错误可被重试的充要条件。
+        // 客户端可见的状态保真仍由 StreamingErrorPathRuntimeTest.v1FaceKeepsDownstream429 守住。
+        StepVerifier.create(stream("/v1/chat/completions",
+                errorResponse(HttpStatus.TOO_MANY_REQUESTS)))
                 .expectErrorSatisfies(error -> {
                     assertInstanceOf(ResponseStatusException.class, error);
                     assertEquals(HttpStatus.TOO_MANY_REQUESTS,
@@ -103,22 +106,20 @@ class StreamingV1DownstreamStatusTest {
     }
 
     @Test
-    @DisplayName("/v1 面 + 下游 401 ⇒ 以 401 结束（客户端可据此换密钥而非盲目重试）")
-    void v1Face_downstream401_failsFastWithSameStatus() {
-        final ResponseEntity<?> response = stream("/v1/chat/completions",
-                errorResponse(HttpStatus.UNAUTHORIZED)).block(Duration.ofSeconds(10));
-        StepVerifier.create(sseBody(response))
+    @DisplayName("#1300：/v1 面 + 下游 401 ⇒ 以 401 在 Mono 阶段结束（客户端可据此换密钥而非盲目重试）")
+    void v1Face_downstream401_failsInOuterMono() {
+        StepVerifier.create(stream("/v1/chat/completions",
+                errorResponse(HttpStatus.UNAUTHORIZED)))
                 .expectErrorSatisfies(error -> assertEquals(HttpStatus.UNAUTHORIZED,
                         ((ResponseStatusException) error).getStatusCode()))
                 .verify();
     }
 
     @Test
-    @DisplayName("/v1/messages（Anthropic 面）同样保真状态：429 ⇒ 429")
-    void anthropicFace_alsoFailsFastWithSameStatus() {
-        final ResponseEntity<?> response = stream("/v1/messages",
-                errorResponse(HttpStatus.TOO_MANY_REQUESTS)).block(Duration.ofSeconds(10));
-        StepVerifier.create(sseBody(response))
+    @DisplayName("#1300：/v1/messages（Anthropic 面）同样在 Mono 阶段保真状态：429 ⇒ 429")
+    void anthropicFace_alsoFailsInOuterMono() {
+        StepVerifier.create(stream("/v1/messages",
+                errorResponse(HttpStatus.TOO_MANY_REQUESTS)))
                 .expectErrorSatisfies(error -> assertEquals(HttpStatus.TOO_MANY_REQUESTS,
                         ((ResponseStatusException) error).getStatusCode()))
                 .verify();
@@ -137,14 +138,22 @@ class StreamingV1DownstreamStatusTest {
     }
 
     @Test
-    @DisplayName("legacy /api/** 面不变：下游 429 仍返回 200，失败在流内终止")
-    void legacyFace_keepsPreviousSemantics() {
-        Mono<? extends ResponseEntity<?>> result = stream("/api/v1/chat/completions",
-                errorResponse(HttpStatus.TOO_MANY_REQUESTS));
-
-        final ResponseEntity<?> response = result.block(Duration.ofSeconds(10));
-        assertEquals(HttpStatus.OK, response.getStatusCode(), "legacy 面契约不变：仍是 200 + 流");
-        StepVerifier.create(sseBody(response)).expectError().verify();
+    @DisplayName("#1300：legacy /api/** 面同样在 Mono 阶段抛出（重试生效；契约变更见注释）")
+    void legacyFace_failsInOuterMonoToo() {
+        // #1300 行为变更（申报）：修复前 legacy 面是「200 + 流内终止」（#257 有意保守保留），
+        // 但那意味着上游 HTTP 错误发生在 body 订阅时、BaseAdapter 的重试上下文已退出 ⇒
+        // 流式配置的 maxRetries 不生效（issue #1300）。两个面统一为「响应头阶段错误在 Mono 内抛出」：
+        // 错误可被重试（换实例）；重试耗尽时客户端拿到真实状态 + 错误体，而非 200 + 流内异常。
+        // 若维护者不接受该契约变化，退路 = 在 BaseAdapter 重试耗尽后把错误包装回「200 + 流内 error」
+        //（需单独定夺，不在本修复内）。
+        StepVerifier.create(stream("/api/v1/chat/completions",
+                errorResponse(HttpStatus.TOO_MANY_REQUESTS)))
+                .expectErrorSatisfies(error -> {
+                    assertInstanceOf(ResponseStatusException.class, error);
+                    assertEquals(HttpStatus.TOO_MANY_REQUESTS,
+                            ((ResponseStatusException) error).getStatusCode());
+                })
+                .verify();
     }
 
     private Mono<? extends ResponseEntity<?>> stream(final String clientPath, final ClientResponse downstream) {

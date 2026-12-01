@@ -32,6 +32,16 @@ public class PiiProperties {
     /** 内置规则是否启用（身份证 / 手机号 / 银行卡 / 邮箱）。 */
     private boolean builtinRulesEnabled = true;
 
+    /**
+     * 脱敏失败时是否拒绝本次请求。默认 true：脱敏是安全边界，宁可请求失败也不把明文发给上游；
+     * 设为 false 恢复旧行为（按原文转发，仅记 warn）。
+     *
+     * <p>（issue #1289）可逆脱敏开启后，若检测 / 加密 / 落库任一环节抛异常，此前代码会把
+     * <b>未脱敏的原文</b>继续转发给上游模型，敏感数据以明文出网。默认改为 fail-closed：
+     * 失败即拒绝请求（客户端拿到「数据处理失败」），绝不把明文送出域。</p>
+     */
+    private boolean failOnError = true;
+
     /** 额外规则，与 {@link SanitizationRule} 同形（正则 + 规则名）。 */
     private List<Rule> rules = new ArrayList<>();
 
@@ -73,6 +83,14 @@ public class PiiProperties {
 
     public void setBuiltinRulesEnabled(boolean builtinRulesEnabled) {
         this.builtinRulesEnabled = builtinRulesEnabled;
+    }
+
+    public boolean isFailOnError() {
+        return failOnError;
+    }
+
+    public void setFailOnError(boolean failOnError) {
+        this.failOnError = failOnError;
     }
 
     public List<Rule> getRules() {

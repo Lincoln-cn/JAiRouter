@@ -63,7 +63,7 @@ class AuditEventTypeConstraintMigrationTest {
             assertTrue(postgres.contains("'" + type.name() + "'"),
                     "PostgreSQL 的 V20 迁移缺少审计事件类型: " + type.name());
         }
-        assertEquals(36, AuditEventType.values().length,
+        assertEquals(37, AuditEventType.values().length,
                 "枚举常量数量变了：请确认新增迁移与实体映射同步更新，再调整此断言");
     }
 

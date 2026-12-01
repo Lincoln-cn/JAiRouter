@@ -51,7 +51,7 @@ class AdapterTestServiceSsrfGuardTest {
         when(headersSpec.retrieve()).thenReturn(responseSpec);
         when(responseSpec.toBodilessEntity()).thenReturn(Mono.error(new RuntimeException("测试环境无网络")));
 
-        return new Fixture(new AdapterTestService(pool, mock(AdapterRegistry.class)), pool);
+        return new Fixture(new AdapterTestService(pool, mock(AdapterRegistry.class), null), pool);
     }
 
     @Test

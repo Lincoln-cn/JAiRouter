@@ -12,8 +12,9 @@ LABEL version="${APP_VERSION}"
 RUN apk add --no-cache curl wget
 
 # 创建应用用户（安全最佳实践）
-RUN groupadd -r -g 10010 jairouter && \
-    useradd -r -u 10010 -g 10010 jairouter
+# 基底为 Alpine（BusyBox），没有 groupadd/useradd，必须用 addgroup/adduser
+RUN addgroup -g 10010 jairouter && \
+    adduser -D -u 10010 -G jairouter jairouter
 
 # 设置工作目录
 WORKDIR /app

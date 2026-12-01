@@ -82,17 +82,18 @@ scrape_configs:
         replacement: 'jairouter-host'
 
   # cAdvisor容器监控
-  - job_name: 'cadvisor'
-    static_configs:
-      - targets: ['cadvisor:8080']
-    scrape_interval: 15s
-    metrics_path: /metrics
-    relabel_configs:
-      - source_labels: [__address__]
-        target_label: instance
-        replacement: 'jairouter-containers'
+  # # （#1299 已注释）targets 的 cadvisor:8080 在 docker-compose.monitoring.yml 中该服务被注释，抓取恒失败；启用 cadvisor 服务后再恢复此 job
+  # - job_name: 'cadvisor'
+  # static_configs:
+  # - targets: ['cadvisor:8080']
+  # scrape_interval: 15s
+  # metrics_path: /metrics
+  # relabel_configs:
+  # - source_labels: [__address__]
+  # target_label: instance
+  # replacement: 'jairouter-containers'
 
-  # JAiRouter健康检查端点
+  # # JAiRouter健康检查端点
   - job_name: 'jairouter-health'
     static_configs:
       - targets: ['jairouter:8080']
@@ -105,19 +106,20 @@ scrape_configs:
         replacement: 'jairouter-health'
 
   # Redis监控（用于JWT持久化）
-  - job_name: 'redis'
-    static_configs:
-      - targets: ['redis-exporter:9121']
-    scrape_interval: 15s
-    metrics_path: /metrics
-    relabel_configs:
-      - source_labels: [__address__]
-        target_label: instance
-        replacement: 'jairouter-redis'
-      - target_label: service
-        replacement: 'redis'
+  # # （#1299 已注释）targets 的 redis-exporter:9121 在本仓库没有对应服务，抓取恒失败；如需 Redis 指标请先部署 redis-exporter 并在 docker-compose.monitoring.yml 声明
+  # - job_name: 'redis'
+  # static_configs:
+  # - targets: ['redis-exporter:9121']
+  # scrape_interval: 15s
+  # metrics_path: /metrics
+  # relabel_configs:
+  # - source_labels: [__address__]
+  # target_label: instance
+  # replacement: 'jairouter-redis'
+  # - target_label: service
+  # replacement: 'redis'
 
-  # JWT持久化专用监控端点
+  # # JWT持久化专用监控端点
   - job_name: 'jairouter-jwt-persistence'
     static_configs:
       - targets: ['jairouter:8080']

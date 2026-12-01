@@ -24,6 +24,7 @@ import org.unreal.modelrouter.monitor.monitoring.security.SecurityMetrics;
 import org.unreal.modelrouter.persistence.jpa.entity.JwtAccountEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.JwtAccountRepository;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
@@ -58,6 +59,13 @@ public class AccountManager implements UserDetailsService {
     private ExtendedSecurityAuditService auditService;
 
     /**
+     * 固定成本哑哈希（issue #1295）：对一段随机串的 bcrypt（cost 10）编码结果，
+     * 不对应任何账户，只用于登录拒绝路径上的「等成本比对」。
+     */
+    private static final String DUMMY_BCRYPT_HASH =
+            "{bcrypt}$2a$10$4jtbnFBXiOFwQJfSfzUBG.5pEIqgwS3ffYitlgQ2bjmkoHH.X1nJ6";
+
+    /**
      * 安全指标（issue #456）。可选依赖：单测里用 {@code new AccountManager(...)} 构造时该字段为 null，
      * 埋点自动跳过，不改变既有构造签名。
      */
@@ -84,10 +92,12 @@ public class AccountManager implements UserDetailsService {
             JwtAccountEntity entity = dbAccount.get();
             if (entity.isDeletedAccount()) {
                 log.warn("数据库账户已被删除: username={}", username);
+                performDummyPasswordCheck(password);
                 return false;
             }
             if (Boolean.FALSE.equals(entity.getEnabled())) {
                 log.warn("数据库账户已禁用: username={}", username);
+                performDummyPasswordCheck(password);
                 return false;
             }
             boolean matches = passwordEncoder.matches(password, entity.getPassword());
@@ -100,6 +110,7 @@ public class AccountManager implements UserDetailsService {
         List<JwtAccountProperties> accounts = securityProperties.getJwt().getAccounts();
         if (accounts == null || accounts.isEmpty()) {
             log.info("数据库账户未找到，且未配置 YAML JWT 账户: username={}", username);
+            performDummyPasswordCheck(password);
             return false;
         }
         log.info("数据库账户未找到，尝试 YAML 账户: username={}, accountsCount={}", username, accounts.size());
@@ -109,11 +120,25 @@ public class AccountManager implements UserDetailsService {
                 .findFirst();
         if (yamlAccount.isEmpty()) {
             log.info("数据库与 YAML 配置均未命中账户: username={}", username);
+            performDummyPasswordCheck(password);
             return false;
         }
         boolean matches = passwordEncoder.matches(password, yamlAccount.get().getPassword());
         log.info("YAML账户密码匹配结果: username={}, matches={}", username, matches);
         return matches;
+    }
+
+    /**
+     * issue #1295：登录拒绝路径上的「等成本哑比对」。
+     *
+     * <p>原先「账号不存在/已删除/已禁用」的路径不比对任何哈希、亚毫秒返回，
+     * 而「账号存在但密码错」要付一次完整 bcrypt（50~100ms）⇒ 响应耗时即可枚举账号，
+     * 并与登录爆破防护（{@code LoginBruteForceGuard} 按 IP+username 计数）配合放大爆破效率。
+     * 这里在所有不比对真实哈希就拒绝的路径上补一次对固定哑哈希的完整 bcrypt 比对，
+     * 使两条路径耗时同量级；比对结果恒为 false，不参与判定。</p>
+     */
+    private void performDummyPasswordCheck(final String rawPassword) {
+        passwordEncoder.matches(rawPassword, DUMMY_BCRYPT_HASH);
     }
 
     /**
@@ -161,7 +186,11 @@ public class AccountManager implements UserDetailsService {
             securityMetrics.recordAuthenticationAttempt();
         }
         // 验证配置中的用户凭据
-        return Mono.just(validateCredentials(username, password))
+        // issue #1296：validateCredentials 里是阻塞 JDBC（findByUsername）+ CPU 密集 BCrypt，
+        // 不得在 Netty event loop 上同步执行 —— 挪到 boundedElastic
+        //（与 JwtAccountStatusVerifier.isActive 同口径）
+        return Mono.fromCallable(() -> validateCredentials(username, password))
+                .subscribeOn(Schedulers.boundedElastic())
                 .filter(valid -> valid)
                 .switchIfEmpty(Mono.defer(() -> {
                     // 记录认证失败审计
@@ -212,7 +241,9 @@ public class AccountManager implements UserDetailsService {
      * @return 访问令牌
      */
     public Mono<String> issueTokenForAccount(final String username) {
-        return Mono.fromCallable(() -> generateJwtToken(username, securityProperties));
+        // issue #1296 同口径：generateJwtToken 同样做阻塞 JPA 查询，放 boundedElastic
+        return Mono.fromCallable(() -> generateJwtToken(username, securityProperties))
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     /**

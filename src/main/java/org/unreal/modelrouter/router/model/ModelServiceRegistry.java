@@ -29,6 +29,7 @@ import org.unreal.modelrouter.router.ratelimit.ServiceRateLimitHolder;
 import org.unreal.modelrouter.router.pool.PoolSelector;
 import org.unreal.modelrouter.router.pool.model.PoolDefinition;
 import org.unreal.modelrouter.router.rule.RuleDecision;
+import org.unreal.modelrouter.router.rule.RuleDecisionHolder;
 import org.unreal.modelrouter.router.rule.RuleEngineService;
 import org.unreal.modelrouter.router.rule.RuleStatsService;
 import org.unreal.modelrouter.router.rule.model.RuleDefinition;
@@ -542,6 +543,68 @@ public class ModelServiceRegistry {
     }
 
     /**
+     * 规则引擎求值 + 命中统计（issue #1285 抽出的可复用决策点）。
+     *
+     * <p>v2.8.5: 求值命中后重写模型名 / 锁定实例 / 覆盖 LB 策略;未命中返回 {@code null}。
+     * v2.8.7: 命中统计仅在决策生效点计数（{@code resolveRuleAdapterName} / dry-run 不计数）。</p>
+     *
+     * <p>issue #1285: 缓存命中早于 {@code selectInstance} 会绕过规则引擎,入口须在读缓存<b>之前</b>
+     * 调用本方法拿到决策（访问控制动作先于缓存生效）。求值无副作用,限流扣减在
+     * {@link #enforceRuleRateLimit} 单独执行;已求值的决策经 {@link RuleDecisionHolder} 传入
+     * {@code selectInstance} 复用,避免命中统计双计。</p>
+     *
+     * @return 命中的决策;无规则命中 / 规则引擎未装配时返回 {@code null}
+     */
+    public RuleDecision evaluateRules(final ServiceType serviceType,
+                                      final String modelName,
+                                      final String clientIp,
+                                      final Map<String, String> headers) {
+        RuleDecision ruleDecision = ruleEngine != null
+                ? ruleEngine.evaluate(serviceType, modelName, clientIp, headers)
+                : null;
+        if (ruleDecision != null && ruleStatsService != null) {
+            ruleStatsService.recordHit(ruleDecision.getRule().getId(),
+                    ruleDecision.getRule().getAction().getType().name());
+        }
+        return ruleDecision;
+    }
+
+    /**
+     * 执行 RATE_LIMIT 规则动作的限流判定（issue #1285 抽出）。
+     *
+     * <p>v2.8.8: RATE_LIMIT 动作仅在决策生效点执行一次（与命中统计同处,防双计）。
+     * issue #1285: 该判定必须早于缓存命中生效——被规则限流的调用方不得靠蹭缓存放行;
+     * 超限抛 {@code 429}（不读缓存、不预扣配额与服务级限流）。非 RATE_LIMIT 决策或
+     * {@code decision == null} 时本方法为空操作。</p>
+     */
+    public void enforceRuleRateLimit(final RuleDecision ruleDecision,
+                                     final ServiceType serviceType,
+                                     final String modelName,
+                                     final String clientIp) {
+        if (ruleDecision != null && rateLimitManager != null
+                && ruleDecision.getRule().getAction() != null
+                && ruleDecision.getRule().getAction().getType() == RuleDefinition.ActionType.RATE_LIMIT) {
+            RuleDefinition.Action action = ruleDecision.getRule().getAction();
+            RateLimitConfig ruleCfg = new RateLimitConfig();
+            ruleCfg.setEnabled(true);
+            ruleCfg.setAlgorithm(action.getAlgorithm() != null ? action.getAlgorithm() : "token-bucket");
+            ruleCfg.setCapacity(action.getCapacity() != null ? action.getCapacity() : 100L);
+            ruleCfg.setRate(action.getRate() != null ? action.getRate() : 10L);
+            ruleCfg.setScope(action.getScope() != null ? action.getScope() : "rule");
+            if (action.getWarmUpPeriod() != null) {
+                ruleCfg.setWarmUpPeriod(action.getWarmUpPeriod());
+            }
+            RateLimitContext ruleContext = new RateLimitContext(
+                    serviceType, modelName, clientIp, 1, null, null, ruleDecision.getRule().getId());
+            if (!rateLimitManager.tryAcquireRule(ruleDecision.getRule().getId(), ruleCfg, ruleContext)) {
+                throw new ResponseStatusException(
+                        HttpStatus.TOO_MANY_REQUESTS,
+                        "Rate limit rule exceeded: " + ruleDecision.getRule().getName());
+            }
+        }
+    }
+
+    /**
      * 选择服务实例(无请求头版本,内部调用路径)
      */
     public ModelRouterProperties.ModelInstance selectInstance(final ServiceType serviceType,
@@ -575,35 +638,16 @@ public class ModelServiceRegistry {
         }
 
         // v2.8.5: 规则引擎求值(命中后重写模型名/锁定实例/覆盖LB策略;未命中走原逻辑)
-        RuleDecision ruleDecision = ruleEngine != null
-                ? ruleEngine.evaluate(serviceType, modelName, clientIp, headers)
-                : null;
-        // v2.8.7: 命中统计(仅决策生效点计数,resolveRuleAdapterName/dry-run 不计数)
-        if (ruleDecision != null && ruleStatsService != null) {
-            ruleStatsService.recordHit(ruleDecision.getRule().getId(),
-                    ruleDecision.getRule().getAction().getType().name());
-        }
+        // issue #1285: 入口(读缓存之前)已求值的决策经 RuleDecisionHolder 传入复用 ——
+        // 命中统计与 RATE_LIMIT 扣减都只在决策生效点执行一次,防双计/双扣;
+        // 未求值(如 BaseAdapter 失败重选、InstanceSelector 内部调用)时在此求值,行为与既有完全一致。
+        RuleDecisionHolder.Evaluated evaluated = RuleDecisionHolder.current();
+        RuleDecision ruleDecision = evaluated != null
+                ? evaluated.decision()
+                : evaluateRules(serviceType, modelName, clientIp, headers);
         // v2.8.8: RATE_LIMIT 动作 — 仅决策生效点执行(与命中统计同处,resolveRuleAdapterName 侧不执行,防双计)
-        if (ruleDecision != null && rateLimitManager != null
-                && ruleDecision.getRule().getAction() != null
-                && ruleDecision.getRule().getAction().getType() == RuleDefinition.ActionType.RATE_LIMIT) {
-            RuleDefinition.Action action = ruleDecision.getRule().getAction();
-            RateLimitConfig ruleCfg = new RateLimitConfig();
-            ruleCfg.setEnabled(true);
-            ruleCfg.setAlgorithm(action.getAlgorithm() != null ? action.getAlgorithm() : "token-bucket");
-            ruleCfg.setCapacity(action.getCapacity() != null ? action.getCapacity() : 100L);
-            ruleCfg.setRate(action.getRate() != null ? action.getRate() : 10L);
-            ruleCfg.setScope(action.getScope() != null ? action.getScope() : "rule");
-            if (action.getWarmUpPeriod() != null) {
-                ruleCfg.setWarmUpPeriod(action.getWarmUpPeriod());
-            }
-            RateLimitContext ruleContext = new RateLimitContext(
-                    serviceType, modelName, clientIp, 1, null, null, ruleDecision.getRule().getId());
-            if (!rateLimitManager.tryAcquireRule(ruleDecision.getRule().getId(), ruleCfg, ruleContext)) {
-                throw new ResponseStatusException(
-                        HttpStatus.TOO_MANY_REQUESTS,
-                        "Rate limit rule exceeded: " + ruleDecision.getRule().getName());
-            }
+        if (evaluated == null) {
+            enforceRuleRateLimit(ruleDecision, serviceType, modelName, clientIp);
         }
 
         String effectiveModelName = ruleDecision != null && ruleDecision.getTargetModelName() != null

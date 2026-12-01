@@ -509,11 +509,12 @@ const loadHistory = async () => {
 const connectWebSocket = () => {
   isManualClose = false
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+  // issue #1292：令牌走 WebSocket 子协议（Sec-WebSocket-Protocol: jairrouter.v1, bearer.<jwt>），
+  // 不再拼进 URL query —— URL 会落入 access log、代理日志、浏览器历史与 Referer。
   const token = localStorage.getItem('admin_token')
-  const qs = token ? `?token=${encodeURIComponent(token)}` : ''
-  const wsUrl = `${protocol}//${window.location.host}/ws/routing-monitor${qs}`
+  const wsUrl = `${protocol}//${window.location.host}/ws/routing-monitor`
 
-  ws = new WebSocket(wsUrl)
+  ws = new WebSocket(wsUrl, token ? ['jairrouter.v1', `bearer.${token}`] : [])
 
   ws.onopen = () => {
     wsConnected.value = true

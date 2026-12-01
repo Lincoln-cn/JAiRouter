@@ -12,6 +12,7 @@ import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 import org.springframework.http.HttpStatus;
+import org.unreal.modelrouter.router.adapter.ResponseBodyLogSummary;
 
 import java.util.Map;
 
@@ -46,10 +47,10 @@ public class ResponseHandler {
             final ResponseEntity<String> responseEntity,
             final String adapterType) {
         if (!responseEntity.getStatusCode().is2xxSuccessful()) {
-            String bodyStr = responseEntity.getBody() != null ? responseEntity.getBody() : "";
+            // #1303: 该消息会进 ERROR 日志、也会随错误响应回给调用方，不得携带响应体原文
             return Mono.error(new ResponseStatusException(
                     responseEntity.getStatusCode(),
-                    "下游服务异常：" + bodyStr
+                    "下游服务异常: " + ResponseBodyLogSummary.summarizeForLog(responseEntity.getBody())
             ));
         }
 
@@ -80,7 +81,9 @@ public class ResponseHandler {
             );
         } catch (JacksonException e) {
             // 如果下游返回的不是合法的 JSON，则处理错误
-            logger.error("无法解析下游服务的响应体：{}", responseEntity.getBody(), e);
+            // #1303: 响应体含用户 prompt / 上游错误页里的 PII，ERROR 日志会随采集外流 —— 只记长度与摘要
+            logger.error("无法解析下游服务的响应体（正文不入日志，#1303）: {}",
+                    ResponseBodyLogSummary.summarizeForLog(responseEntity.getBody()), e);
             return Mono.error(new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "无法解析下游服务响应"));
         }
     }

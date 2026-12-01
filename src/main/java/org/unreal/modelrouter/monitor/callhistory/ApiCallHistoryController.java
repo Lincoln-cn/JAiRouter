@@ -404,13 +404,17 @@ public class ApiCallHistoryController {
      */
     @GetMapping("/count")
     @Operation(summary = "获取总记录数", description = "获取调用历史的总记录数")
-    public ResponseEntity<RouterResponse<Map<String, Object>>> count() {
-        long count = callHistoryService.countAll();
+    public Mono<ResponseEntity<RouterResponse<Map<String, Object>>>> count(
+            final Authentication authentication) {
 
-        Map<String, Object> result = new HashMap<>();
-        result.put("count", count);
+        return scopeOf(authentication).map(scope -> {
+            long count = callHistoryService.count(scope);
 
-        return ResponseEntity.ok(RouterResponse.success(result));
+            Map<String, Object> result = new HashMap<>();
+            result.put("count", count);
+
+            return ResponseEntity.ok(RouterResponse.success(result));
+        });
     }
 
     /**
