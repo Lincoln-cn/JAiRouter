@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.unreal.modelrouter.pii.PiiDetector;
 import org.unreal.modelrouter.router.adapter.builder.RequestBuilder;
 import org.unreal.modelrouter.router.adapter.metrics.AdapterMetricsRecorder;
 import org.unreal.modelrouter.router.cache.ResponseCacheService;
@@ -42,6 +43,13 @@ class NonStreamingRequestProcessorCacheWriteTest {
     @Mock
     private ResponseCacheService responseCacheService;
 
+    /**
+     * 非敏感探测桩（#1287(b)）：L1 写缓存前的启发式判定走它；piiDetector 为 null 时
+     * isSensitivePayload 按 fail-safe 判为敏感、一律不写，会让本类「键非空即写」用例失真。
+     */
+    @Mock
+    private PiiDetector piiDetector;
+
     private NonStreamingRequestProcessor processor;
 
     @BeforeEach
@@ -49,6 +57,12 @@ class NonStreamingRequestProcessorCacheWriteTest {
         processor = new NonStreamingRequestProcessor(
                 objectMapper, requestBuilder, metricsRecorder, tokenUsageExtractor);
         injectResponseCacheService(responseCacheService);
+        org.mockito.Mockito.lenient()
+                .when(piiDetector.containsSensitive(org.mockito.ArgumentMatchers.anyString()))
+                .thenReturn(false);
+        final Field detectorField = NonStreamingRequestProcessor.class.getDeclaredField("piiDetector");
+        detectorField.setAccessible(true);
+        detectorField.set(processor, piiDetector);
     }
 
     @Test

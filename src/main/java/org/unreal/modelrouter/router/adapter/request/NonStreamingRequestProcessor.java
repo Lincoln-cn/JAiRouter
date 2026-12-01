@@ -439,18 +439,25 @@ public class NonStreamingRequestProcessor {
 
                     try {
                         String bodyStr = responseEntity.getBody();
+                        // issue #1287: 响应是否携带可逆脱敏内容（detokenize 前有占位符，或还原后仍残留）。
+                        // 命中即整条响应不写任何缓存层：写占位符形态回放会漏出 [PII_n]，
+                        // 写还原后的明文则是 PII 直存（此前缓存存的正是 detokenize 之后的文本）。
+                        boolean piiSensitiveContent = false;
                         // 可逆脱敏（#987）：回包时把占位符还原成原值；被改写过的占位符原样返回
                         if (bodyStr != null && reversiblePiiService != null && reversiblePiiService.enabled()) {
                             final int piiBefore = reversiblePiiService.countPlaceholders(bodyStr);
                             final String piiRestored = reversiblePiiService.detokenizeNow(piiScopeId, bodyStr);
                             if (piiRestored != null) {
+                                final int piiRemaining = reversiblePiiService.countPlaceholders(piiRestored);
                                 if (piiAuditService != null) {
-                                    final int piiRestoredCount = piiBefore
-                                            - reversiblePiiService.countPlaceholders(piiRestored);
+                                    final int piiRestoredCount = piiBefore - piiRemaining;
                                     piiAuditService.record(piiScopeId, capturedKeyId, path,
                                             Math.max(0, piiRestoredCount));
                                 }
+                                piiSensitiveContent = piiBefore > 0 || piiRemaining > 0;
                                 bodyStr = piiRestored;
+                            } else {
+                                piiSensitiveContent = piiBefore > 0;
                             }
                         }
                         Object downstreamData;
@@ -486,10 +493,14 @@ public class NonStreamingRequestProcessor {
                         // v2.9.9: 响应缓存写 — 仅 2xx 成功分支到达此处(非2xx 已先行短路)；
                         // 流式/非确定性/未启用请求键为空，此处不写
                         // issue #1285: 规则命中「改变响应目标维度」时整体跳过写入，避免串目标污染缓存
-                        if (!ruleSkipsCache) {
+                        // issue #1287: 含可逆脱敏内容的响应不写缓存（fail-safe，精确缓存与语义缓存都跳过）
+                        if (!ruleSkipsCache && !piiSensitiveContent) {
                             cacheSuccessfulResponse(responseCacheKey, transformedData,
                                     SemanticCacheScope.tenant(capturedKeyId, null, requestedModel),
                                     capturedRequestBody);
+                        } else if (piiSensitiveContent) {
+                            logger.warn("响应携带可逆脱敏占位符（或还原不完整），跳过写缓存（精确缓存与语义缓存）: key={}",
+                                    responseCacheKey);
                         }
 
                         // v2.9.2: 记录治理 - 异步记录含请求/响应体的调用历史
@@ -655,14 +666,21 @@ public class NonStreamingRequestProcessor {
         if (transformedData == null) {
             return;
         }
-        if (cacheKey != null && responseCacheService != null) {
+        // issue #1287: 精确缓存与语义缓存同口径 —— 疑似含个人信息的响应不进缓存层
+        // （模型自己生成或复述的身份信息也会随缓存条目跨请求复用）。此前只有语义缓存有
+        // 这道判定，精确缓存照存明文，等于缓存层成为 PII 明文存储库。
+        final boolean sensitivePayload = isSensitivePayload(transformedData);
+        if (sensitivePayload) {
+            logger.debug("响应疑似含个人信息, 放弃本次精确缓存写入: key={}", cacheKey);
+        }
+        if (!sensitivePayload && cacheKey != null && responseCacheService != null) {
             responseCacheService.store(cacheKey, transformedData);
         }
         if (tenantScope == null || tenantScope.isBlank() || semanticText == null || semanticText.isBlank()
                 || semanticCacheService == null || !semanticCacheService.isEnabled()) {
             return;
         }
-        if (isSensitivePayload(transformedData)) {
+        if (sensitivePayload) {
             logger.debug("响应疑似含个人信息, 放弃本次语义缓存写入: scope={}", tenantScope);
             semanticCacheService.countRejectedForPii();
             return;

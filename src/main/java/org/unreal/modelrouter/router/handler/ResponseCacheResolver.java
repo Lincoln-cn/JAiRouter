@@ -4,6 +4,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.codec.ServerSentEvent;
@@ -326,7 +327,7 @@ final class ResponseCacheResolver {
         }
         // v2.9.9: 非流式缓存值 → RouterResponse JSON（回归；控制台面行为不变）
         RouterResponse<Object> body = RouterResponse.success(value, "请求成功");
-        return ResponseEntity.ok()
+        return applyReplayHeaders(ResponseEntity.ok())
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(body);
     }
@@ -358,7 +359,7 @@ final class ResponseCacheResolver {
         if (json == null) {
             return null;
         }
-        return ResponseEntity.ok()
+        return applyReplayHeaders(ResponseEntity.ok())
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(json);
     }
@@ -423,8 +424,28 @@ final class ResponseCacheResolver {
     ResponseEntity<?> buildStreamingCacheResponse(final CachedStreamingResponse cachedResponse) {
         Flux<ServerSentEvent<String>> flux = Flux.fromIterable(cachedResponse.chunks())
                 .map(chunk -> ServerSentEvent.<String>builder().data(chunk).build());
-        return ResponseEntity.ok()
+        return applyReplayHeaders(ResponseEntity.ok())
                 .contentType(MediaType.TEXT_EVENT_STREAM)
                 .body(flux);
+    }
+
+    /**
+     * 给缓存回放响应补回放语义头（issue #1287）.
+     *
+     * <p>三件事：① {@code X-Cache: HIT} 让客户端与观测链路区分「缓存命中」与「新鲜响应」；
+     * ② {@code Vary: Accept-Encoding} 与缓存判定维度对齐，避免中间层把不同编码的响应混存；
+     * ③ {@code Cache-Control: no-store}：响应须鉴权，绝不使用 {@code public}；本仓库
+     * {@code CacheStore} 不暴露剩余 TTL，拿不到「剩余可缓存时长」，按最安全口径禁用
+     * 中间层存储（若未来 {@code CacheStore} 暴露剩余 TTL，可升级为
+     * {@code private, max-age=<剩余 TTL>}）。</p>
+     *
+     * @param builder 响应构造器
+     * @return 补好回放头的响应构造器
+     */
+    private ResponseEntity.BodyBuilder applyReplayHeaders(final ResponseEntity.BodyBuilder builder) {
+        return builder
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .header(HttpHeaders.VARY, "Accept-Encoding")
+                .header("X-Cache", "HIT");
     }
 }

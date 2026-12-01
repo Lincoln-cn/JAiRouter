@@ -15,8 +15,6 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
-import java.io.BufferedReader;
-import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -25,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import java.util.stream.Collectors;
@@ -66,7 +65,8 @@ public class OptimizedSanitizationRuleEngine implements SanitizationRuleEngine {
     /**
      * 流式处理的缓冲区大小
      */
-    private static final int STREAM_BUFFER_SIZE = 8192; // 8KB
+    /** 大内容走单遍全文脱敏的次数（issue #1291：超阈值不再静默跳过/漏匹配）。 */
+    private final AtomicLong largeContentCount = new AtomicLong(0);
     
     /**
      * 默认掩码字符
@@ -92,7 +92,7 @@ public class OptimizedSanitizationRuleEngine implements SanitizationRuleEngine {
         
         // 检查是否需要流式处理
         if (content.length() > LARGE_CONTENT_THRESHOLD) {
-            return processLargeContentStreaming(content, rules, contentType);
+            return processLargeContentSinglePass(content, rules, contentType);
         }
         
         return processContentInMemory(content, rules, contentType);
@@ -223,9 +223,17 @@ public class OptimizedSanitizationRuleEngine implements SanitizationRuleEngine {
     }
     
     /**
-     * 流式处理大文件内容
+     * 超过 {@link #LARGE_CONTENT_THRESHOLD} 的大内容：改走<b>单遍全文</b>链式脱敏（issue #1291）.
+     *
+     * <p>旧实现按 8KB 分块逐块匹配，跨块边界的匹配（敏感词被切在两块之间）会漏掉。
+     * 单遍全文与 {@link #processContentInMemory} 的链式替换语义完全一致、零行为差异；
+     * 不采用「块间重叠窗口 + 合并」：无界正则（{@code *}、{@code +}、{@code {n,m}}）的
+     * 可匹配长度无从界定窗口宽度，且区间收集会改变多规则链式替换语义。</p>
+     *
+     * <p>「不静默」：超过阈值时记 info 日志（含实际大小与阈值）并累计
+     * {@link #largeContentCount}，供观测与测试断言。</p>
      */
-    private Mono<String> processLargeContentStreaming(final String content,
+    private Mono<String> processLargeContentSinglePass(final String content,
                                                        final List<SanitizationRule> rules,
                                                        final String contentType) {
         return Mono.fromCallable(() -> {
@@ -235,29 +243,35 @@ public class OptimizedSanitizationRuleEngine implements SanitizationRuleEngine {
                 return content;
             }
             
-            StringBuilder result = new StringBuilder();
+            largeContentCount.incrementAndGet();
+            log.info("内容超过阈值，改走单遍全文脱敏: size={}, threshold={}",
+                    content.length(), LARGE_CONTENT_THRESHOLD);
             
-            try (BufferedReader reader = new BufferedReader(new StringReader(content))) {
-                char[] buffer = new char[STREAM_BUFFER_SIZE];
-                int charsRead;
-                
-                while ((charsRead = reader.read(buffer)) != -1) {
-                    String chunk = new String(buffer, 0, charsRead);
-                    
-                    // 对每个块应用脱敏规则
-                    for (CompiledRule compiledRule : applicableRules) {
-                        chunk = applyCompiledRule(chunk, compiledRule);
-                    }
-                    
-                    result.append(chunk);
+            String sanitizedContent = content;
+            for (CompiledRule compiledRule : applicableRules) {
+                try {
+                    sanitizedContent = applyCompiledRule(sanitizedContent, compiledRule);
+                } catch (RuntimeException e) {
+                    // #1291：单遍全文路径只吞规则执行期的运行时异常（与分块路径行为一致），
+                    // 不扩大到 Exception，保持质量守卫（#604）的收窄方向。
+                    log.error("应用脱敏规则失败: ruleId={}, error={}",
+                            compiledRule.rule.getRuleId(), e.getMessage(), e);
                 }
             }
-            
-            return result.toString();
+            return sanitizedContent;
         })
         .subscribeOn(Schedulers.boundedElastic())
-        .onErrorMap(throwable -> new SanitizationException("流式脱敏处理失败",
+        .onErrorMap(throwable -> new SanitizationException("脱敏处理失败",
                 throwable, ErrorCode.SANITIZATION_FAILED.code()));
+    }
+    
+    /**
+     * 大内容单遍脱敏的触发次数（issue #1291 观测口径）.
+     *
+     * @return 累计次数
+     */
+    public long getLargeContentCount() {
+        return largeContentCount.get();
     }
     
     /**
