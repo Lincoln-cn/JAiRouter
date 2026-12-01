@@ -250,7 +250,9 @@ public class OptimizedSanitizationRuleEngine implements SanitizationRuleEngine {
             for (CompiledRule compiledRule : applicableRules) {
                 try {
                     sanitizedContent = applyCompiledRule(sanitizedContent, compiledRule);
-                } catch (Exception e) {
+                } catch (RuntimeException e) {
+                    // #1291：单遍全文路径只吞规则执行期的运行时异常（与分块路径行为一致），
+                    // 不扩大到 Exception，保持质量守卫（#604）的收窄方向。
                     log.error("应用脱敏规则失败: ruleId={}, error={}",
                             compiledRule.rule.getRuleId(), e.getMessage(), e);
                 }
