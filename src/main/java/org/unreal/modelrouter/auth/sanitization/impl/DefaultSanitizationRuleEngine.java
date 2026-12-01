@@ -6,6 +6,7 @@ import org.unreal.modelrouter.common.constants.ErrorCode;
 import org.unreal.modelrouter.common.exception.SanitizationException;
 import org.unreal.modelrouter.common.util.SafeRegexValidator;
 import org.unreal.modelrouter.auth.sanitization.SanitizationRuleEngine;
+import org.unreal.modelrouter.auth.sanitization.SensitiveWordPatterns;
 import org.unreal.modelrouter.auth.security.model.RuleType;
 import org.unreal.modelrouter.auth.security.model.SanitizationRule;
 import reactor.core.publisher.Mono;
@@ -322,7 +323,7 @@ public final class DefaultSanitizationRuleEngine implements SanitizationRuleEngi
      */
     private String buildPattern(final SanitizationRule rule) {
         return switch (rule.getType()) {
-            case SENSITIVE_WORD -> "\\b" + Pattern.quote(rule.getPattern()) + "\\b";
+            case SENSITIVE_WORD -> SensitiveWordPatterns.compile(rule.getPattern());
             case PII_PATTERN, CUSTOM_REGEX -> rule.getPattern();
         };
     }
