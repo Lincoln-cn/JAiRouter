@@ -55,15 +55,16 @@ class AdapterTestControllerTest {
             // Given
             when(adapterRegistry.isAdapterSupported("normal")).thenReturn(true);
             AdapterTestResult testResult = AdapterTestResult.connected(100, "成功");
-            when(testService.testRegisteredAdapter("normal", "PING", null, null, null))
+            when(testService.testRegisteredAdapter("normal", "PING", null, null, "https://api.example.com", false))
                     .thenReturn(Mono.just(testResult));
 
             Map<String, Object> request = new HashMap<>();
             request.put("testType", "PING");
+            request.put("baseUrl", "https://api.example.com");
 
             // When
             Mono<ResponseEntity<RouterResponse<AdapterTestResult>>> resultMono =
-                    controller.testAdapter("normal", request);
+                    controller.testAdapter("normal", request, false);
 
             // Then
             assertNotNull(resultMono);
@@ -84,7 +85,7 @@ class AdapterTestControllerTest {
 
             // When
             Mono<ResponseEntity<RouterResponse<AdapterTestResult>>> resultMono =
-                    controller.testAdapter("nonexistent", request);
+                    controller.testAdapter("nonexistent", request, false);
 
             // Then
             // issue #94：失败不再以 200 + success=false 返回，而是 ApiException，
@@ -105,15 +106,16 @@ class AdapterTestControllerTest {
         void testTestAdapter_serviceException() {
             // Given
             when(adapterRegistry.isAdapterSupported("normal")).thenReturn(true);
-            when(testService.testRegisteredAdapter(eq("normal"), eq("PING"), any(), any(), any()))
+            when(testService.testRegisteredAdapter(eq("normal"), eq("PING"), any(), any(), any(), anyBoolean()))
                     .thenReturn(Mono.error(new RuntimeException("服务异常")));
 
             Map<String, Object> request = new HashMap<>();
             request.put("testType", "PING");
+            request.put("baseUrl", "https://api.example.com");
 
             // When
             Mono<ResponseEntity<RouterResponse<AdapterTestResult>>> resultMono =
-                    controller.testAdapter("normal", request);
+                    controller.testAdapter("normal", request, false);
 
             // Then
             // issue #94：异常不再以 200 + success=false 返回，而是 ApiException（500）。
@@ -136,11 +138,40 @@ class AdapterTestControllerTest {
     class TestPreviewTests {
 
         @Test
+        @DisplayName("TEST-API-002b: 缺 baseUrl 返回 400（#1308 不再回落 localhost:8080）")
+        void testTestAdapter_missingBaseUrl() {
+            // Given
+            when(adapterRegistry.isAdapterSupported("normal")).thenReturn(true);
+
+            Map<String, Object> request = new HashMap<>();
+            request.put("testType", "PING");
+            // baseUrl 缺失
+
+            // When
+            Mono<ResponseEntity<RouterResponse<AdapterTestResult>>> resultMono =
+                    controller.testAdapter("normal", request, false);
+
+            // Then
+            StepVerifier.create(resultMono)
+                    .expectErrorSatisfies(ex -> {
+                        assertInstanceOf(ApiException.class, ex);
+                        ApiException apiEx = (ApiException) ex;
+                        assertEquals("INVALID_REQUEST", apiEx.getErrorCode());
+                        assertEquals(HttpStatus.BAD_REQUEST, apiEx.getStatus());
+                        assertTrue(apiEx.getMessage().contains("Base URL"),
+                                "错误消息应指向 Base URL：" + apiEx.getMessage());
+                    })
+                    .verify();
+            verify(testService, never()).testRegisteredAdapter(any(), any(), any(), any(), any(), anyBoolean());
+        }
+
+        @Test
         @DisplayName("TEST-API-005: 预览 PING 测试成功")
         void testTestPreview_pingSuccess() {
             // Given
             AdapterTestResult testResult = AdapterTestResult.connected(100, "成功");
-            when(testService.testPreview(anyString(), anyString(), anyString(), anyString(), anyString(), any()))
+            when(testService.testPreview(anyString(), anyString(), anyString(), anyString(), anyString(), any(),
+                    anyBoolean()))
                     .thenReturn(Mono.just(testResult));
 
             Map<String, Object> request = new HashMap<>();
@@ -152,7 +183,7 @@ class AdapterTestControllerTest {
 
             // When
             Mono<ResponseEntity<RouterResponse<AdapterTestResult>>> resultMono =
-                    controller.testPreview(request);
+                    controller.testPreview(request, false);
 
             // Then
             assertNotNull(resultMono);
@@ -172,7 +203,7 @@ class AdapterTestControllerTest {
 
             // When
             Mono<ResponseEntity<RouterResponse<AdapterTestResult>>> resultMono =
-                    controller.testPreview(request);
+                    controller.testPreview(request, false);
 
             // Then
             // issue #94：参数校验失败不再以 200 + success=false 返回，而是 ApiException（400）。
@@ -198,7 +229,7 @@ class AdapterTestControllerTest {
 
             // When
             Mono<ResponseEntity<RouterResponse<AdapterTestResult>>> resultMono =
-                    controller.testPreview(request);
+                    controller.testPreview(request, false);
 
             // Then
             // issue #94：参数校验失败不再以 200 + success=false 返回，而是 ApiException（400）。
