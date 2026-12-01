@@ -82,7 +82,9 @@ class SemanticAdmissionPolicyTest {
     @BeforeEach
     void setUp() {
         properties = new SemanticCacheProperties();
-        // 准入判定本身会先看「公共池有没有开」，测试只验准入规则，所以显式打开
+        // 准入判定本身会先看「语义缓存整体开关」与「公共池有没有开」，测试只验准入规则，
+        // 所以显式打开（语义缓存要求显式开启，issue #1288）。
+        properties.setEnabled(true);
         properties.setPublicScopeEnabled(true);
         policy = new SemanticAdmissionPolicy(properties);
     }

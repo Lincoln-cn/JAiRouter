@@ -183,7 +183,7 @@ PUT  /api/config/cache/response/config # 运行时部分更新
 
 ## 语义缓存（可选）
 
-精确缓存要求请求体字节级相同。语义缓存在此之上再加一层：精确未命中时，用 SimHash 判断新请求与已缓存的请求是否「换了个说法」。默认关闭。
+精确缓存要求请求体字节级相同。语义缓存在此之上再加一层：精确未命中时，用 SimHash 判断新请求与已缓存的请求是否「换了个说法」。**默认关闭，必须显式设 `jairouter.semantic-cache.enabled: true` 才启用 —— 仅开启精确缓存（`jairouter.response-cache.enabled`）不会连带开启它。**
 
 ```yaml
 jairouter:

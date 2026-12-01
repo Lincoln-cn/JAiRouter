@@ -41,8 +41,8 @@ This page answers three questions: **what it does, what it does not do, and wher
 
 | Capability | Status | Default | Configuration | Boundary |
 |---|---|---|---|---|
-| Response cache (exact) | Available | Per config | `jairouter.cache.response.*` | Isolated per tenant |
-| Response cache (semantic) | Available | **Off** | `jairouter.semantic-cache.*` | SimHash near-match reuse; L2 per-tenant and L3 public pool, the latter gated by seven admission rules |
+| Response cache (exact) | Available | Per config | `jairouter.response-cache.*` | Isolated per tenant |
+| Response cache (semantic) | Available | **Off** (explicit opt-in) | `jairouter.semantic-cache.*` | SimHash near-match reuse; L2 per-tenant and L3 public pool, the latter gated by seven admission rules; enabling the exact cache alone does not turn it on |
 | Streaming response cache | Available | Follows response cache | Same as above | Replayed as SSE frames on a hit |
 | PII-bearing responses are never cached | Available | On | — | Skipped when any of three signals trips (request replacements / response restorations / an independent detector) |
 

@@ -102,6 +102,14 @@ public class SemanticCacheService {
     /**
      * 语义缓存（L2）是否启用.
      *
+     * <p>组合语义：{@code jairouter.semantic-cache.enabled} 必须显式为 {@code true} 才启用
+     * （默认 {@code false}；仅开启精确缓存 {@code jairouter.response-cache.enabled}
+     * 不会连带开启语义缓存），且 {@code tenant-scope-enabled} 保持 {@code true}。</p>
+     *
+     * <p>{@code tenant-scope-enabled=false} 与整体关闭等价：它同时关掉 L2 与 L3 —— L3 的读写
+     * （{@link #find}/{@link #put}）与 L2 共用这同一道门，没有独立的 L3 开关路径。这与
+     * {@link SemanticCacheProperties} 类注释「关闭后只剩 L1 精确缓存」一致，故该组合保持此语义。</p>
+     *
      * @return true 表示启用
      */
     public boolean isEnabled() {
