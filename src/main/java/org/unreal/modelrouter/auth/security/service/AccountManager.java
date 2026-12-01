@@ -24,6 +24,7 @@ import org.unreal.modelrouter.monitor.monitoring.security.SecurityMetrics;
 import org.unreal.modelrouter.persistence.jpa.entity.JwtAccountEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.JwtAccountRepository;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
@@ -185,7 +186,11 @@ public class AccountManager implements UserDetailsService {
             securityMetrics.recordAuthenticationAttempt();
         }
         // 验证配置中的用户凭据
-        return Mono.just(validateCredentials(username, password))
+        // issue #1296：validateCredentials 里是阻塞 JDBC（findByUsername）+ CPU 密集 BCrypt，
+        // 不得在 Netty event loop 上同步执行 —— 挪到 boundedElastic
+        //（与 JwtAccountStatusVerifier.isActive 同口径）
+        return Mono.fromCallable(() -> validateCredentials(username, password))
+                .subscribeOn(Schedulers.boundedElastic())
                 .filter(valid -> valid)
                 .switchIfEmpty(Mono.defer(() -> {
                     // 记录认证失败审计
@@ -236,7 +241,9 @@ public class AccountManager implements UserDetailsService {
      * @return 访问令牌
      */
     public Mono<String> issueTokenForAccount(final String username) {
-        return Mono.fromCallable(() -> generateJwtToken(username, securityProperties));
+        // issue #1296 同口径：generateJwtToken 同样做阻塞 JPA 查询，放 boundedElastic
+        return Mono.fromCallable(() -> generateJwtToken(username, securityProperties))
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     /**

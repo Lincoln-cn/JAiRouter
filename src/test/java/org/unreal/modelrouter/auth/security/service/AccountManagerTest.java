@@ -32,11 +32,13 @@ import reactor.test.StepVerifier;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -496,6 +498,74 @@ class AccountManagerTest {
 
             // Then
             assertTrue(result);
+        }
+    }
+
+    // ==================== issue #1296：登录校验不得阻塞调用方 event loop ====================
+
+    @Nested
+    @DisplayName("登录校验的线程调度（issue #1296）")
+    class NonBlockingSchedulingTests {
+
+        @Test
+        @DisplayName("密码比对（阻塞 JPA + BCrypt）必须发生在 boundedElastic 线程，而非调用线程")
+        void credentialCheckRunsOnBoundedElasticNotCallerThread() {
+            // Given
+            when(jwtConfig.getAccounts()).thenReturn(List.of());
+            JwtAccountEntity entity = dbAccount("dbuser", "{bcrypt}encoded", "[\"OPERATOR\"]", true);
+            when(jwtAccountRepository.findByUsername("dbuser")).thenReturn(Optional.of(entity));
+            when(rolePermissionService.getPermissionCodesForRoles(any())).thenReturn(List.of("MODEL_INVOKE"));
+
+            // 记录 passwordEncoder.matches 真正执行时所在的线程（真实执行点，不是返回值）
+            List<String> observedThreads = new ArrayList<>();
+            when(passwordEncoder.matches(anyString(), anyString())).thenAnswer(invocation -> {
+                observedThreads.add(Thread.currentThread().getName());
+                return true;
+            });
+            String callerThread = Thread.currentThread().getName();
+
+            // When
+            StepVerifier.create(accountManager.authenticateAndGenerateToken("dbuser", "pw", securityProperties))
+                    .assertNext(token -> assertNotNull(token))
+                    .verifyComplete();
+
+            // Then：比对不在调用线程（Netty event loop）执行，而在 boundedElastic 线程池
+            assertEquals(1, observedThreads.size(), "密码应恰好比对一次: " + observedThreads);
+            String workerThread = observedThreads.get(0);
+            assertNotEquals(callerThread, workerThread,
+                    "密码比对不得发生在调用线程（Netty event loop 上的同步 JPA+BCrypt 会阻塞请求线程），实际: "
+                            + workerThread);
+            assertTrue(workerThread.contains("boundedElastic"),
+                    "密码比对应在 boundedElastic 调度器执行，实际: " + workerThread);
+        }
+
+        @Test
+        @DisplayName("失败路径同样不阻塞：凭据比对在 boundedElastic 执行后才产出认证错误")
+        void failedCheckAlsoRunsOnBoundedElastic() {
+            // Given
+            when(jwtConfig.getAccounts()).thenReturn(List.of());
+            JwtAccountEntity entity = dbAccount("dbuser", "{bcrypt}encoded", "[\"OPERATOR\"]", true);
+            when(jwtAccountRepository.findByUsername("dbuser")).thenReturn(Optional.of(entity));
+            when(rolePermissionService.getPermissionCodesForRoles(any())).thenReturn(List.of("MODEL_INVOKE"));
+
+            List<String> observedThreads = new ArrayList<>();
+            when(passwordEncoder.matches(anyString(), anyString())).thenAnswer(invocation -> {
+                observedThreads.add(Thread.currentThread().getName());
+                return false;
+            });
+            String callerThread = Thread.currentThread().getName();
+
+            // When
+            StepVerifier.create(accountManager.authenticateAndGenerateToken("dbuser", "bad", securityProperties))
+                    .expectError()
+                    .verify();
+
+            // Then
+            assertEquals(1, observedThreads.size(), "密码应恰好比对一次: " + observedThreads);
+            assertNotEquals(callerThread, observedThreads.get(0),
+                    "失败路径的密码比对也不得发生在调用线程，实际: " + observedThreads);
+            assertTrue(observedThreads.get(0).contains("boundedElastic"),
+                    "失败路径的密码比对应在 boundedElastic 调度器执行，实际: " + observedThreads);
         }
     }
 
