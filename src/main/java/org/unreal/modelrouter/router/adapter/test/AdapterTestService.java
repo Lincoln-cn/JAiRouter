@@ -68,7 +68,7 @@ public class AdapterTestService {
         try {
             safeBaseUrl = UrlSecurityValidator.validateOutboundBaseUrl(baseUrl);
         } catch (SecurityException ex) {
-            return Mono.just(AdapterTestResult.error("Base URL 不合法: " + ex.getMessage()));
+            return Mono.just(AdapterTestResult.error("Base URL 不合法: " + describeFailure(ex)));
         }
 
         WebClient client = webClientPool.getOrCreate(safeBaseUrl, TEST_CLIENT_VARIANT, null);
@@ -94,17 +94,17 @@ public class AdapterTestService {
                                 "认证失败 (" + statusCode + ")，请检查 API Key"));
                     }
                     return Mono.just(AdapterTestResult.error(
-                            "请求失败 (" + statusCode + "): " + ex.getMessage()));
+                            "请求失败 (" + statusCode + "): " + describeFailure(ex)));
                 })
                 .onErrorResume(TimeoutException.class, ex ->
                         Mono.just(AdapterTestResult.timeout("连接超时，请检查网络或 Base URL")))
                 .onErrorResume(UnknownHostException.class, ex ->
-                        Mono.just(AdapterTestResult.error("DNS 解析失败: " + ex.getMessage())))
+                        Mono.just(AdapterTestResult.error("DNS 解析失败: " + describeFailure(ex))))
                 .onErrorResume(ConnectException.class, ex ->
-                        Mono.just(AdapterTestResult.error("连接被拒绝: " + ex.getMessage())))
+                        Mono.just(AdapterTestResult.error("连接被拒绝: " + describeFailure(ex))))
                 .onErrorResume(ex -> {
-                    logger.warn("PING 测试异常: {}", ex.getMessage());
-                    return Mono.just(AdapterTestResult.error("测试异常: " + ex.getMessage()));
+                    logger.warn("PING 测试异常: {}", describeFailure(ex));
+                    return Mono.just(AdapterTestResult.error("测试异常: " + describeFailure(ex)));
                 })
                 .timeout(TIMEOUT, Mono.just(AdapterTestResult.timeout("连接超时（10秒）")))
                 // #1308：私网目标标注 + 审计留痕（目标地址必记）
@@ -125,7 +125,7 @@ public class AdapterTestService {
         try {
             safeBaseUrl = UrlSecurityValidator.validateOutboundBaseUrl(baseUrl);
         } catch (SecurityException ex) {
-            return Mono.just(AdapterTestResult.error("Base URL 不合法: " + ex.getMessage()));
+            return Mono.just(AdapterTestResult.error("Base URL 不合法: " + describeFailure(ex)));
         }
 
         WebClient client = webClientPool.getOrCreate(safeBaseUrl, TEST_CLIENT_VARIANT, null);
@@ -176,13 +176,13 @@ public class AdapterTestService {
                                 "模型不存在或 API 路径错误 (" + statusCode + ")"));
                     }
                     return Mono.just(AdapterTestResult.error(
-                            "请求失败 (" + statusCode + "): " + ex.getMessage()));
+                            "请求失败 (" + statusCode + "): " + describeFailure(ex)));
                 })
                 .onErrorResume(TimeoutException.class, ex ->
                         Mono.just(AdapterTestResult.timeout("请求超时，请检查网络或模型负载")))
                 .onErrorResume(ex -> {
-                    logger.warn("CHAT 测试异常: {}", ex.getMessage());
-                    return Mono.just(AdapterTestResult.error("测试异常: " + ex.getMessage()));
+                    logger.warn("CHAT 测试异常: {}", describeFailure(ex));
+                    return Mono.just(AdapterTestResult.error("测试异常: " + describeFailure(ex)));
                 })
                 .timeout(TIMEOUT, Mono.just(AdapterTestResult.timeout("请求超时（10秒）")))
                 // #1308：私网目标标注 + 审计留痕（目标地址必记）
@@ -215,7 +215,7 @@ public class AdapterTestService {
         try {
             safeBaseUrl = UrlSecurityValidator.validateOutboundBaseUrl(effectiveBaseUrl);
         } catch (SecurityException ex) {
-            return Mono.just(AdapterTestResult.error("Base URL 不合法: " + ex.getMessage()));
+            return Mono.just(AdapterTestResult.error("Base URL 不合法: " + describeFailure(ex)));
         }
 
         String authHeader = apiKey != null && !apiKey.isBlank() ? "Bearer " + apiKey : "";
@@ -240,7 +240,7 @@ public class AdapterTestService {
         try {
             safeBaseUrl = UrlSecurityValidator.validateOutboundBaseUrl(baseUrl);
         } catch (SecurityException ex) {
-            return Mono.just(AdapterTestResult.error("Base URL 不合法: " + ex.getMessage()));
+            return Mono.just(AdapterTestResult.error("Base URL 不合法: " + describeFailure(ex)));
         }
 
         if ("CHAT".equalsIgnoreCase(testType)) {
@@ -270,9 +270,14 @@ public class AdapterTestService {
             final InetAddress address = InetAddress.getByName(host);
             return address.isSiteLocalAddress() || address.isLoopbackAddress()
                     || address.isAnyLocalAddress() || address.isLinkLocalAddress();
-        } catch (Exception ex) {
+        } catch (IllegalArgumentException | java.net.UnknownHostException ex) {
             return false;
         }
+    }
+
+    /** #1308：异常只描述「是什么错」，不回显原文（原文可能含上游返回内容）。 */
+    static String describeFailure(final Throwable ex) {
+        return ex.getClass().getSimpleName();
     }
 
     /** #1308：只判「像不像 JSON」，不解析、不回显内容。 */
@@ -297,7 +302,7 @@ public class AdapterTestService {
         }
         result.getDetails().put("privateNetworkTarget", privateNet);
         if (privateNet && result.isSuccess()) {
-            result.setMessage(result.getMessage() + "（已连接私网地址）");
+            result.setMessage("测试通过（已连接私网地址）");
         }
         if (securityAuditService == null) {
             return;

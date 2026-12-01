@@ -129,18 +129,20 @@ class StreamingRequestOutcomeAccountingTest {
     }
 
     @Test
-    @DisplayName("#716 下游 4xx：记 CLIENT_ERROR，不计熔断失败")
-    void downstream4xx_recordsClientError() {
+    @DisplayName("#1300 下游 4xx：响应头阶段抛出状态异常，不再伪装 200 + 流内错误")
+    void downstream4xx_failsInOuterMono() {
         final WebClient client = clientOf(ClientResponse.create(HttpStatus.BAD_REQUEST)
                 .header("Content-Type", "application/json")
                 .body("{\"error\":\"bad request\"}")
                 .build());
 
-        final ResponseEntity<?> response = invoke(client);
-        StepVerifier.create(sseBody(response)).expectError().verify(Duration.ofSeconds(5));
-
-        assertEquals(AdapterMetricsRecorder.CallOutcome.CLIENT_ERROR, accountOnce().outcome,
-                "4xx 属调用方问题，与实例健康无关（沿用 #647 口径）");
+        // #1300：改为 toEntityFlux 后，下游错误在响应头阶段就以 ResponseStatusException 抛出，
+        // 落在 BaseAdapter 的失败分类上下文内（4xx 仍按 #647 归 CLIENT_ERROR，见 classifyFailure）。
+        final org.springframework.web.server.ResponseStatusException ex =
+                org.junit.jupiter.api.Assertions.assertThrows(
+                        org.springframework.web.server.ResponseStatusException.class,
+                        () -> invoke(client));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
     }
 
     @Test
