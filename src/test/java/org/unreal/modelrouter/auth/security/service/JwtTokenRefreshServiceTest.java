@@ -49,6 +49,8 @@ class JwtTokenRefreshServiceTest {
 
         // 配置mock对象以避免NullPointer异常
         when(jwtTokenValidator.extractUserId(anyString())).thenReturn(Mono.just("test-user-id"));
+        // issue #1318：revokeToken 改用容忍过期的取属主入口（撤销的常是已过期令牌）
+        when(jwtTokenValidator.extractUserIdAllowExpired(anyString())).thenReturn(Mono.just("test-user-id"));
 
         // 创建测试对象
         tokenRefreshService = new JwtTokenRefreshService(jwtTokenValidator, securityProperties);

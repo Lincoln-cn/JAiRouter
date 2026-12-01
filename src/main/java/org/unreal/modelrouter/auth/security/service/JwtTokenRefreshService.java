@@ -142,7 +142,10 @@ public class JwtTokenRefreshService {
         
         log.debug("开始撤销JWT令牌");
         
-        return jwtTokenValidator.extractUserId(token)
+        // issue #1318：撤销必须容忍「已过期但仍在刷新窗口内」的令牌 —— 用户要撤的往往正是
+        // 刚过期的令牌，严格 extractUserId 会在这里就抛 ExpiredJwtException，导致撤不掉。
+        // 取属主只容忍 exp 过期，验签与签发者校验仍然严格（伪造令牌仍取不到属主）。
+        return jwtTokenValidator.extractUserIdAllowExpired(token)
             .flatMap(userId -> 
                 jwtTokenValidator.blacklistToken(token)
                     .then(updateTokenStatusOnRevoke(token, reason, revokedBy))

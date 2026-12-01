@@ -199,7 +199,10 @@ public class JwtTokenController {
                     ? jwtPersistenceService.findByTokenHash(tokenOrHash).map(JwtTokenInfo::getUserId)
                     : Mono.empty();
         } else {
-            owner = jwtTokenValidator.extractUserId(tokenOrHash);
+            // issue #1318：属主判定也要容忍过期 —— 待撤销的令牌常是「已过期但仍在刷新窗口内」，
+            // 严格 extractUserId 抛错会落回「属主为空 ⇒ 拒绝」，用户就撤不掉自己的过期令牌。
+            // 只容忍 exp 过期：伪造/畸形令牌仍解析不出属主，照旧拒绝（安全底线不放宽）。
+            owner = jwtTokenValidator.extractUserIdAllowExpired(tokenOrHash);
         }
         return owner.onErrorResume(ex -> {
             // 令牌畸形 / 已过期 / 服务不可用时不算通过，落回「属主为空 ⇒ 拒绝」

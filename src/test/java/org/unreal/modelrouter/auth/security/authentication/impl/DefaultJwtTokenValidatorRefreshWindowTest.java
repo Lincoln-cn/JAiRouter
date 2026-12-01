@@ -18,12 +18,16 @@ import reactor.test.StepVerifier;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
@@ -79,6 +83,9 @@ class DefaultJwtTokenValidatorRefreshWindowTest {
         @DisplayName("过期但仍在窗口内的令牌可以换出新令牌")
         void expiredWithinWindowStillRefreshes() {
             final String expired = tokenExpiredMillisAgo(60 * 60 * 1000L, ISSUER);
+            // issue #1318 修复后过期旧令牌会真的写黑名单，此处须显式模拟写入成功
+            when(blacklistService.addToBlacklist(anyString(), anyLong()))
+                    .thenReturn(Mono.just(true));
 
             StepVerifier.create(validator.refreshToken(expired))
                     .assertNext(newToken -> {
@@ -122,6 +129,32 @@ class DefaultJwtTokenValidatorRefreshWindowTest {
             StepVerifier.create(validator.refreshToken(active))
                     .assertNext(newToken -> assertNotEquals(active, newToken))
                     .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("#1318 未过期令牌拉黑时 TTL 覆盖剩余有效期 + 刷新窗口（过期后窗口内仍能拦住续期）")
+        void nonExpiredTokenBlacklistTtlCoversRemainingValidityPlusWindow() {
+            final AtomicLong capturedTtlSeconds = new AtomicLong(-1L);
+            when(blacklistService.addToBlacklist(anyString(), anyLong())).thenAnswer(invocation -> {
+                capturedTtlSeconds.set(invocation.getArgument(1, Long.class));
+                return Mono.just(true);
+            });
+
+            final long validMillis = 15 * 60 * 1000L;
+            final String active = tokenValidFor(validMillis);
+
+            StepVerifier.create(validator.refreshToken(active))
+                    .assertNext(newToken -> assertNotEquals(active, newToken))
+                    .verifyComplete();
+
+            // TTL 语义（issue #1318）：必须覆盖「剩余有效期 + 刷新窗口」——
+            // 修复前只算剩余有效期，条目在令牌过期前就消失，过期后窗口内可绕过黑名单续期
+            final long windowSeconds = Duration.ofDays(REFRESH_WINDOW_DAYS).toSeconds();
+            final long ttlSeconds = capturedTtlSeconds.get();
+            assertTrue(ttlSeconds > 0, "TTL 必须 > 0");
+            assertTrue(ttlSeconds >= validMillis / 1000 + windowSeconds - 120,
+                    "TTL 必须覆盖剩余有效期与刷新窗口: ttl=" + ttlSeconds
+                            + ", 至少应为 " + (validMillis / 1000 + windowSeconds - 120));
         }
     }
 
