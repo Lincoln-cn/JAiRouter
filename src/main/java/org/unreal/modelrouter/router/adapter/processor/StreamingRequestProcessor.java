@@ -263,6 +263,10 @@ public class StreamingRequestProcessor {
         final AtomicBoolean cacheOverBudget = new AtomicBoolean(false);
         // #721：是否见过终止标记 —— 没有终止标记的流即使 doOnComplete 也不许写缓存
         final AtomicBoolean terminatedSeen = new AtomicBoolean(false);
+        // issue #1287: 响应中是否携带可逆脱敏占位符（detokenize 前后任一时刻命中）。
+        // 命中即整条响应禁止写入任何缓存层（L1/语义）：占位符形态回放会漏出 [PII_n]，
+        // 还原后的明文更是 PII 直存（缓存此前存的正是 detokenize 之后的文本）。
+        final AtomicBoolean piiPlaceholderSeen = new AtomicBoolean(false);
 
         // v3.1 修复: 与非流式路径保持一致——实例自定义 headers 优先（含下游 Authorization），
         // 仅在实例未提供 Authorization 时回退到请求传入的 authorization。
@@ -379,6 +383,12 @@ public class StreamingRequestProcessor {
                         // #1242：适配器判定该上游事件无需下发，整块跳过（计数、缓存、记账都不参与）
                         return sse;
                     }
+                    // issue #1287: 可逆脱敏内容不进缓存 —— detokenize 前的占位符形态回放会漏出
+                    // 占位符，detokenize 后的明文是 PII 直存；还原不完整（映射过期/丢失）时
+                    // 块内残留占位符同样不能写。任一时刻命中即标记整条响应禁止写缓存。
+                    if (hasPiiPlaceholders(guardedChunk) || hasPiiPlaceholders(restoredChunk)) {
+                        piiPlaceholderSeen.set(true);
+                    }
                     // v2.9.10: 收集变换后 data 串用于流式缓存（v3.2.3: 受缓存字符预算约束）
                     if (transformedChunks != null && !cacheOverBudget.get()) {
                         final String data = sse.data();
@@ -425,7 +435,8 @@ public class StreamingRequestProcessor {
                     }
                     if (cacheKeyForWrite != null && responseCacheService != null
                             && transformedChunks != null && !transformedChunks.isEmpty()
-                            && !cacheOverBudget.get() && terminated && !guardAborted.get()) {
+                            && !cacheOverBudget.get() && terminated && !guardAborted.get()
+                            && !piiPlaceholderSeen.get()) {
                         final List<String> chunksToCache;
                         synchronized (transformedChunks) {
                             chunksToCache = List.copyOf(transformedChunks);
@@ -438,6 +449,11 @@ public class StreamingRequestProcessor {
                                 totalTokens.get() > 0 ? totalTokens.get() : null,
                                 finishReasonRef != null ? finishReasonRef.get() : null,
                                 true));
+                    } else if (cacheKeyForWrite != null && piiPlaceholderSeen.get()) {
+                        // issue #1287: 含可逆脱敏内容的响应不写缓存（fail-safe）——
+                        // 写占位符形态会在回放时漏出 [PII_n]，写还原后的明文则是 PII 直存。
+                        logger.warn("响应携带可逆脱敏占位符（或还原不完整），跳过写缓存（精确缓存与语义缓存）: key={}",
+                                cacheKeyForWrite);
                     } else if (cacheKeyForWrite != null && !transformedChunks.isEmpty()
                             && !cacheOverBudget.get() && !terminated) {
                         logger.debug("#721 流未出现终止标记（[DONE]/finish_reason/message_stop），跳过写缓存: key={}",
@@ -448,7 +464,8 @@ public class StreamingRequestProcessor {
                     // 只在完整成功、未阻断、未超预算时写；脱敏与写库都放到 boundedElastic。
                     if (semanticCacheService != null && semanticCacheService.isEnabled()
                             && transformedChunks != null && !transformedChunks.isEmpty()
-                            && !cacheOverBudget.get() && terminated && !guardAborted.get()) {
+                            && !cacheOverBudget.get() && terminated && !guardAborted.get()
+                            && !piiPlaceholderSeen.get()) {
                         final Object semanticText = httpRequest.getAttributes()
                                 .get(ServiceRequestHandler.SEMANTIC_TEXT_ATTRIBUTE);
                         final Object tenantScope = httpRequest.getAttributes()
@@ -1510,6 +1527,22 @@ public class StreamingRequestProcessor {
             return chunk;
         }
         return reversiblePiiService.detokenizeNow(scopeId, chunk);
+    }
+
+    /**
+     * 文本是否仍含可逆脱敏占位符（issue #1287）.
+     *
+     * <p>detokenize 之前命中说明源头是可逆脱敏内容；detokenize 之后仍命中说明还原
+     * 不完整（映射过期/丢失）。两种形态都不得写入缓存层。</p>
+     *
+     * @param text 待查文本，可为 {@code null}
+     * @return 含占位符时返回 {@code true}
+     */
+    private boolean hasPiiPlaceholders(final String text) {
+        return text != null
+                && reversiblePiiService != null
+                && reversiblePiiService.enabled()
+                && reversiblePiiService.countPlaceholders(text) > 0;
     }
 
     private String placeholderPrefix() {
