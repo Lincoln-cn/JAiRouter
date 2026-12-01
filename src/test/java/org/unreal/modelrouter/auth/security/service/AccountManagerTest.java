@@ -43,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -168,6 +169,9 @@ class AccountManagerTest {
 
             // Then
             assertFalse(result);
+            // issue #1295：存在账户但密码错的路径调用了 matches（与不存在账户路径配对，
+            // 两条路径都有一次完整哈希比对 ⇒ 耗时不可用于枚举账号）
+            verify(passwordEncoder).matches("wrong", "{bcrypt}encoded");
         }
 
         @Test
@@ -184,7 +188,10 @@ class AccountManagerTest {
 
             // Then
             assertFalse(result);
-            verify(passwordEncoder, never()).matches(anyString(), anyString());
+            // issue #1295：禁用账户的拒绝路径也要付出一次等成本哈希比对（防时序枚举），
+            // 但比对对象必须是哑哈希，绝不能碰账户真实哈希（密码校验不得因禁用而提前分叉）
+            verify(passwordEncoder, never()).matches(anyString(), eq("{bcrypt}encoded"));
+            verify(passwordEncoder).matches(eq("pw"), anyString());
         }
 
         @Test
@@ -199,6 +206,25 @@ class AccountManagerTest {
 
             // Then
             assertFalse(result);
+            // issue #1295：不存在的用户名也必须做一次哈希比对（哑哈希），
+            // 与 dbAccountWrongPasswordFails 的 matches 断言配对 = 两条路径都调用了 matches
+            verify(passwordEncoder).matches(eq("pw"), anyString());
+        }
+
+        @Test
+        @DisplayName("issue #1295：YAML 里有别人、但无此用户 → 同样做等成本哈希比对（防时序枚举）")
+        void missingAccountStillPerformsPasswordCheck() {
+            // Given：YAML 配置非空但不含 ghost —— 覆盖「YAML 未命中」拒绝路径
+            when(jwtConfig.getAccounts()).thenReturn(List.of(
+                    yamlAccount("someone", "{noop}pw", true, List.of("USER"))));
+            when(jwtAccountRepository.findByUsername("ghost")).thenReturn(Optional.empty());
+
+            // When
+            boolean result = accountManager.validateCredentials("ghost", "pw");
+
+            // Then
+            assertFalse(result);
+            verify(passwordEncoder).matches(eq("pw"), anyString());
         }
 
         @Test
