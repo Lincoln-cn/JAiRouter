@@ -56,6 +56,14 @@ export interface BatchTokenRevokeRequest {
     reason?: string
 }
 
+// 批量撤销结果摘要（issue #1297：等待全部撤销完成后返回聚合摘要）
+export interface BatchRevokeResult {
+    total: number        // 实际尝试撤销的令牌数（空白令牌被跳过）
+    succeeded: number    // 成功撤销数
+    failed: number       // 失败数
+    failures: string[]   // 逐条失败留痕（令牌#N: 错误消息）
+}
+
 // 定义黑名单统计信息类型
 export interface BlacklistStats {
     memoryBlacklistSize: number
@@ -77,11 +85,15 @@ export const revokeToken = async (revokeRequest: TokenRevokeRequest): Promise<bo
     }
 }
 
-// 批量撤销JWT令牌
-export const revokeTokensBatch = async (batchRevokeRequest: BatchTokenRevokeRequest): Promise<boolean> => {
+// 批量撤销JWT令牌（issue #1297：等待全部撤销完成后返回聚合摘要；全部失败时后端返回错误）
+export const revokeTokensBatch = async (batchRevokeRequest: BatchTokenRevokeRequest): Promise<BatchRevokeResult> => {
     try {
-        const response = await request.post<RouterResponse<unknown>>('/auth/jwt/revoke/batch', batchRevokeRequest)
-        return response.data.success || false
+        const response = await request.post<RouterResponse<BatchRevokeResult>>('/auth/jwt/revoke/batch', batchRevokeRequest)
+        const summary = response.data.data
+        if (!summary) {
+            throw new Error('批量撤销响应缺少结果摘要')
+        }
+        return summary
     } catch (error) {
         console.error('批量撤销JWT令牌失败:', error)
         throw error

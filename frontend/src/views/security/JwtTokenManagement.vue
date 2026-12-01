@@ -700,14 +700,15 @@ const handleBatchRevoke = async () => {
     }
 
     const result = await revokeTokensBatch(batchRevokeRequest)
-    if (result) {
-      ElMessage.success(t('jwtTokens.messages.batchRevokeSuccess', { count: selectedTokens.value.length }))
-      batchRevokeVisible.value = false
-      selectedTokens.value = []
-      await loadTokens()
+    if (result.failed === 0) {
+      ElMessage.success(t('jwtTokens.messages.batchRevokeSuccess', { count: result.succeeded }))
     } else {
-      ElMessage.error(t('jwtTokens.messages.batchRevokeFailed'))
+      // issue #1297：部分失败必须告知失败数（全部失败由后端返回错误、走 catch 分支）
+      ElMessage.warning(t('jwtTokens.messages.batchRevokePartial', { succeeded: result.succeeded, failed: result.failed }))
     }
+    batchRevokeVisible.value = false
+    selectedTokens.value = []
+    await loadTokens()
   } catch (error) {
     ElMessage.error(t('jwtTokens.messages.batchRevokeFailedDetail', { error: getErrorMessage(error) || t('jwtTokens.messages.unknownError') }))
   } finally {

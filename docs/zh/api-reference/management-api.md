@@ -108,7 +108,7 @@ JAiRouter 提供完整的管理 API，用于动态配置管理、服务实例管
 撤销当前令牌。
 
 #### `POST /api/auth/jwt/revoke/batch`
-批量撤销多个令牌。
+批量撤销多个令牌。响应体为撤销摘要（`total`/`succeeded`/`failed`/`failures`，逐条记录失败原因且不含令牌原文）；全部失败时返回错误，部分失败时返回成功并给出失败数。
 
 #### `POST /api/auth/jwt/validate`
 验证 JWT 令牌，**匿名可用**（前端在用户登录前也要用它判断本地缓存的令牌还能不能用）。

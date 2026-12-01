@@ -77,6 +77,7 @@
       "batchRevokeSuccess": "成功撤销{count}个令牌",
       "batchRevokeFailed": "批量撤销失败",
       "batchRevokeFailedDetail": "批量撤销失败: {error}",
+      "batchRevokePartial": "批量撤销完成：成功{succeeded}个，失败{failed}个",
       "batchRevokeConfirmMessage": "确定要批量撤销 {count} 个令牌吗？此操作不可恢复。"
     }
   }
