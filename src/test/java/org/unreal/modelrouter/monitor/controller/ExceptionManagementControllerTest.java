@@ -258,11 +258,11 @@ class ExceptionManagementControllerTest {
                     .totalTypes(5)
                     .build();
             List<ExceptionEventDTO> events = List.of(createExceptionEvent("event-1"));
-            when(exceptionManagementService.getExceptionStatistics(any(), any())).thenReturn(statistics);
-            when(exceptionManagementService.getRecentExceptionEvents(5)).thenReturn(events);
+            when(exceptionManagementService.getExceptionStatistics(any(), any(), any())).thenReturn(statistics);
+            when(exceptionManagementService.getRecentExceptionEvents(eq(5), any())).thenReturn(events);
 
             ResponseEntity<RouterResponse<Map<String, Object>>> response =
-                    controller.getDashboardData(null, null);
+                    controller.getDashboardData(null, null, null).block();
 
             assertNotNull(response.getBody());
             assertTrue(response.getBody().isSuccess());
