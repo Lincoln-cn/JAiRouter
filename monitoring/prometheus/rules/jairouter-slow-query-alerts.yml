@@ -113,7 +113,8 @@ groups:
       # 慢查询平均响应时间异常
       - alert: JAiRouterSlowQueryAverageTimeHigh
         expr: |
-          avg_over_time(slow_query_duration_seconds[10m]) > 5
+          sum(rate(slow_query_duration_sum[10m])) by (operation) /
+          sum(rate(slow_query_duration_count[10m])) by (operation) > 5
         for: 5m
         labels:
           severity: warning
