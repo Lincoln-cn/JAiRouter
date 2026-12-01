@@ -134,7 +134,12 @@ public class RolePermissionSeeder implements ApplicationRunner {
                     PermissionCodes.CONFIG_CLUSTER_READ,
                     PermissionCodes.CONFIG_HEALTH_READ,
                     PermissionCodes.MONITORING_QUOTA_READ,
-                    PermissionCodes.MONITORING_CONSOLE_READ));
+                    PermissionCodes.MONITORING_CONSOLE_READ),
+            "OPERATOR", Set.of(
+                    // #1305：审计写入端点（events/batch、test-data/generate）按 PermissionRuleRegistry
+                    // 要求 security:audit:write。运维只需要读审计（security:audit:read 保留），
+                    // 写审计/造审计数据不该进入运维默认集；存量库里已发放的要一并回收。
+                    PermissionCodes.SECURITY_AUDIT_WRITE));
 
     /**
      * 默认角色模板：角色名（大写）→ 权限码列表（顺序同 {@link PermissionCodes#ALL_PERMISSION_CODES}）。
@@ -326,7 +331,11 @@ public class RolePermissionSeeder implements ApplicationRunner {
      * <p>#567：再排除「配对的写/管理码不在本模板内」的管理面 read 码 —— OPERATOR 按设计不持有
      * {@code security:*:manage} 等管理码，若照样带上对应 read 码，既凭空放宽了对密钥/脱敏/令牌/
      * 黑名单/追踪配置的读面，又会把「需要 manage 码才能打开」的页面变成死入口。
-     * {@code lb:config:read} 例外：OPERATOR 持有 {@code lb:config:write} ⇒ 按 B11 必须配发。
+     * {@code lb:config:read} 例外：OPERATOR 持有 {@code lb:config:write} ⇒ 按 B11 必须配发。</p>
+     *
+     * <p>#1305：再排除 {@code security:audit:write} —— 审计写入端点（events/batch、
+     * test-data/generate）是写/造审计数据的入口，运维只需要读审计（{@code security:audit:read}
+     * 保留），写码不进运维默认集；存量库回收见 {@link #REVOKED_BY_ROLE}。</p>
      */
     private static List<String> operatorCodes() {
         List<String> base = PermissionCodes.ALL_PERMISSION_CODES.stream()
@@ -335,6 +344,7 @@ public class RolePermissionSeeder implements ApplicationRunner {
                 .filter(code -> !code.startsWith("system:"))
                 .filter(code -> !code.startsWith("actuator:"))
                 .filter(code -> !(code.startsWith("security:") && code.endsWith(":manage")))
+                .filter(code -> !PermissionCodes.SECURITY_AUDIT_WRITE.equals(code))
                 .collect(Collectors.toList());
         return base.stream()
                 .filter(code -> !MANAGE_PAIRED_READ_CODES.contains(code)
