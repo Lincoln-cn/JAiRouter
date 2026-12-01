@@ -59,6 +59,8 @@ class RedisSemanticCacheStoreTest {
     void setUp() {
         redis = new ConcurrentHashMap<>();
         properties = new SemanticCacheProperties();
+        // 本类只验 Redis 存储面，不验开关门；语义缓存要求显式开启，故此处显式打开（issue #1288）。
+        properties.setEnabled(true);
         properties.getRedis().setTimeout(Duration.ofSeconds(2));
 
         // 统一用「默认答案分发」而不是逐方法 stub：varargs（remove(K, Object...)）在

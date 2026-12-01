@@ -183,7 +183,7 @@ Current version boundaries:
 
 ## Semantic Cache (optional)
 
-The exact cache requires byte-identical request bodies. The semantic cache adds a layer on top: when the exact lookup misses, a SimHash comparison decides whether the new request is merely a rephrasing of one already cached. Off by default.
+The exact cache requires byte-identical request bodies. The semantic cache adds a layer on top: when the exact lookup misses, a SimHash comparison decides whether the new request is merely a rephrasing of one already cached. **Off by default and enabled only by explicitly setting `jairouter.semantic-cache.enabled: true` — turning on the exact cache (`jairouter.response-cache.enabled`) alone does not turn on the semantic cache.**
 
 ```yaml
 jairouter:
