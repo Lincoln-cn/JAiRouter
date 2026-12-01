@@ -281,7 +281,7 @@ public abstract class BaseAdapter implements ServiceCapability {
                     AdapterMetricsRecorder metricsRecorder = resilienceSupport.getMetricsRecorder();
                     // #827/#1277：按失败阶段区分 —— 只有建连失败（请求未写出）才安全重试；
                     // 媒体类非幂等、chat/embeddings 读超时可能已被上游计费，细节判定在 RetryPolicy
-                    final boolean willRetry = retryPolicy.canRetry(retryCount, throwable)
+                    final boolean willRetry = retryPolicy.canRetry(retryCount, throwable, serviceType)
                             && retryPolicy.isRetryableForService(throwable, serviceType);
                     // issue #1286：熔断样本只记最终失败 —— 中间重试失败同样走本回调，
                     // 无条件记失败会把「1 个请求重试 N 次」放大成 N 个独立失败样本打穿阈值；
