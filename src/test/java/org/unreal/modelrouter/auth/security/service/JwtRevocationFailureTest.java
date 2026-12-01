@@ -23,9 +23,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
@@ -155,6 +158,63 @@ class JwtRevocationFailureTest {
                 .verify();
     }
 
+    // ==================== issue #1318：已过期令牌必须能撤销 ====================
+
+    @Test
+    @DisplayName("#1318 撤销已过期令牌必须成功，且随后刷新被黑名单拦截")
+    void revokingExpiredTokenSucceedsAndBlocksFurtherRefresh() {
+        // 有状态黑名单 fake：记录 addToBlacklist 的键，isBlacklisted 查同一集合
+        final Set<String> blacklistedKeys = ConcurrentHashMap.newKeySet();
+        when(blacklistService.addToBlacklist(anyString(), anyLong())).thenAnswer(invocation -> {
+            blacklistedKeys.add(invocation.getArgument(0, String.class));
+            return Mono.just(true);
+        });
+        when(blacklistService.isBlacklisted(anyString())).thenAnswer(invocation ->
+                Mono.just(blacklistedKeys.contains(invocation.getArgument(0, String.class))));
+
+        final String expired = expiredToken();
+
+        // 修复前：revokeToken 第一关 extractUserId 走严格解析，过期即抛 ⇒ 用户撤不掉
+        StepVerifier.create(tokenRefreshService.revokeToken(expired))
+                .verifyComplete();
+        assertTrue(blacklistedKeys.contains(claimsAllowExpired(expired).getId()),
+                "撤销成功后过期令牌的 jti 必须进黑名单: " + blacklistedKeys);
+
+        // 撤销后同一枚过期令牌不得再换出新令牌
+        StepVerifier.create(validator.refreshToken(expired))
+                .expectErrorMatches(throwable -> throwable instanceof SecurityException securityException
+                        && ErrorCode.JWT_BLACKLISTED.code().equals(securityException.getErrorCode()))
+                .verify();
+    }
+
+    @Test
+    @DisplayName("#1318 键口径回归：未过期时撤销、过期后（仍在窗口内）刷新仍须被拦")
+    void tokenRevokedBeforeExpiryStillBlockedAfterExpiry() throws InterruptedException {
+        final Set<String> blacklistedKeys = ConcurrentHashMap.newKeySet();
+        when(blacklistService.addToBlacklist(anyString(), anyLong())).thenAnswer(invocation -> {
+            blacklistedKeys.add(invocation.getArgument(0, String.class));
+            return Mono.just(true);
+        });
+        when(blacklistService.isBlacklisted(anyString())).thenAnswer(invocation ->
+                Mono.just(blacklistedKeys.contains(invocation.getArgument(0, String.class))));
+
+        // 撤销时未过期（黑名单键取 jti），随后自然过期 —— 过期后的黑名单查询必须命中同一条 jti 记录，
+        // 否则（extractTokenId 对过期令牌退回哈希键）已撤销的过期令牌仍能续期
+        final String soonExpired = tokenExpiresIn(1000L);
+        final String jti = claimsAllowExpired(soonExpired).getId();
+
+        StepVerifier.create(tokenRefreshService.revokeToken(soonExpired))
+                .verifyComplete();
+        assertTrue(blacklistedKeys.contains(jti), "撤销时应以 jti 为键写入黑名单: " + blacklistedKeys);
+
+        Thread.sleep(1500L); // 等令牌过期（仍在 7 天刷新窗口内）
+
+        StepVerifier.create(validator.refreshToken(soonExpired))
+                .expectErrorMatches(throwable -> throwable instanceof SecurityException securityException
+                        && ErrorCode.JWT_BLACKLISTED.code().equals(securityException.getErrorCode()))
+                .verify();
+    }
+
     /** 撤销失败的对外错误契约：SecurityException + TOKEN_REVOKE_FAILED（controller 沿用该失败形状）。 */
     private boolean isRevokeFailure(final Throwable throwable) {
         return throwable instanceof SecurityException securityException
@@ -166,8 +226,15 @@ class JwtRevocationFailureTest {
     }
 
     private String token() {
+        return tokenExpiresIn(30 * 60 * 1000L);
+    }
+
+    /** 生成 {@code millisValid} 毫秒后过期的令牌（负值即已过期 {@code -millis}）。 */
+    private String tokenExpiresIn(final long millisValid) {
         final Date now = new Date();
-        final Date expiration = new Date(now.getTime() + 30 * 60 * 1000L);
+        final Date expiration = new Date(now.getTime() + millisValid);
+        // 已过期形态时 issuedAt 早于 exp，保持声明顺序自然
+        final Date issuedAt = millisValid >= 0 ? now : new Date(expiration.getTime() - 60 * 60 * 1000L);
         return Jwts.builder()
                 .subject("admin")
                 .issuer(ISSUER)
@@ -177,5 +244,19 @@ class JwtRevocationFailureTest {
                 .claim("roles", List.of("ADMIN"))
                 .signWith(key)
                 .compact();
+    }
+
+    /** 已过期 1 小时、仍在 7 天刷新窗口内的令牌（issue #1318 的主角形态）。 */
+    private String expiredToken() {
+        return tokenExpiresIn(-60 * 60 * 1000L);
+    }
+
+    /** 容忍过期的解析（jjwt 的 parseSignedClaims 在解析阶段就校验 exp）。 */
+    private Claims claimsAllowExpired(final String token) {
+        try {
+            return Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+        } catch (io.jsonwebtoken.ExpiredJwtException expired) {
+            return expired.getClaims();
+        }
     }
 }

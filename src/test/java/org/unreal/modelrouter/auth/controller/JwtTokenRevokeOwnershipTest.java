@@ -88,7 +88,7 @@ class JwtTokenRevokeOwnershipTest {
     @Test
     @DisplayName("他人完整令牌 + 自报 userId=自己 ⇒ 403，且不触发任何撤销动作")
     void otherUsersTokenIsRejected() {
-        lenient().when(jwtTokenValidator.extractUserId(OTHER_USERS_FULL_TOKEN)).thenReturn(Mono.just("bob"));
+        lenient().when(jwtTokenValidator.extractUserIdAllowExpired(OTHER_USERS_FULL_TOKEN)).thenReturn(Mono.just("bob"));
         // 旧实现根本不看属主：撤销会真的走完，测试仍必须在「期望 403」处失败
         lenient().when(tokenRefreshService.revokeToken(OTHER_USERS_FULL_TOKEN)).thenReturn(Mono.empty());
 
@@ -121,7 +121,22 @@ class JwtTokenRevokeOwnershipTest {
     @Test
     @DisplayName("本人完整令牌 ⇒ 放行并撤销成功")
     void ownTokenIsAllowed() {
-        when(jwtTokenValidator.extractUserId(SELF_FULL_TOKEN)).thenReturn(Mono.just("alice"));
+        when(jwtTokenValidator.extractUserIdAllowExpired(SELF_FULL_TOKEN)).thenReturn(Mono.just("alice"));
+        when(tokenRefreshService.revokeToken(SELF_FULL_TOKEN)).thenReturn(Mono.empty());
+
+        StepVerifier.create(controller.revokeToken(request(SELF_FULL_TOKEN, "alice"), user("alice")))
+                .expectNextMatches(response -> response.isSuccess())
+                .verifyComplete();
+
+        verify(tokenRefreshService).revokeToken(SELF_FULL_TOKEN);
+    }
+
+    @Test
+    @DisplayName("本人已过期完整令牌 ⇒ 属主判定容忍过期，放行并撤销成功（#1318）")
+    void ownExpiredTokenIsAllowed() {
+        // 旧实现在属主判定处用严格 extractUserId（过期即抛），解析失败落回 403 ⇒
+        // 非 ADMIN 用户撤不掉自己的过期令牌（issue #1318「用户撤不掉」的另一半堵点）
+        when(jwtTokenValidator.extractUserIdAllowExpired(SELF_FULL_TOKEN)).thenReturn(Mono.just("alice"));
         when(tokenRefreshService.revokeToken(SELF_FULL_TOKEN)).thenReturn(Mono.empty());
 
         StepVerifier.create(controller.revokeToken(request(SELF_FULL_TOKEN, "alice"), user("alice")))
@@ -146,7 +161,7 @@ class JwtTokenRevokeOwnershipTest {
     @Test
     @DisplayName("属主解析不出（令牌畸形/已失效）⇒ 非 ADMIN 一律拒绝")
     void unresolvableOwnerIsRejected() {
-        lenient().when(jwtTokenValidator.extractUserId(OTHER_USERS_FULL_TOKEN)).thenReturn(Mono.empty());
+        lenient().when(jwtTokenValidator.extractUserIdAllowExpired(OTHER_USERS_FULL_TOKEN)).thenReturn(Mono.empty());
         lenient().when(tokenRefreshService.revokeToken(OTHER_USERS_FULL_TOKEN)).thenReturn(Mono.empty());
 
         StepVerifier.create(controller.revokeToken(
@@ -160,7 +175,7 @@ class JwtTokenRevokeOwnershipTest {
     @Test
     @DisplayName("属主解析抛异常（校验器报错）⇒ 拒绝，不 500、不调用撤销")
     void ownerResolutionFailureIsRejected() {
-        lenient().when(jwtTokenValidator.extractUserId(OTHER_USERS_FULL_TOKEN))
+        lenient().when(jwtTokenValidator.extractUserIdAllowExpired(OTHER_USERS_FULL_TOKEN))
                 .thenReturn(Mono.error(new IllegalStateException("malformed token")));
         lenient().when(tokenRefreshService.revokeToken(OTHER_USERS_FULL_TOKEN)).thenReturn(Mono.empty());
 

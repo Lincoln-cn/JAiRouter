@@ -243,7 +243,7 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
             // 检查是否可以刷新（通常检查是否在刷新窗口内）
             Date now = new Date();
             Date expiration = claims.getExpiration();
-            long refreshWindowMs = Duration.ofDays(securityProperties.getJwt().getRefreshExpirationDays()).toMillis();
+            long refreshWindowMs = refreshWindowMillis();
 
             if (now.getTime() - expiration.getTime() > refreshWindowMs) {
                 return Mono.error(new AuthenticationException("JWT令牌超出刷新窗口", ErrorCode.JWT_REFRESH_EXPIRED.code()));
@@ -395,14 +395,21 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
 
         return Mono.fromCallable(() -> {
             try {
-                Claims claims = parseToken(token);
+                // issue #1318：必须用「容忍过期」的 parseClaimsForRefresh —— 拉黑恰恰发生在
+                // 「已过期但仍在刷新窗口内」的续期链路上，用 parseToken 会在这里抛
+                // ExpiredJwtException，旧令牌于是永远进不了黑名单、可被反复续期换新。
+                // 验签与签发者校验仍然严格（parseClaimsForRefresh 只容忍 exp 过期）。
+                Claims claims = parseClaimsForRefresh(token);
 
-                // 计算令牌剩余有效期
+                // issue #1318：黑名单条目必须活到「刷新窗口」结束 —— 过期令牌在窗口内仍可换出
+                // 新令牌（issue #1073），若 TTL 只算 exp-now，过期令牌的 TTL 立即归零 ⇒ 拉黑等于没拉黑。
                 Date expiration = claims.getExpiration();
-                long ttlSeconds = Math.max(0, (expiration.getTime() - System.currentTimeMillis()) / 1000);
+                long ttlSeconds = (expiration.getTime() + refreshWindowMillis()
+                        - System.currentTimeMillis()) / 1000;
 
                 if (ttlSeconds <= 0) {
-                    log.debug("令牌已过期，无需加入黑名单");
+                    // 令牌连刷新窗口都已走完：既不能校验通过、也不能续期，确实无需拉黑
+                    log.debug("令牌已过期且超出刷新窗口，无需加入黑名单");
                     return Mono.<Void>empty();
                 }
 
@@ -447,8 +454,9 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
                             : blacklistWriteFailure());
 
             } catch (ExpiredJwtException e) {
-                // 已过期令牌无需拉黑（刷新链路依赖该语义容忍过期旧令牌）
-                log.debug("令牌已过期，无需加入黑名单");
+                // issue #1318：走到这里只可能是 parseClaimsForRefresh 都取不到载荷（claims == null），
+                // 无法计算 TTL，跳过是唯一选择；「过期但仍在刷新窗口内」的正常情况已在上面拉黑。
+                log.debug("令牌载荷不可用，无法加入黑名单: {}", e.getMessage());
                 return Mono.<Void>empty();
             } catch (Exception e) {
                 // #1279：解析失败即撤销失败，不再静默吞掉
@@ -469,6 +477,35 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
         return Mono.fromCallable(() -> {
             try {
                 Claims claims = parseToken(token);
+                String userId = claims.get(USER_ID_CLAIM, String.class);
+
+                if (userId == null) {
+                    userId = claims.getSubject(); // 如果没有userId声明，使用subject
+                }
+
+                return userId;
+
+            } catch (JwtException e) {
+                throw new AuthenticationException(
+                        "无法从JWT令牌中提取用户ID: " + e.getMessage(),
+                        ErrorCode.JWT_USER_ID_EXTRACTION_FAILED.code());
+            }
+        });
+    }
+
+    /**
+     * 提取用户ID（容忍令牌已过期）——撤销链路专用（issue #1318）。
+     *
+     * <p>用户要撤掉的往往正是「已过期但仍在刷新窗口内」的令牌，而 {@link #extractUserId(String)}
+     * 走严格解析、过期即抛 {@link ExpiredJwtException}，会让这类撤销在取属主/审计的一步就失败。
+     * 本方法改用 {@link #parseClaimsForRefresh(String)}：<strong>只容忍 {@code exp} 过期</strong>，
+     * 验签与签发者校验依旧严格 —— 伪造令牌拿不到属主，安全底线不放宽。</p>
+     */
+    @Override
+    public Mono<String> extractUserIdAllowExpired(final String token) {
+        return Mono.fromCallable(() -> {
+            try {
+                Claims claims = parseClaimsForRefresh(token);
                 String userId = claims.get(USER_ID_CLAIM, String.class);
 
                 if (userId == null) {
@@ -559,6 +596,16 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
     }
 
     /**
+     * 刷新窗口（毫秒）：{@code refresh-expiration-days} 的毫秒值。
+     *
+     * <p>issue #1318：该窗口决定「过期令牌还能续期多久」，黑名单条目的 TTL 必须覆盖到窗口
+     * 结束（{@code blacklistToken}），否则过期令牌在整个窗口内都能绕过黑名单反复续期。</p>
+     */
+    private long refreshWindowMillis() {
+        return Duration.ofDays(securityProperties.getJwt().getRefreshExpirationDays()).toMillis();
+    }
+
+    /**
      * 黑名单存储不可用时是否拒绝令牌（fail-closed）。默认 false 保持历史放行语义（issue #118）。
      */
     private boolean isBlacklistFailClosedWhenUnavailable() {
@@ -628,7 +675,11 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
      */
     private String extractTokenId(final String token) {
         try {
-            Claims claims = parseToken(token);
+            // issue #1318：必须用「容忍过期」的 parseClaimsForRefresh —— 黑名单键取 jti，
+            // 而拉黑与查询都发生在「令牌已过期但仍在刷新窗口内」的场景。若这里退回哈希键，
+            // 同一枚令牌未过期时以 jti 入黑名单、过期后却按哈希键查询 ⇒ 查不到自己那条记录，
+            // 已撤销的过期令牌仍能续期。验签与签发者校验仍然严格。
+            Claims claims = parseClaimsForRefresh(token);
             String jti = claims.getId();
 
             if (jti != null && !jti.trim().isEmpty()) {
