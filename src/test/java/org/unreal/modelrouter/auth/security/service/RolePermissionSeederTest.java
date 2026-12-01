@@ -88,7 +88,8 @@ class RolePermissionSeederTest {
             // callhistory:full-content 只授 ADMIN；VIEWER 保留全局 callhistory:read（用户令：不要移除）⇒ 32
             // #1173：monitoring:config:read 与 write 配对（MANAGE_PAIRED_READ_TO_WRITE）⇒
             // OPERATOR 持 write 故保留 read（+1 ⇒ 55），VIEWER 不持写码故被排除 ⇒ 仍 31
-            assertEquals(55L, counts.get("OPERATOR"));
+            // #1305：security:audit:write 从运维默认集移除（审计写入/造数端点不给运维）⇒ 55-1 = 54
+            assertEquals(54L, counts.get("OPERATOR"));
             // 2026-11-20：USER 模板按「控制台里有入口的码」收窄，34 ⇒ 9。
             // 原先持有的 config:*:read 与全局观测码在信息架构治理后已无任何页面可用，
             // 留着只会让权限管理页显示一串用不上的条目（用户裁定：收窄码表与菜单一致）。
@@ -253,6 +254,51 @@ class RolePermissionSeederTest {
     }
 
     @Nested
+    @DisplayName("#1305 审计写入码不得进入运维默认集")
+    class AuditWriteCodeExcludedFromOperatorTests {
+
+        @Test
+        @DisplayName("OPERATOR 模板不含 security:audit:write，仍含 security:audit:read")
+        void operatorTemplateExcludesAuditWrite() {
+            List<String> template = RolePermissionSeeder.DEFAULT_ROLE_TEMPLATES.get("OPERATOR");
+            assertFalse(template.contains(PermissionCodes.SECURITY_AUDIT_WRITE),
+                    "#1305：审计写入/造数端点（events/batch、test-data/generate）的写码不得进入运维默认集");
+            assertTrue(template.contains(PermissionCodes.SECURITY_AUDIT_READ),
+                    "运维仍需读审计（security:audit:read 保留）");
+        }
+
+        @Test
+        @DisplayName("表空播种：落库后 OPERATOR 不持 security:audit:write，ADMIN 不受影响")
+        void seededRowsExcludeAuditWriteForOperator() {
+            seeder.seedIfEmpty();
+
+            assertFalse(repository.codesOf("OPERATOR").contains(PermissionCodes.SECURITY_AUDIT_WRITE),
+                    "#1305：播种后 OPERATOR 不得持有审计写入码");
+            assertTrue(repository.codesOf("ADMIN").contains(PermissionCodes.SECURITY_AUDIT_WRITE),
+                    "ADMIN 是全量码模板，不受本次收窄影响");
+        }
+
+        @Test
+        @DisplayName("存量库 OPERATOR 已持有 security:audit:write 时，收敛会回收它（#1185 契约）")
+        void legacyOperatorAuditWriteIsReclaimed() {
+            repository.seed("OPERATOR",
+                    PermissionCodes.SECURITY_AUDIT_READ,
+                    PermissionCodes.SECURITY_AUDIT_WRITE,
+                    PermissionCodes.CONFIG_SERVICES_READ);
+
+            seeder.seedIfEmpty();
+
+            Set<String> operator = repository.codesOf("OPERATOR");
+            assertFalse(operator.contains(PermissionCodes.SECURITY_AUDIT_WRITE),
+                    "#1305：存量发放的审计写入码必须被回收，否则升级后的运维仍能写审计");
+            assertTrue(operator.contains(PermissionCodes.SECURITY_AUDIT_READ),
+                    "审计读码保留");
+            assertTrue(operator.contains(PermissionCodes.CONFIG_SERVICES_READ),
+                    "撤销清单之外的码不受影响");
+        }
+    }
+
+    @Nested
     @DisplayName("非空增量收敛（#144）")
     class ReconcileWhenNotEmptyTests {
 
@@ -298,7 +344,9 @@ class RolePermissionSeederTest {
             assertTrue(operatorCodes.contains(PermissionCodes.MONITORING_EXCEPTIONS_READ));
             assertTrue(operatorCodes.contains(PermissionCodes.MONITORING_EXCEPTIONS_WRITE));
             assertTrue(operatorCodes.contains(PermissionCodes.MONITORING_CONFIG_WRITE));
-            assertTrue(operatorCodes.contains(PermissionCodes.SECURITY_AUDIT_WRITE));
+            // #1305：security:audit:write 已从 OPERATOR 模板移除，补种不会、也不得把它种进去
+            assertFalse(operatorCodes.contains(PermissionCodes.SECURITY_AUDIT_WRITE),
+                    "#1305：审计写入码不得进入运维默认集");
             // USER 的模板内规则所需码也应补齐（收窄后取模板内的慢查询读码）
             assertTrue(repository.codesOf("USER").contains(PermissionCodes.MONITORING_SLOWQUERY_READ));
         }
@@ -331,7 +379,8 @@ class RolePermissionSeederTest {
         @DisplayName("回收只针对撤销清单里的角色与码，手工定制码与其他角色不动")
         void revocationIsNarrowlyScoped() {
             repository.seed("USER", PermissionCodes.MONITORING_TOKENUSAGE_READ, "custom:user:extra");
-            repository.seed("OPERATOR", PermissionCodes.MONITORING_EXCEPTIONS_READ, "custom:ops:extra");
+            repository.seed("OPERATOR", PermissionCodes.MONITORING_EXCEPTIONS_READ,
+                    PermissionCodes.SECURITY_AUDIT_WRITE, "custom:ops:extra");
 
             seeder.seedIfEmpty();
 
@@ -339,7 +388,10 @@ class RolePermissionSeederTest {
             assertFalse(user.contains(PermissionCodes.MONITORING_TOKENUSAGE_READ));
             assertTrue(user.contains("custom:user:extra"), "手工定制码必须保留");
             assertTrue(repository.codesOf("OPERATOR").contains(PermissionCodes.MONITORING_EXCEPTIONS_READ),
-                    "OPERATOR 不在撤销清单里，其异常读码（模板内）不得被回收");
+                    "OPERATOR 的撤销清单只有 security:audit:write，其异常读码（模板内）不得被回收");
+            // #1305：存量库已发放给运维的审计写入码必须被回收（仅该码，其余不动）
+            assertFalse(repository.codesOf("OPERATOR").contains(PermissionCodes.SECURITY_AUDIT_WRITE),
+                    "#1305：存量库 OPERATOR 的 security:audit:write 必须被回收");
             assertTrue(repository.codesOf("OPERATOR").contains("custom:ops:extra"));
         }
 
@@ -462,7 +514,9 @@ class RolePermissionSeederTest {
             List<String> refreshed = rolePermissionService.getPermissionCodesForRoles(List.of("OPERATOR"));
             assertTrue(refreshed.contains(PermissionCodes.CONFIG_CACHE_READ),
                     "补种后必须通过缓存失效读到新权限码，而不是 5 分钟内的陈旧缓存");
-            assertTrue(refreshed.contains(PermissionCodes.SECURITY_AUDIT_WRITE));
+            // #1305：security:audit:write 已从 OPERATOR 模板移除，刷新后的集合同样不得含它
+            assertFalse(refreshed.contains(PermissionCodes.SECURITY_AUDIT_WRITE),
+                    "#1305：审计写入码不得进入运维默认集");
         }
     }
 

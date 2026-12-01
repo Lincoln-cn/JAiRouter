@@ -571,6 +571,22 @@ public class ApiCallHistoryService {
     }
 
     /**
+     * 记录总数，带数据面归属范围。
+     *
+     * <p>{@code scope} 受限时只统计「本人」的记录（userId 命中或密钥属于本人），
+     * 与查询/最近/统计各接口同一口径，避免本人视角看到全平台总量。</p>
+     *
+     * @param scope 数据面范围
+     * @return 记录总数
+     */
+    @Transactional(readOnly = true)
+    public long count(final DataScope scope) {
+        return repository.count(ApiCallHistorySpecifications.ownership(
+                scope.filterByUser() ? scope.userId() : null,
+                scope.filterByKeys() ? scope.apiKeyIds() : null));
+    }
+
+    /**
      * 根据 ID 查询单条记录
      *
      * @param id 记录 ID

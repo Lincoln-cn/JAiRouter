@@ -379,9 +379,9 @@ class ApiCallHistoryControllerRbacTest {
         @Test
         @DisplayName("获取总记录数 - 正常返回")
         void countSuccess() {
-            when(callHistoryService.countAll()).thenReturn(42L);
+            when(callHistoryService.count(any())).thenReturn(42L);
 
-            ResponseEntity<RouterResponse<java.util.Map<String, Object>>> response = controller.count();
+            ResponseEntity<RouterResponse<java.util.Map<String, Object>>> response = controller.count(admin()).block();
 
             assertNotNull(response.getBody());
             assertTrue(response.getBody().isSuccess());
