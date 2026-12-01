@@ -640,7 +640,16 @@ public class StreamingRequestProcessor {
             // StreamingErrorPathRuntimeTest 的 face=v1 用例在本机确定性复现）。
             // 现改为 `retrieve()` + 状态保真的 `onStatus`：错误仍在**订阅响应体之前**发生，
             // 而正常流的 body 与 legacy 面走同一条已验证有帧的 `bodyToFlux` 路径。
-            final Flux<ServerSentEvent<String>> v1Stream = decorateChunks.apply(requestSpec
+            // #1300 修复：原实现 `bodyToFlux` 后 `Mono.just(ResponseEntity.ok()...)` —— 外层 Mono
+            // 一创建就完成，上游 HTTP 错误要等到框架订阅 body 冷流时才发生，那时已退出
+            // BaseAdapter.processRequestWithRetry 的 onErrorResume 重试上下文 ⇒ 流式 chat 配置的
+            // maxRetries 形同虚设（首块前的上游 503/超时不会换实例重试）。
+            // 现改为 `toEntityFlux`：「拿到响应头」就是可重试边界 —— 非 2xx / 建连失败 / 响应头阶段超时
+            // 在本 Mono 内抛出，会被 BaseAdapter 捕获并按 RetryPolicy + 实例故障转移重试；
+            // 只有拿到 2xx 之后才组装流，body 仍是冷流、逐块照旧。
+            // 剩余限制（有意为之）：已收到 2xx 响应头、首块之前 body 中断不重试 ——
+            // 此时响应已开始交付给渲染层，重试会导致重复输出，且无法再换实例改写响应头。
+            return requestSpec
                     .bodyValue(outboundPiiBody)
                     .retrieve()
                     .onStatus(HttpStatusCode::isError, clientResponse -> {
@@ -650,15 +659,21 @@ public class StreamingRequestProcessor {
                                 .then(Mono.error(new ResponseStatusException(
                                         clientResponse.statusCode(), "下游服务错误")));
                     })
-                    .bodyToFlux(String.class));
-
-            return Mono.just(ResponseEntity.ok()
-                    .contentType(MediaType.TEXT_EVENT_STREAM)
-                    .body(trackStream(v1Stream, "v1-chat-completions")));
+                    .toEntityFlux(String.class)
+                    .map(entity -> {
+                        final Flux<ServerSentEvent<String>> v1Stream = decorateChunks.apply(
+                                entity.getBody() == null ? Flux.<String>empty() : entity.getBody());
+                        final ResponseEntity<Flux<ServerSentEvent<String>>> response = ResponseEntity.ok()
+                                .contentType(MediaType.TEXT_EVENT_STREAM)
+                                .body(trackStream(v1Stream, "v1-chat-completions"));
+                        return response;
+                    });
         }
 
         // legacy /api/** 面（与 Anthropic 面之外的其余路径）：保持既有语义 —— 200 + 流，异常在流内终止
-        final Flux<ServerSentEvent<String>> legacyStream = decorateChunks.apply(requestSpec
+        // #1300：与 v1 面同理 —— 响应头阶段错误发生在本 Mono 内（可被 BaseAdapter 重试），
+        // 拿到 2xx 之后才组装冷流；剩余限制同 v1 面注释。
+        return requestSpec
                 .bodyValue(outboundPiiBody)
                 .retrieve()
                 .onStatus(HttpStatusCode::is5xxServerError, clientResponse -> {
@@ -671,11 +686,15 @@ public class StreamingRequestProcessor {
                     return Mono.error(new ResponseStatusException(
                             clientResponse.statusCode(), "请求错误"));
                 })
-                .bodyToFlux(String.class));
-
-        return Mono.just(ResponseEntity.ok()
-                .contentType(MediaType.TEXT_EVENT_STREAM)
-                .body(trackStream(legacyStream, "chat-completions")));
+                .toEntityFlux(String.class)
+                .map(entity -> {
+                    final Flux<ServerSentEvent<String>> legacyStream = decorateChunks.apply(
+                            entity.getBody() == null ? Flux.<String>empty() : entity.getBody());
+                    final ResponseEntity<Flux<ServerSentEvent<String>>> response = ResponseEntity.ok()
+                            .contentType(MediaType.TEXT_EVENT_STREAM)
+                            .body(trackStream(legacyStream, "chat-completions"));
+                    return response;
+                });
     }
 
     /**

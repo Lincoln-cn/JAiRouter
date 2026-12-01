@@ -120,15 +120,22 @@ public class RetryPolicy {
     }
 
     /**
-     * 判断是否可以重试
+     * 判断是否可以重试（最大次数按服务类型取，见 {@link #getMaxRetriesByServiceType}）
+     *
+     * <p>#1317：修复前用的是不分服务类型的 {@code maxRetries} 字段（默认 3），
+     * {@link #getMaxRetriesByServiceType} 的差异化配置只用于指标上报、从不参与判定，
+     * 导致 chat/embedding/tts 等实际都重试 3 次。现在判定与上报口径一致
+     * （与 {@link #isRetryableForService} 同形）。</p>
      *
      * @param retryCount 当前重试次数
      * @param error 异常
+     * @param serviceType 服务类型（null 按默认 1 次）
      * @return 是否可以重试
      */
-    public boolean canRetry(final int retryCount, final Throwable error) {
-        if (retryCount >= maxRetries) {
-            logger.debug("达到最大重试次数：{}/{}", retryCount, maxRetries);
+    public boolean canRetry(final int retryCount, final Throwable error, final ModelServiceRegistry.ServiceType serviceType) {
+        final int serviceMaxRetries = getMaxRetriesByServiceType(serviceType);
+        if (retryCount >= serviceMaxRetries) {
+            logger.debug("达到最大重试次数：{}/{}", retryCount, serviceMaxRetries);
             return false;
         }
 

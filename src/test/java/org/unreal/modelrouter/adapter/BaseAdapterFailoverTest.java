@@ -130,7 +130,7 @@ class BaseAdapterFailoverTest {
                 .thenReturn(instanceA);
 
         // RetryPolicy: allow 1 retry (retryCount 0)
-        when(retryPolicy.canRetry(eq(0), any())).thenReturn(true);
+        when(retryPolicy.canRetry(eq(0), any(), any())).thenReturn(true);
         when(retryPolicy.isRetryableForService(any(ConnectException.class), any())).thenReturn(true);
 
         // tryReselectInstance calls registry.selectInstance(st, mn, null) -> B
@@ -174,7 +174,7 @@ class BaseAdapterFailoverTest {
                 .thenReturn(instanceA);
 
         // canRetry: allow retryCount 0 and 1, reject 2
-        when(retryPolicy.canRetry(anyInt(), any()))
+        when(retryPolicy.canRetry(anyInt(), any(), any()))
                 .thenAnswer(inv -> (int) inv.getArgument(0) < 2);
         when(retryPolicy.isRetryableForService(any(ConnectException.class), any())).thenReturn(true);
 
@@ -216,7 +216,7 @@ class BaseAdapterFailoverTest {
                 .thenReturn(instanceA);
 
         // Allow retryCount 0 and 1, reject 2
-        when(retryPolicy.canRetry(anyInt(), any()))
+        when(retryPolicy.canRetry(anyInt(), any(), any()))
                 .thenAnswer(inv -> (int) inv.getArgument(0) < 2);
         when(retryPolicy.isRetryableForService(any(ConnectException.class), any())).thenReturn(true);
 
@@ -262,7 +262,7 @@ class BaseAdapterFailoverTest {
                 .thenReturn(instanceA);
 
         // canRetry returns true, but isRetryable returns false
-        when(retryPolicy.canRetry(eq(0), any())).thenReturn(true);
+        when(retryPolicy.canRetry(eq(0), any(), any())).thenReturn(true);
         when(retryPolicy.isRetryableForService(any(IllegalArgumentException.class), any())).thenReturn(false);
 
         BaseAdapter.RequestProcessor<Object> processor = (req, auth, client, path, instance, st) ->
@@ -290,7 +290,7 @@ class BaseAdapterFailoverTest {
                 .thenReturn(instanceA);
 
         // Allow retryCount 0 and 1, reject 2
-        when(retryPolicy.canRetry(anyInt(), any()))
+        when(retryPolicy.canRetry(anyInt(), any(), any()))
                 .thenAnswer(inv -> (int) inv.getArgument(0) < 2);
         when(retryPolicy.isRetryableForService(any(ConnectException.class), any())).thenReturn(true);
 

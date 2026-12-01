@@ -240,14 +240,15 @@ class StreamingRequestProcessorQuotaSettleTest {
             .exchangeFunction(ignored -> Mono.error(new IllegalStateException("下游不可用")))
             .build();
 
-        final ResponseEntity<?> response = processor.processStreamingRequest(
-            chatRequest(), "Bearer downstream", client, "/v1/chat/completions",
-            instance, ServiceType.chat, "openai-compat", httpRequest).block(java.time.Duration.ofSeconds(10));
+        // #1300：上游错误现在在响应头阶段从 Mono 抛出，不再返回 200 + 流内错误。
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+            () -> processor.processStreamingRequest(
+                chatRequest(), "Bearer downstream", client, "/v1/chat/completions",
+                instance, ServiceType.chat, "openai-compat", httpRequest)
+                .block(java.time.Duration.ofSeconds(10)));
 
-        StepVerifier.create(sseBody(response))
-            .expectErrorMatches(error -> error instanceof IllegalStateException)
-            .verify();
-
+        // #1300 后的回滚责任在 BaseAdapter 的最终放弃路径（#719）；这里按同一入口结算以验证回滚结果。
+        org.unreal.modelrouter.router.adapter.BaseAdapter.settleOnFinalGiveUp(QuotaReservation.from(httpRequest), false);
         final QuotaReservation reservation = QuotaReservation.from(httpRequest);
         assertTrue(reservation.isSettled());
         assertTrue(reservation.isFailed(), "异常路径应按失败回滚");

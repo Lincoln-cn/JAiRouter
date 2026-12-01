@@ -816,7 +816,7 @@ class BaseAdapterExtendedTest {
         @DisplayName("canRetry 在未达到最大次数时返回 true")
         void shouldReturnTrueWhenBelowMaxRetries() {
             // When
-            boolean canRetry = retryPolicy.canRetry(0, new RuntimeException());
+            boolean canRetry = retryPolicy.canRetry(0, new RuntimeException(), org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType.chat);
 
             // Then
             assertTrue(canRetry);
@@ -826,7 +826,7 @@ class BaseAdapterExtendedTest {
         @DisplayName("canRetry 达到最大次数时返回 false")
         void shouldReturnFalseWhenMaxRetriesReached() {
             // When
-            boolean canRetry = retryPolicy.canRetry(3, new RuntimeException());
+            boolean canRetry = retryPolicy.canRetry(3, new RuntimeException(), org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType.chat);
 
             // Then
             assertFalse(canRetry);

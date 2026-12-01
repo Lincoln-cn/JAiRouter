@@ -5,14 +5,23 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.unreal.modelrouter.auth.security.audit.SecurityAuditService;
+import org.unreal.modelrouter.auth.security.model.SecurityAuditEvent;
 import org.unreal.modelrouter.router.adapter.AdapterRegistry;
 import org.unreal.modelrouter.router.http.WebClientPool;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
+
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -35,6 +44,9 @@ class AdapterTestServiceTest {
     @Mock
     private AdapterRegistry adapterRegistry;
 
+    @Mock
+    private SecurityAuditService securityAuditService;
+
     @InjectMocks
     private AdapterTestService testService;
 
@@ -53,6 +65,31 @@ class AdapterTestServiceTest {
         lenient().when(mockHeadersSpec.header(anyString(), anyString())).thenReturn(mockHeadersSpec);
         lenient().when(mockHeadersSpec.retrieve()).thenReturn(mockResponseSpec);
         lenient().when(mockResponseSpec.toBodilessEntity()).thenReturn(Mono.error(new RuntimeException("测试环境无网络")));
+        lenient().when(securityAuditService.recordEvent(any())).thenReturn(Mono.empty());
+    }
+
+    /**
+     * #1308：CHAT 测试路径成功响应的 mock 链（post → toEntity）。
+     */
+    private String stubChatSuccess(final String responseBody) {
+        WebClient mockWebClient = mock(WebClient.class);
+        WebClient.RequestBodyUriSpec uriSpec = mock(WebClient.RequestBodyUriSpec.class);
+        WebClient.RequestBodySpec bodySpec = mock(WebClient.RequestBodySpec.class);
+        WebClient.RequestHeadersSpec<?> headersSpec = mock(WebClient.RequestHeadersSpec.class);
+        WebClient.ResponseSpec responseSpec = mock(WebClient.ResponseSpec.class);
+
+        lenient().when(webClientPool.getOrCreate(anyString(), anyString(), any())).thenReturn(mockWebClient);
+        lenient().when(mockWebClient.post()).thenReturn(uriSpec);
+        lenient().when(uriSpec.uri(anyString())).thenReturn(bodySpec);
+        lenient().when(uriSpec.uri(any(URI.class))).thenReturn(bodySpec);
+        lenient().when(bodySpec.header(anyString(), anyString())).thenReturn(bodySpec);
+        lenient().when(bodySpec.contentType(any())).thenReturn(bodySpec);
+        lenient().doReturn(headersSpec).when(bodySpec).body(any());
+        lenient().doReturn(headersSpec).when(bodySpec).bodyValue(any());
+        lenient().when(headersSpec.retrieve()).thenReturn(responseSpec);
+        lenient().when(responseSpec.toEntity(String.class))
+                .thenReturn(Mono.just(ResponseEntity.ok(responseBody)));
+        return responseBody;
     }
 
     // ==================== 已注册适配器验证测试 ====================
@@ -69,7 +106,7 @@ class AdapterTestServiceTest {
 
             // When & Then
             assertThrows(IllegalArgumentException.class,
-                    () -> testService.testRegisteredAdapter("nonexistent", "PING", null, null, null),
+                    () -> testService.testRegisteredAdapter("nonexistent", "PING", null, null, null, false),
                     "未注册的适配器应抛出 IllegalArgumentException");
         }
 
@@ -80,7 +117,7 @@ class AdapterTestServiceTest {
             when(adapterRegistry.isAdapterSupported("normal")).thenReturn(true);
 
             // When
-            var mono = testService.testRegisteredAdapter("normal", "PING", "sk-test", null, null);
+            var mono = testService.testRegisteredAdapter("normal", "PING", "sk-test", null, "https://api.example.com", false);
 
             // Then - 验证返回 Mono 且不抛异常
             assertNotNull(mono, "应返回 Mono 对象");
@@ -88,6 +125,141 @@ class AdapterTestServiceTest {
             StepVerifier.create(mono)
                     .assertNext(result -> assertNotNull(result))
                     .verifyComplete();
+        }
+    }
+
+    // ==================== #1308：回显降级 / baseUrl 必填 / 私网标注 / 审计留痕 ====================
+
+    @Nested
+    @DisplayName("#1308 适配器测试信息暴露面治理")
+    class AdapterTestExposureTests {
+
+        @Test
+        @DisplayName("TEST-1308-01: CHAT 响应默认只回元信息，不含正文预览")
+        void previewDefaultsToMetadataOnly() {
+            // Given
+            stubChatSuccess("<html>用户私密提示词 模型补全内容</html>");
+            when(adapterRegistry.isAdapterSupported("normal")).thenReturn(true);
+
+            // When
+            var mono = testService.testRegisteredAdapter(
+                    "normal", "CHAT", "sk-secret-key", "gpt-4", "https://api.example.com", false);
+
+            // Then
+            StepVerifier.create(mono)
+                    .assertNext(result -> {
+                        assertTrue(result.isSuccess());
+                        Map<String, Object> details = result.getDetails();
+                        assertNotNull(details, "应返回元信息 details");
+                        assertTrue(details.containsKey("responseChars"), "应给字符数");
+                        assertTrue(details.containsKey("responseBytes"), "应给字节数");
+                        assertTrue(details.containsKey("responseIsJson"), "应给是否 JSON 标记");
+                        assertFalse(details.containsKey("responsePreview"),
+                                "默认不得回显响应体预览（#1308）");
+                        assertFalse(result.toString().contains("用户私密提示词"),
+                                "结果任何字段都不得携带上游正文（#1308）");
+                    })
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("TEST-1308-02: 显式开关 includeResponsePreview=true 才给预览")
+        void previewRequiresExplicitOptIn() {
+            // Given
+            String secret = "<html>用户私密提示词 模型补全内容</html>";
+            stubChatSuccess(secret);
+            when(adapterRegistry.isAdapterSupported("normal")).thenReturn(true);
+
+            // When
+            var mono = testService.testRegisteredAdapter(
+                    "normal", "CHAT", "sk-secret-key", "gpt-4", "https://api.example.com", true);
+
+            // Then
+            StepVerifier.create(mono)
+                    .assertNext(result -> {
+                        Map<String, Object> details = result.getDetails();
+                        assertEquals(secret, details.get("responsePreview"),
+                                "显式开启时才回显预览（#1308）");
+                    })
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("TEST-1308-03: 未提供 baseUrl 直接报错，不再回落 localhost:8080")
+        void missingBaseUrlIsErrorNotLocalhost() {
+            // Given
+            when(adapterRegistry.isAdapterSupported("normal")).thenReturn(true);
+
+            // When
+            var mono = testService.testRegisteredAdapter("normal", "PING", "sk-test", null, null, false);
+
+            // Then
+            StepVerifier.create(mono)
+                    .assertNext(result -> {
+                        assertFalse(result.isSuccess());
+                        assertTrue(result.getMessage().contains("Base URL"),
+                                "必须显式提供 Base URL（#1308）：" + result.getMessage());
+                    })
+                    .verifyComplete();
+            verify(webClientPool, never()).getOrCreate(anyString(), anyString(), any());
+        }
+
+        @Test
+        @DisplayName("TEST-1308-04: 私网/回环目标标注，且成功消息注明已连接私网地址")
+        void privateNetworkTargetIsFlagged() {
+            // 纯函数判定
+            assertTrue(AdapterTestService.isPrivateNetworkTarget("http://localhost:8080"));
+            assertTrue(AdapterTestService.isPrivateNetworkTarget("http://127.0.0.1:9000"));
+            assertTrue(AdapterTestService.isPrivateNetworkTarget("http://10.0.0.5:8080"));
+            assertFalse(AdapterTestService.isPrivateNetworkTarget("https://api.example.com"));
+
+            // 端到端标注
+            stubChatSuccess("{\"ok\":true}");
+            when(adapterRegistry.isAdapterSupported("normal")).thenReturn(true);
+            var mono = testService.testRegisteredAdapter(
+                    "normal", "CHAT", "sk-secret-key", "gpt-4", "http://127.0.0.1:9000", false);
+            StepVerifier.create(mono)
+                    .assertNext(result -> {
+                        assertEquals(Boolean.TRUE, result.getDetails().get("privateNetworkTarget"),
+                                "私网目标必须标注（#1308）");
+                        assertTrue(result.getMessage().contains("已连接私网地址"),
+                                "成功消息应注明私网（#1308）：" + result.getMessage());
+                    })
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("TEST-1308-05: 审计事件记录目标地址，且不带 API Key")
+        void auditEventRecordsTargetAddress() {
+            // Given
+            stubChatSuccess("{\"ok\":true}");
+            when(adapterRegistry.isAdapterSupported("normal")).thenReturn(true);
+
+            // When
+            var mono = testService.testRegisteredAdapter(
+                    "normal", "CHAT", "sk-secret-key", "gpt-4", "https://api.example.com", false);
+            StepVerifier.create(mono).assertNext(r -> assertTrue(r.isSuccess())).verifyComplete();
+
+            // Then
+            ArgumentCaptor<SecurityAuditEvent> captor = ArgumentCaptor.forClass(SecurityAuditEvent.class);
+            verify(securityAuditService).recordEvent(captor.capture());
+            SecurityAuditEvent event = captor.getValue();
+            assertEquals("ADAPTER_TEST_EXECUTED", event.getEventType(),
+                    "事件类型必须是 ADAPTER_TEST_EXECUTED（#1308）");
+            assertEquals("https://api.example.com", event.getAdditionalData().get("targetBaseUrl"),
+                    "审计必须记录目标地址（#1308）");
+            assertEquals(Boolean.FALSE, event.getAdditionalData().get("privateNetworkTarget"));
+            assertFalse(event.toString().contains("sk-secret-key"), "审计事件不得携带 API Key");
+        }
+
+        @Test
+        @DisplayName("TEST-1308-06: looksLikeJson 只看起始标记")
+        void looksLikeJsonOnlyChecksPrefix() {
+            assertTrue(AdapterTestService.looksLikeJson("{\"a\":1}"));
+            assertTrue(AdapterTestService.looksLikeJson("  [1,2]"));
+            assertFalse(AdapterTestService.looksLikeJson("<html>{}</html>"));
+            assertFalse(AdapterTestService.looksLikeJson(null));
+            assertFalse(AdapterTestService.looksLikeJson(""));
         }
     }
 
@@ -173,7 +345,7 @@ class AdapterTestServiceTest {
             // When
             var mono = testService.testPreview(
                     "openai-compatible", "https://api.example.com",
-                    "Authorization", "Bearer sk-test", "PING", null);
+                    "Authorization", "Bearer sk-test", "PING", null, false);
 
             // Then - 验证返回 Mono 且不抛异常
             assertNotNull(mono, "应返回 Mono 对象");
