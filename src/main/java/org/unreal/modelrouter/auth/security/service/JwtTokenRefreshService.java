@@ -146,7 +146,11 @@ public class JwtTokenRefreshService {
         // 刚过期的令牌，严格 extractUserId 会在这里就抛 ExpiredJwtException，导致撤不掉。
         // 取属主只容忍 exp 过期，验签与签发者校验仍然严格（伪造令牌仍取不到属主）。
         return jwtTokenValidator.extractUserIdAllowExpired(token)
-            .flatMap(userId -> 
+            // issue #1301：属主提取为空（令牌无 userId/subject 声明）时，原先 flatMap 整链被跳过 ——
+            // 黑名单、状态更新、审计全都不做却完成成功，接口还报「令牌撤销成功」（假成功）。
+            // 撤销动作不应依赖属主提取结果：拉黑照常执行，审计属主退化记 "unknown"。
+            .defaultIfEmpty("unknown")
+            .flatMap(userId ->
                 jwtTokenValidator.blacklistToken(token)
                     .then(updateTokenStatusOnRevoke(token, reason, revokedBy))
                     .then(recordTokenRevokeAudit(userId, token, reason, revokedBy))

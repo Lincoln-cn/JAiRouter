@@ -602,6 +602,27 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
     }
 
     /**
+     * 提取 jti（容忍令牌已过期）——撤销链路专用（issue #1301）。
+     *
+     * <p>管理员撤销「无法得到属主」的令牌时，用「含有效 jti」作为令牌可解析的判据；
+     * 验签、签发者校验与 {@link #extractUserIdAllowExpired(String)} 一致，只容忍 {@code exp} 过期。</p>
+     */
+    @Override
+    public Mono<String> extractJtiAllowExpired(final String token) {
+        return Mono.fromCallable(() -> {
+            try {
+                Claims claims = parseClaimsForRefresh(token);
+                return claims.getId();
+
+            } catch (JwtException e) {
+                throw new AuthenticationException(
+                        "无法从JWT令牌中提取jti: " + e.getMessage(),
+                        ErrorCode.JWT_USER_ID_EXTRACTION_FAILED.code());
+            }
+        });
+    }
+
+    /**
      * 生成新的JWT令牌（使用JJWT 0.12.x API）
      */
     public String generateToken(

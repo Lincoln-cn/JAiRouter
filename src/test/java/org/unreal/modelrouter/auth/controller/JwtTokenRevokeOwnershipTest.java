@@ -85,6 +85,14 @@ class JwtTokenRevokeOwnershipTest {
         assertEquals(HttpStatus.FORBIDDEN, api.getStatus());
     }
 
+    /** issue #1301：无法解析的令牌必须以 400 INVALID_TOKEN_ID 终止，而不是「撤销成功」假成功。 */
+    private static void assertBadRequest(final Throwable error) {
+        ApiException api = assertInstanceOf(ApiException.class, error,
+                "无法解析的令牌必须以 ApiException(INVALID_TOKEN_ID) 终止，实际为: " + error);
+        assertEquals("INVALID_TOKEN_ID", api.getErrorCode());
+        assertEquals(HttpStatus.BAD_REQUEST, api.getStatus());
+    }
+
     @Test
     @DisplayName("他人完整令牌 + 自报 userId=自己 ⇒ 403，且不触发任何撤销动作")
     void otherUsersTokenIsRejected() {
@@ -149,6 +157,8 @@ class JwtTokenRevokeOwnershipTest {
     @Test
     @DisplayName("ADMIN 可撤销他人令牌")
     void adminMayRevokeOtherUsersToken() {
+        // issue #1301 起，管理员撤销也要求目标「可解析」（有属主或 jti）——这里是可解析的他人令牌
+        lenient().when(jwtTokenValidator.extractUserIdAllowExpired(OTHER_USERS_FULL_TOKEN)).thenReturn(Mono.just("bob"));
         when(tokenRefreshService.revokeToken(OTHER_USERS_FULL_TOKEN)).thenReturn(Mono.empty());
 
         StepVerifier.create(controller.revokeToken(request(OTHER_USERS_FULL_TOKEN, "root"), admin()))
@@ -182,6 +192,76 @@ class JwtTokenRevokeOwnershipTest {
         StepVerifier.create(controller.revokeToken(
                         request(OTHER_USERS_FULL_TOKEN, "alice"), user("alice")))
                 .expectErrorSatisfies(JwtTokenRevokeOwnershipTest::assertForbidden)
+                .verify();
+
+        verifyNoInteractions(tokenRefreshService);
+    }
+
+    // ==================== issue #1301：管理员撤销无法解析的令牌不得假成功 ====================
+
+    @Test
+    @DisplayName("#1301 管理员撤销无法解析（无属主且无 jti）的令牌 ⇒ 400 INVALID_TOKEN_ID，不触发撤销")
+    void adminUnparseableTokenRejectedWith400() {
+        lenient().when(jwtTokenValidator.extractUserIdAllowExpired(OTHER_USERS_FULL_TOKEN)).thenReturn(Mono.empty());
+        lenient().when(jwtTokenValidator.extractJtiAllowExpired(OTHER_USERS_FULL_TOKEN)).thenReturn(Mono.empty());
+
+        StepVerifier.create(controller.revokeToken(request(OTHER_USERS_FULL_TOKEN, "root"), admin()))
+                .expectErrorSatisfies(JwtTokenRevokeOwnershipTest::assertBadRequest)
+                .verify();
+
+        verify(tokenRefreshService, never()).revokeToken(anyString());
+    }
+
+    @Test
+    @DisplayName("#1301 无属主但含有效 jti 的令牌 ⇒ 可定位，管理员仍可撤销（不破坏既有能力）")
+    void adminTokenWithOnlyJtiIsStillRevocable() {
+        lenient().when(jwtTokenValidator.extractUserIdAllowExpired(OTHER_USERS_FULL_TOKEN)).thenReturn(Mono.empty());
+        lenient().when(jwtTokenValidator.extractJtiAllowExpired(OTHER_USERS_FULL_TOKEN))
+                .thenReturn(Mono.just("jti-of-target"));
+        when(tokenRefreshService.revokeToken(OTHER_USERS_FULL_TOKEN)).thenReturn(Mono.empty());
+
+        StepVerifier.create(controller.revokeToken(request(OTHER_USERS_FULL_TOKEN, "root"), admin()))
+                .expectNextMatches(response -> response.isSuccess())
+                .verifyComplete();
+
+        verify(tokenRefreshService).revokeToken(OTHER_USERS_FULL_TOKEN);
+    }
+
+    @Test
+    @DisplayName("#1301 管理员撤销空白令牌 ⇒ 400 INVALID_TOKEN_ID")
+    void adminBlankTokenRejectedWith400() {
+        StepVerifier.create(controller.revokeToken(request(null, "root"), admin()))
+                .expectErrorSatisfies(JwtTokenRevokeOwnershipTest::assertBadRequest)
+                .verify();
+
+        verifyNoInteractions(tokenRefreshService);
+    }
+
+    @Test
+    @DisplayName("#1301 管理员撤销持久化里查不到的 tokenHash ⇒ 400 INVALID_TOKEN_ID")
+    void adminUnknownTokenHashRejectedWith400() {
+        ReflectionTestUtils.setField(controller, "jwtPersistenceService", jwtPersistenceService);
+        lenient().when(jwtPersistenceService.findByTokenHash("unknown-hash")).thenReturn(Mono.empty());
+
+        StepVerifier.create(controller.revokeToken(request("unknown-hash", "root"), admin()))
+                .expectErrorSatisfies(JwtTokenRevokeOwnershipTest::assertBadRequest)
+                .verify();
+
+        verify(tokenRefreshService, never()).revokeToken(anyString());
+    }
+
+    @Test
+    @DisplayName("#1301 按哈希撤销而持久化管理服务未启用 ⇒ 不得返回「撤销成功」（原假成功路径）")
+    void hashWithoutManagementServiceDoesNotFakeSuccess() {
+        // 属主校验能通过（持久化记录属主=本人），但真正执行撤销的管理服务不在 ⇒ 旧代码返回 200 假成功
+        ReflectionTestUtils.setField(controller, "jwtPersistenceService", jwtPersistenceService);
+        JwtTokenInfo info = new JwtTokenInfo();
+        info.setUserId("alice");
+        lenient().when(jwtPersistenceService.findByTokenHash("hash-of-alice-token")).thenReturn(Mono.just(info));
+
+        StepVerifier.create(controller.revokeToken(request("hash-of-alice-token", "alice"), user("alice")))
+                .expectErrorMatches(error -> error.getMessage() != null
+                        && error.getMessage().contains("令牌撤销失败"))
                 .verify();
 
         verifyNoInteractions(tokenRefreshService);
