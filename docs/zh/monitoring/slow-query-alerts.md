@@ -162,8 +162,12 @@ operations:
 # 慢查询总数计数器
 slow_query_total{operation="chat_request", severity="warning"}
 
-# 慢查询响应时间分布
-slow_query_duration_seconds{operation="chat_request"}
+# 慢查询响应时间（Timer 埋点渲染为 _sum / _count 两条时间序列，无 _bucket，只能按均值口径查询）
+slow_query_duration_sum{operation="chat_request"}
+slow_query_duration_count{operation="chat_request"}
+
+# 平均响应时间（秒）查询示例：
+# sum(rate(slow_query_duration_sum[5m])) by (operation) / sum(rate(slow_query_duration_count[5m])) by (operation)
 
 # 慢查询超出阈值倍数
 slow_query_threshold_multiplier{operation="chat_request"}
