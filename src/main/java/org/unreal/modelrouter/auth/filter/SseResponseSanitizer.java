@@ -57,8 +57,18 @@ final class SseResponseSanitizer {
     private final StringBuilder pending = new StringBuilder();
     /** 上一块末尾不完整的 UTF-8 字节（0–3 个），等下一块补齐再解码（issue #684）。 */
     private byte[] incompleteBytes = NO_INCOMPLETE_BYTES;
-    /** 当前残行已超上限：该行完成后原样透传。 */
-    private boolean pendingOversized;
+    /** 当前残行已超上限：改为按可断点切片逐段脱敏（issue #1291，不再整行跳过）。 */
+    private boolean oversizeWarned;
+    /** 当前行是 {@code data:} 行：行中切片可脱敏；注释/事件行整行直通（与旧行为一致）。 */
+    private boolean lineIsData;
+    /** 当前行已发出过首片（首片决定 lineIsData）。 */
+    private boolean lineHeadEmitted;
+    /** 当前行扫描状态：处于字符串字面量内（字面量内不可断开切片）。 */
+    private boolean scanInString;
+    /** 当前行扫描状态：字符串字面量内上一字符是转义符。 */
+    private boolean scanEscaped;
+    /** 当前行已对「超长字符串值内直通」告警过（每行一次，不静默也不刷屏）。 */
+    private boolean oversizeValueWarned;
 
     SseResponseSanitizer(final SanitizationService sanitizationService,
                          final DataBufferFactory bufferFactory,
@@ -80,7 +90,7 @@ final class SseResponseSanitizer {
         // 每次订阅都从干净的缓冲状态开始（响应体理论上只被订阅一次，但不能依赖这一点）
         return Flux.defer(() -> {
             pending.setLength(0);
-            pendingOversized = false;
+            resetLineState();
             incompleteBytes = NO_INCOMPLETE_BYTES;
 
             // concatMap 保证「切行」与「脱敏」都按到达顺序串行，避免并发改 pending
@@ -97,7 +107,11 @@ final class SseResponseSanitizer {
      */
     Flux<DataBuffer> sanitizeSegment(final Flux<DataBuffer> body) {
         return body.concatMap(this::splitIntoLines)
-                .concatMap(line -> line.raw() ? Mono.just(line.text()) : sanitizeLine(line.text()))
+                .concatMap(line -> switch (line.mode()) {
+                    case RAW -> Mono.just(line.text());
+                    case FRAGMENT -> sanitizeFragment(line.text());
+                    case AUTO -> sanitizeLine(line.text());
+                })
                 .map(this::toBuffer);
     }
 
@@ -204,8 +218,9 @@ final class SseResponseSanitizer {
     /**
      * 逐字符找换行切行。
      *
-     * <p>超限行不是「丢掉」，而是切到<b>直通模式</b>：已缓存的字节立刻作为原文发出，后续字节
-     * 逐段原样发出，直到这一行结束 —— 这样既不把整行攒进内存，也不会丢字节或错位。</p>
+     * <p>超限行不再整行跳过脱敏（issue #1291）：残行超过 {@code maxLineBytes} 时按
+     * <b>可断点</b>（字符串字面量之外）切片，逐片脱敏后发出；只有「超长字符串值内」
+     * 这种无法断开的部分才直通，并记 warn —— 结构部分一律照常脱敏。</p>
      */
     private List<Line> appendAndExtract(final String chunk) {
         final List<Line> lines = new ArrayList<>();
@@ -214,48 +229,192 @@ final class SseResponseSanitizer {
             if (chunk.charAt(i) != '\n') {
                 continue;
             }
-            final String segment = chunk.substring(start, i + 1);
+            drainPending(lines, chunk.substring(start, i + 1));
             start = i + 1;
-            if (pendingOversized) {
-                // 直通模式：本段原样发出，行到此结束，下一行恢复脱敏
-                pendingOversized = false;
-                lines.add(new Line(segment, true));
-                continue;
-            }
-            final String line = pending + segment;
-            pending.setLength(0);
-            if (line.length() > maxLineBytes) {
-                warnOversize();
-                lines.add(new Line(line, true));
-            } else {
-                lines.add(new Line(line, false));
-            }
         }
         if (start < chunk.length()) {
-            appendPending(chunk.substring(start), lines);
+            drainPending(lines, chunk.substring(start));
         }
         return lines;
     }
 
-    private void appendPending(final String segment, final List<Line> lines) {
-        if (pendingOversized) {
-            // 直通模式下不攒字节：直接原样发出
-            lines.add(new Line(segment, true));
-            return;
-        }
-        if (pending.length() + segment.length() > maxLineBytes) {
-            // 超限：先把已攒的前缀原样发出，再进入直通模式（告警只报一次）
-            warnOversize();
-            lines.add(new Line(pending + segment, true));
-            pending.setLength(0);
-            pendingOversized = true;
-            return;
-        }
+    /**
+     * 把一段字符并进残行缓冲；超过上限就按可断点切片发出（issue #1291）.
+     *
+     * @param lines      产出容器
+     * @param segment    本段（行尾段以 {@code \n} 结尾）
+     */
+    private void drainPending(final List<Line> lines, final String segment) {
         pending.append(segment);
+        if (pending.length() > maxLineBytes) {
+            if (!oversizeWarned) {
+                oversizeWarned = true;
+                warn("SSE 单行超过上限 " + maxLineBytes + " 字节，按可断点分段脱敏");
+            }
+            while (pending.length() > maxLineBytes) {
+                emitOversizedPiece(lines);
+            }
+        }
+        if (segment.endsWith("\n")) {
+            emitTailPiece(lines);
+            resetLineState();
+        }
     }
 
-    private void warnOversize() {
-        warn("SSE 单行超过上限 " + maxLineBytes + " 字节，该行跳过脱敏");
+    /**
+     * 超限时切出一片：优先取 {@code maxLineBytes} 之内「最远的可断点」（字符串字面量之外）；
+     * 从头到上限都在一个未闭合字符串值内时，值内部分只能直通（issue #1291 退路：不静默）.
+     */
+    private void emitOversizedPiece(final List<Line> lines) {
+        final boolean[] safeState = new boolean[2];
+        final int lastSafe = scanSafeSplit(safeState);
+        if (lastSafe > 0) {
+            final String piece = pending.substring(0, lastSafe);
+            pending.delete(0, lastSafe);
+            lines.add(new Line(piece, fragmentMode()));
+            markHeadEmitted(piece);
+            scanInString = safeState[0];
+            scanEscaped = safeState[1];
+            return;
+        }
+        // 从头到上限都在一个未闭合字符串值内：值内无法断开，只能直通到值闭合再恢复脱敏
+        if (!oversizeValueWarned) {
+            oversizeValueWarned = true;
+            warn("SSE 单行超过上限 " + maxLineBytes + " 字节，超长字符串值内部分直通（该值不脱敏）");
+        }
+        final boolean[] cutState = new boolean[2];
+        final int cut = scanCutState(cutState);
+        final String piece = pending.substring(0, cut);
+        pending.delete(0, cut);
+        lines.add(new Line(piece, Mode.RAW));
+        markHeadEmitted(piece);
+        scanInString = cutState[0];
+        scanEscaped = cutState[1];
+    }
+
+    /**
+     * 在 {@code maxLineBytes} 之内找最远可断点（字符串字面量之外的位置）.
+     *
+     * <p>开引号（字符串开始）不算断点 —— 它留给下一片，保证每片尾部不会悬着一个
+     * 未闭合的字符串字面量；闭引号含在本片内，片尾是完整字面量。</p>
+     *
+     * @param safeState 输出：断点处的 {@code [inString, escaped]} 扫描状态
+     * @return 可断点位置（不含）；0 表示 {@code [0, maxLineBytes)} 全在未闭合值内
+     */
+    private int scanSafeSplit(final boolean[] safeState) {
+        boolean inStr = scanInString;
+        boolean esc = scanEscaped;
+        int lastSafe = 0;
+        boolean safeIn = inStr;
+        boolean safeEsc = esc;
+        final int limit = Math.min(pending.length(), maxLineBytes);
+        for (int i = 0; i < pending.length(); i++) {
+            final char c = pending.charAt(i);
+            if (inStr) {
+                if (esc) {
+                    esc = false;
+                } else if (c == '\\') {
+                    esc = true;
+                } else if (c == '"') {
+                    inStr = false;
+                    if (i + 1 <= maxLineBytes) {
+                        lastSafe = i + 1;
+                        safeIn = false;
+                        safeEsc = false;
+                    }
+                }
+            } else {
+                if (c == '"') {
+                    inStr = true;
+                } else if (i + 1 <= maxLineBytes) {
+                    lastSafe = i + 1;
+                    safeIn = false;
+                    safeEsc = false;
+                }
+            }
+        }
+        safeState[0] = safeIn;
+        safeState[1] = safeEsc;
+        return lastSafe;
+    }
+
+    /**
+     * 值内直通切点（{@code maxLineBytes}）处的扫描状态（值未闭合，状态原样延续）.
+     *
+     * @param cutState 输出：切点处的 {@code [inString, escaped]} 扫描状态
+     * @return 切点位置（{@code min(pending.length(), maxLineBytes)}）
+     */
+    private int scanCutState(final boolean[] cutState) {
+        boolean inStr = scanInString;
+        boolean esc = scanEscaped;
+        final int cut = Math.min(pending.length(), maxLineBytes);
+        for (int i = 0; i < cut; i++) {
+            final char c = pending.charAt(i);
+            if (!inStr) {
+                if (c == '"') {
+                    inStr = true;
+                }
+            } else if (esc) {
+                esc = false;
+            } else if (c == '\\') {
+                esc = true;
+            } else if (c == '"') {
+                inStr = false;
+            }
+        }
+        cutState[0] = inStr;
+        cutState[1] = esc;
+        return cut;
+    }
+
+    /** 行尾：把剩余残行作为一片发出（短行=整行，与旧行为一致）. */
+    private void emitTailPiece(final List<Line> lines) {
+        if (pending.length() == 0) {
+            return;
+        }
+        final String piece = pending.toString();
+        pending.setLength(0);
+        lines.add(new Line(piece, fragmentMode()));
+        markHeadEmitted(piece);
+    }
+
+    /** 首片决定整行形态：{@code data:} 行首片走完整行语义（保护协议前缀），其余按行类型定. */
+    private Mode fragmentMode() {
+        if (!lineHeadEmitted) {
+            return Mode.AUTO;
+        }
+        return lineIsData ? Mode.FRAGMENT : Mode.RAW;
+    }
+
+    private void markHeadEmitted(final String piece) {
+        if (!lineHeadEmitted) {
+            lineHeadEmitted = true;
+            lineIsData = piece.startsWith(DATA_PREFIX);
+        }
+    }
+
+    private void resetLineState() {
+        lineHeadEmitted = false;
+        lineIsData = false;
+        scanInString = false;
+        scanEscaped = false;
+        oversizeWarned = false;
+        oversizeValueWarned = false;
+    }
+
+    /**
+     * 行中切片：{@code data:} 行的结构片段直接脱敏（issue #1291：超长行的值外部分仍被脱敏）.
+     *
+     * <p>切片保证断点在字符串字面量之外，JSON 结构不被切开；键名豁免在片边界处可能
+     * 失效（当前键名上下文随片丢失），方向安全 —— 失效只可能多脱敏值，不会漏脱敏。</p>
+     */
+    private Mono<String> sanitizeFragment(final String piece) {
+        return sanitizationService.sanitizeResponse(piece, "application/json")
+                .onErrorResume(ex -> {
+                    warn("SSE 帧脱敏失败，回退原文: " + ex.getClass().getSimpleName()
+                            + (ex.getMessage() == null ? "" : " - " + ex.getMessage()));
+                    return Mono.just(piece);
+                });
     }
 
     /**
@@ -284,12 +443,24 @@ final class SseResponseSanitizer {
         if (pending.length() == 0) {
             return Flux.empty();
         }
+        // 行内可能已发出过切片：按同一套行形态收尾（短尾=整行 AUTO，与旧行为一致）
+        final List<Line> lines = new ArrayList<>();
+        while (pending.length() > maxLineBytes) {
+            emitOversizedPiece(lines);
+        }
         final String tail = pending.toString();
-        final boolean raw = pendingOversized;
         pending.setLength(0);
-        pendingOversized = false;
-        final Mono<String> out = raw ? Mono.just(tail) : sanitizeLine(tail);
-        return out.map(this::toBuffer).flux();
+        lines.add(new Line(tail, fragmentMode()));
+        resetLineState();
+        return Flux.fromIterable(lines).concatMap(this::lineToMono).map(this::toBuffer);
+    }
+
+    private Mono<String> lineToMono(final Line line) {
+        return switch (line.mode()) {
+            case RAW -> Mono.just(line.text());
+            case FRAGMENT -> sanitizeFragment(line.text());
+            case AUTO -> sanitizeLine(line.text());
+        };
     }
 
     private DataBuffer toBuffer(final String text) {
@@ -304,9 +475,14 @@ final class SseResponseSanitizer {
     }
 
     /**
-     * 切好的一段：{@code raw=true} 表示已进入直通模式（超限或直通中段），原样发出。
+     * 切好的一段：{@code AUTO}=完整行按 {@code data:} 行语义脱敏；{@code FRAGMENT}=行中
+     * 结构切片直接脱敏；{@code RAW}=直通（非 data 行或超长字符串值内）。
      */
-    private record Line(String text, boolean raw) {
+    private record Line(String text, Mode mode) {
+    }
+
+    private enum Mode {
+        AUTO, FRAGMENT, RAW
     }
 
     /**
