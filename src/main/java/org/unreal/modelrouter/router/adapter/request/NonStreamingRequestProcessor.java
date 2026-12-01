@@ -172,6 +172,9 @@ public class NonStreamingRequestProcessor {
         // v2.9.9: 从请求属性读取响应缓存键（由 ServiceRequestHandler 认证阶段生成；
         // 流式/非确定性/未启用请求键为空 → 写缓存自然跳过）
         final String responseCacheKey = extractResponseCacheKey(httpRequest);
+        // issue #1285: 规则命中「改变响应目标维度」时 handler 会打上该标记——本次请求的响应
+        // 不能写缓存（语义缓存的 scope 在此处就地构造，摘属性盖不住，必须显式跳过写入）。
+        final boolean ruleSkipsCache = skipsCacheWrite(httpRequest);
 
         // 1. 请求转换
         Object transformedRequest = transformRequestFn.apply(request);
@@ -254,7 +257,7 @@ public class NonStreamingRequestProcessor {
             result = processJsonResponse(requestSpec, transformedRequest, instanceName,
                     adapterType, serviceType, requestStartTime, path, transformResponseFn, multipartHandler,
                     capturedKeyId, responseCacheKey, requestedModel, capturedRequestBody, selectedInstance,
-                    quotaReservation, isNativeResponse(httpRequest), callTraceId);
+                    quotaReservation, isNativeResponse(httpRequest), callTraceId, ruleSkipsCache);
         }
         // #719：失败结算交给 BaseAdapter 在「确定不再重试」时统一执行；这里只在取消时立刻回滚
         // （取消不会重试，且不结算会让预留一直挂着）。
@@ -349,6 +352,18 @@ public class NonStreamingRequestProcessor {
     /**
      * 处理 JSON 响应（v2.9.2: 支持请求/响应体捕获）
      */
+    /**
+     * issue #1285: 本次请求是否被 handler 标记为「跳过缓存写入」。
+     *
+     * <p>规则命中「改变响应目标维度」（TARGET_*、LB_STRATEGY）时，响应会来自被重写后的目标，
+     * 而缓存键不含目标维度——把它写进缓存会让之后未触发规则的同类请求读到错目标的响应，
+     * 因此写侧必须与读侧一起跳过。</p>
+     */
+    static boolean skipsCacheWrite(final ServerHttpRequest request) {
+        return request != null && Boolean.TRUE.equals(
+                request.getAttributes().get(ServiceRequestHandler.RULE_SKIPS_CACHE_ATTRIBUTE));
+    }
+
     private Mono<? extends ResponseEntity<?>> processJsonResponse(
             final WebClient.RequestBodySpec requestSpec,
             final Object transformedRequest,
@@ -366,7 +381,8 @@ public class NonStreamingRequestProcessor {
             final ModelInstance selectedInstance,
             final QuotaReservation quotaReservation,
             final boolean nativeResponse,
-            final String callTraceId) {
+            final String callTraceId,
+            final boolean ruleSkipsCache) {
         final String piiScopeId = java.util.UUID.randomUUID().toString();
 
         // 支持multipart请求（如STT）
@@ -459,8 +475,12 @@ public class NonStreamingRequestProcessor {
 
                         // v2.9.9: 响应缓存写 — 仅 2xx 成功分支到达此处(非2xx 已先行短路)；
                         // 流式/非确定性/未启用请求键为空，此处不写
-                        cacheSuccessfulResponse(responseCacheKey, transformedData,
-                                SemanticCacheScope.tenant(capturedKeyId, null, requestedModel), capturedRequestBody);
+                        // issue #1285: 规则命中「改变响应目标维度」时整体跳过写入，避免串目标污染缓存
+                        if (!ruleSkipsCache) {
+                            cacheSuccessfulResponse(responseCacheKey, transformedData,
+                                    SemanticCacheScope.tenant(capturedKeyId, null, requestedModel),
+                                    capturedRequestBody);
+                        }
 
                         // v2.9.2: 记录治理 - 异步记录含请求/响应体的调用历史
                         if (metricsRecorder != null) {
