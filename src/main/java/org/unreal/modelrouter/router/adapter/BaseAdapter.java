@@ -279,16 +279,19 @@ public abstract class BaseAdapter implements ServiceCapability {
                     // v3.5.4（#647）：4xx 异常（如 WebClientResponseException 4xx）同样是客户端错误
                     final AdapterMetricsRecorder.CallOutcome outcome = classifyFailure(throwable);
                     AdapterMetricsRecorder metricsRecorder = resilienceSupport.getMetricsRecorder();
-                    if (metricsRecorder != null) {
+                    // #827/#1277：按失败阶段区分 —— 只有建连失败（请求未写出）才安全重试；
+                    // 媒体类非幂等、chat/embeddings 读超时可能已被上游计费，细节判定在 RetryPolicy
+                    final boolean willRetry = retryPolicy.canRetry(retryCount, throwable)
+                            && retryPolicy.isRetryableForService(throwable, serviceType);
+                    // issue #1286：熔断样本只记最终失败 —— 中间重试失败同样走本回调，
+                    // 无条件记失败会把「1 个请求重试 N 次」放大成 N 个独立失败样本打穿阈值；
+                    // 中间失败的留痕由 recordRetry 计数与日志承担，不进熔断样本
+                    if (metricsRecorder != null && !willRetry) {
                         // issue #1010：异常类名随失败详情透传给熔断器（503 响应体/管理端点回显）
                         metricsRecorder.recordCompleteCall(adapterType, instanceName, duration, outcome,
                                 errorCode, modelName, serviceType, selectedInstance,
                                 throwable.getClass().getSimpleName());
                     }
-                    // #827/#1277：按失败阶段区分 —— 只有建连失败（请求未写出）才安全重试；
-                    // 媒体类非幂等、chat/embeddings 读超时可能已被上游计费，细节判定在 RetryPolicy
-                    final boolean willRetry = retryPolicy.canRetry(retryCount, throwable)
-                            && retryPolicy.isRetryableForService(throwable, serviceType);
                     // #719：结算只在最终结果落一次。首次尝试就 settleFailure 会把凭据的 CAS 置成已结算，
                     // 之后重试成功的 settleSuccess 被静默忽略 —— 账本停在「失败回滚」（requests −1、tokens 0），
                     // 而 token_usage 表记了实际用量，两处对同一次请求给出相反结论。
