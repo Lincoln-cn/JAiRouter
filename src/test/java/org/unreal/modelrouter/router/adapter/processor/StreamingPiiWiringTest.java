@@ -61,9 +61,11 @@ class StreamingPiiWiringTest {
     }
 
     @Test
-    @DisplayName("脱敏抛异常时按未脱敏转发，不阻塞请求")
+    @DisplayName("脱敏抛异常时：fail-on-error=false 按未脱敏转发（issue #1289 旧行为开关）")
     void failureFallsBackToOriginalBody() {
         when(piiService.enabled()).thenReturn(true);
+        // fail-on-error=false 是旧行为的显式开关（默认 true 时应抛 SanitizationException，见 ReversiblePiiFailClosedTest）
+        when(piiService.failOnError()).thenReturn(false);
         when(piiService.tokenizeNow(anyString(), anyString()))
                 .thenThrow(new IllegalStateException("boom"));
 

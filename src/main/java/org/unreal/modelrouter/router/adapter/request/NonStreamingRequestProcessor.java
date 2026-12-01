@@ -401,7 +401,17 @@ public class NonStreamingRequestProcessor {
                         outboundBody = piiTokenized;
                     }
                 } catch (RuntimeException e) {
-                    logger.warn("可逆脱敏失败，按原文转发: {}", e.getMessage());
+                    if (reversiblePiiService.failOnError()) {
+                        // #1289 fail-closed：脱敏是安全边界 —— 失败即拒绝本次请求，
+                        // 绝不把未脱敏的明文发给上游。错误体由中央处理器渲染为固定文案，
+                        // 不含异常细节与 PII（见 ReactiveGlobalExceptionHandler 的脱敏分支）。
+                        logger.error("可逆脱敏失败，拒绝本次请求（fail-closed，不向下游转发明文）", e);
+                        return Mono.error(new org.unreal.modelrouter.common.exception.SanitizationException(
+                                "数据脱敏不可用，请求被拒绝", e,
+                                org.unreal.modelrouter.common.constants.ErrorCode.SANITIZATION_FAILED.code()));
+                    }
+                    logger.warn("可逆脱敏失败，按原文转发（jairouter.pii.reversible.fail-on-error=false）: {}",
+                            e.getMessage());
                 }
             }
             requestBody = org.springframework.web.reactive.function.BodyInserters.fromValue(outboundBody);

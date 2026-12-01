@@ -289,6 +289,18 @@ public class StreamingRequestProcessor {
             return Mono.error(ex);
         }
 
+        // 可逆脱敏 fail-closed（#1289）：在构造请求前完成请求体脱敏 —— 脱敏失败（默认
+        // fail-on-error=true）时与出站同源校验一样以 Mono.error 交给错误链拒绝本次请求，
+        // 此时一个字节都不会发往上游；绝不把未脱敏的明文转发给模型。
+        final Object outboundPiiBody;
+        try {
+            outboundPiiBody = piiTokenizedBody(rewriteModelField(request, instanceName), piiScopeId);
+        } catch (org.unreal.modelrouter.common.exception.SanitizationException ex) {
+            logger.error("可逆脱敏失败，拒绝本次流式请求（fail-closed，不向下游转发明文）: instance={}",
+                    instanceName, ex);
+            return Mono.error(ex);
+        }
+
         WebClient.RequestBodySpec requestSpec = client.post()
                 .uri(targetUri)
                 .contentType(MediaType.APPLICATION_JSON);
@@ -629,7 +641,7 @@ public class StreamingRequestProcessor {
             // 现改为 `retrieve()` + 状态保真的 `onStatus`：错误仍在**订阅响应体之前**发生，
             // 而正常流的 body 与 legacy 面走同一条已验证有帧的 `bodyToFlux` 路径。
             final Flux<ServerSentEvent<String>> v1Stream = decorateChunks.apply(requestSpec
-                    .bodyValue(piiTokenizedBody(rewriteModelField(request, instanceName), piiScopeId))
+                    .bodyValue(outboundPiiBody)
                     .retrieve()
                     .onStatus(HttpStatusCode::isError, clientResponse -> {
                         logger.warn("流式请求下游错误: instance={}, status={}",
@@ -647,7 +659,7 @@ public class StreamingRequestProcessor {
 
         // legacy /api/** 面（与 Anthropic 面之外的其余路径）：保持既有语义 —— 200 + 流，异常在流内终止
         final Flux<ServerSentEvent<String>> legacyStream = decorateChunks.apply(requestSpec
-                .bodyValue(piiTokenizedBody(rewriteModelField(request, instanceName), piiScopeId))
+                .bodyValue(outboundPiiBody)
                 .retrieve()
                 .onStatus(HttpStatusCode::is5xxServerError, clientResponse -> {
                     logger.error("流式请求5xx错误: instance={}, status={}", instanceName, clientResponse.statusCode());
@@ -1457,7 +1469,14 @@ public class StreamingRequestProcessor {
 
     /**
      * 请求侧脱敏：启用时把请求体序列化后换成占位符，返回字符串交给 WebClient。
-     * <p>失败时原样返回未脱敏的对象 —— 宁可让这次请求不生效，也不阻塞转发。</p>
+     *
+     * <p>失败语义由 {@code jairouter.pii.reversible.fail-on-error} 决定（#1289）：</p>
+     * <ul>
+     *   <li><b>默认 {@code true}（fail-closed）</b>：脱敏是安全边界，抛出
+     *       {@link org.unreal.modelrouter.common.exception.SanitizationException}，由调用侧
+     *       {@code Mono.error} 拒绝本次请求 —— 宁可请求失败，也不把未脱敏的明文发给上游；</li>
+     *   <li><b>{@code false}（旧行为）</b>：记 warn 后原样返回未脱敏的对象，按原文转发。</li>
+     * </ul>
      */
     Object piiTokenizedBody(final Object body, final String scopeId) {
         if (reversiblePiiService == null || !reversiblePiiService.enabled() || body == null) {
@@ -1467,7 +1486,13 @@ public class StreamingRequestProcessor {
             final String json = objectMapper.writeValueAsString(body);
             return reversiblePiiService.tokenizeNow(scopeId, json);
         } catch (RuntimeException ex) {
-            logger.warn("流式请求的可逆脱敏失败，按未脱敏转发: {}", ex.getMessage());
+            if (reversiblePiiService.failOnError()) {
+                throw new org.unreal.modelrouter.common.exception.SanitizationException(
+                        "数据脱敏不可用，请求被拒绝", ex,
+                        org.unreal.modelrouter.common.constants.ErrorCode.SANITIZATION_FAILED.code());
+            }
+            logger.warn("流式请求的可逆脱敏失败，按未脱敏转发（jairouter.pii.reversible.fail-on-error=false）: {}",
+                    ex.getMessage());
             return body;
         }
     }
