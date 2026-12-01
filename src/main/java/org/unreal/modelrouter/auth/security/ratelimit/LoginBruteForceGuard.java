@@ -42,7 +42,10 @@ import java.util.concurrent.atomic.AtomicLong;
  * （历史写法，本轮保留字段级覆盖能力）。</p>
  *
  * <p><b>状态是单实例内存</b>（与 {@link AdminApiRateLimiter} 同款形态）：多副本部署时每个副本各自计数，
- * 攻击者把尝试分摊到多个副本可降低被锁概率。跨副本共享计数需要 Redis 原子计数，本次不做。</p>
+ * 攻击者把尝试分摊到多个副本可降低被锁概率。跨副本共享计数需要 Redis 原子计数，暂不实现（issue #1302）；
+ * 该能力「各副本独立」已登记进多副本共享态自检
+ * （{@code MultiReplicaSharedStateGate.SHARED_STATE_SWITCHES} 的
+ * {@code jairouter.auth.login-bruteforce.shared-state-enabled}），多副本部署时启动自检会告警告知运维。</p>
  *
  * <p>审计事件只在「刚跨过阈值」的那一刻发一次：锁定期内的后续请求在 {@link #checkNotLocked} 就被拒、
  * 不会进入 {@link #recordFailure}，因此不会刷屏。</p>

@@ -115,10 +115,13 @@ public class JwtTokenController {
         Mono<Void> revokeMono = Mono.defer(() -> {
             if (isTokenHash) {
                 // 直接使用tokenHash进行撤销
-                return jwtTokenManagementService != null
-                        ? jwtTokenManagementService.revokeTokenByHash(tokenToRevoke, request.getReason(),
-                                authentication != null ? authentication.getName() : "system")
-                        : Mono.<Void>empty();
+                if (jwtTokenManagementService == null) {
+                    // issue #1301：持久化管理服务未启用时按哈希撤销不可能生效，
+                    // 原先返回 Mono.empty() 会让接口报「令牌撤销成功」而什么都没撤销（假成功）
+                    return Mono.error(new IllegalStateException("令牌持久化管理服务未启用，无法按哈希撤销"));
+                }
+                return jwtTokenManagementService.revokeTokenByHash(tokenToRevoke, request.getReason(),
+                        authentication != null ? authentication.getName() : "system");
             }
             // 使用完整token进行撤销
             return tokenRefreshService.revokeToken(tokenToRevoke)
@@ -141,9 +144,11 @@ public class JwtTokenController {
                     return RouterResponse.success(response, "令牌撤销成功");
                 }))
                 .onErrorResume(ex -> {
-                    // #696：属主校验失败必须原样以 403 返回，不能被下面改写成 500 TOKEN_REVOKE_FAILED
+                    // #696：属主校验失败必须原样以 403 返回，不能被下面改写成 500 TOKEN_REVOKE_FAILED；
+                    // #1301：同理，无法解析目标令牌的 400 INVALID_TOKEN_ID 也必须原样透传
                     if (ex instanceof ApiException apiEx
-                            && ErrorCode.FORBIDDEN.code().equals(apiEx.getErrorCode())) {
+                            && apiEx.getStatus() != null
+                            && apiEx.getStatus().is4xxClientError()) {
                         return Mono.error(apiEx);
                     }
                     // #1197：异常原文只进日志；此前这里创建的 JwtApiResponse 从未被返回，一并删除
@@ -171,7 +176,9 @@ public class JwtTokenController {
      */
     private Mono<Void> assertTokenOwnership(final String tokenOrHash, final Authentication authentication) {
         if (isAdmin(authentication)) {
-            return Mono.empty();
+            // issue #1301：管理员也不再对「无法解析的令牌」无条件放行 —— 这类令牌谁的属性都定位不到，
+            // 撤销必然什么都不发生，若照常返回「令牌撤销成功」就是假成功。可解析性判定见 assertTokenResolvable。
+            return assertTokenResolvable(tokenOrHash);
         }
         final String caller = authentication != null ? authentication.getName() : null;
         return resolveTokenOwner(tokenOrHash)
@@ -180,6 +187,52 @@ public class JwtTokenController {
                         ? Mono.<Void>empty()
                         : Mono.error(ApiException.of(ErrorCode.FORBIDDEN.code(),
                                 "只能撤销本人令牌：目标令牌的属主与当前主体不一致")));
+    }
+
+    /**
+     * 校验待撤销令牌「可解析」（issue #1301）。
+     *
+     * <p>管理员可撤销任意用户的令牌，但目标必须是<b>能定位的令牌</b>：tokenHash 能在持久化记录里
+     * 找到，或完整 JWT 能解析出属主（userId/subject）或有效 jti。既非 jti 也拿不到属主的令牌
+     * 无法定位要撤销的对象（撤销必然什么都不发生），此时返回明确的 {@code 400 INVALID_TOKEN_ID}
+     * 而不是「令牌撤销成功」的假成功响应。</p>
+     *
+     * @param tokenOrHash 完整 JWT 或 tokenHash
+     * @return 可解析时完成于空；否则以 {@code INVALID_TOKEN_ID}（400）终止
+     */
+    private Mono<Void> assertTokenResolvable(final String tokenOrHash) {
+        if (tokenOrHash == null || tokenOrHash.isBlank()) {
+            return Mono.error(ApiException.of(ErrorCode.INVALID_TOKEN_ID.code(),
+                    "令牌为空，无法定位要撤销的令牌"));
+        }
+        final boolean isTokenHash = !tokenOrHash.contains(".") && tokenOrHash.length() < 100;
+        final Mono<String> locatable;
+        if (isTokenHash) {
+            // tokenHash 只能靠持久化记录定位
+            locatable = jwtPersistenceService != null
+                    ? nullSafe(jwtPersistenceService.findByTokenHash(tokenOrHash).map(JwtTokenInfo::getUserId))
+                    : Mono.empty();
+        } else {
+            // 完整 JWT：属主或 jti 之一存在即视为可定位
+            locatable = nullSafe(jwtTokenValidator.extractUserIdAllowExpired(tokenOrHash))
+                    .switchIfEmpty(nullSafe(jwtTokenValidator.extractJtiAllowExpired(tokenOrHash)));
+        }
+        return locatable.hasElement()
+                .flatMap(has -> has
+                        ? Mono.<Void>empty()
+                        : Mono.error(ApiException.of(ErrorCode.INVALID_TOKEN_ID.code(),
+                                "无法解析出待撤销令牌的属主或 jti，无法定位要撤销的令牌")))
+                .onErrorResume(ex -> ex instanceof ApiException apiEx
+                        ? Mono.error(apiEx)
+                        : Mono.error(ApiException.of(ErrorCode.INVALID_TOKEN_ID.code(),
+                                "待撤销令牌无法解析，无法定位要撤销的令牌")));
+    }
+
+    /**
+     * 包装可能为 {@code null} 的 Mono（Mockito 未打桩的 mock 方法返回 null，不能直接接操作符）。
+     */
+    private static Mono<String> nullSafe(final Mono<String> mono) {
+        return mono == null ? Mono.empty() : mono;
     }
 
     /**

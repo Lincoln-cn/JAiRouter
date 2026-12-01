@@ -216,6 +216,29 @@ class JwtRevocationFailureTest {
     }
 
     /** 撤销失败的对外错误契约：SecurityException + TOKEN_REVOKE_FAILED（controller 沿用该失败形状）。 */
+    @Test
+    @DisplayName("(e) 无 userId/subject 声明的令牌：撤销必须照常拉黑，不得空转假成功（#1301）")
+    void revokeTokenStillBlacklistsWhenOwnerClaimMissing() {
+        when(blacklistService.isBlacklisted(anyString())).thenReturn(Mono.just(false));
+        when(blacklistService.addToBlacklist(anyString(), anyLong())).thenReturn(Mono.empty());
+
+        // 合法签名、含 jti，但没有 userId/subject 声明 —— extractUserIdAllowExpired 取不到属主
+        final String ownerless = Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .issuer(ISSUER)
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 30 * 60 * 1000L))
+                .claim("roles", List.of("ADMIN"))
+                .signWith(key)
+                .compact();
+
+        StepVerifier.create(tokenRefreshService.revokeToken(ownerless))
+                .verifyComplete();
+
+        // 修复前 extractUserIdAllowExpired 为空 ⇒ flatMap 整链跳过 ⇒ 黑名单没写却完成成功（假成功）
+        Mockito.verify(blacklistService).addToBlacklist(anyString(), anyLong());
+    }
+
     private boolean isRevokeFailure(final Throwable throwable) {
         return throwable instanceof SecurityException securityException
                 && ErrorCode.TOKEN_REVOKE_FAILED.code().equals(securityException.getErrorCode());

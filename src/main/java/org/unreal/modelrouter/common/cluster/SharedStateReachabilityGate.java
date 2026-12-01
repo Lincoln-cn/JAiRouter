@@ -115,7 +115,9 @@ public final class SharedStateReachabilityGate {
         }
         for (MultiReplicaSharedStateGate.SharedStateSwitch item
                 : MultiReplicaSharedStateGate.SHARED_STATE_SWITCHES) {
-            if (Boolean.TRUE.equals(switches.get(item.key()))) {
+            // 只有「有 Redis 共享实现」的开关才是 Redis 依赖；redisBacked=false 的条目
+            // （如登录失败计数）设 true 只是运维的「已知悉并接受」声明，背后没有 Redis 可探
+            if (item.redisBacked() && Boolean.TRUE.equals(switches.get(item.key()))) {
                 enabled.add(item.key());
             }
         }

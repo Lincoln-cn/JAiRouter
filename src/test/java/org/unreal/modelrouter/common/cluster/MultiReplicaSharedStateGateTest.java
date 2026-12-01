@@ -214,4 +214,70 @@ class MultiReplicaSharedStateGateTest {
                         .contains("jairouter.ratelimit.distributed.enabled"),
                 "多副本告警消息应包含该开关");
     }
+
+    // ---------- issue #1302: 登录失败计数（无 Redis 实现）的登记与不误伤 ----------
+
+    private static final String LOGIN_BRUTE_FORCE_KEY = "jairouter.auth.login-bruteforce.shared-state-enabled";
+
+    private static Map<String, Boolean> allEnabledExcept(final String excludedKey) {
+        Map<String, Boolean> switches = allEnabled();
+        switches.remove(excludedKey);
+        return switches;
+    }
+
+    @Test
+    @DisplayName("登录失败计数登记在共享态清单内，且标记为无 Redis 实现（issue #1302）")
+    void loginBruteForceSwitchIsListedWithoutRedisImplementation() {
+        final SharedStateSwitch entry = MultiReplicaSharedStateGate.SHARED_STATE_SWITCHES.stream()
+                .filter(item -> LOGIN_BRUTE_FORCE_KEY.equals(item.key()))
+                .findFirst()
+                .orElse(null);
+
+        assertNotNull(entry, "登录失败计数的共享态开关必须登记在清单内（issue #1302）");
+        assertFalse(entry.redisBacked(), "登录失败计数只有单副本内存实现，不得标记为 Redis 实现");
+        assertTrue(entry.consequence().contains("副本"),
+                "后果说明必须让人看出各副本独立、阈值随副本数放大: " + entry.consequence());
+        final String describe = MultiReplicaSharedStateGate.describe(
+                MultiReplicaSharedStateGate.assess(true, allEnabledExcept(LOGIN_BRUTE_FORCE_KEY)));
+        assertTrue(describe.contains(LOGIN_BRUTE_FORCE_KEY), "多副本告警消息应包含该开关");
+        assertTrue(describe.contains("暂无 Redis 共享实现"),
+                "无法开开关修好的缺口必须明确告知运维，而非让人去开一个无效开关: " + describe);
+    }
+
+    @Test
+    @DisplayName("FAIL 模式不因「无 Redis 实现」的缺口 fail-fast——否则多副本+FAIL 永远起不来（issue #1302）")
+    void unfixableGapDoesNotFailFastButStillWarns() {
+        final Assessment assessment = MultiReplicaSharedStateGate.assess(
+                true, allEnabledExcept(LOGIN_BRUTE_FORCE_KEY));
+
+        assertTrue(assessment.needsAttention(), "该缺口仍应出现在多副本告警里");
+        assertFalse(assessment.hasRedisBackedGap(), "该缺口没有 Redis 实现可以开开关修复");
+        MultiReplicaSharedStateGate.enforce(Mode.FAIL, assessment); // 不抛即通过
+    }
+
+    @Test
+    @DisplayName("FAIL 模式对「有 Redis 实现」的缺口仍然 fail-fast（issue #1302 不削弱既有语义）")
+    void redisBackedGapStillFailsFast() {
+        final String redisBackedKey = MultiReplicaSharedStateGate.SHARED_STATE_SWITCHES.stream()
+                .filter(MultiReplicaSharedStateGate.SharedStateSwitch::redisBacked)
+                .findFirst()
+                .orElseThrow()
+                .key();
+
+        final Assessment assessment = MultiReplicaSharedStateGate.assess(
+                true, allEnabledExcept(redisBackedKey));
+        assertTrue(assessment.hasRedisBackedGap());
+        assertThrows(IllegalStateException.class,
+                () -> MultiReplicaSharedStateGate.enforce(Mode.FAIL, assessment));
+    }
+
+    @Test
+    @DisplayName("既有 Redis 开关保持 redisBacked=true，不受本次登记影响")
+    void legacySwitchesRemainRedisBacked() {
+        for (SharedStateSwitch item : MultiReplicaSharedStateGate.SHARED_STATE_SWITCHES) {
+            if (!LOGIN_BRUTE_FORCE_KEY.equals(item.key())) {
+                assertTrue(item.redisBacked(), "既有开关应保持 Redis 实现标记: " + item.key());
+            }
+        }
+    }
 }

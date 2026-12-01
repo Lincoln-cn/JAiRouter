@@ -55,4 +55,16 @@ public interface JwtTokenValidator {
      * @return 用户ID
      */
     Mono<String> extractUserIdAllowExpired(String token);
+
+    /**
+     * 从令牌中提取 jti（容忍令牌已过期）
+     *
+     * <p>撤销链路专用（issue #1301）：管理员撤销无法得到属主的令牌时，以「含有效 jti」
+     * 作为令牌可解析（可定位）的判据之一；完全无法解析的令牌应以 400 拒绝而不是假装成功。
+     * 与 {@link #extractUserIdAllowExpired(String)} 同样只容忍 {@code exp} 过期。</p>
+     *
+     * @param token JWT令牌
+     * @return jti；无 jti 声明时为空
+     */
+    Mono<String> extractJtiAllowExpired(String token);
 }
