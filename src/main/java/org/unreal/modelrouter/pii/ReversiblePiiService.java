@@ -78,6 +78,16 @@ public class ReversiblePiiService {
     }
 
     /**
+     * 脱敏失败时是否拒绝本次请求（{@code jairouter.pii.reversible.fail-on-error}，默认 {@code true}）。
+     *
+     * <p>消费点据此决定失败语义：{@code true} = fail-closed，拒绝请求、绝不把明文发给上游（#1289）；
+     * {@code false} = 恢复旧行为，记 warn 后按原文转发。</p>
+     */
+    public boolean failOnError() {
+        return properties.isFailOnError();
+    }
+
+    /**
      * 把文本里的 PII 换成占位符，并把原文加密后写入 vault。
      *
      * @param scopeId 本次请求的隔离标识（同一次请求的 tokenize 与 detokenize 必须传同一个值）
