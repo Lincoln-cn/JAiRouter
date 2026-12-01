@@ -285,10 +285,10 @@
     },
     "docs/en/configuration/response-cache.md": {
       "FilePath": "docs/en/configuration/response-cache.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-11-06T13:24:47.070484",
-      "ContentHash": "4a6d5baf9d12a6c8",
-      "GitCommit": "4d4b7b20",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-01T18:37:25.767253",
+      "ContentHash": "2230ed7f17766754",
+      "GitCommit": "3fecd9dc",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -296,8 +296,7 @@
         "docs/en/configuration/rate-limiting.md",
         "docs/en/monitoring/metrics.md",
         "docs/en/reference/changelog.md"
-      ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      ]
     },
     "docs/en/configuration/routing-rules.md": {
       "FilePath": "docs/en/configuration/routing-rules.md",
@@ -1464,10 +1463,10 @@
     },
     "docs/zh/configuration/response-cache.md": {
       "FilePath": "docs/zh/configuration/response-cache.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-11-06T13:24:47.707414",
-      "ContentHash": "873d33cd7233e5bb",
-      "GitCommit": "4d4b7b20",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-01T18:37:26.524800",
+      "ContentHash": "345fe4ae8032de8b",
+      "GitCommit": "3fecd9dc",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1475,8 +1474,7 @@
         "docs/zh/configuration/rate-limiting.md",
         "docs/zh/monitoring/metrics.md",
         "docs/zh/reference/changelog.md"
-      ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      ]
     },
     "docs/zh/configuration/routing-rules.md": {
       "FilePath": "docs/zh/configuration/routing-rules.md",
@@ -2433,10 +2431,10 @@
     },
     "docs/en/reference/capabilities.md": {
       "FilePath": "docs/en/reference/capabilities.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-11-12T02:15:04.350211",
-      "ContentHash": "a5c5728031a8d18f",
-      "GitCommit": "0b4a2e73",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-01T18:37:26.179146",
+      "ContentHash": "1a33c269120dd794",
+      "GitCommit": "3fecd9dc",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2448,10 +2446,10 @@
     },
     "docs/zh/reference/capabilities.md": {
       "FilePath": "docs/zh/reference/capabilities.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-11-06T18:12:15.365761",
-      "ContentHash": "8086be1b6693a428",
-      "GitCommit": "de82677e",
+      "Version": "1.0.1",
+      "LastModified": "2026-12-01T18:37:26.949175",
+      "ContentHash": "0b7bbd5eba20ee64",
+      "GitCommit": "3fecd9dc",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -9692,7 +9690,39 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-01T18:18:54.865797",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/response-cache.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-01T18:37:25.767266",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/capabilities.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-01T18:37:26.179157",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/response-cache.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-01T18:37:26.524810",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/capabilities.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-01T18:37:26.949187",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-01T18:18:55.144965"
+  "last_updated": "2026-12-01T18:37:27.369729"
 }
