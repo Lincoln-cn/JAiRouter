@@ -13,6 +13,9 @@ import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.ReactiveValueOperations;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.unreal.modelrouter.auth.security.authentication.impl.DefaultJwtTokenValidator;
 import org.unreal.modelrouter.auth.security.config.properties.JwtConfig;
@@ -21,6 +24,7 @@ import org.unreal.modelrouter.auth.security.ratelimit.LoginBruteForceGuard;
 import org.unreal.modelrouter.auth.security.service.AccountManager;
 import org.unreal.modelrouter.auth.security.service.JwtAccountStatusVerifier;
 import org.unreal.modelrouter.auth.security.service.JwtTokenRefreshService;
+import org.unreal.modelrouter.auth.security.service.RolePermissionService;
 import org.unreal.modelrouter.common.controller.response.RouterResponse;
 import org.unreal.modelrouter.common.dto.JwtTokenInfo;
 import org.unreal.modelrouter.common.dto.TokenRefreshRequest;
@@ -36,6 +40,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -92,6 +97,10 @@ class JwtAuthControllerRefreshSecurityTest {
     private static final List<String> ROLES = List.of("USER");
     private static final List<String> PERMISSIONS = List.of("api:read", "model:invoke");
 
+    /** issue #1294：刷新时重算角色/权限的默认账号（角色与 ROLES 一致）。 */
+    private static final UserDetails USER_DETAILS =
+            User.withUsername("alice").password("unused").authorities("USER").build();
+
     @Mock
     private ReactiveStringRedisTemplate redisTemplate;
 
@@ -100,6 +109,12 @@ class JwtAuthControllerRefreshSecurityTest {
 
     @Mock
     private JwtAccountStatusVerifier accountStatusVerifier;
+
+    @Mock
+    private AccountManager accountManager;
+
+    @Mock
+    private RolePermissionService rolePermissionService;
 
     private DefaultJwtTokenValidator validator;
     private JwtTokenRefreshService tokenRefreshService;
@@ -125,21 +140,33 @@ class JwtAuthControllerRefreshSecurityTest {
                 .thenReturn(Mono.just(true));
         // 账号状态：默认可用，禁用账号用例单独覆盖
         lenient().when(accountStatusVerifier.isActive(anyString())).thenReturn(Mono.just(true));
+        // issue #1294：刷新时重算角色/权限的权限来源（默认桩，个别用例覆盖）
+        lenient().when(accountManager.loadUserByUsername("alice")).thenReturn(USER_DETAILS);
+        lenient().when(rolePermissionService.getPermissionCodesForRoles(List.of("USER")))
+                .thenReturn(PERMISSIONS);
 
         validator = new DefaultJwtTokenValidator(securityProperties, redisTemplate);
         ReflectionTestUtils.setField(validator, "accountStatusVerifier", accountStatusVerifier);
+        ReflectionTestUtils.setField(validator, "accountManager", accountManager);
+        ReflectionTestUtils.setField(validator, "rolePermissionService", rolePermissionService);
 
         tokenRefreshService = new JwtTokenRefreshService(validator, securityProperties);
 
         controller = new JwtAuthController(
                 tokenRefreshService,
-                mock(AccountManager.class),
+                accountManager,
                 securityProperties,
                 mock(LoginBruteForceGuard.class));
     }
 
     /** 签发一个本站格式的用户 JWT（roles + permissions claim 与生产签发一致）。 */
     private String signToken(final String secret, final String issuer, final Instant expiration) {
+        return signToken(secret, issuer, expiration, ROLES, PERMISSIONS);
+    }
+
+    /** 签发携带指定 roles/permissions 声明的 JWT（issue #1294 用旧声明构造刷新输入）。 */
+    private String signToken(final String secret, final String issuer, final Instant expiration,
+                             final List<String> roles, final List<String> permissions) {
         return Jwts.builder()
                 .subject("alice")
                 .issuer(issuer)
@@ -147,8 +174,8 @@ class JwtAuthControllerRefreshSecurityTest {
                 .expiration(Date.from(expiration))
                 .id(UUID.randomUUID().toString())
                 .claim("userId", "alice")
-                .claim("roles", ROLES)
-                .claim("permissions", PERMISSIONS)
+                .claim("roles", roles)
+                .claim("permissions", permissions)
                 .signWith(Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8)))
                 .compact();
     }
@@ -324,6 +351,59 @@ class JwtAuthControllerRefreshSecurityTest {
                                     && response.getData().getToken() != null,
                             "过期未超刷新窗口的令牌必须能续期，否则 refresh-expiration-days 形同虚设"))
                     .verifyComplete();
+        }
+    }
+
+    // ==================== 六、刷新时重算角色/权限（issue #1294） ====================
+
+    @Nested
+    @DisplayName("刷新时重算角色与权限（issue #1294）")
+    class RefreshRecomputesAuthorities {
+
+        @Test
+        @DisplayName("旧令牌里已被移除的角色/权限不得带进新令牌（管理员移除角色后刷新不得续权）")
+        void staleClaimsAreNotCarriedOver() {
+            // 旧令牌携带管理员时代的历史声明；账号当前重算结果只有 USER + PERMISSIONS
+            String stale = signToken(SECRET, ISSUER, Instant.now().plusSeconds(3600L),
+                    List.of("USER", "LEGACY_ADMIN"),
+                    List.of("api:read", "model:invoke", "legacy:admin"));
+
+            StepVerifier.create(refresh(request(stale)))
+                    .assertNext(response -> {
+                        String newToken = response.getData().getToken();
+                        List<String> authorities = validator.validateToken(newToken).block()
+                                .getAuthorities().stream().map(GrantedAuthority::getAuthority).toList();
+                        assertTrue(authorities.contains("ROLE_USER"),
+                                "新令牌应含重算角色，实际: " + authorities);
+                        assertTrue(authorities.contains("api:read")
+                                        && authorities.contains("model:invoke"),
+                                "新令牌应含重算权限，实际: " + authorities);
+                        assertFalse(authorities.contains("ROLE_LEGACY_ADMIN"),
+                                "旧令牌里已被移除的角色不得延续，实际: " + authorities);
+                        assertFalse(authorities.contains("legacy:admin"),
+                                "旧令牌里已被移除的权限不得延续，实际: " + authorities);
+                    })
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("重算后权限已清空：401，不签发新令牌")
+        void clearedPermissionsRejectsRefresh() {
+            when(rolePermissionService.getPermissionCodesForRoles(List.of("USER"))).thenReturn(List.of());
+
+            String valid = signToken(SECRET, ISSUER, Instant.now().plusSeconds(3600L));
+            expect401WithoutIssuing(refresh(request(valid)), "JWT_INVALID");
+        }
+
+        @Test
+        @DisplayName("刷新窗口内账号被删除/禁用（账号库已查无此人）：401，不签发新令牌")
+        void removedAccountRejectsRefresh() {
+            // 账号状态校验仍放行（它只看状态位），但账号已从账号库消失：重算必须拒绝
+            when(accountManager.loadUserByUsername("alice"))
+                    .thenThrow(new UsernameNotFoundException("用户不存在或已被禁用: alice"));
+
+            String valid = signToken(SECRET, ISSUER, Instant.now().plusSeconds(3600L));
+            expect401WithoutIssuing(refresh(request(valid)), "JWT_INVALID");
         }
     }
 }

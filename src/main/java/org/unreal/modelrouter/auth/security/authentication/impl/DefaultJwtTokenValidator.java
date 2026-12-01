@@ -13,6 +13,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.common.constants.ErrorCode;
 import org.unreal.modelrouter.common.exception.AuthenticationException;
@@ -20,11 +23,14 @@ import org.unreal.modelrouter.auth.security.authentication.JwtTokenValidator;
 import org.unreal.modelrouter.auth.security.config.properties.SecurityProperties;
 import org.unreal.modelrouter.auth.security.model.JwtAuthentication;
 import org.unreal.modelrouter.auth.security.model.JwtPrincipal;
+import org.unreal.modelrouter.auth.security.service.AccountManager;
 import org.unreal.modelrouter.auth.security.service.EnhancedJwtBlacklistService;
 import org.unreal.modelrouter.auth.security.service.JwtAccountStatusVerifier;
+import org.unreal.modelrouter.auth.security.service.RolePermissionService;
 import org.unreal.modelrouter.common.exception.SecurityException;
 import org.unreal.modelrouter.monitor.monitoring.security.SecurityMetrics;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
@@ -87,6 +93,21 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
      */
     @Autowired
     private JwtAccountStatusVerifier accountStatusVerifier;
+
+    /**
+     * 账号加载器（issue #1294）：刷新时用于重新解析账号的最新角色与权限。
+     *
+     * <p>容器内必有该 Bean（{@link org.unreal.modelrouter.auth.controller.JwtAuthController}
+     * 构造依赖 {@link AccountManager}，{@code jairouter.security.jwt.enabled=true} 时两者同生），
+     * 因此用 {@code required=false} 只是为了单测手工 new 本类不必注入；为 null 时刷新退回
+     * 「复制旧声明」语义，与 {@link #enhancedBlacklistService} 同一惯例。</p>
+     */
+    @Autowired(required = false)
+    private AccountManager accountManager;
+
+    /** 角色→权限码查询服务（issue #1294）：刷新时用重算出的角色换最新权限码。 */
+    @Autowired(required = false)
+    private RolePermissionService rolePermissionService;
 
     @Override
     public Mono<Authentication> validateToken(final String token) {
@@ -233,6 +254,54 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
      * @param token 旧令牌
      * @return 新令牌
      */
+    /** issue #1294：刷新时的「最新角色 + 最新权限码」重算结果。 */
+    private record RolePermissionRefresh(List<String> roles, List<String> permissions) {
+    }
+
+    /**
+     * issue #1294：刷新时重新解析账号的最新角色与权限，取代「旧令牌声明原样复制」。
+     *
+     * <p>授权判定只读令牌里的 roles/permissions，管理员移除角色后若刷新仍携带旧声明，
+     * 被移除者可借反复刷新把权限无限延续（刷新窗口内可无限续期）。这里与登录签发同源：
+     * 角色取 {@link AccountManager#loadUserByUsername} 的授权集，权限码取
+     * {@link RolePermissionService#getPermissionCodesForRoles}；账号库访问是阻塞 JPA，
+     * 放 {@link Schedulers#boundedElastic()} 上执行（issue #1296 同口径）。</p>
+     *
+     * <p>失败语义与刷新失败一致（401）：账号已删除/禁用（加载抛
+     * {@link UsernameNotFoundException}）或重算后权限已清空，都拒绝刷新，
+     * 而不是带着旧权限继续放行。</p>
+     */
+    private Mono<RolePermissionRefresh> recomputeRolesAndPermissions(final String subject, final Claims oldClaims) {
+        if (accountManager == null || rolePermissionService == null) {
+            // 手工构造（单测）时退回旧声明复制，保持既有刷新语义
+            return Mono.just(new RolePermissionRefresh(extractRoles(oldClaims), extractPermissions(oldClaims)));
+        }
+        return Mono.fromCallable(() -> {
+                    UserDetails details = accountManager.loadUserByUsername(subject);
+                    List<String> freshRoles = details.getAuthorities().stream()
+                            .map(GrantedAuthority::getAuthority)
+                            .toList();
+                    List<String> freshPermissions = rolePermissionService.getPermissionCodesForRoles(freshRoles);
+                    return new RolePermissionRefresh(freshRoles, freshPermissions);
+                })
+                .subscribeOn(Schedulers.boundedElastic())
+                .onErrorMap(UsernameNotFoundException.class, ex -> {
+                    log.warn("拒绝刷新：账号不存在或已被禁用: subject={}", subject);
+                    return new AuthenticationException(
+                            "JWT令牌对应的账户不存在或已被禁用",
+                            ErrorCode.JWT_INVALID.code());
+                })
+                .flatMap(recomputed -> {
+                    if (recomputed.permissions().isEmpty()) {
+                        log.warn("拒绝刷新：账号角色或权限已清空: subject={}, roles={}", subject, recomputed.roles());
+                        return Mono.error(new AuthenticationException(
+                                "JWT令牌对应的账户权限已清空",
+                                ErrorCode.JWT_INVALID.code()));
+                    }
+                    return Mono.just(recomputed);
+                });
+    }
+
     private Mono<String> doRefreshToken(final String token) {
         try {
             // 解析当前令牌。
@@ -251,7 +320,6 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
 
             // 创建新令牌（#704：账户被删除/禁用后连刷新也不许通过，否则撤销窗口可被无限续期）
             final String subject = claims.getSubject();
-            final List<String> roles = extractRoles(claims);
             return verifyAccountActive(subject)
                 .flatMap(active -> {
                     if (!active) {
@@ -260,23 +328,34 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
                                 "JWT令牌对应的账户不存在或已被禁用",
                                 ErrorCode.JWT_INVALID.code()));
                     }
-                    Map<String, Object> additionalClaims = new HashMap<>();
+                    // issue #1294：刷新时重新解析账号的最新角色与权限。
+                    // 授权判定（PermissionAuthorizationManager）只读令牌里的 roles/permissions，
+                    // 若把旧声明照搬进新令牌，管理员移除角色后被移除者可借刷新无限延续权限。
+                    return recomputeRolesAndPermissions(subject, claims)
+                            .flatMap(recomputed -> {
+                                Map<String, Object> additionalClaims = new HashMap<>();
 
-                    // 保留原有的自定义声明。
-                    // #694：必须排除 jti —— generateToken 已经生成新的 jti，若把旧 jti 当普通声明再写一遍，
-                    // 会把新令牌的 jti 覆盖回旧值：同一秒内刷新会产出与旧令牌完全相同的字符串，
-                    // 而旧 jti 刚刚被拉黑 ⇒ 新令牌立刻不可用。
-                    claims.forEach((key, value) -> {
-                        if (!key.equals("sub") && !key.equals("iss") 
-                        && !key.equals("exp") && !key.equals("iat")
-                        && !key.equals("nbf") && !key.equals("jti")) {
-                            additionalClaims.put(key, value);
-                        }
-                    });
+                                // 保留原有的自定义声明。
+                                // #694：必须排除 jti —— generateToken 已经生成新的 jti，若把旧 jti 当普通声明再写一遍，
+                                // 会把新令牌的 jti 覆盖回旧值：同一秒内刷新会产出与旧令牌完全相同的字符串，
+                                // 而旧 jti 刚刚被拉黑 ⇒ 新令牌立刻不可用。
+                                // #1294：roles/permissions 同样必须排除 —— 它们以重算值为准，
+                                // 否则旧声明会经 additionalClaims 把 generateToken 写入的新值覆盖回去。
+                                claims.forEach((key, value) -> {
+                                    if (!key.equals("sub") && !key.equals("iss")
+                                            && !key.equals("exp") && !key.equals("iat")
+                                            && !key.equals("nbf") && !key.equals("jti")
+                                            && !key.equals(ROLES_CLAIM) && !key.equals(PERMISSIONS_CLAIM)) {
+                                        additionalClaims.put(key, value);
+                                    }
+                                });
+                                additionalClaims.put(PERMISSIONS_CLAIM, recomputed.permissions());
 
-                    // 将旧令牌加入黑名单，然后签发新令牌
-                    return blacklistToken(token)
-                            .then(Mono.fromCallable(() -> generateToken(subject, roles, additionalClaims)));
+                                // 将旧令牌加入黑名单，然后签发新令牌
+                                return blacklistToken(token)
+                                        .then(Mono.fromCallable(() ->
+                                                generateToken(subject, recomputed.roles(), additionalClaims)));
+                            });
                 })
                 .doOnSuccess(refreshed -> {
                     if (securityMetrics != null) {
