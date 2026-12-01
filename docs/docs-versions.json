@@ -60,10 +60,10 @@
     },
     "docs/en/api-reference/management-api.md": {
       "FilePath": "docs/en/api-reference/management-api.md",
-      "Version": "1.0.12",
-      "LastModified": "2026-11-30T18:33:56.884274",
-      "ContentHash": "96e973704b0b123d",
-      "GitCommit": "64bc55ad",
+      "Version": "1.0.13",
+      "LastModified": "2026-12-01T18:18:53.683456",
+      "ContentHash": "239c966b2cc2aa6f",
+      "GitCommit": "5029b014",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -803,14 +803,13 @@
     },
     "docs/en/monitoring/slow-query-alerts.md": {
       "FilePath": "docs/en/monitoring/slow-query-alerts.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:34.761919",
-      "ContentHash": "baa28764609dca21",
-      "GitCommit": "e75f4909",
-      "Author": "Lincoln",
+      "Version": "1.0.1",
+      "LastModified": "2026-12-01T18:18:54.125318",
+      "ContentHash": "55ef1934e55047dc",
+      "GitCommit": "2dd0844e",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "Dependencies": []
     },
     "docs/en/monitoring/testing.md": {
       "FilePath": "docs/en/monitoring/testing.md",
@@ -1241,10 +1240,10 @@
     },
     "docs/zh/api-reference/management-api.md": {
       "FilePath": "docs/zh/api-reference/management-api.md",
-      "Version": "1.0.12",
-      "LastModified": "2026-11-30T18:33:57.738509",
-      "ContentHash": "72ea2a2f1de28db5",
-      "GitCommit": "64bc55ad",
+      "Version": "1.0.13",
+      "LastModified": "2026-12-01T18:18:54.419114",
+      "ContentHash": "986167ab0649f57a",
+      "GitCommit": "5029b014",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1867,10 +1866,10 @@
     },
     "docs/zh/monitoring/alerts.md": {
       "FilePath": "docs/zh/monitoring/alerts.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-11-29T12:23:44.720008",
-      "ContentHash": "16d4526bc18e2584",
-      "GitCommit": "8875a18a",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-01T18:18:54.818548",
+      "ContentHash": "e4366016e1b60b76",
+      "GitCommit": "2dd0844e",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1989,14 +1988,13 @@
     },
     "docs/zh/monitoring/slow-query-alerts.md": {
       "FilePath": "docs/zh/monitoring/slow-query-alerts.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:40.599832",
-      "ContentHash": "3a428763cf54925f",
-      "GitCommit": "e75f4909",
-      "Author": "Lincoln",
+      "Version": "1.0.1",
+      "LastModified": "2026-12-01T18:18:54.865788",
+      "ContentHash": "c2b2962797a5c001",
+      "GitCommit": "2dd0844e",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "Dependencies": []
     },
     "docs/zh/monitoring/testing.md": {
       "FilePath": "docs/zh/monitoring/testing.md",
@@ -9654,7 +9652,47 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-11-30T19:19:37.063627",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/api-reference/management-api.md",
+      "OldVersion": "1.0.12",
+      "NewVersion": "1.0.13",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-01T18:18:53.683467",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/slow-query-alerts.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-01T18:18:54.125332",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/api-reference/management-api.md",
+      "OldVersion": "1.0.12",
+      "NewVersion": "1.0.13",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-01T18:18:54.419127",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/alerts.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-01T18:18:54.818557",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/slow-query-alerts.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-01T18:18:54.865797",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-11-30T19:19:37.648273"
+  "last_updated": "2026-12-01T18:18:55.144965"
 }
