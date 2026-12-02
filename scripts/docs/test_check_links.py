@@ -126,6 +126,9 @@ def main():
             # 那是给 GitHub Release 用的绝对地址，改相对路径在 Release 页面里不成立。
             "https://github.com/Lincoln-cn/JAiRouter/blob/master/docs/",
             "https://github.com/Lincoln-cn/JAiRouter/blob/master/LICENSE",
+            # 境外 runner 访问腾讯云 CCR 镜像站的偶发超时（PR #1339 首轮红、重跑 success）；
+            # china-optimization.md 里那两行是镜像源配置示例，只能靠登记降级。
+            "https://ccr.ccs.tencentyun.com",
         ):
             assert expected in registry, f"登记表缺少已知抖动源: {expected}（实际: {registry}）"
         assert len(registry) == len(set(registry)), f"登记表不应有重复项: {registry}"

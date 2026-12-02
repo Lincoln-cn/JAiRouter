@@ -43,6 +43,13 @@ TOLERATED_FLAKY_URL_PREFIXES = (
     # issue #934：站点侧对机房出口 IP 直接断开（CI 上稳定复现 socket hang up，
     # 浏览器打开正常，重试 2 次也无效）。链接本身有效，属目标站点侧限制。
     "https://regexr.com/",
+    # 2026-12-02 实测（PR #1339）：`文档质量检查` 首轮红在
+    # docs/{zh,en}/deployment/china-optimization.md:286 的这个地址，
+    # 报 `URL错误: timed out`（已重试 2 次）；同一份文档在本地跑本脚本通过、
+    # 重跑该 job 即 success ⇒ 境外 runner 访问国内镜像站的偶发超时，
+    # 链接本身有效、改文档也无从修复（那两行是给镜像源配置示例用的真实地址）。
+    # 登记成裸地址（不带尾斜杠）：文档里出现的就是裸地址，带斜杠反而匹配不上。
+    "https://ccr.ccs.tencentyun.com",
 )
 
 # 第 2、3 次尝试前的等待（秒）；超出长度的重试沿用最后一个值。
