@@ -296,14 +296,43 @@ public class StreamingRequestProcessor {
         // 可逆脱敏 fail-closed（#1289）：在构造请求前完成请求体脱敏 —— 脱敏失败（默认
         // fail-on-error=true）时与出站同源校验一样以 Mono.error 交给错误链拒绝本次请求，
         // 此时一个字节都不会发往上游；绝不把未脱敏的明文转发给模型。
-        final Object outboundPiiBody;
-        try {
-            outboundPiiBody = piiTokenizedBody(rewriteModelField(request, instanceName), piiScopeId);
-        } catch (org.unreal.modelrouter.common.exception.SanitizationException ex) {
-            logger.error("可逆脱敏失败，拒绝本次流式请求（fail-closed，不向下游转发明文）: instance={}",
-                    instanceName, ex);
-            return Mono.error(ex);
-        }
+        //
+        // issue #1347：请求体脱敏（写 vault）与还原映射预取都是同步 JPA 调用，统一在
+        // boundedElastic 上执行，绝不落在 Netty 事件循环线程上。映射在流开始时（响应流构造
+        // 之前）预取一次，之后每个分片只做内存替换（detokenizeChunk），不再查库。预取失败时
+        // 打 error 日志并把该流的还原标记为不可用 —— 不能按未还原原样输出（那会把 [PII_n]
+        // 占位符漏给客户端），因此检测到流内出现占位符时以 SanitizationException 终止响应
+        // （与 #1289 fail-closed 一致）。
+        final java.util.concurrent.atomic.AtomicReference<java.util.Map<String, String>> piiRestoredEntries =
+                new java.util.concurrent.atomic.AtomicReference<>(java.util.Collections.emptyMap());
+        final java.util.concurrent.atomic.AtomicBoolean piiRestoreAvailable =
+                new java.util.concurrent.atomic.AtomicBoolean(true);
+        final Mono<Object> piiPreparedBody = Mono
+                .fromCallable(() -> {
+                    if (reversiblePiiService == null) {
+                        return java.util.Collections.<String, String>emptyMap();
+                    }
+                    return reversiblePiiService.loadScopeEntries(piiScopeId);
+                })
+                .subscribeOn(Schedulers.boundedElastic())
+                .onErrorResume(ex -> {
+                    logger.error("可逆脱敏映射预取失败，本流还原不可用（出现占位符将 fail-closed 终止）: instance={}",
+                            instanceName, ex);
+                    piiRestoreAvailable.set(false);
+                    return Mono.just(java.util.Collections.<String, String>emptyMap());
+                })
+                .flatMap(entries -> {
+                    piiRestoredEntries.set(entries == null ? java.util.Collections.emptyMap() : entries);
+                    return Mono.fromCallable(() ->
+                            piiTokenizedBody(rewriteModelField(request, instanceName), piiScopeId))
+                            .subscribeOn(Schedulers.boundedElastic())
+                            .doOnError(ex -> {
+                                if (ex instanceof org.unreal.modelrouter.common.exception.SanitizationException) {
+                                    logger.error("可逆脱敏失败，拒绝本次流式请求（fail-closed，不向下游转发明文）: instance={}",
+                                            instanceName, ex);
+                                }
+                            });
+                });
 
         WebClient.RequestBodySpec requestSpec = client.post()
                 .uri(targetUri)
@@ -315,6 +344,9 @@ public class StreamingRequestProcessor {
         if (!hasInstanceAuth && authorization != null && !authorization.isEmpty()) {
             requestSpec = requestSpec.header("Authorization", authorization);
         }
+        // issue #1347：requestSpec 在上方循环中被反复重新赋值（非 effectively-final），
+        // 不能被下方 piiPreparedBody.flatMap 的 lambda 捕获，固定一份 final 引用供 lambda 使用。
+        final WebClient.RequestBodySpec boundRequestSpec = requestSpec;
 
         // 使用 ServerSentEvent 包装每个数据块，确保 SSE 格式正确。
         // v3.2.x (#257 A)：后处理链抽成局部 lambda —— /v1 面需要在**订阅响应体之前**先看下游状态，
@@ -377,7 +409,8 @@ public class StreamingRequestProcessor {
                         }
                     }
                     // 可逆脱敏：先把占位符换回原文，再做适配器变换（占位符本身与目标协议无关）
-                    final String restoredChunk = detokenizeChunk(piiScopeId, guardedChunk);
+                    final String restoredChunk = detokenizeChunk(piiScopeId, guardedChunk,
+                            piiRestoredEntries.get(), piiRestoreAvailable.get());
                     ServerSentEvent<String> sse = transformAndWrapChunk(restoredChunk, transformChunkFn);
                     if (sse == droppedChunk()) {
                         // #1242：适配器判定该上游事件无需下发，整块跳过（计数、缓存、记账都不参与）
@@ -666,7 +699,7 @@ public class StreamingRequestProcessor {
             // 只有拿到 2xx 之后才组装流，body 仍是冷流、逐块照旧。
             // 剩余限制（有意为之）：已收到 2xx 响应头、首块之前 body 中断不重试 ——
             // 此时响应已开始交付给渲染层，重试会导致重复输出，且无法再换实例改写响应头。
-            return requestSpec
+            return piiPreparedBody.flatMap(outboundPiiBody -> boundRequestSpec
                     .bodyValue(outboundPiiBody)
                     .retrieve()
                     .onStatus(HttpStatusCode::isError, clientResponse -> {
@@ -684,13 +717,13 @@ public class StreamingRequestProcessor {
                                 .contentType(MediaType.TEXT_EVENT_STREAM)
                                 .body(trackStream(v1Stream, "v1-chat-completions"));
                         return response;
-                    });
+                    }));
         }
 
         // legacy /api/** 面（与 Anthropic 面之外的其余路径）：保持既有语义 —— 200 + 流，异常在流内终止
         // #1300：与 v1 面同理 —— 响应头阶段错误发生在本 Mono 内（可被 BaseAdapter 重试），
         // 拿到 2xx 之后才组装冷流；剩余限制同 v1 面注释。
-        return requestSpec
+        return piiPreparedBody.flatMap(outboundPiiBody -> boundRequestSpec
                 .bodyValue(outboundPiiBody)
                 .retrieve()
                 .onStatus(HttpStatusCode::is5xxServerError, clientResponse -> {
@@ -711,7 +744,7 @@ public class StreamingRequestProcessor {
                             .contentType(MediaType.TEXT_EVENT_STREAM)
                             .body(trackStream(legacyStream, "chat-completions"));
                     return response;
-                });
+                }));
     }
 
     /**
@@ -1541,11 +1574,42 @@ public class StreamingRequestProcessor {
      * 结果是这一块还原不到 —— 客户端把相邻块拼起来后看到的是完整的 {@code [PII_1]}，
      * 也就是「占位符原样保留」这条既定语义在流式下的表现。</p>
      */
-    String detokenizeChunk(final String scopeId, final String chunk) {
+    /**
+     * 还原单个响应分片（issue #1347）：纯内存字符串替换，不访问数据库。
+     *
+     * <p>占位符映射由流式链路在流开始时（响应流构造之前）预取一次
+     * （{@code ReversiblePiiService#loadScopeEntries}，boundedElastic 上执行），本方法在
+     * 分片变换 lambda 内逐片调用，绝不引入同步 JPA 查询。</p>
+     *
+     * <p>fail-closed（#1289）：映射预取失败（{@code restoreAvailable=false}）时本流无法还原；
+     * 若把含占位符的分片原样输出会把 {@code [PII_n]} 形态漏给客户端，因此检测到占位符即抛
+     * {@link org.unreal.modelrouter.common.exception.SanitizationException} 终止响应。</p>
+     */
+    String detokenizeChunk(final String scopeId, final String chunk,
+                           final java.util.Map<String, String> restoredEntries,
+                           final boolean restoreAvailable) {
         if (reversiblePiiService == null || !reversiblePiiService.enabled() || chunk == null) {
             return chunk;
         }
-        return reversiblePiiService.detokenizeNow(scopeId, chunk);
+        if (!restoreAvailable) {
+            if (hasPiiPlaceholders(chunk)) {
+                throw new org.unreal.modelrouter.common.exception.SanitizationException(
+                        "数据还原不可用，响应被终止",
+                        org.unreal.modelrouter.common.constants.ErrorCode.SANITIZATION_FAILED.code());
+            }
+            return chunk;
+        }
+        if (restoredEntries == null || restoredEntries.isEmpty()) {
+            return chunk;
+        }
+        String result = chunk;
+        for (final java.util.Map.Entry<String, String> entry : restoredEntries.entrySet()) {
+            if (!result.contains(entry.getKey())) {
+                continue;
+            }
+            result = result.replace(entry.getKey(), entry.getValue());
+        }
+        return result;
     }
 
     /**
