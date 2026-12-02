@@ -73,18 +73,17 @@
     },
     "docs/en/api-reference/monitoring-api.md": {
       "FilePath": "docs/en/api-reference/monitoring-api.md",
-      "Version": "1.0.8",
-      "LastModified": "2026-11-18T02:42:14.773242",
-      "ContentHash": "3c7a291c181e9604",
-      "GitCommit": "c594608d",
+      "Version": "1.0.9",
+      "LastModified": "2026-12-02T11:59:46.200248",
+      "ContentHash": "b19ea8f47e0b8546",
+      "GitCommit": "5a7ba9d3",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/api-reference/management-api.md",
         "docs/en/api-reference/openapi-spec.md",
         "docs/en/api-reference/universal-api.md"
-      ],
-      "ReviewedAt": "2026-12-02T00:00:00"
+      ]
     },
     "docs/en/api-reference/openapi-spec.md": {
       "FilePath": "docs/en/api-reference/openapi-spec.md",
@@ -165,10 +164,10 @@
     },
     "docs/en/configuration/index.md": {
       "FilePath": "docs/en/configuration/index.md",
-      "Version": "1.0.9",
-      "LastModified": "2026-11-09T15:02:40.981683",
-      "ContentHash": "a101dea7824bdbef",
-      "GitCommit": "778cd77b",
+      "Version": "1.0.10",
+      "LastModified": "2026-12-02T11:59:46.252401",
+      "ContentHash": "453dc3fb6ddae781",
+      "GitCommit": "5a7ba9d3",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -184,8 +183,7 @@
         "docs/en/configuration/version-management.md",
         "docs/en/deployment/database.md",
         "docs/en/deployment/environment-variables.md"
-      ],
-      "ReviewedAt": "2026-12-02T00:00:00"
+      ]
     },
     "docs/en/configuration/instance-examples.md": {
       "FilePath": "docs/en/configuration/instance-examples.md",
@@ -944,10 +942,10 @@
     },
     "docs/en/security/audit-log-management.md": {
       "FilePath": "docs/en/security/audit-log-management.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-10-30T15:24:48.410062",
-      "ContentHash": "25d822daa5234146",
-      "GitCommit": "51b84ed6",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-02T11:59:46.874046",
+      "ContentHash": "bafbbde6ca012df4",
+      "GitCommit": "5a7ba9d3",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -955,15 +953,14 @@
         "docs/en/security/blacklist-management.md",
         "docs/en/security/data-sanitization.md",
         "docs/en/security/jwt-authentication.md"
-      ],
-      "ReviewedAt": "2026-12-02T00:00:00"
+      ]
     },
     "docs/en/security/blacklist-management.md": {
       "FilePath": "docs/en/security/blacklist-management.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-10-30T15:24:48.422568",
-      "ContentHash": "67417ea1b92d2200",
-      "GitCommit": "51b84ed6",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-02T11:59:46.876416",
+      "ContentHash": "b6103ff92cbf5264",
+      "GitCommit": "5a7ba9d3",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -971,8 +968,7 @@
         "docs/en/security/audit-log-management.md",
         "docs/en/security/jwt-authentication.md",
         "docs/en/security/troubleshooting.md"
-      ],
-      "ReviewedAt": "2026-12-02T00:00:00"
+      ]
     },
     "docs/en/security/data-sanitization.md": {
       "FilePath": "docs/en/security/data-sanitization.md",
@@ -1257,18 +1253,17 @@
     },
     "docs/zh/api-reference/monitoring-api.md": {
       "FilePath": "docs/zh/api-reference/monitoring-api.md",
-      "Version": "1.0.8",
-      "LastModified": "2026-11-18T02:42:15.353655",
-      "ContentHash": "3c7f306d8138eae9",
-      "GitCommit": "c594608d",
+      "Version": "1.0.9",
+      "LastModified": "2026-12-02T11:59:47.082131",
+      "ContentHash": "12e370f0d52d56aa",
+      "GitCommit": "5a7ba9d3",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/api-reference/management-api.md",
         "docs/zh/api-reference/openapi-spec.md",
         "docs/zh/api-reference/universal-api.md"
-      ],
-      "ReviewedAt": "2026-12-02T00:00:00"
+      ]
     },
     "docs/zh/api-reference/openapi-spec.md": {
       "FilePath": "docs/zh/api-reference/openapi-spec.md",
@@ -1349,10 +1344,10 @@
     },
     "docs/zh/configuration/index.md": {
       "FilePath": "docs/zh/configuration/index.md",
-      "Version": "1.0.9",
-      "LastModified": "2026-11-09T15:02:41.689606",
-      "ContentHash": "a057bd22b0779785",
-      "GitCommit": "778cd77b",
+      "Version": "1.0.10",
+      "LastModified": "2026-12-02T11:59:47.136030",
+      "ContentHash": "30e02fc7f40e1e3e",
+      "GitCommit": "5a7ba9d3",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1367,8 +1362,7 @@
         "docs/zh/configuration/version-management.md",
         "docs/zh/deployment/database.md",
         "docs/zh/deployment/environment-variables.md"
-      ],
-      "ReviewedAt": "2026-12-02T00:00:00"
+      ]
     },
     "docs/zh/configuration/instance-examples.md": {
       "FilePath": "docs/zh/configuration/instance-examples.md",
@@ -2134,10 +2128,10 @@
     },
     "docs/zh/security/audit-log-management.md": {
       "FilePath": "docs/zh/security/audit-log-management.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-10-30T15:24:51.680435",
-      "ContentHash": "be20586d557ecf18",
-      "GitCommit": "51b84ed6",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-02T11:59:47.763412",
+      "ContentHash": "0d5aee6c4ceda9c5",
+      "GitCommit": "5a7ba9d3",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2145,25 +2139,22 @@
         "docs/zh/security/blacklist-management.md",
         "docs/zh/security/data-sanitization.md",
         "docs/zh/security/jwt-authentication.md"
-      ],
-      "ReviewedAt": "2026-12-02T00:00:00"
+      ]
     },
     "docs/zh/security/blacklist-management.md": {
       "FilePath": "docs/zh/security/blacklist-management.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-10-30T15:24:51.693055",
-      "ContentHash": "ec03983c2ab45b6f",
-      "GitCommit": "51b84ed6",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-02T11:59:47.765790",
+      "ContentHash": "42d156c719e9c739",
+      "GitCommit": "5a7ba9d3",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/security/api-key-management.md",
         "docs/zh/security/audit-log-management.md",
-        "docs/zh/security/data-sanitization.md",
         "docs/zh/security/jwt-authentication.md",
         "docs/zh/security/troubleshooting.md"
-      ],
-      "ReviewedAt": "2026-12-02T00:00:00"
+      ]
     },
     "docs/zh/security/data-sanitization.md": {
       "FilePath": "docs/zh/security/data-sanitization.md",
@@ -2431,14 +2422,13 @@
     },
     "SECURITY.md": {
       "FilePath": "SECURITY.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-31T10:54:14.619003",
-      "ContentHash": "8fedb6a3944a538e",
-      "GitCommit": "0707f0bc",
+      "Version": "1.0.1",
+      "LastModified": "2026-12-02T11:59:46.180178",
+      "ContentHash": "cac188519da72c75",
+      "GitCommit": "5a7ba9d3",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-12-02T00:00:00"
+      "Dependencies": []
     },
     "docs/en/reference/capabilities.md": {
       "FilePath": "docs/en/reference/capabilities.md",
@@ -9733,7 +9723,79 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-01T18:37:26.949187",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "SECURITY.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-02T11:59:46.180187",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/api-reference/monitoring-api.md",
+      "OldVersion": "1.0.8",
+      "NewVersion": "1.0.9",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-02T11:59:46.200257",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/index.md",
+      "OldVersion": "1.0.9",
+      "NewVersion": "1.0.10",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-02T11:59:46.252411",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/security/audit-log-management.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-02T11:59:46.874055",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/security/blacklist-management.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-02T11:59:46.876421",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/api-reference/monitoring-api.md",
+      "OldVersion": "1.0.8",
+      "NewVersion": "1.0.9",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-02T11:59:47.082141",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/index.md",
+      "OldVersion": "1.0.9",
+      "NewVersion": "1.0.10",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-02T11:59:47.136039",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/security/audit-log-management.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-02T11:59:47.763422",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/security/blacklist-management.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-02T11:59:47.765795",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-02T19:41:44.630300"
+  "last_updated": "2026-12-02T11:59:47.961090"
 }
