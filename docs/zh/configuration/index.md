@@ -21,15 +21,15 @@ src/main/resources/
 ├── config/
 │   ├── common/                        # server / webclient / logging / scheduling / cluster
 │   ├── config-service/core.yml        # 配置服务（动态配置后端）
-│   ├── router/                        # adapter / loadbalancer / ratelimit / circuitbreaker /
-│   │                                  # fallback / services / rules / pools
-│   ├── auth/                          # jwt / api-key / audit / sanitization
+│   ├── router/                        # adapter / loadbalancer / ratelimit / health-check /
+│   │                                  # circuitbreaker / fallback / services / rules / pools / guard
+│   ├── auth/                          # jwt / api-key / audit / sanitization / login-guard
 │   ├── monitor/                       # slow-query-alerts / error-tracking /
 │   │                                  # persistence-monitoring-base
 │   ├── tracing/tracing-base.yml       # 链路追踪
 │   ├── persistence/state-persistence-base.yml   # 状态持久化
 │   ├── base/                          # server-base / model-services-base / monitoring-base
-│   └── security/                      # security-base / persistence-base
+│   └── security/                      # security-base / persistence-base / pii-reversible
 ├── application-dev.yml                # 开发环境
 ├── application-staging.yml            # 预发布环境
 ├── application-prod.yml               # 生产环境
@@ -42,7 +42,7 @@ src/main/resources/
 主配置文件 `application.yml` 通过 `spring.config.import` 机制导入各个模块配置：
 
 ```yaml
-# application.yml —— 以此为准（当前 28 项）
+# application.yml —— 以此为准（当前 32 项）
 spring:
   config:
     import:
@@ -55,15 +55,19 @@ spring:
       - classpath:config/router/adapter.yml
       - classpath:config/router/loadbalancer.yml
       - classpath:config/router/ratelimit.yml
+      - classpath:config/router/health-check.yml
       - classpath:config/router/circuitbreaker.yml
       - classpath:config/router/fallback.yml
       - classpath:config/router/services.yml
       - classpath:config/router/rules.yml
       - classpath:config/router/pools.yml
+      - classpath:config/router/guard.yml
       - classpath:config/auth/jwt.yml
       - classpath:config/auth/api-key.yml
       - classpath:config/auth/audit.yml
       - classpath:config/auth/sanitization.yml
+      - classpath:config/auth/login-guard.yml
+      - classpath:config/security/pii-reversible.yml
       - classpath:config/base/monitoring-base.yml
       - classpath:config/monitor/slow-query-alerts.yml
       - classpath:config/monitor/error-tracking.yml
@@ -294,7 +298,6 @@ JAiRouter 支持多种环境配置文件：
 - **预发布环境**: `application-staging.yml`
 - **生产环境**: `application-prod.yml`
 - **兼容模式**: `application-legacy.yml`
-- **安全示例**: `application-security-example.yml`
 
 环境配置文件只包含与基础配置的差异部分，遵循 Spring Boot 的配置覆盖机制。
 

@@ -1,446 +1,283 @@
-﻿# Security Blacklist Management
+# Security Blacklist Management
 
 <!-- 版本信息 -->
-> **Document Version**: 1.8.0
-> **Last Updated**: 2026-06-10
-> **Git Commit**: 2cba097
+> **Document Version**: 1.9.0
+> **Last Updated**: 2026-12-02
+> **Git Commit**: fe9aa575
 > **Author**: Lincoln
 <!-- /版本信息 -->
 
 ## Overview
 
-JAiRouter's security blacklist feature provides defensive capabilities, allowing administrators to block specific IP addresses, user accounts, or tokens from accessing the system. Blacklist management effectively prevents malicious behavior and unauthorized access.
+JAiRouter's **security blacklist** is a unified ledger of things you want to block: token hashes, IP addresses and device identifiers are recorded in the `security_blacklist` table, together with management endpoints for create, list, detail, remove, statistics and expiry cleanup.
 
-## Features
+It solves "**record the blocked targets in one auditable place**". It does not itself perform enforcement on the request path — read the next section before relying on it.
 
-### Core Features
+## Scope and limits (important)
 
-- **Multiple Blacklist Types**: Support for IP, user, and token blacklists
-- **Expiration Setting**: Configurable expiration times for blacklist entries
-- **Auto Cleanup**: Regular cleanup of expired blacklist entries
-- **Statistics Analysis**: Blacklist statistics and trend analysis
-- **Audit Logging**: All blacklist operations logged for traceability
+| Item | Current state |
+|------|---------------|
+| Blacklist ledger (create/list/detail/remove, stats, expiry marking) | ✅ Implemented — the API on this page |
+| Console page | ✅ Implemented at `/security/blacklist` (permissions `security:blacklist:read` / `security:blacklist:manage`) |
+| **Automatic IP enforcement** | ⚠️ No caller on the request path today: `isIpInBlacklist(...)` exists only as interface and implementation, and no gateway filter invokes it |
+| **Automatic device enforcement** | ⚠️ Same as above — `isDeviceInBlacklist(...)` has no automatic caller |
+| **JWT token enforcement** | ✅ Effective, but through a **different** implementation (see below) |
+| Dedicated metrics | ⚠️ No Micrometer metric is exported today |
 
-### Blacklist Types
+### Two different token blacklists — do not mix them
 
-| Type | Description | Use Case | Verification Point |
-|------|-------------|----------|---------------------|
-| **IP Blacklist** | Block specific IP addresses | Prevent DDoS attacks, malicious crawlers | Request entry |
-| **User Blacklist** | Block specific users | Disable suspicious accounts | JWT validation |
-| **Token Blacklist** | Block specific JWT tokens | Revoke stolen tokens, forced logout | JWT validation |
+- **This page** (`/api/security/blacklist`, table `security_blacklist`, types `TOKEN`/`IP`/`DEVICE`): an administrator-facing ledger. The `TOKEN` type stores a **SHA-256 hash** for matching.
+- **The JWT authentication path** (`jairouter.security.jwt.blacklist-enabled`, Redis + JPA implementations): called by `DefaultJwtTokenValidator` on every token validation. **This** is what actually invalidates a token immediately.
 
-## Quick Start
+To revoke a single JWT token, prefer `/api/auth/jwt/revoke` and friends as described in [JWT authentication](jwt-authentication.md). Recording the token in the `TOKEN` ledger here is bookkeeping only and adds no enforcement layer.
 
-### 1. Access via Admin Console
+**To block an IP at the gateway entrance**: configure it in your reverse proxy or WAF, or wait for the future change that wires the IP ledger into the request path. Do not treat this API as an IP firewall today.
 
-Access the blacklist management console at `/api/security/blacklist/list` to:
+## Blacklist types
 
-- View current blacklist list
-- Add new blacklist entries
-- Edit or remove existing entries
-- View blacklist statistics
+| Type (`blacklistType`) | Description | Target value | Matching | Enforced automatically |
+|------|-------------|--------------|----------|------------------------|
+| `TOKEN` | JWT token | Raw token (a SHA-256 hash is also stored in `target_hash`) | Exact hash match | No (JWT enforcement uses the other implementation) |
+| `IP` | Client IP | IPv4 / IPv6 address string | Exact string match | No (no caller today) |
+| `DEVICE` | Device identifier | Device fingerprint / User-Agent digest, etc. | Exact string match | No (no caller today) |
 
-### 2. API Operations
+> There is no `USER` type, and no CIDR or IP-range matching: `target_value` is matched as an exact string. The schema enforces `check (blacklist_type in ('TOKEN','IP','DEVICE'))`.
 
-#### Add IP Blacklist
+## Data model
+
+Table `security_blacklist` (unique constraint on `(blacklist_type, target_value)`, so the same target cannot be recorded twice under the same type):
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | bigint identity | Primary key |
+| `blacklist_type` | varchar(20) | `TOKEN` / `IP` / `DEVICE` |
+| `target_value` | varchar(255) | Target value (IP, device identifier or raw token) |
+| `target_hash` | varchar(255) | SHA-256 used for fast matching; the raw value is still stored |
+| `user_id` | varchar(255) | Related user |
+| `reason` | varchar(1000) | Why the entry was added |
+| `risk_level` | varchar(20) | `LOW` / `MEDIUM` / `HIGH` / `CRITICAL` |
+| `status` | varchar(20) | `ACTIVE` / `EXPIRED` / `REMOVED` |
+| `source` | varchar(50) | `MANUAL` / `AUTO` / `SYSTEM` |
+| `metadata` | varchar(2000) | Free-form extra data |
+| `added_by` | varchar(255) | Who added it (authenticated principal name, or `system`) |
+| `added_at` / `created_at` / `updated_at` | timestamp | Timestamps |
+| `expires_at` | timestamp, nullable | Expiry; empty means permanent |
+
+Additional semantics:
+
+- **`status` and `expires_at` are separate dimensions.** Expiry only flips `ACTIVE` to `EXPIRED` (the row stays and remains queryable); removal is a real state change (`REMOVED`).
+- **`active` / `expired` / `remainingSeconds` / `permanent`** in responses are computed on read from `status`, `expires_at` and the current time — they are not columns.
+- **Target values are masked in lists and details.** `targetValueMasked` keeps the first 8 characters and masks the rest; gateway logs behave the same way (`maskValue` logs only the first 8 characters).
+
+## Getting started
+
+### 1. From the console
+
+Sign in and open **Security → Blacklist** (route `/security/blacklist`):
+
+- the list supports filtering by type and status with pagination;
+- you can add entries, open details, remove entries and trigger a cleanup run manually;
+- summary cards show the active total and the per-type distribution.
+
+### 2. Through the API
+
+All endpoints live under `/api/security/blacklist` and require console credentials (`X-Jairouter-Token`) or an API key holding the matching permission. Responses use the `RouterResponse` shape: `{"success":true,"message":"…","data":…,"timestamp":"…"}`.
 
 ```bash
-curl -X POST "http://localhost:8080/api/security/blacklist" \
-     -H "X-Jairouter-Token: admin_token" \
-     -H "Content-Type: application/json" \
-     -d '{
-       "type": "IP",
-       "value": "192.168.1.100",
-       "reason": "DDoS attack source",
-       "expiresAt": "2026-05-10T00:00:00Z"
-     }'
+# Add an IP entry
+curl -X POST "http://localhost:8080/api/security/blacklist/add" \
+  -H "X-Jairouter-Token: <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "blacklistType": "IP",
+    "targetValue": "192.168.1.100",
+    "reason": "DDoS source",
+    "riskLevel": "HIGH",
+    "expiresInSeconds": 86400,
+    "source": "MANUAL"
+  }'
 ```
 
-## Blacklist Entry Structure
+## API reference
 
-### Required Fields
-
-| Property | Type | Required | Description |
-|----------|------|----------|-------------|
-| `type` | string | Yes | Blacklist type: IP, USER, TOKEN |
-| `value` | string | Yes | Blacklist value (IP address, username, token) |
-| `reason` | string | Yes | Reason for blacklisting |
-| `expiresAt` | timestamp | No | Expiration time; permanent if not specified |
-| `createdAt` | timestamp | No | Creation time (auto-filled by system) |
-
-### Blacklist Examples
-
-#### Single IP
-
-```json
-{
-  "type": "IP",
-  "value": "192.168.1.100"
-}
-```
-
-#### CIDR Network Segment
-
-```json
-{
-  "type": "IP",
-  "value": "10.0.0.0/8",
-  "reason": "Internal network block"
-}
-```
-
-#### IP Range
-
-```json
-{
-  "type": "IP",
-  "value": "172.16.0.0-172.16.255.255",
-  "reason": "Suspicious IP range"
-}
-```
-
-#### User Blacklist
-
-```json
-{
-  "type": "USER",
-  "value": "malicious_user",
-  "reason": "Malicious activity detected",
-  "expiresAt": "2026-06-01T00:00:00Z"
-}
-```
-
-#### Token Blacklist
-
-```json
-{
-  "type": "TOKEN",
-  "value": "token-uuid-123",
-  "reason": "Token compromised",
-  "expiresAt": "2026-04-01T00:00:00Z"
-}
-```
-
-## API Reference
-
-### Add Blacklist Entry
+### Add an entry
 
 ```http
-POST /api/security/blacklist
+POST /api/security/blacklist/add
 X-Jairouter-Token: {token}
 Content-Type: application/json
 ```
 
-Request Body:
-```json
-{
-  "type": "IP",
-  "value": "192.168.1.100",
-  "reason": "Attack source",
-  "expiresAt": "2026-05-10T00:00:00Z"
-}
-```
+Request body (`AddBlacklistRequest`):
 
-Response:
-```json
-{
-  "success": true,
-  "message": "Blacklist entry added successfully",
-  "data": {
-    "id": "entry-uuid",
-    "type": "IP",
-    "value": "192.168.1.100",
-    "reason": "Attack source",
-    "createdAt": "2026-04-10T10:30:00Z",
-    "expiresAt": "2026-05-10T00:00:00Z"
-  }
-}
-```
+| Field | Type | Required | Notes |
+|-------|------|----------|-------|
+| `blacklistType` | string | yes | `TOKEN` / `IP` / `DEVICE` |
+| `targetValue` | string | yes | Target value |
+| `userId` | string | no | Related user |
+| `reason` | string | no | Why it was added |
+| `riskLevel` | string | no | `LOW` / `MEDIUM` / `HIGH` / `CRITICAL` |
+| `expiresInSeconds` | number | no | **Relative seconds**, not a timestamp; omit for permanent |
+| `source` | string | no | `MANUAL` / `AUTO` / `SYSTEM` |
+| `metadata` | string | no | Free-form extra data |
 
-### Get Blacklist List
+`data` is a `BlacklistEntryDTO`. An invalid type returns `INVALID_PARAM`; a failed write returns `ADD_FAILED`. Following the repository convention, exception details only go to the log and the response carries a generic message.
+
+### List entries
 
 ```http
-GET /api/security/blacklist?type={type}&page={page}&size={size}&status={status}
-X-Jairouter-Token: {token}
+GET /api/security/blacklist/list?type=IP&status=ACTIVE&page=0&size=20
 ```
 
-Query Parameters:
-- `type`: Blacklist type filter (IP/USER/TOKEN)
-- `page`: Page number, default 0
-- `size`: Page size, default 20
-- `status`: Status filter (ACTIVE/EXPIRED)
+| Parameter | Required | Default | Notes |
+|-----------|----------|---------|-------|
+| `type` | no | all | `TOKEN` / `IP` / `DEVICE` (case-insensitive; an invalid value returns `INVALID_TYPE`) |
+| `status` | no | all | `ACTIVE` / `EXPIRED` / `REMOVED` |
+| `page` | no | 0 | Zero-based page index |
+| `size` | no | 20 | Page size |
 
-Response:
+`data` is a Spring Data page object (`content` / `totalElements` / `totalPages` / `size` / `number`):
+
 ```json
 {
   "success": true,
+  "message": "黑名单列表获取成功",
   "data": {
     "content": [
       {
-        "id": "entry-id",
-        "type": "IP",
-        "value": "192.168.1.100",
-        "reason": "Attack source",
-        "createdAt": "2026-04-10T10:30:00Z",
-        "expiresAt": "2026-05-10T00:00:00Z",
-        "status": "ACTIVE"
+        "id": 1,
+        "blacklistType": "IP",
+        "targetValue": "192.168.1.100",
+        "targetValueMasked": "192.168....",
+        "reason": "DDoS source",
+        "riskLevel": "HIGH",
+        "addedBy": "admin",
+        "addedAt": "2026-11-20T10:30:00",
+        "expiresAt": "2026-11-21T10:30:00",
+        "permanent": false,
+        "status": "ACTIVE",
+        "source": "MANUAL",
+        "active": true,
+        "expired": false,
+        "remainingSeconds": 43200
       }
     ],
-    "totalElements": 100,
-    "totalPages": 5,
+    "totalElements": 1,
+    "totalPages": 1,
     "size": 20,
     "number": 0
-  }
+  },
+  "timestamp": "2026-12-02 19:00:00"
 }
 ```
 
-### Get Single Entry
+### Get one entry
 
 ```http
-GET /api/security/blacklist/{entryId}
-X-Jairouter-Token: {token}
+GET /api/security/blacklist/{id}
 ```
 
-### Update Blacklist Entry
+`{id}` is the **numeric primary key** (not a UUID). A missing entry returns `NOT_FOUND`.
+
+### Batch add
 
 ```http
-PUT /api/security/blacklist/{entryId}
-X-Jairouter-Token: {token}
+POST /api/security/blacklist/batch-add
 Content-Type: application/json
 ```
 
-Request Body:
+The body is a **bare array** (not wrapped in `{"entries":[...]}`):
+
 ```json
-{
-  "reason": "Updated reason",
-  "expiresAt": "2026-06-10T00:00:00Z"
-}
+[
+  {"blacklistType": "IP", "targetValue": "192.168.1.100", "reason": "attack source"},
+  {"blacklistType": "IP", "targetValue": "192.168.1.101", "reason": "attack source"},
+  {"blacklistType": "DEVICE", "targetValue": "fp-abc123", "reason": "unusual device"}
+]
 ```
 
-### Delete Blacklist Entry
+`data` is the **number of entries added** (`Integer`), not a per-row result; failures are only written to the log:
+
+```json
+{"success": true, "message": "批量添加完成，成功数量: 2", "data": 2}
+```
+
+### Remove an entry
 
 ```http
-DELETE /api/security/blacklist/{entryId}
-X-Jairouter-Token: {token}
+DELETE /api/security/blacklist/{id}
 ```
 
-### Batch Add Blacklist
+`data` is `true`; a missing entry returns `NOT_FOUND`. Removal is a **status change** (`status` becomes `REMOVED`), not a physical delete.
+
+### Check membership
 
 ```http
-POST /api/security/blacklist/batch
-X-Jairouter-Token: {token}
-Content-Type: application/json
+GET /api/security/blacklist/check?type=IP&value=192.168.1.100
 ```
 
-Request Body:
-```json
-{
-  "entries": [
-    {"type": "IP", "value": "192.168.1.100", "reason": "Attack source"},
-    {"type": "IP", "value": "192.168.1.101", "reason": "Attack source"},
-    {"type": "USER", "value": "malicious_user", "reason": "Malicious activity"}
-  ]
-}
-```
+Both `type` and `value` are required and `data` is a boolean. This is a **read-only lookup** and does not affect enforcement.
 
-Response:
-```json
-{
-  "success": true,
-  "data": {
-    "totalEntries": 3,
-    "addedCount": 2,
-    "skippedCount": 1,
-    "errors": []
-  }
-}
-```
-
-### Get Blacklist Statistics
+### Statistics
 
 ```http
 GET /api/security/blacklist/stats
-X-Jairouter-Token: {token}
 ```
 
-Response:
-```json
-{
-  "success": true,
-  "data": {
-    "totalEntries": 150,
-    "activeEntries": 120,
-    "expiredEntries": 30,
-    "byType": {
-      "IP": 80,
-      "USER": 30,
-      "TOKEN": 40
-    },
-    "recentlyBlocked": 15,
-    "recentlyExpired": 5,
-    "topReasons": [
-      {"reason": "Attack source", "count": 50},
-      {"reason": "Malicious activity", "count": 30},
-      {"reason": "Token compromise", "count": 20}
-    ]
-  }
-}
-```
+`data` is a `BlacklistStatsDTO`:
 
-### Cleanup Expired Entries
+| Field | Notes |
+|-------|-------|
+| `totalActive` | Total active entries |
+| `typeCounts` | Per-type counts (`{"IP":80,"TOKEN":40,"DEVICE":30}`) |
+| `tokenCount` / `ipCount` / `deviceCount` | Entry counts per type |
+| `highRiskCount` / `criticalRiskCount` | High / critical risk entry counts |
+| `lastAddedAt` / `lastExpiredAt` / `lastCleanupAt` | Last add, last expiry marking, last effective cleanup |
+
+### Manual cleanup
 
 ```http
 POST /api/security/blacklist/cleanup
-X-Jairouter-Token: {token}
 ```
 
-Response:
-```json
-{
-  "success": true,
-  "data": {
-    "cleanedCount": 30,
-    "cleanedAt": "2026-04-10T10:30:00Z"
-  }
-}
-```
+`data` is the number of entries handled by this run (`marked as expired + physically deleted`).
 
-## Validation Mechanism
+## Expiry and cleanup
 
-### IP Blacklist Validation
+### Scheduled task
 
-For each request entering the system:
+`SecurityBlacklistServiceImpl.cleanupExpiredEntries()` is annotated `@Scheduled(fixedRate = 300000)`, so it runs **every 5 minutes**, in two steps:
 
-1. Extract client IP (handling proxy scenarios)
-2. Check if IP is in blacklist
-3. Support matching for single IP, CIDR network, and IP range
-4. If matched, return 403 Forbidden
+1. **Mark**: every row with `status = ACTIVE` and `expires_at < now` becomes `EXPIRED`;
+2. **Delete**: physically delete rows with `status = EXPIRED` whose `expires_at` is older than **7 days** (kept for a week for after-the-fact tracing).
 
-### User Blacklist Validation
+The return value is the sum of both steps.
 
-When validating JWT tokens:
+### Nothing is configurable
 
-1. Parse username from token
-2. Check if user is in blacklist
-3. If matched, return 401 Unauthorized
+The interval and the retention window are **code constants** today. There are **no** `cleanup.*` or `alerts.*` keys under `jairouter.security.blacklist.*` — writing them into YAML does not fail, but it also does not take effect. Likewise, no dedicated metric or alert is exported; observe the data through the `security_blacklist` table or the `/stats` endpoint.
 
-### Token Blacklist Validation
+### Multiple replicas
 
-When validating JWT tokens:
+Cleanup is **scheduled independently per replica**, with no cross-replica lock:
 
-1. Extract token ID (jti claim)
-2. Check if token ID is in blacklist
-3. If matched, return 401 Unauthorized
-
-## Auto Cleanup
-
-Expired blacklist entries are automatically cleaned up.
-
-### Cleanup Configuration
-
-```yaml
-jairouter:
-  security:
-    blacklist:
-      cleanup:
-        enabled: true
-        schedule: "0 0 3 * * ?"  # Daily at 3 AM
-        retention-days: 30        # Retain expired entries for audit
-```
-
-### Cleanup Behavior
-
-- Expired entries where `expiresAt` time has passed are removed
-- Optionally retain expired entries for historical analysis
-- Batch processing to avoid large single operations
-
-## Monitoring and Alerts
-
-### Monitoring Metrics
-
-- `jairouter_security_blacklist_total`: Total blacklist entries
-- `jairouter_security_blacklist_active`: Active blacklist entries
-- `jairouter_security_blacklist_blocked_requests`: Blocked requests by blacklist
-- `jairouter_security_blacklist_by_type`: Entry count by type
-
-### Alert Configuration
-
-```yaml
-jairouter:
-  security:
-    alerts:
-      blacklist:
-        enabled: true
-        # Alert when too many blacklist entries
-        max-entries-threshold: 100
-        # Alert for sudden increase in requests from same IP
-        ip-request-rate-threshold: 1000
-```
-
-## Best Practices
-
-### 1. Set Appropriate Expiration Times
-
-- **Temporary blocks**: Set short expiration (hours to days)
-- **Permanent blocks**: Set longer expiration or no expiration
-- **Regular review**: Periodically review and remove unnecessary entries
-
-### 2. Use Batch Operations
-
-- Use batch API for large numbers of entries
-- Periodically export blacklist for backup
-- Use CIDR networks for IP ranges
-
-### 3. Integrate with Other Security Features
-
-- Combine with rate limiting to prevent brute force attacks
-- Use with JWT blacklist for token management
-- Enable audit logging for traceability
-
-### 4. Document Blacklist Reasons
-
-- Always add a reason when adding blacklist entries
-- Facilitates future review and appeals
-- Generate audit reports with blacklist history
+- `lastCleanupAt` in the statistics reflects **this replica's** last run that actually marked something, so values may differ between replicas;
+- concurrent cleanup is idempotent (both steps are conditional) and will not corrupt data, though it may run redundantly.
 
 ## Troubleshooting
 
-### Common Issues
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| A listed IP is still allowed through | IP / DEVICE dimensions have **no caller on the request path**; the ledger is not a firewall | Block it in the reverse proxy / WAF, or wait until that dimension is wired into the request path |
+| A revoked token still works | Revocation uses the JWT authentication blacklist, not the `TOKEN` ledger | Use `/api/auth/jwt/revoke`; make sure `jairouter.security.jwt.blacklist-enabled` is `true`, and share the blacklist store (Redis) across replicas |
+| `400 INVALID_TYPE` | `type` was set to a type that does not exist, such as `USER` | Use only `TOKEN` / `IP` / `DEVICE` |
+| Adding the same target fails | The unique constraint on `(blacklist_type, target_value)` applies | Remove the original entry or use a different target value |
+| `expiresAt` did not expire as expected | The add endpoint accepts `expiresInSeconds` (relative seconds), not an `expiresAt` timestamp | Convert to seconds, or correct it in the console afterwards |
+| Only part of a batch was added | The response is just the success count; failure reasons only go to the log | Look for `批量添加黑名单失败: type=…` in the warn log |
 
-#### 1. IP Blacklist Not Working
+## Related documentation
 
-**Possible Causes**:
-- IP extraction incorrect in proxy environment
-- CIDR format incorrect
-
-**Solution**:
-1. Check `X-Forwarded-For` or `X-Real-IP` header configuration
-2. Verify IP format is correct
-
-#### 2. Blacklist Entry Cannot Be Added
-
-**Possible Causes**:
-- Duplicate entry already exists
-- Blacklist not synced to validation service
-
-**Solution**:
-1. Check if entry already exists
-2. Clear cache if needed
-
-#### 3. Too Many Blacklist Entries
-
-**Possible Causes**:
-- Automated attacks generating many entries
-- No expiration time set
-
-**Solution**:
-1. Run auto cleanup
-2. Set appropriate expiration
-3. Use CIDR networks instead of individual IPs
-
-## Related Documentation
-
-- [API Key Management Guide](api-key-management.md)
-- [JWT Authentication Configuration](jwt-authentication.md)
-- [Security Troubleshooting Guide](troubleshooting.md)
-- [Audit Log Management](audit-log-management.md)
+- [API key management](api-key-management.md)
+- [JWT authentication](jwt-authentication.md)
+- [Security troubleshooting](troubleshooting.md)
+- [Audit log management](audit-log-management.md)

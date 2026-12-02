@@ -306,11 +306,11 @@ GET /actuator/info
 {
   "app": {
     "name": "JAiRouter",
-    "version": "3.2.2",
+    "version": "3.9.2",
     "description": "AI Model Service Router and Load Balancer"
   },
   "build": {
-    "version": "3.2.2",
+    "version": "3.9.2",
     "artifact": "model-router",
     "name": "model-router",
     "group": "org.unreal",
@@ -332,7 +332,7 @@ GET /actuator/info
 
 > ⚠️ The `build` / `git` sections require the `build-info` goal in `pom.xml` (not configured
 > today), so the default `/actuator/info` does not return them; the output above is
-> illustrative. The current project version is 3.2.2.
+> illustrative. The current project version is 3.9.2.
 
 ### Environment Information
 
@@ -517,7 +517,7 @@ Get cache statistics:
 GET /api/monitoring/cache/stats
 ```
 
-> **Note**: These are the custom monitoring endpoints JAiRouter (currently 3.2.2) actually
+> **Note**: These are the custom monitoring endpoints JAiRouter (currently 3.9.2) actually
 > provides; each maps to `MonitoringController.java:65,226,240,268,309,390,426`. See the
 > [Management API](management-api.md) for more endpoints.
 

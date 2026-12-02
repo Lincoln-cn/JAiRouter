@@ -5,7 +5,7 @@ every model call, so security reports are taken seriously.
 
 ## Supported versions
 
-Security fixes land on the latest release line (currently **3.5.x**) and on `master`.
+Security fixes land on the latest release line (currently **3.9.x**) and on `master`.
 Older minor versions are not patched — upgrade to the latest release to receive fixes.
 
 ## Reporting a vulnerability
@@ -63,7 +63,9 @@ Before exposing a deployment to untrusted clients:
 
 1. Set `JWT_SECRET` and `INITIAL_ADMIN_PASSWORD` to strong random values — production profiles
    refuse to start otherwise.
-2. Change the administrator password after the first start; the initial password is printed once.
+2. Change the administrator password in the console after the first start. `INITIAL_ADMIN_PASSWORD`
+   is only consumed while the account table is empty, so changing the variable later does not
+   update an existing account.
 3. Put the gateway behind TLS and keep `/actuator/**` restricted to the operations network.
 4. Configure `trusted-proxies` when running behind a reverse proxy, so client IP based rate
    limiting cannot be influenced by forged forwarding headers.

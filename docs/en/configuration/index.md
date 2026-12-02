@@ -21,15 +21,15 @@ src/main/resources/
 ├── config/
 │   ├── common/                        # server / webclient / logging / scheduling / cluster
 │   ├── config-service/core.yml        # Config service (dynamic-config backend)
-│   ├── router/                        # adapter / loadbalancer / ratelimit / circuitbreaker /
-│   │                                  # fallback / services / rules / pools
-│   ├── auth/                          # jwt / api-key / audit / sanitization
+│   ├── router/                        # adapter / loadbalancer / ratelimit / health-check /
+│   │                                  # circuitbreaker / fallback / services / rules / pools / guard
+│   ├── auth/                          # jwt / api-key / audit / sanitization / login-guard
 │   ├── monitor/                       # slow-query-alerts / error-tracking /
 │   │                                  # persistence-monitoring-base
 │   ├── tracing/tracing-base.yml       # Tracing
 │   ├── persistence/state-persistence-base.yml   # State persistence
 │   ├── base/                          # server-base / model-services-base / monitoring-base
-│   └── security/                      # security-base / persistence-base
+│   └── security/                      # security-base / persistence-base / pii-reversible
 ├── application-dev.yml                # Development profile
 ├── application-staging.yml            # Staging profile
 ├── application-prod.yml               # Production profile
@@ -42,7 +42,7 @@ src/main/resources/
 The main configuration file `application.yml` imports various module configurations through the `spring.config.import` mechanism:
 
 ```yaml
-# application.yml — the authoritative list (28 entries)
+# application.yml — the authoritative list (32 entries)
 spring:
   config:
     import:
@@ -55,15 +55,19 @@ spring:
       - classpath:config/router/adapter.yml
       - classpath:config/router/loadbalancer.yml
       - classpath:config/router/ratelimit.yml
+      - classpath:config/router/health-check.yml
       - classpath:config/router/circuitbreaker.yml
       - classpath:config/router/fallback.yml
       - classpath:config/router/services.yml
       - classpath:config/router/rules.yml
       - classpath:config/router/pools.yml
+      - classpath:config/router/guard.yml
       - classpath:config/auth/jwt.yml
       - classpath:config/auth/api-key.yml
       - classpath:config/auth/audit.yml
       - classpath:config/auth/sanitization.yml
+      - classpath:config/auth/login-guard.yml
+      - classpath:config/security/pii-reversible.yml
       - classpath:config/base/monitoring-base.yml
       - classpath:config/monitor/slow-query-alerts.yml
       - classpath:config/monitor/error-tracking.yml
@@ -297,7 +301,6 @@ JAiRouter supports multiple environment configuration files:
 - **Staging Environment**: `application-staging.yml`
 - **Production Environment**: `application-prod.yml`
 - **Compatibility Mode**: `application-legacy.yml`
-- **Security Example**: `application-security-example.yml`
 
 Environment configuration files only contain the differences from the base configuration, following Spring Boot's configuration override mechanism.
 
