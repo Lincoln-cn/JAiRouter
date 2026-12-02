@@ -22,6 +22,7 @@ import reactor.core.scheduler.Schedulers;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -510,6 +511,11 @@ public class ExtendedSecurityAuditServiceImpl implements ExtendedSecurityAuditSe
     @Override
     public Mono<Long> cleanupExpiredLogs(final int retentionDays) {
         return reportGenerator.cleanupExpiredLogs(retentionDays);
+    }
+
+    @Override
+    public Mono<Long> cleanupExpiredLogs(final int retentionDays, final Collection<RiskLevel> riskLevels) {
+        return reportGenerator.cleanupExpiredLogs(retentionDays, riskLevels);
     }
 
     @Override

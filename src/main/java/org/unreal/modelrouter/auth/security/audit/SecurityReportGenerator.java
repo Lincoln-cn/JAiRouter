@@ -17,6 +17,7 @@ import reactor.core.scheduler.Schedulers;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -175,14 +176,21 @@ public class SecurityReportGenerator {
 
     @Transactional
     public Mono<Long> cleanupExpiredLogs(final int retentionDays) {
+        // 旧签名语义固定为「仅 LOW + MEDIUM」，供紧急清理与既有调用方使用
+        return cleanupExpiredLogs(retentionDays, List.of(RiskLevel.LOW, RiskLevel.MEDIUM));
+    }
+
+    @Transactional
+    public Mono<Long> cleanupExpiredLogs(final int retentionDays, final Collection<RiskLevel> riskLevels) {
         return Mono.fromCallable(() -> {
             LocalDateTime cutoffTime = LocalDateTime.now().minusDays(retentionDays);
-            // 只删除低风险和中风险的过期日志，保留高风险和严重风险的日志
+            // 只删除 riskLevels 指定风险等级的过期日志，其余风险等级保留
             int deletedCount = auditRepository.deleteLowRiskEventsBefore(
                     cutoffTime,
-                    Arrays.asList(RiskLevel.LOW, RiskLevel.MEDIUM)
+                    List.copyOf(riskLevels)
             );
-            log.info("清理过期审计日志完成: deletedCount={}, retentionDays={}", deletedCount, retentionDays);
+            log.info("清理过期审计日志完成: deletedCount={}, retentionDays={}, riskLevels={}",
+                    deletedCount, retentionDays, riskLevels);
             return (long) deletedCount;
         })
         .subscribeOn(Schedulers.boundedElastic());

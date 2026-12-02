@@ -2,10 +2,12 @@ package org.unreal.modelrouter.auth.security.audit;
 
 import org.unreal.modelrouter.auth.security.model.SecurityAuditEvent;
 import org.unreal.modelrouter.common.dto.AuditEventType;
+import org.unreal.modelrouter.persistence.jpa.entity.SecurityAuditEventEntity.RiskLevel;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -65,11 +67,27 @@ public interface SecurityAuditService {
     Mono<Map<String, Object>> getSecurityStatistics(LocalDateTime startTime, LocalDateTime endTime);
     
     /**
-     * 清理过期的审计日志
+     * 清理过期的审计日志（仅 LOW + MEDIUM 风险等级）。
+     *
+     * <p>语义固定为「只删除 LOW 与 MEDIUM」，供紧急清理与既有调用方使用；
+     * 内部委托 {@link #cleanupExpiredLogs(int, Collection)}。</p>
+     *
      * @param retentionDays 保留天数
      * @return 清理的记录数
      */
     Mono<Long> cleanupExpiredLogs(int retentionDays);
+
+    /**
+     * 清理指定风险等级的过期审计日志。
+     *
+     * <p>只删除风险等级落在 {@code riskLevels} 内、且早于保留期的事件；
+     * 不在集合内的风险等级一律保留。</p>
+     *
+     * @param retentionDays 保留天数
+     * @param riskLevels 允许删除的风险等级集合（单元素集合即「只删该等级」）
+     * @return 清理的记录数
+     */
+    Mono<Long> cleanupExpiredLogs(final int retentionDays, final Collection<RiskLevel> riskLevels);
     
     /**
      * 检查是否需要触发告警
