@@ -1,5 +1,7 @@
 package org.unreal.modelrouter.auth.security.service.impl;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -21,6 +23,7 @@ import org.unreal.modelrouter.auth.security.service.SecurityBlacklistService;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
@@ -48,6 +51,20 @@ public class SecurityBlacklistServiceImpl implements SecurityBlacklistService {
     private final java.util.concurrent.atomic.AtomicReference<LocalDateTime> lastEffectiveCleanupAt =
             new java.util.concurrent.atomic.AtomicReference<>();
 
+    /**
+     * IP 黑名单判定的本地缓存（issue #1342 性能要求：拦截判定在请求链路上，不能每请求查库）。
+     *
+     * <p>{@code expireAfterWrite} 60 秒 + {@code maximumSize} 10000。名单写入/删除时由
+     * {@link #invalidateIpCache} 主动失效对应 IP（保证新增/删除立即生效，不等 TTL）；
+     * {@link #cleanupExpiredEntries()} 标记过期条目时全量失效（过期清理会把
+     * 「在名单中」变为「不在名单中」）。只缓存 IP 维度：DEVICE 维度仅记录、不参与拦截，
+     * 没有请求链路调用方，无需缓存。</p>
+     */
+    private final Cache<String, Boolean> ipBlacklistCache = Caffeine.newBuilder()
+            .expireAfterWrite(Duration.ofSeconds(60))
+            .maximumSize(10_000)
+            .build();
+
     @Override
     @Transactional
     public BlacklistEntryDTO addToBlacklist(final AddBlacklistRequest request, final String addedBy) {
@@ -74,6 +91,8 @@ public class SecurityBlacklistServiceImpl implements SecurityBlacklistService {
                 repository.save(entity);
                 log.info("黑名单条目已重新激活: id={}", entity.getId());
             }
+            // issue #1342：名单写入后立即失效对应 IP 的缓存，保证拦截判定不等 TTL
+            invalidateIpCache(type, request.getTargetValue());
             return convertToDTO(entity);
         }
 
@@ -97,6 +116,8 @@ public class SecurityBlacklistServiceImpl implements SecurityBlacklistService {
         SecurityBlacklistEntity saved = repository.save(entity);
         log.info("黑名单条目创建成功: id={}, type={}", saved.getId(), type);
 
+        // issue #1342：名单写入后立即失效对应 IP 的缓存，保证拦截判定不等 TTL
+        invalidateIpCache(type, request.getTargetValue());
         return convertToDTO(saved);
     }
 
@@ -115,6 +136,9 @@ public class SecurityBlacklistServiceImpl implements SecurityBlacklistService {
         blacklist.setStatus(BlacklistStatus.REMOVED);
         blacklist.setUpdatedAt(LocalDateTime.now());
         repository.save(blacklist);
+
+        // issue #1342：名单删除后立即失效对应 IP 的缓存，保证拦截判定不等 TTL
+        invalidateIpCache(blacklist.getBlacklistType(), blacklist.getTargetValue());
 
         log.info("黑名单条目已移除: id={}", id);
         return true;
@@ -152,7 +176,10 @@ public class SecurityBlacklistServiceImpl implements SecurityBlacklistService {
         if (ipAddress == null) {
             return false;
         }
-        return isInBlacklist(BlacklistType.IP, ipAddress);
+        // issue #1342：拦截判定走本地缓存（负值同样缓存），miss 时才查库；
+        // 写入/删除名单时主动失效对应 IP，见 invalidateIpCache
+        return Boolean.TRUE.equals(
+                ipBlacklistCache.get(ipAddress, ip -> isInBlacklist(BlacklistType.IP, ip)));
     }
 
     @Override
@@ -257,6 +284,9 @@ public class SecurityBlacklistServiceImpl implements SecurityBlacklistService {
         int deleted = repository.cleanupExpired(BlacklistStatus.EXPIRED, LocalDateTime.now().minusDays(7));
         log.info("删除过期条目数量: {}", deleted);
 
+        // issue #1342：过期清理会把「在名单中」变为「不在名单中」，全量失效 IP 判定缓存
+        ipBlacklistCache.invalidateAll();
+
         return marked + deleted;
     }
 
@@ -275,6 +305,18 @@ public class SecurityBlacklistServiceImpl implements SecurityBlacklistService {
         }
         log.info("批量添加黑名单完成: 成功数量={}", count);
         return count;
+    }
+
+    /**
+     * 名单写入/删除后主动失效对应 IP 的判定缓存（issue #1342）。
+     *
+     * <p>只处理 IP 维度：只有 IP 维度有请求链路缓存（{@link #isIpInBlacklist}），
+     * DEVICE 维度仅记录、不参与拦截，TOKEN 维度走 {@code JwtBlacklistService} 另一套机制。</p>
+     */
+    private void invalidateIpCache(final BlacklistType type, final String targetValue) {
+        if (type == BlacklistType.IP && targetValue != null) {
+            ipBlacklistCache.invalidate(targetValue);
+        }
     }
 
     private String generateHash(final String value) {

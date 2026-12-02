@@ -9,7 +9,9 @@ import org.springframework.security.authentication.ReactiveAuthenticationManager
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.security.web.server.authentication.ServerAuthenticationConverter;
+import org.unreal.modelrouter.auth.security.audit.SecurityAuditService;
 import org.unreal.modelrouter.auth.security.service.ApiKeyService;
+import org.unreal.modelrouter.auth.security.service.SecurityBlacklistService;
 import org.springframework.test.context.TestPropertySource;
 import org.unreal.modelrouter.auth.security.authentication.JwtTokenValidator;
 import org.unreal.modelrouter.auth.security.config.properties.SecurityProperties;
@@ -43,6 +45,12 @@ class SecurityConfigurationTest {
     @Mock
     private ApplicationContext applicationContext;
 
+    @Mock
+    private SecurityBlacklistService securityBlacklistService;
+
+    @Mock
+    private SecurityAuditService securityAuditService;
+
     @Test
     void testReactiveAuthenticationManagerCreation() {
         // Given
@@ -73,7 +81,7 @@ class SecurityConfigurationTest {
 
         // When
         SecurityWebFilterChain filterChain = securityConfiguration.securityWebFilterChain(
-                http, authManager, authConverter
+                http, authManager, authConverter, securityBlacklistService, securityAuditService
         );
 
         // Then

@@ -25,11 +25,14 @@ import org.springframework.web.cors.reactive.CorsConfigurationSource;
 import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 import org.unreal.modelrouter.common.exceptionhandler.ReactiveGlobalExceptionHandler;
 import org.unreal.modelrouter.auth.filter.DefaultAuthenticationConverter;
+import org.unreal.modelrouter.auth.filter.IpBlacklistEnforcementFilter;
 import org.unreal.modelrouter.auth.filter.SpringSecurityAuthenticationFilter;
+import org.unreal.modelrouter.auth.security.audit.SecurityAuditService;
 import org.unreal.modelrouter.auth.security.authentication.JwtTokenValidator;
 import org.unreal.modelrouter.auth.security.config.properties.SecurityProperties;
 import org.unreal.modelrouter.auth.security.permission.PermissionAuthorizationManager;
 import org.unreal.modelrouter.auth.security.service.ApiKeyService;
+import org.unreal.modelrouter.auth.security.service.SecurityBlacklistService;
 import org.unreal.modelrouter.monitor.tracing.config.TracingSecurityConfiguration;
 
 import java.util.Arrays;
@@ -86,7 +89,9 @@ public class SecurityConfiguration {
     public SecurityWebFilterChain securityWebFilterChain(
             final ServerHttpSecurity http,
             final ReactiveAuthenticationManager authenticationManager,
-            final ServerAuthenticationConverter serverAuthenticationConverter) {
+            final ServerAuthenticationConverter serverAuthenticationConverter,
+            final SecurityBlacklistService securityBlacklistService,
+            final SecurityAuditService securityAuditService) {
 
         log.info("配置Spring Security WebFlux过滤器链");
 
@@ -213,6 +218,13 @@ public class SecurityConfiguration {
         // 自动发现并添加一次，addFilterBefore 又添加一次，导致认证过滤器执行多次、请求体被多次消费。
         return customizedHttp
                 .addFilterBefore(securityFilter, SecurityWebFiltersOrder.AUTHENTICATION)
+                // issue #1342：IP 黑名单拦截（开关默认关闭），挂在 AUTHORIZATION 之后 =
+                // 认证成功、授权通过之后、进入路由之前。开关关闭时该过滤器不做任何判定、不查库，
+                // 行为与历史版本完全一致；开启后来源 IP 命中 IP 名单才 403 + 审计。
+                // DEVICE 维度仅记录、不参与拦截（设备标识可伪造），见 SecurityBlacklistService javadoc。
+                .addFilterAfter(new IpBlacklistEnforcementFilter(
+                                securityProperties, securityBlacklistService, securityAuditService),
+                        SecurityWebFiltersOrder.AUTHORIZATION)
                 .build();
     }
 
