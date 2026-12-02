@@ -1,5 +1,6 @@
 package org.unreal.modelrouter.router.cache;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.Counter;
@@ -302,7 +303,7 @@ public class SemanticCacheService {
             final StringBuilder canonical = new StringBuilder();
             fields.forEach((key, value) -> canonical.append(key).append('\t').append(value).append('\n'));
             return digest64(canonical.toString());
-        } catch (Exception ex) {
+        } catch (JsonProcessingException | RuntimeException ex) {
             // 不是合法 JSON：与纯文本同等对待，交由 SimHash 单独判定
             return 0L;
         }
