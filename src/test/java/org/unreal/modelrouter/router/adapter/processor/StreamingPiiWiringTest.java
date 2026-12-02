@@ -74,14 +74,14 @@ class StreamingPiiWiringTest {
     }
 
     @Test
-    @DisplayName("响应块被换回原文")
+    @DisplayName("响应块被换回原文（issue #1347：基于预取映射的内存替换，不再逐片查库）")
     void chunkIsDetokenized() {
         when(piiService.enabled()).thenReturn(true);
-        when(piiService.detokenizeNow(eq("scope-1"), anyString()))
-                .thenAnswer(invocation -> ((String) invocation.getArgument(1)).replace("[PII_1]", "13812345678"));
 
         final String chunk = "data: {\"choices\":[{\"delta\":{\"content\":\"call [PII_1]\"}}]}";
-        assertThat(processor.detokenizeChunk("scope-1", chunk)).contains("13812345678").doesNotContain("[PII_1]");
+        final java.util.Map<String, String> entries = java.util.Map.of("[PII_1]", "13812345678");
+        assertThat(processor.detokenizeChunk("scope-1", chunk, entries, true))
+                .contains("13812345678").doesNotContain("[PII_1]");
     }
 
     @Test
@@ -89,7 +89,8 @@ class StreamingPiiWiringTest {
     void disabledLeavesChunkUntouched() {
         when(piiService.enabled()).thenReturn(false);
         final String chunk = "data: {\"choices\":[]}";
-        assertThat(processor.detokenizeChunk("scope-1", chunk)).isSameAs(chunk);
+        assertThat(processor.detokenizeChunk("scope-1", chunk, java.util.Map.of("[PII_1]", "13812345678"), true))
+                .isSameAs(chunk);
     }
 
 }

@@ -383,39 +383,43 @@ public class NonStreamingRequestProcessor {
             final boolean ruleSkipsCache) {
         final String piiScopeId = java.util.UUID.randomUUID().toString();
 
-        // 支持multipart请求（如STT）
-        BodyInserter<?, ? super ClientHttpRequest> requestBody;
-        if (multipartHandler != null && multipartHandler.isMultipartRequest(transformedRequest)) {
-            requestBody = multipartHandler.createRequestBody(transformedRequest);
-            logger.debug("使用multipart请求体处理STT请求");
-        } else {
-            // 可逆脱敏（#987）：启用时把 PII 换成占位符再发往上游
-            Object outboundBody = transformedRequest;
-            if (reversiblePiiService != null && reversiblePiiService.enabled()) {
-                try {
-                    final String piiJson = objectMapper.writeValueAsString(transformedRequest);
-                    final String piiTokenized = reversiblePiiService.tokenizeNow(piiScopeId, piiJson);
-                    if (piiTokenized != null) {
-                        outboundBody = piiTokenized;
+        // 支持multipart请求（如STT）；可逆脱敏（#987）的 tokenizeNow 内部有同步 JPA 写。
+        // issue #1347：请求体构建（含 tokenizeNow 写 vault）挪到 boundedElastic 上执行，
+        // 不让同步数据库调用落在 Netty 事件循环线程上；fail-closed（#1289）语义不变 ——
+        // 脱敏失败（默认 fail-on-error=true）时抛 SanitizationException、以错误信号拒绝本次请求，
+        // 绝不把未脱敏的明文发给上游。
+        final Mono<BodyInserter<?, ? super ClientHttpRequest>> requestBodyMono = Mono.defer(() ->
+                Mono.<BodyInserter<?, ? super ClientHttpRequest>>fromCallable(() -> {
+                    if (multipartHandler != null && multipartHandler.isMultipartRequest(transformedRequest)) {
+                        logger.debug("使用multipart请求体处理STT请求");
+                        return multipartHandler.createRequestBody(transformedRequest);
                     }
-                } catch (RuntimeException e) {
-                    if (reversiblePiiService.failOnError()) {
-                        // #1289 fail-closed：脱敏是安全边界 —— 失败即拒绝本次请求，
-                        // 绝不把未脱敏的明文发给上游。错误体由中央处理器渲染为固定文案，
-                        // 不含异常细节与 PII（见 ReactiveGlobalExceptionHandler 的脱敏分支）。
-                        logger.error("可逆脱敏失败，拒绝本次请求（fail-closed，不向下游转发明文）", e);
-                        return Mono.error(new org.unreal.modelrouter.common.exception.SanitizationException(
-                                "数据脱敏不可用，请求被拒绝", e,
-                                org.unreal.modelrouter.common.constants.ErrorCode.SANITIZATION_FAILED.code()));
+                    Object outboundBody = transformedRequest;
+                    if (reversiblePiiService != null && reversiblePiiService.enabled()) {
+                        try {
+                            final String piiJson = objectMapper.writeValueAsString(transformedRequest);
+                            final String piiTokenized = reversiblePiiService.tokenizeNow(piiScopeId, piiJson);
+                            if (piiTokenized != null) {
+                                outboundBody = piiTokenized;
+                            }
+                        } catch (RuntimeException e) {
+                            if (reversiblePiiService.failOnError()) {
+                                // #1289 fail-closed：脱敏是安全边界 —— 失败即拒绝本次请求，
+                                // 绝不把未脱敏的明文发给上游。错误体由中央处理器渲染为固定文案，
+                                // 不含异常细节与 PII（见 ReactiveGlobalExceptionHandler 的脱敏分支）。
+                                logger.error("可逆脱敏失败，拒绝本次请求（fail-closed，不向下游转发明文）", e);
+                                throw new org.unreal.modelrouter.common.exception.SanitizationException(
+                                        "数据脱敏不可用，请求被拒绝", e,
+                                        org.unreal.modelrouter.common.constants.ErrorCode.SANITIZATION_FAILED.code());
+                            }
+                            logger.warn("可逆脱敏失败，按原文转发（jairouter.pii.reversible.fail-on-error=false）: {}",
+                                    e.getMessage());
+                        }
                     }
-                    logger.warn("可逆脱敏失败，按原文转发（jairouter.pii.reversible.fail-on-error=false）: {}",
-                            e.getMessage());
-                }
-            }
-            requestBody = org.springframework.web.reactive.function.BodyInserters.fromValue(outboundBody);
-        }
+                    return org.springframework.web.reactive.function.BodyInserters.fromValue(outboundBody);
+                }).subscribeOn(Schedulers.boundedElastic()));
 
-        return requestSpec
+        return requestBodyMono.flatMap(requestBody -> requestSpec
                 .body(requestBody)
                 .retrieve()
                 .onStatus(HttpStatusCode::is5xxServerError, clientResponse -> {
@@ -428,13 +432,15 @@ public class NonStreamingRequestProcessor {
                     return handle4xxError(clientResponse, instanceName, path);
                 })
                 .toEntity(String.class)
-                .flatMap(responseEntity -> {
+                // issue #1347：detokenizeNow（查 vault）是同步 JPA 调用，整个回包处理块
+                // （含还原）挪到 boundedElastic 上执行，不让同步数据库调用落在事件循环线程上。
+                .flatMap(responseEntity -> Mono.defer(() -> Mono.<ResponseEntity<?>>fromCallable(() -> {
                     if (!responseEntity.getStatusCode().is2xxSuccessful()) {
                         // #1303: 错误消息（会进 ERROR 日志、也会回给调用方）不得携带响应体原文，
                         // 上游错误页/纯文本里可能有 PII —— 只给长度与摘要。
-                        return Mono.<ResponseEntity<?>>error(new ResponseStatusException(
+                        throw new ResponseStatusException(
                                 responseEntity.getStatusCode(), "下游服务异常: "
-                                + ResponseBodyLogSummary.summarizeForLog(responseEntity.getBody())));
+                                + ResponseBodyLogSummary.summarizeForLog(responseEntity.getBody()));
                     }
 
                     try {
@@ -516,27 +522,25 @@ public class NonStreamingRequestProcessor {
 
                         // v3.1: OpenAI 原生面（/v1）——不包 RouterResponse，直接回下游原生 JSON
                         if (nativeResponse) {
-                            return Mono.just(
-                                    ResponseEntity.status(responseEntity.getStatusCode())
-                                            .contentType(MediaType.APPLICATION_JSON)
-                                            .body(nativeJson(transformedData, downstreamData)));
+                            return ResponseEntity.status(responseEntity.getStatusCode())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .body(nativeJson(transformedData, downstreamData));
                         }
 
                         // 包装 RouterResponse（控制台面 /api/v1）
                         RouterResponse<Object> finalResponse = RouterResponse.success(transformedData, "请求成功");
 
-                        return Mono.just(
-                                ResponseEntity.status(responseEntity.getStatusCode())
-                                        .contentType(MediaType.APPLICATION_JSON)
-                                        .body(finalResponse));
+                        return ResponseEntity.status(responseEntity.getStatusCode())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .body(finalResponse);
 
                     } catch (JacksonException e) {
                         // #725: 只记长度与摘要 —— 响应体含用户 prompt/补全内容，ERROR 日志会随采集外流
                         logUnparseableResponseBody(responseEntity.getBody(), e);
-                        return Mono.error(new ResponseStatusException(
-                                HttpStatus.INTERNAL_SERVER_ERROR, "无法解析下游服务响应"));
+                        throw new ResponseStatusException(
+                                HttpStatus.INTERNAL_SERVER_ERROR, "无法解析下游服务响应");
                     }
-                })
+                }).subscribeOn(Schedulers.boundedElastic())))
                 .doOnSuccess(responseEntity -> {
                     if (metricsRecorder != null && responseEntity != null) {
                         String bodyStr = responseEntity.getBody() != null
@@ -554,7 +558,7 @@ public class NonStreamingRequestProcessor {
                                 throwable.getClass().getSimpleName(), throwable,
                                 System.currentTimeMillis() - requestStartTime, serviceType);
                     }
-                });
+                }));
     }
 
     /**

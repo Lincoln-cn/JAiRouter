@@ -129,6 +129,36 @@ public class ReversiblePiiService {
         return result;
     }
 
+    /**
+     * 预取某个 scope 的全部有效占位符映射（issue #1347）。
+     *
+     * <p>流式路径在流开始时（响应流构造之前）调用一次本方法取得 {@code placeholder -> 明文} 映射，
+     * 之后每个分片的还原只做内存字符串替换，不再访问数据库 —— 否则每个分片一次同步 JPA 查询
+     * 会打满连接池并阻塞 Netty 事件循环线程。</p>
+     *
+     * <p>本方法是同步阻塞的（内部走 JPA），<strong>必须</strong>在 boundedElastic 等自有线程池上调用
+     * （如 {@code Mono.fromCallable(() -> loadScopeEntries(scopeId)).subscribeOn(Schedulers.boundedElastic())}），
+     * 不要在事件循环线程上直接调用。</p>
+     *
+     * @param scopeId 作用域标识；为 {@code null} 或未启用可逆脱敏时返回空映射
+     * @return 占位符到明文的映射；无有效条目时为空映射（调用方按原样输出即可，不会泄漏占位符）
+     */
+    public java.util.Map<String, String> loadScopeEntries(final String scopeId) {
+        if (!enabled() || scopeId == null) {
+            return java.util.Collections.emptyMap();
+        }
+        final List<PiiTokenVaultEntity> entries =
+                repository.findByScopeIdAndExpiresAtAfter(scopeId, LocalDateTime.now());
+        if (entries == null || entries.isEmpty()) {
+            return java.util.Collections.emptyMap();
+        }
+        final java.util.Map<String, String> restored = new java.util.HashMap<>();
+        for (final PiiTokenVaultEntity entry : entries) {
+            restored.put(entry.getPlaceholder(), cipher.decrypt(entry.getCiphertext()));
+        }
+        return restored;
+    }
+
     /** 统计文本里还剩多少个本服务的占位符，供审计计算「还原了几处」。 */
     public int countPlaceholders(String text) {
         if (text == null || text.isEmpty() || !enabled()) {
