@@ -20,6 +20,7 @@ import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 import org.unreal.modelrouter.persistence.store.StoreManager;
 import org.unreal.modelrouter.monitor.tracing.config.SamplingConfigurationValidator;
 import org.unreal.modelrouter.common.util.SecurityUtils;
+import org.unreal.modelrouter.auth.audit.ConfigChangeAuditService;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -91,6 +92,9 @@ public class ConfigurationService {
 
     private static final Logger logger = LoggerFactory.getLogger(ConfigurationService.class);
 
+    /** issue #1343: {@code config_change_audit_log.config_type} 的口径值 —— 服务配置。 */
+    private static final String AUDIT_CONFIG_TYPE = "SERVICE_CONFIG";
+
     private final StoreManager storeManager;
     private final ConfigConverterHelper configConverterHelper;
     private final ConfigMergeService configMergeService;
@@ -105,6 +109,8 @@ public class ConfigurationService {
     private final ConfigQueryService configQueryService;
     private final InstanceOperationService instanceOperationService;
     private final ServiceConfigUpdateService serviceConfigUpdateService;
+    // issue #1343: 配置变更审计（改动前后值落库）；审计只旁路记录，失败不得影响写入
+    private final ConfigChangeAuditService configChangeAuditService;
     private ModelServiceRegistry modelServiceRegistry; // 延迟注入避免循环依赖
     // v1.5.6: 配置同步服务，用于版本回滚时同步实例到数据库
     private ConfigSyncService configSyncService;
@@ -131,7 +137,8 @@ public class ConfigurationService {
                                 final ConfigComparisonService configComparisonService,
                                 final ConfigQueryService configQueryService,
                                 final InstanceOperationService instanceOperationService,
-                                final ServiceConfigUpdateService serviceConfigUpdateService) {
+                                final ServiceConfigUpdateService serviceConfigUpdateService,
+                                final ConfigChangeAuditService configChangeAuditService) {
         this.storeManager = storeManager;
         this.configConverterHelper = configConverterHelper;
         this.configMergeService = configMergeService;
@@ -146,6 +153,7 @@ public class ConfigurationService {
         this.configQueryService = configQueryService;
         this.instanceOperationService = instanceOperationService;
         this.serviceConfigUpdateService = serviceConfigUpdateService;
+        this.configChangeAuditService = configChangeAuditService;
         // 版本控制初始化移到 @PostConstruct 中，确保 JpaDatabaseInitializer 先执行
     }
 
@@ -267,6 +275,12 @@ public class ConfigurationService {
             configVersionManager.saveAsNewVersion(
                     currentConfig, "更新服务配置: " + serviceType, SecurityUtils.getCurrentUserId());
 
+            // issue #1343: 更新审计（改动前值 = existingServiceConfig，改动后值 = newConfig）
+            // buildServiceConfigUpdate 用副本合并、不就地改旧 Map，两份引用此刻都干净
+            auditSafely(() -> configChangeAuditService.recordConfigUpdate(
+                    serviceType, AUDIT_CONFIG_TYPE, existingServiceConfig, newConfig,
+                    SecurityUtils.getCurrentUserId(), null, null));
+
             // #707: 落库成功后立刻让本机运行时缓存跟上（只重建这一个服务），否则控制台报成功、
             // 路由仍按旧 adapter/LB/限流跑，直到重启才生效
             refreshLocalRuntimeConfig(Collections.singleton(serviceType));
@@ -278,6 +292,20 @@ public class ConfigurationService {
         } catch (Exception e) {
             logger.error("更新服务配置失败：serviceType={}, error={}", serviceType, e.getMessage(), e);
             throw new RuntimeException("更新服务配置失败：" + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * issue #1343: 审计是旁路记录 —— 落库失败只记 warn，绝不反过来打断配置写操作。
+     *
+     * <p>本类的更新方法整体包在 {@code catch (Exception) → rethrow} 里，审计若抛异常会被
+     * 重新包装成「更新服务配置失败」反噬业务，因此调用点必须自带兜底。</p>
+     */
+    private void auditSafely(final Runnable auditAction) {
+        try {
+            auditAction.run();
+        } catch (RuntimeException e) {
+            logger.warn("配置变更审计未记录，不影响本次配置写入", e);
         }
     }
 
