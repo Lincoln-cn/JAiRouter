@@ -7,9 +7,11 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.auth.security.config.properties.AuditConfig;
 import org.unreal.modelrouter.common.scheduling.ScheduledTaskLock;
+import org.unreal.modelrouter.persistence.jpa.entity.SecurityAuditEventEntity.RiskLevel;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 审计日志定时清理任务
@@ -57,7 +59,7 @@ public class AuditLogCleanupTask {
     }
 
     /**
-     * 按风险等级清理
+     * 按风险等级清理：只删除该风险等级的过期日志，其它风险等级不受影响
      */
     private void cleanupByRiskLevel(final String riskLevel, final int retentionDays) {
         if (retentionDays <= 0) {
@@ -65,10 +67,11 @@ public class AuditLogCleanupTask {
             return;
         }
 
-        LocalDateTime cutoffTime = LocalDateTime.now().minusDays(retentionDays);
-        log.debug("清理风险等级 {} 的日志, 截止时间: {}", riskLevel, cutoffTime);
+        // 字符串即 RiskLevel 枚举常量名，直接 valueOf
+        RiskLevel level = RiskLevel.valueOf(riskLevel);
+        log.debug("清理风险等级 {} 的日志, 保留 {} 天", riskLevel, retentionDays);
 
-        auditService.cleanupExpiredLogs(retentionDays)
+        auditService.cleanupExpiredLogs(retentionDays, List.of(level))
                 .doOnSuccess(count -> log.info("风险等级 {} 清理完成, 删除 {} 条记录", riskLevel, count))
                 .doOnError(e -> log.error("风险等级 {} 清理失败", riskLevel, e))
                 .subscribe();
@@ -84,52 +87,60 @@ public class AuditLogCleanupTask {
             return;  // 未配置限制
         }
 
+        // 0 表示「大小未知」（真实测量尚未实现），不能当作「0 MB 未超限」参与比较
+        long currentSizeMb = getCurrentAuditLogSize();
+        if (currentSizeMb <= 0) {
+            return;
+        }
+
         // 超限会触发告警，属外部可观测副作用：多副本下只让一个副本执行
         if (!taskLock.tryAcquire("audit.storage-size", Duration.ofHours(1))) {
             return;
         }
 
-        // 实现存储空间检查逻辑
-        // 如果超过限制，触发紧急清理或告警
-        long currentSizeMb = getCurrentAuditLogSize();
-        
+        // 已取得真实大小：如果超过限制，触发紧急清理或告警
         log.debug("检查审计日志存储空间, 当前大小: {} MB, 最大限制: {} MB", currentSizeMb, maxSizeMb);
-        
+
         if (currentSizeMb > maxSizeMb) {
             log.warn("审计日志存储空间超限: {} MB / {} MB", currentSizeMb, maxSizeMb);
-            
-            // 触发紧急清理：清理更早的日志（比如保留时间减半）
+
+            // 触发紧急清理：清理更早的日志（比如保留时间减半）；
+            // 旧签名语义 = 仅 LOW + MEDIUM，紧急清理不扩大删除范围
             int retentionDays = auditConfig.getRetentionDays();
             int emergencyRetentionDays = Math.max(1, retentionDays / 2);
-            
+
             log.info("执行紧急清理，临时保留期限: {} 天", emergencyRetentionDays);
             auditService.cleanupExpiredLogs(emergencyRetentionDays)
                     .doOnSuccess(count -> log.info("紧急清理完成, 删除 {} 条记录", count))
                     .doOnError(e -> log.error("紧急清理失败", e))
                     .subscribe();
-                    
+
             // 发送告警通知
             triggerStorageAlert(currentSizeMb, maxSizeMb);
         }
     }
-    
+
     /**
      * 获取当前审计日志的存储大小
-     * @return 存储大小（MB）
+     *
+     * <p>真实测量尚未实现（另开 issue 跟踪），这里返回 0 表示「未知」；
+     * {@link #checkStorageSize()} 据此直接跳过本次判断，不做任何超限推断。</p>
+     *
+     * @return 存储大小（MB）；0 表示未知
      */
     private long getCurrentAuditLogSize() {
-        // 实现获取审计日志存储大小的逻辑
-        // 这里可能需要调用具体的存储实现来获取大小
-        // 例如：如果是数据库存储，可能需要查询表大小
-        // 如果是文件存储，可能需要计算文件夹大小
-        
-        // 临时实现：返回估算值，实际应实现真实计算
-        return 50; // 假设50MB
+        // TODO 真实实现另开 issue：需要向具体存储实现查询（数据库查表大小 / 文件存储计算目录大小）
+        log.warn("审计日志存储大小检查尚未实现，跳过本次判断（max-storage-size-mb 配置暂不生效）");
+        return 0;
     }
-    
+
     /**
      * 触发存储空间告警
-     * @param currentSize 当前大小（MB）
+     *
+     * <p>只会在 {@link #checkStorageSize()} 取得真实（正数）测量值且确认超限时被调用，
+     * 因此入参是真实数值；真实测量实现落地前该分支不可达。</p>
+     *
+     * @param currentSize 当前大小（MB，真实测量值）
      * @param maxSize 最大大小（MB）
      */
     private void triggerStorageAlert(final long currentSize, final long maxSize) {

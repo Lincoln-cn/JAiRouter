@@ -13,6 +13,7 @@ import org.unreal.modelrouter.auth.security.config.properties.AuditConfig;
 import org.unreal.modelrouter.common.dto.SecurityAlert;
 import org.unreal.modelrouter.common.dto.SecurityReport;
 import org.unreal.modelrouter.common.scheduling.ScheduledTaskLock;
+import org.unreal.modelrouter.persistence.jpa.entity.SecurityAuditEventEntity.RiskLevel;
 import reactor.core.publisher.Mono;
 
 import java.time.LocalDateTime;
@@ -66,72 +67,72 @@ class AuditLogCleanupTaskTest {
         @DisplayName("清理过期审计日志 - 成功")
         void testCleanupExpiredAuditLogs_Success() {
             // Arrange
-            when(auditService.cleanupExpiredLogs(anyInt())).thenReturn(Mono.just(100L));
+            when(auditService.cleanupExpiredLogs(anyInt(), any())).thenReturn(Mono.just(100L));
 
             // Act
             cleanupTask.cleanupExpiredAuditLogs();
 
             // Assert - 验证各风险等级的清理被调用
-            verify(auditService, atLeastOnce()).cleanupExpiredLogs(anyInt());
+            verify(auditService, atLeastOnce()).cleanupExpiredLogs(anyInt(), any());
         }
 
         @Test
         @DisplayName("清理过期审计日志 - LOW 风险等级")
         void testCleanupExpiredAuditLogs_LowRisk() {
             // Arrange
-            when(auditService.cleanupExpiredLogs(anyInt())).thenReturn(Mono.just(50L));
+            when(auditService.cleanupExpiredLogs(anyInt(), any())).thenReturn(Mono.just(50L));
 
             // Act
             cleanupTask.cleanupExpiredAuditLogs();
 
             // Assert
-            verify(auditService).cleanupExpiredLogs(30); // LOW 默认30天
+            verify(auditService).cleanupExpiredLogs(30, List.of(RiskLevel.LOW)); // LOW 默认30天，只删 LOW
         }
 
         @Test
         @DisplayName("清理过期审计日志 - MEDIUM 风险等级")
         void testCleanupExpiredAuditLogs_MediumRisk() {
             // Arrange
-            when(auditService.cleanupExpiredLogs(anyInt())).thenReturn(Mono.just(30L));
+            when(auditService.cleanupExpiredLogs(anyInt(), any())).thenReturn(Mono.just(30L));
 
             // Act
             cleanupTask.cleanupExpiredAuditLogs();
 
             // Assert
-            verify(auditService).cleanupExpiredLogs(90); // MEDIUM 默认90天
+            verify(auditService).cleanupExpiredLogs(90, List.of(RiskLevel.MEDIUM)); // MEDIUM 默认90天，只删 MEDIUM
         }
 
         @Test
         @DisplayName("清理过期审计日志 - HIGH 风险等级")
         void testCleanupExpiredAuditLogs_HighRisk() {
             // Arrange
-            when(auditService.cleanupExpiredLogs(anyInt())).thenReturn(Mono.just(10L));
+            when(auditService.cleanupExpiredLogs(anyInt(), any())).thenReturn(Mono.just(10L));
 
             // Act
             cleanupTask.cleanupExpiredAuditLogs();
 
             // Assert
-            verify(auditService).cleanupExpiredLogs(365); // HIGH 默认365天
+            verify(auditService).cleanupExpiredLogs(365, List.of(RiskLevel.HIGH)); // HIGH 默认365天，只删 HIGH
         }
 
         @Test
         @DisplayName("清理过期审计日志 - CRITICAL 风险等级")
         void testCleanupExpiredAuditLogs_CriticalRisk() {
             // Arrange
-            when(auditService.cleanupExpiredLogs(anyInt())).thenReturn(Mono.just(5L));
+            when(auditService.cleanupExpiredLogs(anyInt(), any())).thenReturn(Mono.just(5L));
 
             // Act
             cleanupTask.cleanupExpiredAuditLogs();
 
             // Assert
-            verify(auditService).cleanupExpiredLogs(730); // CRITICAL 默认730天
+            verify(auditService).cleanupExpiredLogs(730, List.of(RiskLevel.CRITICAL)); // CRITICAL 默认730天，只删 CRITICAL
         }
 
         @Test
         @DisplayName("清理过期审计日志 - 异常处理")
         void testCleanupExpiredAuditLogs_Exception() {
             // Arrange
-            when(auditService.cleanupExpiredLogs(anyInt()))
+            when(auditService.cleanupExpiredLogs(anyInt(), any()))
                     .thenReturn(Mono.error(new RuntimeException("Database error")));
 
             // Act & Assert - 不应抛出异常
@@ -154,6 +155,7 @@ class AuditLogCleanupTaskTest {
 
             // Assert - 不应触发紧急清理
             verify(auditService, never()).cleanupExpiredLogs(anyInt());
+            verify(auditService, never()).cleanupExpiredLogs(anyInt(), any());
         }
 
         @Test
@@ -167,6 +169,26 @@ class AuditLogCleanupTaskTest {
 
             // Assert - 不应调用任何清理
             verify(auditService, never()).cleanupExpiredLogs(anyInt());
+            verify(auditService, never()).cleanupExpiredLogs(anyInt(), any());
+        }
+
+        @Test
+        @DisplayName("检查存储空间 - 小于50MB的上限不触发紧急清理（存储大小测量未实现）")
+        void testCheckStorageSize_SmallLimitDoesNotTriggerCleanup() {
+            // Arrange
+            // 旧实现硬编码返回 50，导致 maxStorageSizeMb=30 时每小时误触发紧急清理；
+            // 真实大小测量未实现时必须跳过判断，而不是拿假值比较
+            auditConfig.setMaxStorageSizeMb(30);
+            // 给两个重载都打桩：若紧急清理被误触发，红文应直接展示误触发的调用而不是 mock NPE
+            lenient().when(auditService.cleanupExpiredLogs(anyInt())).thenReturn(Mono.just(0L));
+            lenient().when(auditService.cleanupExpiredLogs(anyInt(), any())).thenReturn(Mono.just(0L));
+
+            // Act
+            cleanupTask.checkStorageSize();
+
+            // Assert
+            verify(auditService, never()).cleanupExpiredLogs(anyInt());
+            verify(auditService, never()).cleanupExpiredLogs(anyInt(), any());
         }
     }
 
