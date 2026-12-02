@@ -170,9 +170,11 @@ public final class ErrorResponseBuilder {
             return new ResponseStatusException(HttpStatus.BAD_GATEWAY, UPSTREAM_CONNECT_MESSAGE, throwable);
         }
 
-        // 默认转换为 500
+        // #1352：未分类异常的兜底只给固定文案 —— 原始异常消息（NPE 的 helpful message
+        // 含参数名 / 类名 / 方法名 / 行号）只进日志，不得经 reason 下发到客户端
+        logger.error("未分类异常，返回通用系统错误: {}", throwable.getMessage(), throwable);
         return new ResponseStatusException(
-                HttpStatus.INTERNAL_SERVER_ERROR, throwable.getMessage(), throwable);
+                HttpStatus.INTERNAL_SERVER_ERROR, "系统异常，请稍后重试", throwable);
     }
 
     /**

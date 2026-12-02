@@ -78,6 +78,64 @@ class ErrorResponseBuilderTest {
     }
 
     @Nested
+    @DisplayName("兜底 500 只给固定文案（#1352）")
+    class FallbackMessageTests {
+        @Test
+        @DisplayName("NPE 的兜底 reason 不含参数名 / 异常类名 / 方法名")
+        void shouldHideNullPointerExceptionDetails() {
+            StepVerifier.create(builder.buildErrorResponse(new NullPointerException(
+                            "The \"foo\" parameter of com.x.Y.z was null")))
+                    .expectErrorSatisfies(error -> {
+                        final ResponseStatusException status = (ResponseStatusException) error;
+                        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, status.getStatusCode());
+                        assertEquals("系统异常，请稍后重试", status.getReason(),
+                                "兜底必须是固定文案，实际: " + status.getReason());
+                        assertFalse(status.getReason().contains("foo"),
+                                "不得回显参数名，实际: " + status.getReason());
+                        assertFalse(status.getReason().contains("NullPointerException"),
+                                "不得回显异常类名，实际: " + status.getReason());
+                        assertFalse(status.getReason().contains("com.x.Y.z"),
+                                "不得回显方法名，实际: " + status.getReason());
+                    })
+                    .verify();
+        }
+
+        @Test
+        @DisplayName("长消息异常（<500 字符）的兜底 reason 仍是固定文案")
+        void shouldHideLongFallbackMessage() {
+            final StringBuilder longMessage = new StringBuilder();
+            while (longMessage.length() < 480) {
+                longMessage.append("internal detail: com.x.Y.z.doWork(NPE) ");
+            }
+
+            StepVerifier.create(builder.buildErrorResponse(new IllegalStateException(longMessage.toString())))
+                    .expectErrorSatisfies(error -> {
+                        final ResponseStatusException status = (ResponseStatusException) error;
+                        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, status.getStatusCode());
+                        assertEquals("系统异常，请稍后重试", status.getReason(),
+                                "长消息不得原样下发，实际: " + status.getReason());
+                        assertFalse(status.getReason().contains("doWork"),
+                                "不得回显方法名，实际: " + status.getReason());
+                    })
+                    .verify();
+        }
+
+        @Test
+        @DisplayName("ResponseStatusException 的 reason 原样保留（正常分支不受影响）")
+        void shouldKeepResponseStatusExceptionReason() {
+            StepVerifier.create(builder.buildErrorResponse(
+                            new ResponseStatusException(HttpStatus.BAD_REQUEST, "参数错误")))
+                    .expectErrorSatisfies(error -> {
+                        final ResponseStatusException status = (ResponseStatusException) error;
+                        assertEquals(HttpStatus.BAD_REQUEST, status.getStatusCode());
+                        assertEquals("参数错误", status.getReason(),
+                                "正常 reason 不得被兜底遮蔽，实际: " + status.getReason());
+                    })
+                    .verify();
+        }
+    }
+
+    @Nested
     @DisplayName("buildErrorResponse(Throwable, String) 测试")
     class BuildErrorResponseWithMessageTests {
         @Test
