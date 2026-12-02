@@ -19,6 +19,7 @@ import org.unreal.modelrouter.config.core.service.ServiceConfigUpdateService;
 import org.unreal.modelrouter.config.dto.UpdateServiceConfigRequest;
 import org.unreal.modelrouter.config.event.ConfigSyncEvent;
 import org.unreal.modelrouter.config.core.ConfigSyncService;
+import org.unreal.modelrouter.auth.audit.ConfigChangeAuditService;
 import org.unreal.modelrouter.config.core.helper.ConfigConverterHelper;
 import org.unreal.modelrouter.monitor.tracing.config.SamplingConfigurationValidator;
 import org.unreal.modelrouter.persistence.store.StoreManager;
@@ -95,6 +96,9 @@ class ConfigurationServiceTest {
 
     @Mock
     private ConfigSyncService configSyncService;
+
+    @Mock
+    private ConfigChangeAuditService configChangeAuditService;
 
     @InjectMocks
     private ConfigurationService configurationService;

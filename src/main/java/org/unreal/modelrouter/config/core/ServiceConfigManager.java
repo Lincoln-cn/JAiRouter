@@ -4,6 +4,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.unreal.modelrouter.auth.audit.ConfigChangeAuditService;
+import org.unreal.modelrouter.common.util.JacksonHelper;
+import org.unreal.modelrouter.common.util.SecurityUtils;
 import org.unreal.modelrouter.config.core.dto.ServiceConfiguration;
 import org.unreal.modelrouter.config.dto.ServiceConfigDTO;
 import org.unreal.modelrouter.config.dto.CreateServiceConfigRequest;
@@ -16,6 +19,7 @@ import org.unreal.modelrouter.config.sync.merger.ConfigMerger;
 import org.unreal.modelrouter.config.sync.repository.StoreConfigRepository;
 import org.unreal.modelrouter.config.sync.validator.ServiceConfigValidator;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry;
+import tools.jackson.core.type.TypeReference;
 
 import java.util.List;
 import java.util.Map;
@@ -52,6 +56,12 @@ public class ServiceConfigManager {
 
     // #776: 写入/删除成功后刷新运行时缓存；此前本类只写持久化，运行时按旧配置继续路由
     private final ModelServiceRegistry modelServiceRegistry;
+
+    // issue #1343: 配置变更审计（改动前后值落库）；审计只旁路记录，失败不得影响写入
+    private final ConfigChangeAuditService configChangeAuditService;
+
+    /** issue #1343: {@code config_change_audit_log.config_type} 的口径值 —— 服务配置。 */
+    private static final String AUDIT_CONFIG_TYPE = "SERVICE_CONFIG";
 
     // ========== API 层方法 (DTO 方式) ==========
 
@@ -215,6 +225,10 @@ public class ServiceConfigManager {
 
         // 5. 保存
         configRepository.save(serviceType, config);
+        // issue #1343: 创建审计（改动后值 = 新配置；改动前值不存在，传 null）
+        auditSafely(() -> configChangeAuditService.recordConfigCreation(
+                serviceType, AUDIT_CONFIG_TYPE, toConfigMap(config),
+                SecurityUtils.getCurrentUserId(), null, null));
         // 6. #776: 刷新运行时缓存
         refreshRuntimeConfig(serviceType);
         log.info("服务配置创建成功：serviceType={}", serviceType);
@@ -261,15 +275,18 @@ public class ServiceConfigManager {
     public void deleteService(final String serviceType) {
         log.info("删除服务：serviceType={}", serviceType);
 
-        // 1. 检查是否存在
-        if (!configRepository.exists(serviceType)) {
-            throw new NotFoundException("服务配置不存在：" + serviceType);
-        }
+        // 1. 检查是否存在（顺带取出被删配置，供变更审计记录「改动前值」，issue #1343）
+        ServiceConfiguration deleted = configRepository.findById(serviceType)
+                .orElseThrow(() -> new NotFoundException("服务配置不存在：" + serviceType));
 
         // 2. 删除
         configRepository.delete(serviceType);
         // 3. #776: 刷新运行时缓存（服务已不存在 ⇒ 对应缓存条目被移除）
         refreshRuntimeConfig(serviceType);
+        // issue #1343: 删除审计（改动前值 = 被删配置；改动后值不存在，传 null）
+        auditSafely(() -> configChangeAuditService.recordConfigDeletion(
+                serviceType, AUDIT_CONFIG_TYPE, toConfigMap(deleted),
+                SecurityUtils.getCurrentUserId(), null, null));
         log.info("服务删除成功：serviceType={}", serviceType);
     }
 
@@ -296,6 +313,27 @@ public class ServiceConfigManager {
         } catch (RuntimeException e) {
             log.error("服务配置已保存，但运行时缓存刷新失败，本次写入尚未生效：serviceType={}", serviceType, e);
         }
+    }
+
+    /**
+     * issue #1343: 审计是旁路记录 —— 落库失败只记 warn，绝不反过来打断配置写操作。
+     *
+     * <p>{@link ConfigChangeAuditService} 实现自身已兜底，这里再包一层是把「审计不影响业务」
+     * 的语义钉在调用点上：换一个会抛异常的实现（含测试桩）也拖不垮写入。</p>
+     */
+    private void auditSafely(final Runnable auditAction) {
+        try {
+            auditAction.run();
+        } catch (RuntimeException e) {
+            log.warn("配置变更审计未记录，不影响本次配置写入", e);
+        }
+    }
+
+    /** issue #1343: {@link ServiceConfiguration} → 审计值 Map（脱敏在审计实现内做）。 */
+    private static Map<String, Object> toConfigMap(final ServiceConfiguration config) {
+        return config == null
+                ? null
+                : JacksonHelper.getObjectMapper().convertValue(config, new TypeReference<Map<String, Object>>() { });
     }
 
 

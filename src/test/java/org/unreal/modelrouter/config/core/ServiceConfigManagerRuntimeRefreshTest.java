@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.unreal.modelrouter.auth.audit.ConfigChangeAuditService;
 import org.unreal.modelrouter.config.core.dto.ServiceConfiguration;
 import org.unreal.modelrouter.config.sync.merger.ConfigMerger;
 import org.unreal.modelrouter.config.sync.repository.StoreConfigRepository;
@@ -65,6 +66,9 @@ class ServiceConfigManagerRuntimeRefreshTest {
     @Mock
     private ModelServiceRegistry modelServiceRegistry;
 
+    @Mock
+    private ConfigChangeAuditService configChangeAuditService;
+
     private ServiceConfigManager manager;
 
     @BeforeEach
@@ -75,7 +79,8 @@ class ServiceConfigManagerRuntimeRefreshTest {
                 converter,
                 configRepository,
                 jpaRepository,
-                modelServiceRegistry);
+                modelServiceRegistry,
+                configChangeAuditService);
     }
 
     @Test
@@ -168,7 +173,8 @@ class ServiceConfigManagerRuntimeRefreshTest {
     @Test
     @DisplayName("#776: 业务层 deleteService 后刷新运行时缓存")
     void deleteServiceRefreshesRuntimeConfig() {
-        when(configRepository.exists(SERVICE_TYPE)).thenReturn(true);
+        // issue #1343: deleteService 现在顺带取被删配置供变更审计记录「改动前值」⇒ 存在性检查从 exists 换成 findById
+        when(configRepository.findById(SERVICE_TYPE)).thenReturn(Optional.of(ServiceConfiguration.defaultConfig()));
         when(modelServiceRegistry.refreshServiceConfig(SERVICE_TYPE)).thenReturn(false);
 
         manager.deleteService(SERVICE_TYPE);
