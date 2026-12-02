@@ -60,6 +60,13 @@ public class SecurityProperties {
     @NotNull
     private CacheConfig cache = new CacheConfig();
 
+    /**
+     * 安全黑名单配置（issue #1342）
+     */
+    @Valid
+    @NotNull
+    private BlacklistConfig blacklist = new BlacklistConfig();
+
     public SecurityProperties() {
     }
 
@@ -119,8 +126,16 @@ public class SecurityProperties {
         this.cache = cache;
     }
 
+    public @Valid @NotNull BlacklistConfig getBlacklist() {
+        return this.blacklist;
+    }
+
+    public void setBlacklist(@Valid @NotNull final BlacklistConfig blacklist) {
+        this.blacklist = blacklist;
+    }
+
     public String toString() {
-        return "SecurityProperties(enabled=" + this.isEnabled() + ", apiKey=" + this.getApiKey() + ", jwt=" + this.getJwt() + ", sanitization=" + this.getSanitization() + ", audit=" + this.getAudit() + ", cache=" + this.getCache() + ")";
+        return "SecurityProperties(enabled=" + this.isEnabled() + ", apiKey=" + this.getApiKey() + ", jwt=" + this.getJwt() + ", sanitization=" + this.getSanitization() + ", audit=" + this.getAudit() + ", cache=" + this.getCache() + ", blacklist=" + this.getBlacklist() + ")";
     }
 
 }
