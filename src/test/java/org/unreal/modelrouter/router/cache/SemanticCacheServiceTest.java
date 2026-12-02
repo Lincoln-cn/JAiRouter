@@ -127,6 +127,69 @@ class SemanticCacheServiceTest {
         assertThat(SemanticCacheService.simHash(a)).isEqualTo(SemanticCacheService.simHash(b));
     }
 
+    // ---- issue #1350：采样参数不参与 SimHash，必须由单独的参数签名把关 ----
+
+    private static final String JSON_BASE = "{\"model\":\"qwen3\",\"max_tokens\":100,"
+            + "\"messages\":[{\"role\":\"user\",\"content\":\"请介绍一下这个产品的功能特性，包括部署方式和主要配置项\"}]}";
+
+    @Test
+    void differentSamplingParamsDoNotHitEvenWhenTextIsNearlyIdentical() {
+        final String changed = JSON_BASE.replace("\"max_tokens\":100", "\"max_tokens\":4000");
+        final InMemorySemanticCacheStore store = new InMemorySemanticCacheStore(properties);
+        final SemanticCacheService upgradeService = new SemanticCacheService(properties, registry, store);
+
+        // 直接写入条目：指纹取「changed」的指纹，保证指纹门与 token 门必然通过，
+        // 于是本次判定唯一可能被拦下的原因就是参数签名（issue #1350 的检测点）
+        final String normalizedChanged = SemanticCacheService.normalize(changed);
+        store.put("qwen3", new SemanticCacheEntry(
+                SemanticCacheService.simHash(normalizedChanged),
+                SemanticCacheService.tokenCount(normalizedChanged),
+                "answer-100",
+                System.currentTimeMillis() + Duration.ofMinutes(5).toMillis(),
+                service.paramsSignature(JSON_BASE)));
+
+        assertThat(upgradeService.find("qwen3", changed)).isEmpty();
+    }
+
+    @Test
+    void sameSamplingParamsStillHitWhenMessagesAreRePhrased() {
+        final String rephrased = JSON_BASE.replace("请介绍一下这个产品的功能特性", "请介绍一下这个产品的功能特性吧");
+        final InMemorySemanticCacheStore store = new InMemorySemanticCacheStore(properties);
+        final SemanticCacheService upgradeService = new SemanticCacheService(properties, registry, store);
+        final String normalizedRephrased = SemanticCacheService.normalize(rephrased);
+
+        store.put("qwen3", new SemanticCacheEntry(
+                SemanticCacheService.simHash(normalizedRephrased),
+                SemanticCacheService.tokenCount(normalizedRephrased),
+                "answer",
+                System.currentTimeMillis() + Duration.ofMinutes(5).toMillis(),
+                service.paramsSignature(JSON_BASE)));
+
+        assertThat(upgradeService.find("qwen3", rephrased)).contains("answer");
+    }
+
+    @Test
+    void entriesWrittenBeforeUpgradeRemainReusable() {
+        final InMemorySemanticCacheStore store = new InMemorySemanticCacheStore(properties);
+        final SemanticCacheService upgradeService = new SemanticCacheService(properties, registry, store);
+        final String normalized = SemanticCacheService.normalize(JSON_BASE);
+        // paramsSignature = 0：模拟本 issue 之前写入的老条目
+        store.put("qwen3", new SemanticCacheEntry(SemanticCacheService.simHash(normalized),
+                SemanticCacheService.tokenCount(normalized), "legacy-answer",
+                System.currentTimeMillis() + Duration.ofMinutes(5).toMillis()));
+
+        assertThat(upgradeService.find("qwen3", JSON_BASE)).contains("legacy-answer");
+    }
+
+    @Test
+    void plainTextRequestsAreUnaffectedByParamSignature() {
+        // 非 JSON 请求体：签名恒为 0，仍由 SimHash 判定（既有行为不回归）
+        assertThat(service.paramsSignature("请介绍一下这个产品的功能特性")).isZero();
+        service.put("qwen3", "What is the deployment guide?", "answer");
+
+        assertThat(service.find("qwen3", "what is   the deployment guide")).contains("answer");
+    }
+
     private void sleep(final long millis) {
         try {
             Thread.sleep(millis);
