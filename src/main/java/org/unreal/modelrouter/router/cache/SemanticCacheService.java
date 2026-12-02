@@ -1,5 +1,7 @@
 package org.unreal.modelrouter.router.cache;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
@@ -7,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -17,6 +20,7 @@ import java.util.Iterator;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -55,6 +59,9 @@ public class SemanticCacheService {
 
     /** SimHash 的位数。 */
     private static final int HASH_BITS = 64;
+
+    /** 采样参数签名用的 JSON 解析器（Jackson {@code ObjectMapper} 线程安全，可静态复用）。 */
+    private static final ObjectMapper SIGNATURE_MAPPER = new ObjectMapper();
 
     private final SemanticCacheProperties properties;
 
@@ -134,8 +141,9 @@ public class SemanticCacheService {
         try {
             final long fingerprint = simHash(normalized);
             final int tokens = tokenCount(normalized);
+            final long paramsSignature = paramsSignature(text);
             for (final SemanticCacheEntry entry : store.candidates(scope)) {
-                if (isSimilar(entry, fingerprint, tokens)) {
+                if (isSimilar(entry, fingerprint, tokens, paramsSignature)) {
                     countHit();
                     return Optional.of(entry.response());
                 }
@@ -165,7 +173,7 @@ public class SemanticCacheService {
         }
         try {
             final SemanticCacheEntry entry = new SemanticCacheEntry(simHash(normalized), tokenCount(normalized),
-                    response, System.currentTimeMillis() + ttlMillis());
+                    response, System.currentTimeMillis() + ttlMillis(), paramsSignature(text));
             store.put(scope, entry);
         } catch (RuntimeException ex) {
             logger.warn("语义缓存写入失败，忽略本条: {}", ex.toString());
@@ -223,7 +231,29 @@ public class SemanticCacheService {
         return registry == null ? null : Counter.builder(name).description(description).register(registry);
     }
 
-    private boolean isSimilar(final SemanticCacheEntry entry, final long fingerprint, final int tokens) {
+    /**
+     * 判断条目是否可作为近似命中（issue #1350）.
+     *
+     * <p>三道门，全部通过才算相似：</p>
+     * <ol>
+     *   <li><b>采样参数签名</b>：{@code max_tokens}、{@code temperature} 这类字段对 SimHash 几乎没有
+     *       影响，却决定响应内容 —— 必须完全相同才允许复用。{@code paramsSignature = 0} 是升级前
+     *       写入的旧条目（未记录签名），退回按后两道门判定，随 TTL 自然淘汰。</li>
+     *   <li><b>SimHash 汉明距离</b>：不超过 {@code maxHammingDistance}。</li>
+     *   <li><b>token 数差</b>：不超过较大者的 20%。</li>
+     * </ol>
+     *
+     * @param entry           候选条目
+     * @param fingerprint     本次请求的 SimHash
+     * @param tokens          本次请求的 token 数
+     * @param paramsSignature 本次请求的采样参数签名
+     * @return true 表示可复用该条目的响应
+     */
+    private boolean isSimilar(final SemanticCacheEntry entry, final long fingerprint, final int tokens,
+                              final long paramsSignature) {
+        if (entry.paramsSignature() != 0L && entry.paramsSignature() != paramsSignature) {
+            return false;
+        }
         if (Long.bitCount(entry.fingerprint() ^ fingerprint) > properties.getMaxHammingDistance()) {
             return false;
         }
@@ -238,6 +268,54 @@ public class SemanticCacheService {
     private long ttlMillis() {
         final Duration ttl = properties.getTtl();
         return ttl == null || ttl.isNegative() || ttl.isZero() ? Duration.ofMinutes(10).toMillis() : ttl.toMillis();
+    }
+
+    /**
+     * 计算采样参数签名（issue #1350）.
+     *
+     * <p>语义缓存的相似度只看 {@code messages} 的措辞，而 {@code max_tokens}、{@code temperature}、
+     * {@code tools}、{@code response_format}、{@code stream} 等字段几乎不改变 SimHash，却决定响应
+     * 内容 —— 只把 {@code max_tokens} 从 100 改成 4000 的请求若被判等价，客户端会拿到被截断的旧响应。</p>
+     *
+     * <p>实现 = 解析请求体 JSON，剔除唯一允许变化的 {@code messages}，其余字段按 key 排序后做
+     * SHA-256 取前 8 字节。非 JSON 文本（纯文本 prompt）返回 {@code 0} —— 它整体就是
+     * {@code messages}，差异本就该由 SimHash 判定，不存在「参数没变但内容变了」的误判面。</p>
+     *
+     * @param text 原始请求文本（归一化前）
+     * @return 64 位签名；空文本或非 JSON 文本返回 {@code 0}
+     */
+    long paramsSignature(final String text) {
+        if (text == null || text.isBlank()) {
+            return 0L;
+        }
+        try {
+            final JsonNode root = SIGNATURE_MAPPER.readTree(text);
+            if (root == null || !root.isObject()) {
+                return 0L;
+            }
+            final TreeMap<String, String> fields = new TreeMap<>();
+            root.fields().forEachRemaining(field -> {
+                if (!"messages".equals(field.getKey())) {
+                    fields.put(field.getKey(), field.getValue().toString());
+                }
+            });
+            final StringBuilder canonical = new StringBuilder();
+            fields.forEach((key, value) -> canonical.append(key).append('\t').append(value).append('\n'));
+            return digest64(canonical.toString());
+        } catch (Exception ex) {
+            // 不是合法 JSON：与纯文本同等对待，交由 SimHash 单独判定
+            return 0L;
+        }
+    }
+
+    private long digest64(final String value) {
+        try {
+            final byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8));
+            return ByteBuffer.wrap(digest).getLong();
+        } catch (NoSuchAlgorithmException ex) {
+            return value.hashCode();
+        }
     }
 
     private void countHit() {
