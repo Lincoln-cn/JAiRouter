@@ -353,14 +353,16 @@ class OllamaAdapterTest {
     class TransformStreamChunkTests {
 
         @Test
-        @DisplayName("should transform data chunk")
+        @DisplayName("should transform data chunk without re-adding data prefix")
         void testTransformDataChunk() {
             String chunk = "data: {\"model\":\"llama2\",\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}";
 
             String result = adapter.transformStreamChunkPublic(chunk);
 
-            assertTrue(result.startsWith("data: "));
+            // #1351: 返回值是 SSE data 载荷本身，外层 ServerSentEvent 会补 data: 前缀
+            assertFalse(result.startsWith("data: "));
             assertTrue(result.contains("chat.completion.chunk"));
+            assertTrue(result.contains("Hello"));
         }
 
         @Test
@@ -374,13 +376,15 @@ class OllamaAdapterTest {
         }
 
         @Test
-        @DisplayName("should pass through non-data chunks")
+        @DisplayName("should not echo malformed chunk to the client")
         void testTransformNonDataChunk() {
             String chunk = "some random text";
 
             String result = adapter.transformStreamChunkPublic(chunk);
 
-            assertEquals(chunk, result);
+            // #1351: 坏帧绝不回显（会变成 OpenAI SDK 解析失败的废帧），返回 [DONE] 干净收尾
+            assertNotEquals(chunk, result);
+            assertFalse(result.contains("some random text"));
         }
     }
 
