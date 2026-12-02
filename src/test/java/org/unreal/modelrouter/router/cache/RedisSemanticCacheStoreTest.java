@@ -159,6 +159,18 @@ class RedisSemanticCacheStoreTest {
     }
 
     @Test
+    @DisplayName("DSC-105 采样参数签名经 Redis 往返后不丢失（#1350）")
+    void paramsSignatureRoundTrip() {
+        storeA.put(SCOPE_A, new SemanticCacheEntry(11L, 4, "answer",
+                System.currentTimeMillis() + 60_000, 987654321L));
+
+        final List<SemanticCacheEntry> candidates = storeB.candidates(SCOPE_A);
+        assertEquals(1, candidates.size());
+        assertEquals(987654321L, candidates.get(0).paramsSignature(),
+                "Redis 后端漏写签名会让 #1350 在多副本部署下完全失效");
+    }
+
+    @Test
     @DisplayName("DSC-102 跨租户不命中（最重要：别破租户隔离）")
     void crossTenantIsolation() {
         storeA.put(SCOPE_A, entry("tenant A secret"));

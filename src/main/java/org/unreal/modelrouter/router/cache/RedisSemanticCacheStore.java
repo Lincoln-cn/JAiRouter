@@ -229,7 +229,7 @@ public final class RedisSemanticCacheStore implements SemanticCacheStore {
             final Object response = "c".equals(dto.rt())
                     ? objectMapper.readValue(dto.r(), CachedStreamingResponse.class)
                     : dto.r();
-            return new SemanticCacheEntry(dto.f(), dto.t(), response, dto.e());
+            return new SemanticCacheEntry(dto.f(), dto.t(), response, dto.e(), dto.ps());
         } catch (RuntimeException ex) {
             log.warn("语义缓存条目解码失败，跳过该条: {}", ex.toString());
             return null;
@@ -245,6 +245,7 @@ public final class RedisSemanticCacheStore implements SemanticCacheStore {
                 "f", entry.fingerprint(),
                 "t", entry.tokens(),
                 "e", entry.expireAt(),
+                "ps", entry.paramsSignature(),
                 "rt", streaming ? "c" : "s",
                 "r", responseBody);
     }
@@ -265,6 +266,6 @@ public final class RedisSemanticCacheStore implements SemanticCacheStore {
     }
 
     /** 条目 JSON 的中间形状（f/t/e=指纹/token 数/过期时刻，rt=响应类型，r=响应体）。 */
-    record EntryDto(long f, int t, long e, String rt, String r) {
+    record EntryDto(long f, int t, long e, long ps, String rt, String r) {
     }
 }
