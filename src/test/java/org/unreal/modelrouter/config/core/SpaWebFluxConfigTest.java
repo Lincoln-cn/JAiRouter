@@ -83,4 +83,58 @@ class SpaWebFluxConfigTest {
                 .exchange()
                 .expectStatus().isNoContent();
     }
+
+    @Test
+    @DisplayName("SPA-006: 点段穿越 /admin/../../application.yml 返回 404 且不泄漏配置内容")
+    void dotSegmentTraversalIsRejected() {
+        client().get().uri("/admin/../../application.yml")
+                .exchange()
+                .expectStatus().isNotFound()
+                .expectBody(String.class)
+                .value(body -> org.junit.jupiter.api.Assertions.assertTrue(
+                        body == null || !body.contains("JAiRouter 主配置文件"),
+                        "点段穿越不得返回 application.yml 内容，实际: " + body));
+    }
+
+    @Test
+    @DisplayName("SPA-007: 编码点段 /admin/..%2f..%2fapplication.yml 返回 404 且不泄漏配置内容")
+    void encodedDotSegmentTraversalIsRejected() {
+        client().get().uri("/admin/..%2f..%2fapplication.yml")
+                .exchange()
+                .expectStatus().isNotFound()
+                .expectBody(String.class)
+                .value(body -> org.junit.jupiter.api.Assertions.assertTrue(
+                        body == null || !body.contains("JAiRouter 主配置文件"),
+                        "编码点段穿越不得返回 application.yml 内容，实际: " + body));
+    }
+
+    @Test
+    @DisplayName("SPA-008: /admin/./index.html 返回 404 而不是被 cleanPath 拉直后当正常资源")
+    void dotSegmentIsRejectedEvenWhenItResolvesToARealFile() {
+        client().get().uri("/admin/./index.html")
+                .exchange()
+                .expectStatus().isNotFound();
+    }
+
+    @Test
+    @DisplayName("SPA-009: 边界点段 /admin/.. 与 /admin/../ 均返回 404")
+    void bareDotSegmentBoundariesAreRejected() {
+        client().get().uri("/admin/..")
+                .exchange()
+                .expectStatus().isNotFound();
+        client().get().uri("/admin/../")
+                .exchange()
+                .expectStatus().isNotFound();
+    }
+
+    @Test
+    @DisplayName("SPA-010: 正常构建产物与 /admin/ 回归不受点段校验影响")
+    void normalPathsStillServe() {
+        client().get().uri("/admin/assets/probe-abcdefgh.js")
+                .exchange()
+                .expectStatus().isOk();
+        client().get().uri("/admin/")
+                .exchange()
+                .expectStatus().isOk();
+    }
 }
