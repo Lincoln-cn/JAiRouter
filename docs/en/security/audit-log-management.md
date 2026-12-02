@@ -1,278 +1,330 @@
 # Audit Log Management
 
 <!-- 版本信息 -->
-> **Doc Version**: 1.7.0
-> **Last Updated**: 2026-05-21
-> **Git Commit**: 61384b4a
+> **Document Version**: 1.8.0
+> **Last Updated**: 2026-12-02
+> **Git Commit**: fe9aa575
 > **Author**: Lincoln
 <!-- /版本信息 -->
 
 ## Overview
 
-JAiRouter audit logging records all important security-related operations and configuration changes in the system, providing complete data support for security analysis, troubleshooting, and compliance auditing.
+JAiRouter keeps auditing data in two independent places:
+
+- **Security audit events** are written to the `security_audit` table. Event types are defined by the `org.unreal.modelrouter.common.dto.AuditEventType` enum (36 types today) and cover JWT tokens, API keys, security events, data protection and system events. The query endpoints live under `/api/security/audit/extended/**`.
+- **Console operation auditing** is written to the `config_audit_log` table. It records who performed which write operation on which path, and how it ended. Records can be correlated with trace data through `traceId`.
+
+> Both tables are written by JPA entities (`SecurityAuditEventEntity` and `ConfigAuditLogEntity`). No API updates audit rows; the cleanup task only deletes rows past their retention period.
 
 ## Features
 
-### Core Features
+### Core capabilities
 
-- **Comprehensive recording**: Records key events such as login, configuration changes, and API Key operations
-- **Tamper-proof**: Audit logs cannot be modified once generated
-- **Long-term retention**: Supports log archiving and long-term storage
-- **Query and analysis**: Multi-dimensional query and statistical analysis
-- **Compliance support**: Meets security audit compliance requirements
+- **Key event capture**: JWT issuance, refresh, revocation and validation; API key creation, rotation and revocation; authentication and authorization failures; data sanitization; configuration changes
+- **Structured storage**: uniform columns, queryable by user, event type, client IP, risk level and time range
+- **Risk-based retention**: the cleanup task applies separate retention windows for `LOW`, `MEDIUM`, `HIGH` and `CRITICAL`
+- **Observability**: the write funnel publishes Prometheus metrics (see "Monitoring and Alerting")
 
-### Audit Log Types
+### Audit log types
 
-| Type | Description | Recorded Content |
-|------|-------------|------------------|
-| **Security audit** | Login, logout, permission changes | User, IP, time, result |
-| **Config audit** | Config item create, update, delete | Config key, before/after values, operator |
-| **API Key audit** | API Key create, delete, rotate | Key name, operation type, operator |
-| **Blacklist audit** | Blacklist add, delete, cleanup | Type, value, reason, operator |
+Event types follow `AuditEventType`; grouped by category:
+
+| Category | Event types |
+|----------|-------------|
+| **Authentication and JWT** | `JWT_TOKEN_ISSUED`, `JWT_TOKEN_REFRESHED`, `JWT_TOKEN_REVOKED`, `JWT_TOKEN_VALIDATED`, `JWT_TOKEN_EXPIRED` |
+| **API key** | `API_KEY_CREATED`, `API_KEY_USED`, `API_KEY_UPDATED`, `API_KEY_ROTATED`, `API_KEY_REVOKED`, `API_KEY_EXPIRED`, `API_KEY_BATCH_IMPORT`, `API_KEY_MISSING`, `API_KEY_INVALID`, `API_KEY_VALIDATION_FAILED` |
+| **Security events** | `SECURITY_ALERT`, `SUSPICIOUS_ACTIVITY`, `AUTHENTICATION_FAILED`, `AUTHORIZATION_FAILED`, `BRUTE_FORCE_ATTEMPT` |
+| **Data protection** | `DATA_SANITIZATION`, `RESPONSE_SANITIZATION`, `FULL_CONTENT_ACCESS`, `RECORD_LEVEL_CHANGE` |
+| **Access accounts (SLA)** | `SLA_BOOTSTRAP_ISSUED`, `SLA_BOOTSTRAP_CONSUMED`, `SLA_REFRESH`, `SLA_CREDENTIAL_REVOKED`, `SLA_ACCOUNT_CREATED`, `SLA_ACCOUNT_DISABLED`, `SLA_ACCOUNT_ENABLED` |
+| **System and configuration** | `SYSTEM_CLEANUP`, `MONITORING_CONFIG_CHANGED`, `LOGIN_GUARD_CONFIG_CHANGED`, `LOGIN_GUARD_UNLOCKED`, `ADAPTER_TEST_EXECUTED` |
 
 ## Audit Log Structure
 
-### Log Fields
+### Log fields
+
+Columns of the `security_audit` table (entity `SecurityAuditEventEntity`):
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `id` | string | Unique log identifier |
-| `operation` | string | Operation type (LOGIN, CREATE, UPDATE, DELETE) |
-| `resource_type` | string | Resource type (USER, CONFIG, API_KEY, BLACKLIST) |
-| `resource_id` | string | Resource identifier |
-| `operator` | string | Operator |
-| `operator_ip` | string | Operator IP |
-| `request_uri` | string | Request URI |
-| `request_method` | string | Request method |
-| `old_value` | string | Value before change (JSON) |
-| `new_value` | string | Value after change (JSON) |
-| `status` | string | Operation status (SUCCESS, FAILURE) |
-| `message` | string | Operation description |
-| `created_at` | timestamp | Creation time |
+| `id` | bigint | Generated primary key |
+| `event_id` | varchar(255) | Unique event identifier |
+| `event_type` | varchar(100) | Event type, see the table above |
+| `event_category` | varchar(50) | Category (authentication / API key / security / data protection / system) |
+| `user_id` | varchar(255) | Related user |
+| `resource_id` | varchar(255) | Resource identifier (token ID, API key ID, ...) |
+| `client_ip` | varchar(50) | Client IP |
+| `user_agent` | varchar(500) | Client user agent |
+| `timestamp` | timestamp | When the event happened |
+| `resource` | varchar(500) | Resource description |
+| `action` | varchar(100) | Action |
+| `details` | varchar(1000) | Event details |
+| `success` | boolean | Whether the operation succeeded |
+| `failure_reason` | varchar(1000) | Failure reason |
+| `metadata` | text | Extra metadata (JSON) |
+| `request_id` | varchar(255) | Request identifier |
+| `session_id` | varchar(255) | Session identifier |
+| `geo_location` | varchar(100) | Geographic location (supplied by the writer, may be empty) |
+| `device_info` | varchar(500) | Device information (supplied by the writer, may be empty) |
+| `risk_level` | varchar(20) | Risk level (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`) |
+| `created_at` | timestamp | When the row was persisted |
 
-### Log Examples
+Indexes exist on `timestamp`, `user_id`, `event_type`, `client_ip`, `event_category`, `resource_id` and `risk_level`.
 
-#### Login Audit
-
-```json
-{
-  "id": "audit-log-001",
-  "operation": "LOGIN",
-  "resource_type": "USER",
-  "resource_id": "admin",
-  "operator": "admin",
-  "operator_ip": "192.168.1.100",
-  "request_uri": "/api/auth/login",
-  "request_method": "POST",
-  "status": "SUCCESS",
-  "message": "User admin logged in successfully",
-  "created_at": "2026-04-10T10:30:00Z"
-}
-```
-
-#### Config Change Audit
+### Log example
 
 ```json
 {
-  "id": "audit-log-002",
-  "operation": "UPDATE",
-  "resource_type": "CONFIG",
-  "resource_id": "rate-limiter.default",
-  "operator": "admin",
-  "operator_ip": "192.168.1.100",
-  "request_uri": "/api/config/rate-limiter/default",
-  "request_method": "PUT",
-  "old_value": "{\"rate\":100,\"window\":60}",
-  "new_value": "{\"rate\":200,\"window\":60}",
-  "status": "SUCCESS",
-  "message": "Updated rate limiter configuration",
-  "created_at": "2026-04-10T11:00:00Z"
+  "id": "7a1f0c2e-2b7f-4d4c-9a51-0f2a5c31d9e4",
+  "type": "API_KEY_REVOKED",
+  "eventCategory": "API_KEY",
+  "riskLevel": "MEDIUM",
+  "userId": "admin",
+  "resourceId": "key_01HXYZ",
+  "action": "REVOKE",
+  "details": "API key revoked",
+  "ipAddress": "192.168.1.100",
+  "userAgent": "Mozilla/5.0",
+  "success": true,
+  "timestamp": "2026-12-02T10:30:00",
+  "metadata": {
+    "keyPrefix": "sk-abc"
+  }
 }
 ```
 
 ## Querying Audit Logs
 
-### Via the Admin Console
+### Through the admin console
 
-Visit the admin console `/api/security/audit/extended/query` to:
+The "Audit Logs" page is routed at `/audit-logs` and requires the `security:audit:read` permission. The tracing page (`/tracing`) uses the same permission and also shows the related configuration audit records.
 
-- View the audit log list
-- Filter logs by criteria
-- Export log data
-- View log details
+### Through the API
 
-### Via API
+All endpoints live under `/api/security/audit/extended` and are served by `ExtendedSecurityAuditController`. Queries default to the **last 7 days**; `size` is capped at **100** (anything larger is treated as 100) and `page` defaults to 0. Time parameters use ISO local date-time, for example `2026-11-25T00:00:00`.
 
-#### Get Audit Log List
+#### Query JWT token events
 
 ```http
-GET /api/security/audit-logs?operation={operation}&resourceType={type}&operator={user}&page={page}&size={size}
+GET /api/security/audit/extended/jwt-tokens?startTime={start}&endTime={end}&userId={user}&tokenId={id}&ipAddress={ip}&success={bool}&page=0&size=20
 X-Jairouter-Token: {token}
 ```
 
-Parameters:
-- `operation`: optional, filter by operation type
-- `resourceType`: optional, filter by resource type
-- `operator`: optional, filter by operator
-- `page`: optional, page number, default 0
-- `size`: optional, items per page, default 20
+Event types are fixed to `JWT_TOKEN_ISSUED`, `JWT_TOKEN_REFRESHED`, `JWT_TOKEN_REVOKED`, `JWT_TOKEN_VALIDATED` and `JWT_TOKEN_EXPIRED`.
 
-Response:
-```json
-{
-  "success": true,
-  "data": {
-    "content": [
-      {
-        "id": "audit-log-001",
-        "operation": "LOGIN",
-        "resource_type": "USER",
-        "operator": "admin",
-        "operator_ip": "192.168.1.100",
-        "status": "SUCCESS",
-        "created_at": "2026-04-10T10:30:00Z"
-      }
-    ],
-    "totalElements": 150,
-    "totalPages": 8,
-    "size": 20,
-    "number": 0
-  }
-}
-```
-
-#### Get Single Log Detail
+#### Query API key events
 
 ```http
-GET /api/security/audit-logs/{logId}
+GET /api/security/audit/extended/api-keys?startTime={start}&endTime={end}&keyId={keyId}&operatorId={user}&ipAddress={ip}&success={bool}&page=0&size=20
 X-Jairouter-Token: {token}
 ```
 
-#### Export Audit Logs
+Event types are fixed to `API_KEY_CREATED`, `API_KEY_USED`, `API_KEY_REVOKED`, `API_KEY_EXPIRED` and `API_KEY_UPDATED`.
+
+#### Query security events
 
 ```http
-POST /api/security/audit-logs/export
+GET /api/security/audit/extended/security-events?startTime={start}&endTime={end}&userId={user}&ipAddress={ip}&page=0&size=20
+X-Jairouter-Token: {token}
+```
+
+Event types are fixed to `SECURITY_ALERT`, `SUSPICIOUS_ACTIVITY`, `AUTHENTICATION_FAILED` and `AUTHORIZATION_FAILED`.
+
+#### Query with combined conditions
+
+```http
+POST /api/security/audit/extended/query
 X-Jairouter-Token: {token}
 Content-Type: application/json
 ```
 
-Request body:
+The request body maps to `AuditEventQuery`:
+
 ```json
 {
-  "filters": {
-    "operation": "UPDATE",
-    "resourceType": "CONFIG",
-    "startTime": "2026-04-01T00:00:00Z",
-    "endTime": "2026-04-10T23:59:59Z"
-  },
-  "format": "CSV"
+  "startTime": "2026-11-25T00:00:00",
+  "endTime": "2026-12-02T00:00:00",
+  "eventTypes": ["API_KEY_REVOKED", "SUSPICIOUS_ACTIVITY"],
+  "userId": "admin",
+  "resourceId": "key_01HXYZ",
+  "action": "REVOKE",
+  "ipAddress": "192.168.1.100",
+  "success": true,
+  "page": 0,
+  "size": 20,
+  "sortBy": "timestamp",
+  "sortDirection": "DESC"
 }
 ```
 
+Responses are wrapped in `RouterResponse<ExtendedAuditQueryResponse>`:
+
+```json
+{
+  "success": true,
+  "message": "Operation succeeded",
+  "data": {
+    "events": [
+      {
+        "id": "7a1f0c2e-2b7f-4d4c-9a51-0f2a5c31d9e4",
+        "type": "API_KEY_REVOKED",
+        "eventCategory": "API_KEY",
+        "riskLevel": "MEDIUM",
+        "userId": "admin",
+        "resourceId": "key_01HXYZ",
+        "action": "REVOKE",
+        "ipAddress": "192.168.1.100",
+        "success": true,
+        "timestamp": "2026-12-02T10:30:00"
+      }
+    ],
+    "page": 0,
+    "size": 20,
+    "totalElements": 150,
+    "totalPages": 8,
+    "startTime": "2026-11-25T00:00:00",
+    "endTime": "2026-12-02T00:00:00",
+    "eventCategory": "ALL",
+    "generatedAt": "2026-12-02T10:30:05"
+  },
+  "timestamp": "2026-12-02 10:30:05"
+}
+```
+
+#### Statistics and reports
+
+```http
+GET /api/security/audit/extended/statistics/extended?startTime={start}&endTime={end}
+GET /api/security/audit/extended/reports/security?startTime={start}&endTime={end}
+X-Jairouter-Token: {token}
+```
+
+Both return `RouterResponse<Map<String, Object>>`: the statistics endpoint returns grouped counts by type, user and IP; the report endpoint returns `reportPeriod`, `jwtOperations`, `apiKeyOperations`, `securityEvents`, `operationsByType`, `operationsByUser` and `topIpAddresses`.
+
+#### Look up by user or IP
+
+```http
+GET /api/security/audit/extended/users/{userId}/events?page=0&size=20
+GET /api/security/audit/extended/ip-addresses/{ipAddress}/events?page=0&size=20
+X-Jairouter-Token: {token}
+```
+
+#### Batch writes and test data
+
+```http
+POST /api/security/audit/extended/events/batch
+POST /api/security/audit/extended/test-data/generate
+```
+
+The first accepts a list of events for batch persistence; the second generates test audit events. Both are operational and test endpoints and should be restricted in production.
+
 ## Configuration Change Auditing
 
-### Automatic Recording
+### Automatic recording
 
-The system automatically records the following configuration changes:
+Since `3.8.8`, `ConsoleAuditWebFilter` publishes audit events for **write operations** issued by the admin console (issue `#1160`):
 
-- Rate limiter configuration changes
-- Circuit breaker configuration changes
-- Load balancing configuration changes
-- Service instance configuration changes
+- Paths: `/admin/api/**` and `/api/**`
+- Only write methods such as `POST`, `PUT`, `PATCH` and `DELETE`
+- The operation name must be registered in the `ConsoleOperationNames` table; unregistered paths (for example login endpoints under `/api/auth/**`) produce no record
+- The filter publishes an `AuditLogEvent`; `ConfigAuditEventListener` persists it asynchronously after the transaction commits. Audit failures only emit a debug log and never affect the business response
+- The `traceId` from the event is also stored in `config_audit_log.trace_id` so operations can be correlated with traces
 
-### Audit Content
+### What is recorded
 
-Each configuration change records:
+Each record contains:
 
-1. **Change operation**: create, update, delete
-2. **Config key**: the modified configuration item
-3. **Before/after values**: full configuration comparison
-4. **Operator info**: username and IP address
-5. **Operation time**: accurate to the second
+1. **Operation name**: resolved by `ConsoleOperationNames` from the HTTP method and path
+2. **Entity information**: entity type and entity identifier (`entity_type` / `entity_id`)
+3. **Request metadata**: HTTP method, path, response status and duration
+4. **Operator and trace**: `user_id` and `traceId`
+5. **Timestamp**: when the event happened
 
-### Config Audit Table Structure
+> **Request bodies are not recorded**: console write bodies may carry credentials or secrets, so only "who did what to which resource and how it ended" is stored.
+>
+> **Before and after values are not stored yet**: `ConfigChangeAuditService` (backed by `config_change_audit_log`, which has `old_value` and `new_value`) is implemented but currently has no caller, so that table receives no rows. Auditing shows which path changed, but not the new value.
+
+### Config audit table structure
+
+`config_audit_log` (`ConfigAuditLogEntity`, see `V1__baseline.sql` and `V14__config_audit_trace_id.sql`):
 
 ```sql
-CREATE TABLE config_change_audit_log (
-    id VARCHAR(64) PRIMARY KEY,
-    config_key VARCHAR(256) NOT NULL,
-    operation VARCHAR(32) NOT NULL,
-    old_value TEXT,
-    new_value TEXT,
-    operator VARCHAR(64),
-    operated_at TIMESTAMP NOT NULL,
-    ip_address VARCHAR(45),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+create table config_audit_log (
+    id bigint generated by default as identity,
+    timestamp timestamp(6) with time zone not null,
+    change_type varchar(50) not null,
+    entity_type varchar(50),
+    entity_id varchar(100),
+    service_type varchar(100),
+    user_id varchar(100),
+    description varchar(500),
+    new_config text,
+    old_config text,
+    trace_id varchar(64),
+    primary key (id)
 );
 ```
 
 ## Log Management
 
-### Log Cleanup
+### Log cleanup
 
-Periodically clean up expired audit logs:
-
-```yaml
-jairouter:
-  security:
-    audit-log:
-      cleanup:
-        enabled: true
-        schedule: "0 0 2 * * ?"  # Daily at 2 AM
-        retention-days: 180      # Retain 180 days
-```
-
-### Log Archiving
-
-Supports archiving historical logs to external storage:
+`AuditLogCleanupTask` runs daily at 02:00 by default. Its settings live under `jairouter.security.audit` (`config/auth/audit.yml`):
 
 ```yaml
 jairouter:
   security:
-    audit-log:
-      archive:
-        enabled: true
-        schedule: "0 0 3 * * 0"  # Weekly on Sunday at 3 AM
-        storage: "s3"            # s3, oss, local
-        path: "/archive/audit-logs"
+    audit:
+      enabled: true
+      retention-days: 90          # default retention
+      cleanup-schedule: "0 0 2 * * *"
+      cleanup-batch-size: 10000
+      retention-by-risk-level:
+        LOW: 30
+        MEDIUM: 90
+        HIGH: 365
+        CRITICAL: 730             # 2 years
 ```
 
-### Log Backup
+The task runs once per risk level. Setting a level to `0` or a negative value keeps that level forever. There is no additional constraint such as `min-retention-days`; retention is fully determined by the two keys above.
 
-Regularly backing up audit logs is recommended for compliance auditing:
+### Log archiving
+
+This version does **not** provide built-in archiving. The `enable-archive` and `archive-path` fields in `AuditConfig` have no readers, and there is no implementation that writes to S3, OSS or a local archive directory. Setting them has no effect.
+
+For long-term retention, back up at the database level and store copies off-site (see the next section).
+
+### Log backup
+
+Audit data lives in the database, so back it up like the rest of the database. With PostgreSQL:
 
 ```bash
-# Export audit logs from the last 30 days
-curl -X POST "http://localhost:8080/api/security/audit-logs/export" \
-     -H "X-Jairouter-Token: admin_token" \
-     -H "Content-Type: application/json" \
-     -d '{
-       "filters": {
-         "startTime": "2026-03-10T00:00:00Z",
-         "endTime": "2026-04-10T23:59:59Z"
-       },
-       "format": "JSON"
-     }' > audit-logs-backup.json
+pg_dump -h localhost -U postgres -d modelrouter \
+  -t security_audit -t config_audit_log \
+  -f audit-backup-$(date +%Y%m%d).sql
 ```
 
-## Monitoring and Alerts
+Recommendations:
 
-### Monitoring Metrics
+- Tier backups by retention strategy (frequent for recent data, sparse for older data)
+- Encrypt backup files and store them off-site
+- Run restore drills regularly to confirm backups are usable
+
+## Monitoring and Alerting
+
+### Metrics
 
 - `jairouter_audit_events_total`: total audit events (Counter)
-- `jairouter_audit_events_success_total`: successful audit events (Counter)
-- `jairouter_audit_events_failure_total`: failed audit events (Counter)
+- `jairouter_audit_events_success_total`: successful events (Counter)
+- `jairouter_audit_events_failure_total`: failed events (Counter)
 - `jairouter_audit_event_write_duration_seconds`: audit write duration (Timer)
 - `jairouter_audit_total_events`: cumulative processed events (Gauge)
 
-> Note: these metrics are reported by the write funnel of the **default implementation**
-> `ExtendedSecurityAuditServiceImpl` (issue #396). The `jairouter_audit_logs_total` / `_by_operation` /
-> `_by_status` / `_failed` names previously listed here **do not exist** in the code and have been corrected.
+> These metrics are published by the write funnel of the **default implementation** `ExtendedSecurityAuditServiceImpl` (issue #396).
+> The names previously listed on this page (`jairouter_audit_logs_total`, `_by_operation`, `_by_status`, `_failed`) do **not** exist in code and have been corrected.
 
-### Alert Configuration
+### Alert configuration
 
-Security alerts are configured under `jairouter.security.monitoring.alerts` (the
-`jairouter.security.audit-log.alerts.*` prefix shown here previously does not exist in code):
+Security alerts are configured under `jairouter.security.monitoring.alerts` (the `jairouter.security.audit-log.alerts.*` prefix used earlier in this page does not exist in code and has been corrected):
 
 ```yaml
 jairouter:
@@ -281,7 +333,7 @@ jairouter:
       alerts:
         enabled: true
         thresholds:
-          # thresholds are counts within a window
+          # Thresholds are counts within a window
           authentication-failure-count: 5
           authentication-failure-window-minutes: 5
           suspicious-ip-count: 10
@@ -293,62 +345,64 @@ jairouter:
           cooldown-minutes: 15
 ```
 
-Alerts reach Prometheus (`jairouter.security.violations`) and WARN logs (`安全告警触发: type=..., severity=...`).
+Alerts surface as the Prometheus metric `jairouter.security.violations` and WARN logs (`安全告警触发: type=..., severity=...`).
 
 ## Best Practices
 
-### 1. Regular Audit Analysis
+### 1. Audit regularly
 
-- Review key configuration changes weekly
+- Review critical configuration changes weekly
 - Generate audit reports monthly
-- Conduct quarterly compliance audits
+- Run quarterly compliance reviews
 
-### 2. Log Protection
+### 2. Protect the logs
 
-- Read-only permissions for audit logs
-- Prevent log tampering
-- Offsite backup storage
+- Grant read-only access to audit data
+- Keep database accounts on least privilege
+- Encrypt backups and store them off-site
 
-### 3. Correlation Analysis
+### 3. Correlate events
 
-- Combine login logs and operation logs
-- Analyze abnormal operation patterns
-- Discover potential security risks
+- Combine sign-in logs with operation logs
+- Look for unusual operation patterns
+- Investigate potential security risks
 
-### 4. Compliance Requirements
+### 4. Compliance
 
-- Meet MLPS 2.0 requirements
-- Comply with GDPR data protection
-- Support SOX audit requirements
+- Meets level-2 of China's classified protection scheme
+- Aligns with GDPR data protection
+- Supports SOX audit requirements
 
 ## Troubleshooting
 
-### Common Issues
+### Common issues
 
-#### 1. Audit logs not recorded
-
-**Possible causes**:
-- Audit feature not enabled
-- Insufficient log table space
-
-**Solutions**:
-1. Check the `jairouter.security.audit-log.enabled` configuration
-2. Check database space and connections
-
-#### 2. Slow log queries
+#### 1. No audit records
 
 **Possible causes**:
-- Too much log data
-- Missing indexes
+- Auditing is disabled
+- The write path is not covered by auditing (console auditing only records registered operation names)
+- Database connectivity or table space problems
 
 **Solutions**:
-1. Clean up historical logs regularly
-2. Add indexes to query fields
-3. Use log archiving
+1. Check `jairouter.security.audit.enabled`
+2. Make sure the operation is a write method under `/admin/api/**` or `/api/**` whose operation name is registered in `ConsoleOperationNames`
+3. Look for `Failed to persist audit log` in logs and check database connectivity
+
+#### 2. Slow queries
+
+**Possible causes**:
+- Time range too wide
+- Data volume larger than expected
+
+**Solutions**:
+1. Narrow `startTime` / `endTime`, or filter further by `userId` / `eventType`
+2. Confirm the `security_audit` indexes exist (all seven are declared on the entity)
+3. Purge old data according to the retention policy
 
 ## Related Documentation
 
-- [API Key Management](api-key-management.md)
-- [JWT Authentication](jwt-authentication.md)
-- [Security Blacklist](blacklist-management.md)
-- [Data Sanitization](data-sanitization.md)
+- [API Key Management Guide](api-key-management.md)
+- [JWT Authentication Configuration](jwt-authentication.md)
+- [Security Blacklist Management](blacklist-management.md)
+- [Data Sanitization Configuration](data-sanitization.md)

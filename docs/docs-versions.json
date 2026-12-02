@@ -83,7 +83,8 @@
         "docs/en/api-reference/management-api.md",
         "docs/en/api-reference/openapi-spec.md",
         "docs/en/api-reference/universal-api.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-02T00:00:00"
     },
     "docs/en/api-reference/openapi-spec.md": {
       "FilePath": "docs/en/api-reference/openapi-spec.md",
@@ -183,7 +184,8 @@
         "docs/en/configuration/version-management.md",
         "docs/en/deployment/database.md",
         "docs/en/deployment/environment-variables.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-02T00:00:00"
     },
     "docs/en/configuration/instance-examples.md": {
       "FilePath": "docs/en/configuration/instance-examples.md",
@@ -569,7 +571,8 @@
         "docs/en/configuration/instance-examples.md",
         "docs/en/getting-started/quick-start.md",
         "docs/en/security/api-key-management.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-02T00:00:00"
     },
     "docs/en/getting-started/first-steps.md": {
       "FilePath": "docs/en/getting-started/first-steps.md",
@@ -952,7 +955,8 @@
         "docs/en/security/blacklist-management.md",
         "docs/en/security/data-sanitization.md",
         "docs/en/security/jwt-authentication.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-02T00:00:00"
     },
     "docs/en/security/blacklist-management.md": {
       "FilePath": "docs/en/security/blacklist-management.md",
@@ -967,7 +971,8 @@
         "docs/en/security/audit-log-management.md",
         "docs/en/security/jwt-authentication.md",
         "docs/en/security/troubleshooting.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-02T00:00:00"
     },
     "docs/en/security/data-sanitization.md": {
       "FilePath": "docs/en/security/data-sanitization.md",
@@ -1262,7 +1267,8 @@
         "docs/zh/api-reference/management-api.md",
         "docs/zh/api-reference/openapi-spec.md",
         "docs/zh/api-reference/universal-api.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-02T00:00:00"
     },
     "docs/zh/api-reference/openapi-spec.md": {
       "FilePath": "docs/zh/api-reference/openapi-spec.md",
@@ -1361,7 +1367,8 @@
         "docs/zh/configuration/version-management.md",
         "docs/zh/deployment/database.md",
         "docs/zh/deployment/environment-variables.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-02T00:00:00"
     },
     "docs/zh/configuration/instance-examples.md": {
       "FilePath": "docs/zh/configuration/instance-examples.md",
@@ -1748,7 +1755,8 @@
         "docs/zh/configuration/instance-examples.md",
         "docs/zh/getting-started/quick-start.md",
         "docs/zh/security/api-key-management.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-02T00:00:00"
     },
     "docs/zh/getting-started/first-steps.md": {
       "FilePath": "docs/zh/getting-started/first-steps.md",
@@ -2137,7 +2145,8 @@
         "docs/zh/security/blacklist-management.md",
         "docs/zh/security/data-sanitization.md",
         "docs/zh/security/jwt-authentication.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-02T00:00:00"
     },
     "docs/zh/security/blacklist-management.md": {
       "FilePath": "docs/zh/security/blacklist-management.md",
@@ -2153,7 +2162,8 @@
         "docs/zh/security/data-sanitization.md",
         "docs/zh/security/jwt-authentication.md",
         "docs/zh/security/troubleshooting.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-02T00:00:00"
     },
     "docs/zh/security/data-sanitization.md": {
       "FilePath": "docs/zh/security/data-sanitization.md",
@@ -2427,7 +2437,8 @@
       "GitCommit": "0707f0bc",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": []
+      "Dependencies": [],
+      "ReviewedAt": "2026-12-02T00:00:00"
     },
     "docs/en/reference/capabilities.md": {
       "FilePath": "docs/en/reference/capabilities.md",
@@ -9724,5 +9735,5 @@
       "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-01T18:37:27.369729"
+  "last_updated": "2026-12-02T19:41:44.630300"
 }

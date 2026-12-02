@@ -1,92 +1,94 @@
 # 审计日志管理
 
 <!-- 版本信息 -->
-> **文档版本**: 1.7.1
-> **最后更新**: 2026-09-15
-> **Git 提交**: 61384b4a
+> **文档版本**: 1.8.0
+> **最后更新**: 2026-12-02
+> **Git 提交**: fe9aa575
 > **作者**: Lincoln
 <!-- /版本信息 -->
 
 ## 概述
 
-JAiRouter 审计日志功能记录了系统中所有重要的安全相关操作和配置变更，为安全分析、问题排查和合规审计提供完整的数据支持。
+JAiRouter 的审计数据分成两块，彼此独立：
+
+- **安全审计事件**：落在 `security_audit` 表，由 `org.unreal.modelrouter.common.dto.AuditEventType` 枚举定义事件类型（当前 36 个），覆盖 JWT 令牌、API Key、安全事件、数据保护与系统类事件。查询接口在 `/api/security/audit/extended/**`。
+- **控制台操作审计**：落在 `config_audit_log` 表，记录管理控制台上「谁、对哪条路径、发起过什么写操作、结果如何」。按 `traceId` 可与调用链记录关联。
+
+> 两个表都由 JPA 实体写入（`SecurityAuditEventEntity` / `ConfigAuditLogEntity`），系统不提供修改审计记录的接口；清理任务只按保留期删除过期行。
 
 ## 功能特性
 
 ### 核心功能
 
-- **全面记录**：记录登录、配置变更、API Key 操作等关键事件
-- **不可篡改**：审计日志一旦生成不可修改
-- **长期保存**：支持日志归档和长期存储
-- **查询分析**：提供多维度查询和统计分析
-- **合规支持**：满足安全审计合规要求
+- **关键事件记录**：JWT 令牌签发/刷新/撤销/校验、API Key 创建/轮换/吊销、认证与授权失败、数据脱敏、配置变更等
+- **结构化存储**：统一字段落库，可按用户、事件类型、来源 IP、风险等级、时间范围检索
+- **按风险分级保留**：清理任务按 `LOW` / `MEDIUM` / `HIGH` / `CRITICAL` 四级保留策略执行
+- **可观测**：写入漏斗上报 Prometheus 指标（见「监控和告警」）
 
 ### 审计日志类型
 
-| 类型 | 说明 | 记录内容 |
-|------|-----|---------|
-| **安全审计** | 登录、登出、权限变更 | 用户、IP、时间、结果 |
-| **配置审计** | 配置项创建、更新、删除 | 配置 Key、变更前后值、操作人 |
-| **API Key 审计** | API Key 创建、删除、轮换 | Key 名称、操作类型、操作人 |
-| **黑名单审计** | 黑名单添加、删除、清理 | 类型、值、原因、操作人 |
+事件类型以 `AuditEventType` 为准，按分类归组如下：
+
+| 分类 | 事件类型 |
+|------|---------|
+| **认证与 JWT** | `JWT_TOKEN_ISSUED`、`JWT_TOKEN_REFRESHED`、`JWT_TOKEN_REVOKED`、`JWT_TOKEN_VALIDATED`、`JWT_TOKEN_EXPIRED` |
+| **API Key** | `API_KEY_CREATED`、`API_KEY_USED`、`API_KEY_UPDATED`、`API_KEY_ROTATED`、`API_KEY_REVOKED`、`API_KEY_EXPIRED`、`API_KEY_BATCH_IMPORT`、`API_KEY_MISSING`、`API_KEY_INVALID`、`API_KEY_VALIDATION_FAILED` |
+| **安全事件** | `SECURITY_ALERT`、`SUSPICIOUS_ACTIVITY`、`AUTHENTICATION_FAILED`、`AUTHORIZATION_FAILED`、`BRUTE_FORCE_ATTEMPT` |
+| **数据保护** | `DATA_SANITIZATION`、`RESPONSE_SANITIZATION`、`FULL_CONTENT_ACCESS`、`RECORD_LEVEL_CHANGE` |
+| **接入账号（SLA）** | `SLA_BOOTSTRAP_ISSUED`、`SLA_BOOTSTRAP_CONSUMED`、`SLA_REFRESH`、`SLA_CREDENTIAL_REVOKED`、`SLA_ACCOUNT_CREATED`、`SLA_ACCOUNT_DISABLED`、`SLA_ACCOUNT_ENABLED` |
+| **系统与配置** | `SYSTEM_CLEANUP`、`MONITORING_CONFIG_CHANGED`、`LOGIN_GUARD_CONFIG_CHANGED`、`LOGIN_GUARD_UNLOCKED`、`ADAPTER_TEST_EXECUTED` |
 
 ## 审计日志结构
 
 ### 日志字段
 
+`security_audit` 表字段（对应实体 `SecurityAuditEventEntity`）：
+
 | 字段 | 类型 | 说明 |
-|------|-----|------|
-| `id` | string | 日志唯一标识 |
-| `operation` | string | 操作类型（LOGIN、CREATE、UPDATE、DELETE） |
-| `resource_type` | string | 资源类型（USER、CONFIG、API_KEY、BLACKLIST） |
-| `resource_id` | string | 资源标识 |
-| `operator` | string | 操作人 |
-| `operator_ip` | string | 操作人 IP |
-| `request_uri` | string | 请求 URI |
-| `request_method` | string | 请求方法 |
-| `old_value` | string | 变更前值（JSON） |
-| `new_value` | string | 变更后值（JSON） |
-| `status` | string | 操作状态（SUCCESS、FAILURE） |
-| `message` | string | 操作描述 |
-| `created_at` | timestamp | 创建时间 |
+|------|------|------|
+| `id` | bigint | 自增主键 |
+| `event_id` | varchar(255) | 事件唯一标识（唯一约束） |
+| `event_type` | varchar(100) | 事件类型，取值见上表 |
+| `event_category` | varchar(50) | 事件分类（认证 / API Key / 安全 / 数据保护 / 系统） |
+| `user_id` | varchar(255) | 关联用户 |
+| `resource_id` | varchar(255) | 资源标识（令牌 ID、API Key ID 等） |
+| `client_ip` | varchar(50) | 来源 IP |
+| `user_agent` | varchar(500) | 客户端 User-Agent |
+| `timestamp` | timestamp | 事件发生时间 |
+| `resource` | varchar(500) | 资源描述 |
+| `action` | varchar(100) | 操作类型 |
+| `details` | varchar(1000) | 事件详情 |
+| `success` | boolean | 操作是否成功 |
+| `failure_reason` | varchar(1000) | 失败原因 |
+| `metadata` | text | 扩展元数据（JSON） |
+| `request_id` | varchar(255) | 请求标识 |
+| `session_id` | varchar(255) | 会话标识 |
+| `geo_location` | varchar(100) | 地理位置（由写入方提供，可能为空） |
+| `device_info` | varchar(500) | 设备信息（由写入方提供，可能为空） |
+| `risk_level` | varchar(20) | 风险等级（`LOW` / `MEDIUM` / `HIGH` / `CRITICAL`） |
+| `created_at` | timestamp | 落库时间 |
+
+`timestamp`、`user_id`、`event_type`、`client_ip`、`event_category`、`resource_id`、`risk_level` 均有索引。
 
 ### 日志示例
 
-#### 登录审计
-
 ```json
 {
-  "id": "audit-log-001",
-  "operation": "LOGIN",
-  "resource_type": "USER",
-  "resource_id": "admin",
-  "operator": "admin",
-  "operator_ip": "192.168.1.100",
-  "request_uri": "/api/auth/login",
-  "request_method": "POST",
-  "status": "SUCCESS",
-  "message": "用户 admin 登录成功",
-  "created_at": "2026-04-10T10:30:00Z"
-}
-```
-
-#### 配置变更审计
-
-```json
-{
-  "id": "audit-log-002",
-  "operation": "UPDATE",
-  "resource_type": "CONFIG",
-  "resource_id": "rate-limiter.default",
-  "operator": "admin",
-  "operator_ip": "192.168.1.100",
-  "request_uri": "/api/config/rate-limiter/default",
-  "request_method": "PUT",
-  "old_value": "{\"rate\":100,\"window\":60}",
-  "new_value": "{\"rate\":200,\"window\":60}",
-  "status": "SUCCESS",
-  "message": "更新限流器配置",
-  "created_at": "2026-04-10T11:00:00Z"
+  "id": "7a1f0c2e-2b7f-4d4c-9a51-0f2a5c31d9e4",
+  "type": "API_KEY_REVOKED",
+  "eventCategory": "API_KEY",
+  "riskLevel": "MEDIUM",
+  "userId": "admin",
+  "resourceId": "key_01HXYZ",
+  "action": "REVOKE",
+  "details": "API Key 已吊销",
+  "ipAddress": "192.168.1.100",
+  "userAgent": "Mozilla/5.0",
+  "success": true,
+  "timestamp": "2026-12-02T10:30:00",
+  "metadata": {
+    "keyPrefix": "sk-abc"
+  }
 }
 ```
 
@@ -94,115 +96,171 @@ JAiRouter 审计日志功能记录了系统中所有重要的安全相关操作�
 
 ### 通过管理界面
 
-访问管理控制台 `/api/security/audit/extended/query` 可以：
-
-- 查看审计日志列表
-- 按条件筛选日志
-- 导出日志数据
-- 查看日志详情
+管理控制台的「审计日志」页路由为 `/audit-logs`，需要 `security:audit:read` 权限。调用链页（`/tracing`）使用同一权限，并会把关联的配置审计记录一并展示。
 
 ### 通过 API 查询
 
-#### 获取审计日志列表
+所有端点都在 `/api/security/audit/extended` 下，由 `ExtendedSecurityAuditController` 提供。查询默认时间范围为**最近 7 天**，`size` 上限 **100**（超过按 100 处理），`page` 默认 0。时间参数使用 ISO 本地时间格式，如 `2026-11-25T00:00:00`。
+
+#### 查询 JWT 令牌事件
 
 ```http
-GET /api/security/audit-logs?operation={operation}&resourceType={type}&operator={user}&page={page}&size={size}
+GET /api/security/audit/extended/jwt-tokens?startTime={start}&endTime={end}&userId={user}&tokenId={id}&ipAddress={ip}&success={bool}&page=0&size=20
 X-Jairouter-Token: {token}
 ```
 
-参数说明：
-- `operation`：可选，筛选操作类型
-- `resourceType`：可选，筛选资源类型
-- `operator`：可选，筛选操作人
-- `page`：可选，页码，默认 0
-- `size`：可选，每页条数，默认 20
+事件类型固定为 `JWT_TOKEN_ISSUED` / `JWT_TOKEN_REFRESHED` / `JWT_TOKEN_REVOKED` / `JWT_TOKEN_VALIDATED` / `JWT_TOKEN_EXPIRED`。
 
-响应：
-```json
-{
-  "success": true,
-  "data": {
-    "content": [
-      {
-        "id": "audit-log-001",
-        "operation": "LOGIN",
-        "resource_type": "USER",
-        "operator": "admin",
-        "operator_ip": "192.168.1.100",
-        "status": "SUCCESS",
-        "created_at": "2026-04-10T10:30:00Z"
-      }
-    ],
-    "totalElements": 150,
-    "totalPages": 8,
-    "size": 20,
-    "number": 0
-  }
-}
-```
-
-#### 获取单个日志详情
+#### 查询 API Key 事件
 
 ```http
-GET /api/security/audit-logs/{logId}
+GET /api/security/audit/extended/api-keys?startTime={start}&endTime={end}&keyId={keyId}&operatorId={user}&ipAddress={ip}&success={bool}&page=0&size=20
 X-Jairouter-Token: {token}
 ```
 
-#### 导出审计日志
+事件类型固定为 `API_KEY_CREATED` / `API_KEY_USED` / `API_KEY_REVOKED` / `API_KEY_EXPIRED` / `API_KEY_UPDATED`。
+
+#### 查询安全事件
 
 ```http
-POST /api/security/audit-logs/export
+GET /api/security/audit/extended/security-events?startTime={start}&endTime={end}&userId={user}&ipAddress={ip}&page=0&size=20
+X-Jairouter-Token: {token}
+```
+
+事件类型固定为 `SECURITY_ALERT` / `SUSPICIOUS_ACTIVITY` / `AUTHENTICATION_FAILED` / `AUTHORIZATION_FAILED`。
+
+#### 组合条件查询
+
+```http
+POST /api/security/audit/extended/query
 X-Jairouter-Token: {token}
 Content-Type: application/json
 ```
 
-请求体：
+请求体字段与 `AuditEventQuery` 一致：
+
 ```json
 {
-  "filters": {
-    "operation": "UPDATE",
-    "resourceType": "CONFIG",
-    "startTime": "2026-04-01T00:00:00Z",
-    "endTime": "2026-04-10T23:59:59Z"
-  },
-  "format": "CSV"
+  "startTime": "2026-11-25T00:00:00",
+  "endTime": "2026-12-02T00:00:00",
+  "eventTypes": ["API_KEY_REVOKED", "SUSPICIOUS_ACTIVITY"],
+  "userId": "admin",
+  "resourceId": "key_01HXYZ",
+  "action": "REVOKE",
+  "ipAddress": "192.168.1.100",
+  "success": true,
+  "page": 0,
+  "size": 20,
+  "sortBy": "timestamp",
+  "sortDirection": "DESC"
 }
 ```
+
+响应统一为 `RouterResponse<ExtendedAuditQueryResponse>`：
+
+```json
+{
+  "success": true,
+  "message": "操作成功",
+  "data": {
+    "events": [
+      {
+        "id": "7a1f0c2e-2b7f-4d4c-9a51-0f2a5c31d9e4",
+        "type": "API_KEY_REVOKED",
+        "eventCategory": "API_KEY",
+        "riskLevel": "MEDIUM",
+        "userId": "admin",
+        "resourceId": "key_01HXYZ",
+        "action": "REVOKE",
+        "ipAddress": "192.168.1.100",
+        "success": true,
+        "timestamp": "2026-12-02T10:30:00"
+      }
+    ],
+    "page": 0,
+    "size": 20,
+    "totalElements": 150,
+    "totalPages": 8,
+    "startTime": "2026-11-25T00:00:00",
+    "endTime": "2026-12-02T00:00:00",
+    "eventCategory": "ALL",
+    "generatedAt": "2026-12-02T10:30:05"
+  },
+  "timestamp": "2026-12-02 10:30:05"
+}
+```
+
+#### 统计与报告
+
+```http
+GET /api/security/audit/extended/statistics/extended?startTime={start}&endTime={end}
+GET /api/security/audit/extended/reports/security?startTime={start}&endTime={end}
+X-Jairouter-Token: {token}
+```
+
+两个端点都返回 `RouterResponse<Map<String, Object>>`：统计接口给出按类型、用户、IP 等维度的分组计数；报告接口给出 `reportPeriod`、`jwtOperations`、`apiKeyOperations`、`securityEvents`、`operationsByType`、`operationsByUser`、`topIpAddresses` 等字段。
+
+#### 按用户或 IP 反查
+
+```http
+GET /api/security/audit/extended/users/{userId}/events?page=0&size=20
+GET /api/security/audit/extended/ip-addresses/{ipAddress}/events?page=0&size=20
+X-Jairouter-Token: {token}
+```
+
+#### 批量写入与测试数据
+
+```http
+POST /api/security/audit/extended/events/batch
+POST /api/security/audit/extended/test-data/generate
+```
+
+前者接受事件列表批量落库，后者生成测试用审计事件。两者都属运维/测试接口，生产环境应限制访问。
 
 ## 配置变更审计
 
 ### 自动记录
 
-系统自动记录以下配置变更：
+自 `3.8.8` 起，`ConsoleAuditWebFilter` 在管理控制台的**写操作**上补了审计发布点（issue `#1160`）：
 
-- 限流器配置变更
-- 熔断器配置变更
-- 负载均衡配置变更
-- 服务实例配置变更
+- 作用路径：`/admin/api/**` 与 `/api/**`
+- 只处理 `POST` / `PUT` / `PATCH` / `DELETE` 等写方法
+- 操作名必须已在 `ConsoleOperationNames` 的登记表中登记；未登记的路径（例如 `/api/auth/login` 这类登录接口）不会产生记录
+- 过滤器发布 `AuditLogEvent`，`ConfigAuditEventListener` 在事务提交后异步写库；审计失败只打 debug 日志，不影响业务响应
+- 事件里的 `traceId` 同时写入 `config_audit_log.trace_id` 列，便于与调用链反查
 
 ### 审计内容
 
-每次配置变更会记录：
+每条记录包含：
 
-1. **变更操作**：创建、更新、删除
-2. **配置 Key**：被修改的配置项
-3. **变更前后值**：完整的配置对比
-4. **操作人信息**：用户名和 IP 地址
-5. **操作时间**：精确到秒级
+1. **操作名**：由 `ConsoleOperationNames` 按「方法 + 路径」解析
+2. **实体信息**：实体类型与实体标识（`entity_type` / `entity_id`）
+3. **请求元信息**：HTTP 方法、路径、响应状态码、耗时
+4. **操作人与链路**：`user_id` 与 `traceId`
+5. **时间**：事件时间戳
+
+> **不记录请求体**：控制台写接口的 body 可能含凭据、密钥等敏感字段，当前只记录「谁、对什么、做了什么、结果如何」。
+>
+> **前后值尚未落库**：`ConfigChangeAuditService`（对应的表是 `config_change_audit_log`，含 `old_value` / `new_value`）已经实现，但当前没有调用方，所以该表暂无写入记录。审计里能看到「改了什么路径」，还看不到「改成了什么值」。
 
 ### 配置审计表结构
 
+`config_audit_log`（`ConfigAuditLogEntity`，迁移脚本见 `V1__baseline.sql` 与 `V14__config_audit_trace_id.sql`）：
+
 ```sql
-CREATE TABLE config_change_audit_log (
-    id VARCHAR(64) PRIMARY KEY,
-    config_key VARCHAR(256) NOT NULL,
-    operation VARCHAR(32) NOT NULL,
-    old_value TEXT,
-    new_value TEXT,
-    operator VARCHAR(64),
-    operated_at TIMESTAMP NOT NULL,
-    ip_address VARCHAR(45),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+create table config_audit_log (
+    id bigint generated by default as identity,
+    timestamp timestamp(6) with time zone not null,
+    change_type varchar(50) not null,
+    entity_type varchar(50),
+    entity_id varchar(100),
+    service_type varchar(100),
+    user_id varchar(100),
+    description varchar(500),
+    new_config text,
+    old_config text,
+    trace_id varchar(64),
+    primary key (id)
 );
 ```
 
@@ -210,50 +268,46 @@ CREATE TABLE config_change_audit_log (
 
 ### 日志清理
 
-定期清理过期的审计日志：
+`AuditLogCleanupTask` 默认每天凌晨 2 点执行，配置面在 `jairouter.security.audit`（`config/auth/audit.yml`）：
 
 ```yaml
 jairouter:
   security:
-    audit-log:
-      cleanup:
-        enabled: true
-        schedule: "0 0 2 * * ?"  # 每天凌晨 2 点
-        retention-days: 180      # 保留 180 天
+    audit:
+      enabled: true
+      retention-days: 90          # 默认保留天数
+      cleanup-schedule: "0 0 2 * * *"
+      cleanup-batch-size: 10000
+      retention-by-risk-level:
+        LOW: 30
+        MEDIUM: 90
+        HIGH: 365
+        CRITICAL: 730             # 2 年
 ```
+
+清理任务按 `LOW`、`MEDIUM`、`HIGH`、`CRITICAL` 逐级执行；某个等级的天数设为 `0` 或负数表示该等级永久保留。`min-retention-days` 之类的额外约束不存在，保留期完全由上述两个键决定。
 
 ### 日志归档
 
-支持将历史日志归档到外部存储：
+当前版本**不提供**内置的归档能力。`AuditConfig` 里的 `enable-archive` / `archive-path` 字段目前没有任何读取方，也没有写入 S3、OSS 或本地归档目录的实现，配置它们不产生效果。
 
-```yaml
-jairouter:
-  security:
-    audit-log:
-      archive:
-        enabled: true
-        schedule: "0 0 3 * * 0"  # 每周日凌晨 3 点
-        storage: "s3"            # s3、oss、local
-        path: "/archive/audit-logs"
-```
+需要长期留存时，请在数据库层做备份与异地保存（见下节）。
 
 ### 日志备份
 
-建议定期备份审计日志用于合规审计：
+审计数据在数据库里，备份方式与业务库一致。以 PostgreSQL 为例：
 
 ```bash
-# 导出最近 30 天的审计日志
-curl -X POST "http://localhost:8080/api/security/audit-logs/export" \
-     -H "X-Jairouter-Token: admin_token" \
-     -H "Content-Type: application/json" \
-     -d '{
-       "filters": {
-         "startTime": "2026-03-10T00:00:00Z",
-         "endTime": "2026-04-10T23:59:59Z"
-       },
-       "format": "JSON"
-     }' > audit-logs-backup.json
+pg_dump -h localhost -U postgres -d modelrouter \
+  -t security_audit -t config_audit_log \
+  -f audit-backup-$(date +%Y%m%d).sql
 ```
+
+建议：
+
+- 按保留期策略分层备份（近期高频、历史低频）
+- 备份文件加密后异地存放
+- 定期做恢复演练，确认备份可用
 
 ## 监控和告警
 
@@ -304,8 +358,8 @@ jairouter:
 ### 2. 日志保护
 
 - 审计日志只读权限
-- 防止日志篡改
-- 异地备份存储
+- 数据库账号最小权限
+- 备份加密后异地保存
 
 ### 3. 关联分析
 
@@ -327,22 +381,24 @@ jairouter:
 
 **可能原因**：
 - 审计功能未启用
-- 日志表空间不足
+- 写入路径未纳入审计（控制台操作只记录已登记的操作名）
+- 数据库连接或表空间异常
 
 **解决方案**：
-1. 检查配置 `jairouter.security.audit-log.enabled`
-2. 检查数据库空间和连接
+1. 检查配置 `jairouter.security.audit.enabled`
+2. 确认操作走的是 `/admin/api/**` 或 `/api/**` 下的写方法，且操作名已在 `ConsoleOperationNames` 登记
+3. 检查日志中的 `Failed to persist audit log` 与数据库连接状态
 
 #### 2. 日志查询缓慢
 
 **可能原因**：
-- 日志数据量过大
-- 缺少索引
+- 查询时间范围过大
+- 数据量增长超过预期
 
 **解决方案**：
-1. 定期清理历史日志
-2. 为查询字段添加索引
-3. 使用日志归档
+1. 缩小 `startTime` / `endTime` 范围，或按 `userId` / `eventType` 收窄条件
+2. 检查 `security_audit` 的索引是否被正确创建（7 个索引均在实体注解中声明）
+3. 按保留期策略清理历史数据
 
 ## 相关文档
 

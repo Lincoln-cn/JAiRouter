@@ -1,129 +1,106 @@
 # 安全黑名单管理指南
 
 <!-- 版本信息 -->
-> **文档版本**: 1.8.0
-> **最后更新**: 2026-09-15
-> **Git 提交**: 61384b4a
+> **文档版本**: 1.9.0
+> **最后更新**: 2026-12-02
+> **Git 提交**: fe9aa575
 > **作者**: Lincoln
 <!-- /版本信息 -->
 
 ## 概述
 
-JAiRouter 安全黑名单功能提供了一种主动防御机制，允许管理员阻止可疑的 IP 地址、用户账户或 JWT 令牌访问系统。通过黑名单管理，可以有效防止恶意攻击、滥用行为和未授权访问。
+JAiRouter 的**安全黑名单**是一套统一的黑名单台账：把要阻断的目标（令牌哈希、IP 地址、设备标识）登记到 `security_blacklist` 表，并提供管理面接口用于增删查、统计与过期清理。
 
-## 功能特性
+它解决的是「**把阻断对象集中登记并可审计**」的问题，本身不承担请求链路上的自动拦截——两者的边界见下一节，请先读完再决定怎么用它。
 
-### 核心功能
+## 能力边界（重要）
 
-- **多类型支持**：支持 IP、用户、令牌三种黑名单类型
-- **过期机制**：支持设置黑名单条目过期时间
-- **自动清理**：定期清理过期的黑名单记录
-- **统计分析**：提供黑名单统计数据和趋势分析
-- **审计日志**：记录所有黑名单操作，便于追溯
+| 事项 | 当前状态 |
+|------|----------|
+| 黑名单台账（增删查改、统计、过期标记） | ✅ 已实现，即本页 API |
+| 控制台管理页 | ✅ 已实现，路径 `/security/blacklist`（权限码 `security:blacklist:read` / `security:blacklist:manage`） |
+| **IP 维度的自动拦截** | ⚠️ 当前**没有请求链路调用方**：`isIpInBlacklist(...)` 仅有接口与实现，网关过滤器不会自动调用它 |
+| **设备维度的自动拦截** | ⚠️ 同上，`isDeviceInBlacklist(...)` 当前无自动调用方 |
+| **JWT 令牌维度的拦截** | ✅ 生效，但走的是**另一套**实现（见下） |
+| 专用监控指标 | ⚠️ 当前未导出 Micrometer 指标 |
 
-### 黑名单类型
+### 两套「令牌黑名单」不要混用
 
-| 类型 | 说明 | 使用场景 | 验证时机 |
-|------|-----|---------|---------|
-| **IP 黑名单** | 阻止特定 IP 地址访问 | 防止 DDoS 攻击、恶意爬虫 | 请求入口 |
-| **用户黑名单** | 阻止特定用户登录 | 禁用可疑账户、离职员工 | JWT 验证 |
-| **令牌黑名单** | 阻止特定 JWT 令牌 | 撤销被盗令牌、强制登出 | JWT 验证 |
+- **本页这套**（`/api/security/blacklist`，表 `security_blacklist`，类型 `TOKEN`/`IP`/`DEVICE`）：面向管理员的统一台账，`TOKEN` 类型按 **SHA-256 哈希**存储与匹配。
+- **JWT 鉴权链路那套**（`jairouter.security.jwt.blacklist-enabled`，Redis + JPA 双实现）：由 `DefaultJwtTokenValidator` 在每次令牌校验时调用，**这才是让令牌立即失效的原因**。
+
+撤销单个 JWT 令牌请优先使用 [JWT 认证](jwt-authentication.md) 中的 `/api/auth/jwt/revoke` 系列接口；把令牌额外登记进本页的 `TOKEN` 台账只作记录用途，不会因此多一层拦截。
+
+**若需要在网关入口阻断 IP**：请在上游反向代理 / WAF 配置，或关注后续把 IP 台账接入请求链路的改动；当前不要把本页 API 当作 IP 防火墙使用。
+
+## 黑名单类型
+
+| 类型（`blacklistType`） | 说明 | 目标值形态 | 匹配方式 | 是否自动拦截 |
+|------|------|-----------|---------|-------------|
+| `TOKEN` | JWT 令牌 | 令牌原文（入库时同时落 SHA-256 到 `target_hash`） | 哈希精确匹配 | 否（JWT 拦截走另一套，见上） |
+| `IP` | 客户端 IP | IPv4 / IPv6 地址字符串 | 字符串精确匹配 | 否（当前无调用方） |
+| `DEVICE` | 设备标识 | 设备指纹 / User-Agent 摘要等 | 字符串精确匹配 | 否（当前无调用方） |
+
+> 注：不支持 `USER` 类型，也不做 CIDR 网段或 IP 范围匹配——`target_value` 是精确匹配的字符串。数据库层用 `check (blacklist_type in ('TOKEN','IP','DEVICE'))` 强约束。
+
+## 数据模型
+
+表 `security_blacklist`（唯一约束 `(blacklist_type, target_value)`，同一类型下同一目标不可重复登记）：
+
+| 列 | 类型 | 说明 |
+|----|------|------|
+| `id` | bigint identity | 主键 |
+| `blacklist_type` | varchar(20) | `TOKEN` / `IP` / `DEVICE` |
+| `target_value` | varchar(255) | 目标值（IP、设备标识或令牌原文） |
+| `target_hash` | varchar(255) | SHA-256（用于快速匹配，不改变 `target_value` 的存储） |
+| `user_id` | varchar(255) | 关联用户 |
+| `reason` | varchar(1000) | 加入原因 |
+| `risk_level` | varchar(20) | `LOW` / `MEDIUM` / `HIGH` / `CRITICAL` |
+| `status` | varchar(20) | `ACTIVE` / `EXPIRED` / `REMOVED` |
+| `source` | varchar(50) | `MANUAL` / `AUTO` / `SYSTEM` |
+| `metadata` | varchar(2000) | 附加信息 |
+| `added_by` | varchar(255) | 添加者（取当前登录主体名，未认证时为 `system`） |
+| `added_at` / `created_at` / `updated_at` | timestamp | 时间戳 |
+| `expires_at` | timestamp，可空 | 过期时间；为空表示永久 |
+
+字段语义补充：
+
+- **`status` 与 `expires_at` 是两个维度**：过期只是把 `ACTIVE` 标记成 `EXPIRED`（条目仍在表里，可查可统计），删除才是真的移除（`REMOVED` 或行被物理删除）。
+- **返回值里的 `active` / `expired` / `remainingSeconds` / `permanent`** 由服务端按 `status`、`expires_at` 与当前时间实时算出，不是库里的列。
+- **列表与详情里的目标值会被脱敏**：`targetValueMasked` 保留前 8 个字符其余打码；网关自身日志同理（`maskValue` 只打前 8 个字符）。
 
 ## 快速开始
 
-### 1. 通过管理界面操作
+### 1. 控制台操作
 
-访问管理控制台 `/api/security/blacklist/list` 可以：
+登录管理控制台，打开 **安全 → 黑名单**（路由 `/security/blacklist`）：
 
-- 查看当前黑名单列表
-- 添加新的黑名单条目
-- 编辑或删除现有条目
-- 查看黑名单统计数据
+- 列表页支持按类型、状态分页筛选；
+- 可新增、查看详情、移除条目，并手动触发一次过期清理；
+- 统计卡片展示活跃总数与按类型分布。
 
-### 2. 通过 API 操作
+### 2. API 操作
 
-#### 添加 IP 黑名单
+所有接口前缀 `/api/security/blacklist`，需要携带控制台凭据（`X-Jairouter-Token`）或具有相应权限的 API Key。响应统一为 `RouterResponse` 形状：`{"success":true,"message":"…","data":…,"timestamp":"…"}`。
 
 ```bash
+# 添加一条 IP 黑名单
 curl -X POST "http://localhost:8080/api/security/blacklist/add" \
-     -H "X-Jairouter-Token: admin_token" \
-     -H "Content-Type: application/json" \
-     -d '{
-       "type": "IP",
-       "value": "192.168.1.100",
-       "reason": "DDoS攻击来源",
-       "expiresAt": "2026-05-10T00:00:00Z"
-     }'
-```
-
-## 详细配置
-
-### 黑名单条目属性
-
-| 属性 | 类型 | 必填 | 说明 |
-|------|-----|-----|------|
-| `type` | string | 是 | 黑名单类型：IP、USER、TOKEN |
-| `value` | string | 是 | 黑名单值（IP地址、用户名、令牌ID） |
-| `reason` | string | 否 | 加入黑名单的原因 |
-| `expiresAt` | timestamp | 否 | 过期时间，不设置则永不过期 |
-| `createdBy` | string | 否 | 创建者（系统自动填充） |
-
-### IP 黑名单配置
-
-#### 单个 IP 地址
-
-```json
-{
-  "type": "IP",
-  "value": "192.168.1.100"
-}
-```
-
-#### CIDR 网段
-
-```json
-{
-  "type": "IP",
-  "value": "10.0.0.0/8",
-  "reason": "内部网络不允许外部访问"
-}
-```
-
-#### IP 范围
-
-```json
-{
-  "type": "IP",
-  "value": "172.16.0.0-172.16.255.255",
-  "reason": "可疑IP范围"
-}
-```
-
-### 用户黑名单配置
-
-```json
-{
-  "type": "USER",
-  "value": "malicious_user",
-  "reason": "多次违规操作",
-  "expiresAt": "2026-06-10T00:00:00Z"
-}
-```
-
-### 令牌黑名单配置
-
-```json
-{
-  "type": "TOKEN",
-  "value": "token-uuid-12345",
-  "reason": "令牌被盗用",
-  "expiresAt": "2026-04-11T00:00:00Z"
-}
+  -H "X-Jairouter-Token: <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "blacklistType": "IP",
+    "targetValue": "192.168.1.100",
+    "reason": "DDoS 攻击来源",
+    "riskLevel": "HIGH",
+    "expiresInSeconds": 86400,
+    "source": "MANUAL"
+  }'
 ```
 
 ## API 参考
 
-### 添加黑名单条目
+### 添加黑名单
 
 ```http
 POST /api/security/blacklist/add
@@ -131,300 +108,172 @@ X-Jairouter-Token: {token}
 Content-Type: application/json
 ```
 
-请求体：
-```json
-{
-  "type": "IP",
-  "value": "192.168.1.100",
-  "reason": "攻击来源",
-  "expiresAt": "2026-05-10T00:00:00Z"
-}
-```
+请求体（`AddBlacklistRequest`）：
 
-响应：
-```json
-{
-  "success": true,
-  "message": "黑名单条目已添加",
-  "data": {
-    "id": "entry-uuid",
-    "type": "IP",
-    "value": "192.168.1.100",
-    "reason": "攻击来源",
-    "createdAt": "2026-04-10T10:30:00Z",
-    "expiresAt": "2026-05-10T00:00:00Z"
-  }
-}
-```
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `blacklistType` | string | 是 | `TOKEN` / `IP` / `DEVICE` |
+| `targetValue` | string | 是 | 目标值 |
+| `userId` | string | 否 | 关联用户 |
+| `reason` | string | 否 | 加入原因 |
+| `riskLevel` | string | 否 | `LOW` / `MEDIUM` / `HIGH` / `CRITICAL` |
+| `expiresInSeconds` | number | 否 | **相对秒数**（不是时间戳）；省略表示永久 |
+| `source` | string | 否 | `MANUAL` / `AUTO` / `SYSTEM` |
+| `metadata` | string | 否 | 附加信息 |
+
+响应中的 `data` 为 `BlacklistEntryDTO`。类型非法返回 `INVALID_PARAM`，写入失败返回 `ADD_FAILED`；按仓库约定，异常原文只进日志，响应里是通用文案。
 
 ### 获取黑名单列表
 
 ```http
-GET /api/security/blacklist/list?type={type}&page={page}&size={size}&status={status}
-X-Jairouter-Token: {token}
+GET /api/security/blacklist/list?type=IP&status=ACTIVE&page=0&size=20
 ```
 
-参数说明：
-- `type`：可选，筛选类型（IP/USER/TOKEN）
-- `page`：可选，页码，默认 0
-- `size`：可选，每页条数，默认 20
-- `status`：可选，状态筛选（ACTIVE/EXPIRED）
+| 参数 | 必填 | 默认值 | 说明 |
+|------|------|--------|------|
+| `type` | 否 | 全部 | `TOKEN` / `IP` / `DEVICE`（大小写不敏感，非法值返回 `INVALID_TYPE`） |
+| `status` | 否 | 全部 | `ACTIVE` / `EXPIRED` / `REMOVED` |
+| `page` | 否 | 0 | 页码（从 0 开始） |
+| `size` | 否 | 20 | 每页条数 |
 
-响应：
+响应 `data` 为 Spring Data 分页对象（`content` / `totalElements` / `totalPages` / `size` / `number`）：
+
 ```json
 {
   "success": true,
+  "message": "黑名单列表获取成功",
   "data": {
     "content": [
       {
-        "id": "entry-uuid-1",
-        "type": "IP",
-        "value": "192.168.1.100",
-        "reason": "攻击来源",
-        "createdAt": "2026-04-10T10:30:00Z",
-        "expiresAt": "2026-05-10T00:00:00Z",
-        "status": "ACTIVE"
+        "id": 1,
+        "blacklistType": "IP",
+        "targetValue": "192.168.1.100",
+        "targetValueMasked": "192.168....",
+        "reason": "DDoS 攻击来源",
+        "riskLevel": "HIGH",
+        "addedBy": "admin",
+        "addedAt": "2026-11-20T10:30:00",
+        "expiresAt": "2026-11-21T10:30:00",
+        "permanent": false,
+        "status": "ACTIVE",
+        "source": "MANUAL",
+        "active": true,
+        "expired": false,
+        "remainingSeconds": 43200
       }
     ],
-    "totalElements": 150,
-    "totalPages": 8,
+    "totalElements": 1,
+    "totalPages": 1,
     "size": 20,
     "number": 0
-  }
+  },
+  "timestamp": "2026-12-02 19:00:00"
 }
 ```
 
-### 获取单个黑名单条目
+### 获取黑名单详情
 
 ```http
-GET /api/security/blacklist/{entryId}
-X-Jairouter-Token: {token}
+GET /api/security/blacklist/{id}
 ```
 
-### 删除黑名单条目
+`{id}` 是**数值主键**（不是 UUID）。不存在时返回 `NOT_FOUND`。
 
-```http
-DELETE /api/security/blacklist/{entryId}
-X-Jairouter-Token: {token}
-```
-
-### 批量添加黑名单
+### 批量添加
 
 ```http
 POST /api/security/blacklist/batch-add
-X-Jairouter-Token: {token}
 Content-Type: application/json
 ```
 
-请求体：
+请求体是**裸数组**（不是 `{"entries":[...]}` 包装）：
+
 ```json
-{
-  "entries": [
-    {"type": "IP", "value": "192.168.1.100", "reason": "攻击来源"},
-    {"type": "IP", "value": "192.168.1.101", "reason": "攻击来源"},
-    {"type": "USER", "value": "malicious_user", "reason": "违规操作"}
-  ]
-}
+[
+  {"blacklistType": "IP", "targetValue": "192.168.1.100", "reason": "攻击来源"},
+  {"blacklistType": "IP", "targetValue": "192.168.1.101", "reason": "攻击来源"},
+  {"blacklistType": "DEVICE", "targetValue": "fp-abc123", "reason": "异常设备"}
+]
 ```
 
-响应：
+响应 `data` 是**成功条数**（`Integer`），不是逐条结果明细；失败条目只写 warn 日志，不回传原因：
+
 ```json
-{
-  "success": true,
-  "data": {
-    "addedCount": 3,
-    "skippedCount": 0,
-    "errorCount": 0,
-    "details": [
-      {"value": "192.168.1.100", "status": "ADDED"},
-      {"value": "192.168.1.101", "status": "ADDED"},
-      {"value": "malicious_user", "status": "ADDED"}
-    ]
-  }
-}
+{"success": true, "message": "批量添加完成，成功数量: 2", "data": 2}
 ```
 
-### 获取黑名单统计
+### 移除黑名单
+
+```http
+DELETE /api/security/blacklist/{id}
+```
+
+响应 `data` 为 `true`；不存在时返回 `NOT_FOUND`。移除采用**状态置位**（`status` 改为 `REMOVED`）而非物理删除。
+
+### 检查是否命中
+
+```http
+GET /api/security/blacklist/check?type=IP&value=192.168.1.100
+```
+
+`type` 与 `value` 均必填，`data` 为布尔值。这是**只读查询**，不会影响任何拦截行为。
+
+### 统计
 
 ```http
 GET /api/security/blacklist/stats
-X-Jairouter-Token: {token}
 ```
 
-响应：
-```json
-{
-  "success": true,
-  "data": {
-    "totalEntries": 150,
-    "activeEntries": 120,
-    "expiredEntries": 30,
-    "byType": {
-      "IP": 80,
-      "USER": 30,
-      "TOKEN": 40
-    },
-    "recentlyAdded": 15,
-    "recentlyExpired": 5,
-    "topReasons": [
-      {"reason": "攻击来源", "count": 50},
-      {"reason": "违规操作", "count": 30},
-      {"reason": "令牌被盗", "count": 20}
-    ]
-  }
-}
-```
+响应 `data` 为 `BlacklistStatsDTO`：
 
-### 清理过期条目
+| 字段 | 说明 |
+|------|------|
+| `totalActive` | 活跃条目总数 |
+| `typeCounts` | 按类型计数的映射（`{"IP":80,"TOKEN":40,"DEVICE":30}`） |
+| `tokenCount` / `ipCount` / `deviceCount` | 三种类型的条目数 |
+| `highRiskCount` / `criticalRiskCount` | 高风险 / 严重风险条目数 |
+| `lastAddedAt` / `lastExpiredAt` / `lastCleanupAt` | 最近添加、最近过期标记、最近一次生效清理的时间 |
+
+### 手动清理过期条目
 
 ```http
 POST /api/security/blacklist/cleanup
-X-Jairouter-Token: {token}
 ```
 
-响应：
-```json
-{
-  "success": true,
-  "data": {
-    "cleanedCount": 30,
-    "cleanedAt": "2026-04-10T10:30:00Z"
-  }
-}
-```
+响应 `data` 为本次处理的条数（`标记为过期的条数 + 物理删除的条数`）。
 
-## 黑名单验证机制
+## 过期与清理机制
 
-### IP 黑名单验证
+### 定时任务
 
-每个请求进入系统时，首先检查客户端 IP 是否在黑名单中：
+服务端在 `SecurityBlacklistServiceImpl.cleanupExpiredEntries()` 上有 `@Scheduled(fixedRate = 300000)`，即**每 5 分钟**执行一次，两步：
 
-1. 提取客户端真实 IP（考虑代理场景）
-2. 检查 IP 是否匹配黑名单中的条目
-3. 支持单个 IP、CIDR 网段、IP 范围匹配
-4. 如果匹配，返回 403 Forbidden
+1. **标记**：把所有 `status = ACTIVE` 且 `expires_at < now` 的条目改为 `EXPIRED`；
+2. **删除**：物理删除 `status = EXPIRED` 且 `expires_at` 早于 **7 天前**的条目（保留 7 天便于事后追溯）。
 
-### 用户黑名单验证
+返回值是两步之和。
 
-JWT 令牌验证时检查用户是否在黑名单中：
+### 没有可配置项
 
-1. 解析 JWT 令牌获取用户名
-2. 检查用户是否在黑名单中
-3. 如果匹配，返回 401 Unauthorized
+清理周期与保留窗口当前是**代码常量**，`jairouter.security.blacklist.*` 下**不存在** `cleanup.*` 或 `alerts.*` 配置键——写进 yml 不会报错，但也不会生效。同理，本功能当前不导出专用监控指标与告警，需要观测请从 `security_blacklist` 表或 `/stats` 接口自行取数。
 
-### 令牌黑名单验证
+### 多副本注意
 
-JWT 令牌验证时检查令牌是否在黑名单中：
+清理是**每个副本各自调度**，没有跨副本排他锁：
 
-1. 获取令牌 ID（jti claim）
-2. 检查令牌 ID 是否在黑名单中
-3. 如果匹配，返回 401 Unauthorized
-
-## 自动清理机制
-
-系统自动清理过期的黑名单记录：
-
-### 清理配置
-
-```yaml
-jairouter:
-  security:
-    blacklist:
-      cleanup:
-        enabled: true
-        schedule: "0 0 3 * * ?"  # 每天凌晨3点
-        retention-days: 30       # 过期后保留30天用于审计
-```
-
-### 清理策略
-
-- **过期条目**：`expiresAt` 时间已过的条目
-- **保留策略**：可配置保留已过期记录用于审计分析
-- **批量处理**：批量清理，避免一次性大量删除
-
-## 监控和告警
-
-### 监控指标
-
-- `jairouter_security_blacklist_total`：黑名单总条目数
-- `jairouter_security_blacklist_active`：活跃黑名单条目数
-- `jairouter_security_blacklist_blocked_requests`：被黑名单阻止的请求数
-- `jairouter_security_blacklist_by_type`：按类型统计的黑名单数量
-
-### 告警配置
-
-```yaml
-jairouter:
-  security:
-    blacklist:
-      alerts:
-        enabled: true
-        # 黑名单条目过多告警
-        max-entries-threshold: 10000
-        # 单一 IP 短时间内大量请求告警
-        ip-request-rate-threshold: 1000
-```
-
-## 最佳实践
-
-### 1. 合理设置过期时间
-
-- **临时封禁**：设置短期过期时间（几小时到几天）
-- **长期封禁**：不设置过期时间或设置较长时间
-- **定期审查**：定期审查黑名单，移除不再需要的条目
-
-### 2. 使用批量操作
-
-- 大量条目使用批量添加 API
-- 定期导出黑名单用于备份
-- 使用导入功能迁移配置
-
-### 3. 配合其他安全功能
-
-- 结合审计日志分析可疑行为
-- 与限流器配合防止暴力攻击
-- 与 JWT 黑名单功能协同
-
-### 4. 记录清晰原因
-
-- 添加黑名单时记录清晰的原因
-- 便于后续审查和申诉处理
-- 支持自动化审计报告生成
+- 统计里的 `lastCleanupAt` 只反映**本副本**最近一次确实标记到过期条目的时间，多副本部署时各副本的取值可能不同；
+- 并发清理是幂等的（标记与删除都带条件），不会造成数据错误，但可能重复执行。
 
 ## 故障排除
 
-### 常见问题
-
-#### 1. IP 黑名单不生效
-
-**可能原因**：
-- 代理环境下 IP 获取不正确
-- CIDR 格式配置错误
-
-**解决方案**：
-1. 检查 `X-Forwarded-For` 或 `X-Real-IP` 头配置
-2. 验证 IP 格式是否正确
-
-#### 2. 用户仍能登录
-
-**可能原因**：
-- 用户名拼写错误
-- 黑名单未同步到验证层
-
-**解决方案**：
-1. 检查黑名单条目值是否正确
-2. 清除认证缓存
-
-#### 3. 黑名单条目过多
-
-**可能原因**：
-- 自动化攻击导致大量条目添加
-- 未设置过期时间
-
-**解决方案**：
-1. 配置自动清理
-2. 设置合理的过期时间
-3. 使用 CIDR 网段代替单个 IP
+| 现象 | 原因 | 处理 |
+|------|------|------|
+| 登记了 IP，请求仍然放行 | IP / DEVICE 维度当前**没有请求链路调用方**，台账不等于防火墙 | 在上游反向代理 / WAF 配置阻断；或等待该维度接入请求链路 |
+| 撤销令牌后仍能用 | 撤销走的是 JWT 鉴权链路那套黑名单，不是本页 `TOKEN` 台账 | 用 `/api/auth/jwt/revoke`；确认 `jairouter.security.jwt.blacklist-enabled` 为 `true`，多副本还需共享黑名单存储（Redis） |
+| `400 INVALID_TYPE` | `type` 传了 `USER` 之类不存在的类型 | 只用 `TOKEN` / `IP` / `DEVICE` |
+| 同一目标重复添加报错 | 唯一约束 `(blacklist_type, target_value)` 生效 | 先删除原条目，或改用新目标值 |
+| `expiresAt` 设置后没按预期过期 | 添加接口接受的是 `expiresInSeconds`（相对秒数），不是 `expiresAt` 时间戳 | 换算成秒数传入，或添加后通过控制台修正 |
+| 批量添加只成功一部分 | 返回的是成功条数，失败条目原因只进日志 | 查服务端 warn 日志中的 `批量添加黑名单失败: type=…` |
 
 ## 相关文档
 
@@ -432,4 +281,3 @@ jairouter:
 - [JWT 认证配置说明](jwt-authentication.md)
 - [安全功能故障排除指南](troubleshooting.md)
 - [审计日志管理](audit-log-management.md)
-- [数据脱敏配置](data-sanitization.md)
