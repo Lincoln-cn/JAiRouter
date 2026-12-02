@@ -171,7 +171,7 @@ public class ReactiveGlobalExceptionHandler implements ErrorWebExceptionHandler 
                     Object logTarget = rse.getCause() != null ? rse.getCause() : rse;
                     logger.error("响应状态异常: status={}, message={}, target={}",
                             rse.getStatusCode(), rse.getMessage(), extractTarget(ex), logTarget);
-                    errorResponse = RouterResponse.error("请求处理失败: " + rse.getReason(),
+                    errorResponse = RouterResponse.error(reasonMessageOf(rse.getReason()),
                             String.valueOf(rse.getStatusCode().value()));
                     status = HttpStatus.resolve(rse.getStatusCode().value());
                     if (status == null) {
@@ -204,6 +204,29 @@ public class ReactiveGlobalExceptionHandler implements ErrorWebExceptionHandler 
         }
     }
     
+    /**
+     * issue #1352：{@code ResponseStatusException#getReason()} 的二次兜底.
+     *
+     * <p>reason 会被拼成 {@code "请求处理失败: " + reason} 下发，而 {@link
+     * org.unreal.modelrouter.common.exceptionhandler.V1ErrorBodyMapper#sanitizeMessage}
+     * 对 {@code /v1/**} 只剥包装、保留 reason 原文 —— reason 一旦是内部异常文本
+     * （NPE 的 helpful message 含参数名 / 类名 / 方法名 / 行号），细节就直接到了客户端。
+     * 判定为可疑时整体改用固定文案，异常原文只留在上一行的日志里。</p>
+     *
+     * <p>可疑 = 为空 / 超过 200 字符 / 含 {@code Exception} 或 {@code Error} 字样。</p>
+     *
+     * @param reason 原 reason，可为 {@code null}
+     * @return 客户端可见消息（正常时保留既有 {@code "请求处理失败: " + reason} 形态）
+     */
+    static String reasonMessageOf(final String reason) {
+        if (reason == null || reason.isBlank()
+                || reason.length() > 200
+                || reason.contains("Exception") || reason.contains("Error")) {
+            return "请求处理失败";
+        }
+        return "请求处理失败: " + reason;
+    }
+
     /**
      * issue #1011：从异常链消息里提取目标地址（host:port），只进日志、不进响应体（#682 边界不变）.
      *

@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.http.server.reactive.MockServerHttpResponse;
 import org.springframework.mock.web.server.MockServerWebExchange;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.ServerWebInputException;
 import org.unreal.modelrouter.common.exception.ClientFacingException;
@@ -140,6 +141,96 @@ class GenericErrorNoDetailLeakTest {
         final String body = bodyOf(exchange);
         assertTrue(body.contains("用户名不能为空"), "业务校验语应到达调用方，实际: " + body);
         assertTrue(body.contains("参数验证失败"), "实际: " + body);
+    }
+
+    // ==================== #1352：ResponseStatusException reason 的二次兜底 ====================
+
+    @Test
+    @DisplayName("1352-001 reason 带异常字样：固定文案，内部类名与方法名不外显")
+    void suspiciousReasonReplacedByFixedMessage() {
+        final ServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/models").build());
+        final ResponseStatusException exception = new ResponseStatusException(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "NullPointerException at com.x.Y.z.doWork(Y.java:42)");
+
+        StepVerifier.create(handler.handle(exchange, exception)).verifyComplete();
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, exchange.getResponse().getStatusCode());
+        final String body = bodyOf(exchange);
+        assertTrue(body.contains("请求处理失败"), "文案应能看出是通用失败，实际: " + body);
+        assertFalse(body.contains("com.x.Y.z"), "不得回显方法名，实际: " + body);
+        assertFalse(body.contains("NullPointerException"), "不得回显异常类名，实际: " + body);
+        assertFalse(body.contains("Y.java"), "不得回显文件名，实际: " + body);
+    }
+
+    @Test
+    @DisplayName("1352-002 reason 超过 200 字符：改用固定文案")
+    void overlongReasonReplacedByFixedMessage() {
+        final ServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/models").build());
+        final StringBuilder reason = new StringBuilder();
+        while (reason.length() < 240) {
+            reason.append("internal detail com.x.Y.z ");
+        }
+        final ResponseStatusException exception = new ResponseStatusException(
+                HttpStatus.INTERNAL_SERVER_ERROR, reason.toString());
+
+        StepVerifier.create(handler.handle(exchange, exception)).verifyComplete();
+
+        final String body = bodyOf(exchange);
+        assertTrue(body.contains("请求处理失败"), "实际: " + body);
+        assertFalse(body.contains("doWork"), "超长 reason 不得原样下发，实际: " + body);
+        assertFalse(body.contains("internal detail"), "超长 reason 不得原样下发，实际: " + body);
+    }
+
+    @Test
+    @DisplayName("1352-003 reason 为空：改用固定文案而不是拼出 null")
+    void blankReasonReplacedByFixedMessage() {
+        final ServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/models").build());
+        final ResponseStatusException exception =
+                new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, (String) null);
+
+        StepVerifier.create(handler.handle(exchange, exception)).verifyComplete();
+
+        final String body = bodyOf(exchange);
+        assertTrue(body.contains("请求处理失败"), "实际: " + body);
+        assertFalse(body.contains("null"), "不得拼出 null 字样，实际: " + body);
+    }
+
+    @Test
+    @DisplayName("1352-004 正常 reason 保留既有「请求处理失败: <reason>」形态")
+    void cleanReasonKeepsLegacyShape() {
+        final ServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/models").build());
+        final ResponseStatusException exception = new ResponseStatusException(
+                HttpStatus.BAD_REQUEST, "参数错误");
+
+        StepVerifier.create(handler.handle(exchange, exception)).verifyComplete();
+
+        assertEquals(HttpStatus.BAD_REQUEST, exchange.getResponse().getStatusCode());
+        final String body = bodyOf(exchange);
+        assertTrue(body.contains("请求处理失败: 参数错误"),
+                "正常 reason 不得被兜底遮蔽，实际: " + body);
+    }
+
+    @Test
+    @DisplayName("1352-005 /v1 协议面：reason 带异常细节时 error.message 同样只剩固定文案")
+    void suspiciousReasonHiddenOnProtocolFace() {
+        final ServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/v1/chat/completions").build());
+        final ResponseStatusException exception = new ResponseStatusException(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "NullPointerException at com.x.Y.z.doWork(Y.java:42)");
+
+        StepVerifier.create(handler.handle(exchange, exception)).verifyComplete();
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, exchange.getResponse().getStatusCode());
+        final String body = bodyOf(exchange);
+        assertTrue(body.contains("请求处理失败"), "协议面应给出可识别的固定文案，实际: " + body);
+        assertFalse(body.contains("com.x.Y.z"), "协议面不得回显方法名，实际: " + body);
+        assertFalse(body.contains("NullPointerException"), "协议面不得回显异常类名，实际: " + body);
     }
 
     private static String bodyOf(final ServerWebExchange exchange) {
