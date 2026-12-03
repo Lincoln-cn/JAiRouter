@@ -574,6 +574,22 @@ public class ServiceRequestHandler {
                 }
             }
 
+            // issue #1368: 全局限流兜底 —— 之前实现完整但主链路从未调用（唯一引用 globalLimiter 的
+            // tryAcquireWithPriority 全仓只有测试调用），配置/启动日志/监控回显的全局桶实际从未生效。
+            // 位置在所有下游开销之前：全局是最后一道防线，洪峰时先于规则求值/缓存读/实例选择拦下，
+            // 且与客户端维度限流一样，超限是硬边界，不得被缓存命中绕过。
+            // 计数语义：handleWithInstanceAdapterSync 每请求恰执行一次，全局桶恰扣一次；服务级
+            // （缓存预扣或 selectInstance 内）、实例级（selectInstance 多实例尝试）、规则级各有自己的
+            // 桶与扣减点，都不在这里触达，因此不会重复计数。
+            if (rateLimitManager != null
+                    && !rateLimitManager.tryAcquireGlobal(
+                            new RateLimitContext(serviceType, modelName, clientIp, 1, null, null))) {
+                applyRateLimitRetryHints(exchange, HttpStatus.TOO_MANY_REQUESTS.value());
+                return Mono.error(new ResponseStatusException(
+                        HttpStatus.TOO_MANY_REQUESTS,
+                        "Global rate limit exceeded for service type '" + serviceType + "'"));
+            }
+
             // v3.5.2 (#623): 客户端维度限流（client-ip / api-key / tenant）—— 之前实现完整但主链路
             // 从未调用（tryAcquireClientIp 只被测试调用），配置与文档口径因此长期失真。
             // 是否生效由 model.rate-limit.client-ip-enable（或服务级同名开关）决定，仓库默认全部为
