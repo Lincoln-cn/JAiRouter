@@ -5,6 +5,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.unreal.modelrouter.auth.audit.ConfigChangeAuditService;
+import org.unreal.modelrouter.common.constants.ErrorCode;
+import org.unreal.modelrouter.common.exception.ClientErrors;
 import org.unreal.modelrouter.common.util.JacksonHelper;
 import org.unreal.modelrouter.common.util.SecurityUtils;
 import org.unreal.modelrouter.config.core.dto.ServiceConfiguration;
@@ -120,10 +122,12 @@ public class ServiceConfigManager {
         log.info("服务配置保存成功：id={}", saved.getId());
 
         // 5. 同步到 StoreManager
+        // issue #1374: 双写失败必须向上抛（全局异常处理器映射为 5xx），
+        // 否则接口返回 200 而数据库与 StoreManager 状态分叉；@Transactional 下抛出即全链回滚。
         try {
             configRepository.save(serviceType, config);
-        } catch (Exception e) {
-            log.warn("同步配置到 StoreManager 失败：error={}", e.getMessage());
+        } catch (RuntimeException e) {
+            throw ClientErrors.api(e, ErrorCode.INTERNAL_ERROR, "同步配置到 StoreManager 失败");
         }
 
         // 6. #776: 刷新运行时缓存（否则本次进程仍按旧配置路由）
@@ -143,10 +147,12 @@ public class ServiceConfigManager {
         log.info("删除服务配置：serviceType={}", serviceType);
 
         // 1. 从 StoreManager 删除
+        // issue #1374: 删除失败必须向上抛（与保存路径同口径），否则接口返回 200 而删除未在
+        // StoreManager 生效、状态分叉；@Transactional 下抛出即全链回滚。
         try {
             configRepository.delete(serviceType);
-        } catch (Exception e) {
-            log.warn("从 StoreManager 删除失败：error={}", e.getMessage());
+        } catch (RuntimeException e) {
+            throw ClientErrors.api(e, ErrorCode.INTERNAL_ERROR, "从 StoreManager 删除服务配置失败");
         }
 
         // 2. 从数据库删除
@@ -352,8 +358,11 @@ public class ServiceConfigManager {
     /**
      * issue #1365: 写入后把完整主配置交给 {@link ConfigVersionManager#saveAsNewVersion(Map, String, String)}
      * 分配新版本（内部同时写版本行、更新主配置并广播 config.changed 事件），再整体刷新本机运行时。
-     * 形态沿用 {@code ServiceInstanceManager.saveVersion}：写入已落库，版本分配失败只告警不回滚
-     * （不把已持久化的写入包装成失败）。
+     *
+     * <p>issue #1374 明确保留此处的旁路语义：版本分配与广播是「写入已落库之后」的旁路副作用，
+     * 失败只告警不回滚、不把已持久化的写入包装成失败（否则客户端重试会撞上 409/重复创建）。
+     * 这与 {@code ServiceInstanceManager.saveVersion}（#1374 起失败改为向上抛、参与事务回滚）有意不同：
+     * 那里的版本写入是实例管理事务的一部分，失败必须让调用方感知；这里是 API 写入成功后的独立收尾。</p>
      */
     private void saveVersionAndRefresh(final String description) {
         try {
@@ -363,7 +372,7 @@ public class ServiceConfigManager {
             modelServiceRegistry.refreshFromMergedConfig();
             log.info("运行时配置已刷新");
         } catch (RuntimeException e) {
-            // 版本号与广播属旁路副作用：失败不阻断已落库的主配置写入，但必须留痕。
+            // issue #1374 有意保留：版本号与广播属旁路副作用，失败不阻断已落库的主配置写入，但必须留痕。
             log.warn("保存版本失败: {}", e.getMessage(), e);
         }
     }

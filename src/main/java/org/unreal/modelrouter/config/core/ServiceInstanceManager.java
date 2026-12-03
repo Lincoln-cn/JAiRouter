@@ -7,6 +7,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.unreal.modelrouter.config.core.manager.ConfigVersionManager;
 import org.unreal.modelrouter.config.core.helper.SensitiveHeaderMasker;
 import org.unreal.modelrouter.common.dto.ServiceInstanceDTO;
+import org.unreal.modelrouter.common.constants.ErrorCode;
+import org.unreal.modelrouter.common.exception.ClientErrors;
 import org.unreal.modelrouter.common.dto.InstanceRateLimitDTO;
 import org.unreal.modelrouter.common.dto.InstanceCircuitBreakerDTO;
 import org.unreal.modelrouter.config.dto.CreateServiceInstanceRequest;
@@ -585,6 +587,12 @@ public class ServiceInstanceManager {
      * v1.5.3: 在实例变更后保存版本
      * v1.5.4: 添加元数据字段用于版本列表显示
      * 从数据库构建完整配置（包含实例数据），然后保存到 config_data 表
+     *
+     * <p>issue #1374: 版本保存失败改为向上抛（包成 {@link ClientErrors#api} 的 {@code ApiException}
+     * 由全局异常处理器映射为 5xx）：此前只打 warn、方法照常返回，导致「实例变更已提交、接口返回成功，
+     * 却没有版本记录、其它副本收不到变更」的状态分叉。本方法的全部调用方
+     * （createInstance/updateInstance/deleteInstance/saveRateLimitConfig/saveCircuitBreakerConfig）
+     * 均为 {@code @Transactional}，抛出后整链回滚、与主写入保持一致。</p>
      */
     private void saveVersion(final String description) {
         try {
@@ -606,8 +614,9 @@ public class ServiceInstanceManager {
             // 刷新运行时配置，确保实例变更立即生效
             modelServiceRegistry.refreshFromMergedConfig();
             log.info("运行时配置已刷新");
-        } catch (Exception e) {
-            log.warn("保存版本失败: {}", e.getMessage(), e);
+        } catch (RuntimeException e) {
+            // issue #1374: 失败向上抛，不再吞掉（吞掉会让接口返回成功而版本缺失、副本间状态分叉）
+            throw ClientErrors.api(e, ErrorCode.INTERNAL_ERROR, "保存配置版本失败");
         }
     }
     

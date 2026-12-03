@@ -26,6 +26,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.unreal.modelrouter.common.dto.InstanceCircuitBreakerDTO;
 import org.unreal.modelrouter.common.dto.InstanceRateLimitDTO;
+import org.unreal.modelrouter.common.exception.ApiException;
 import org.unreal.modelrouter.config.core.manager.ConfigVersionManager;
 import org.unreal.modelrouter.persistence.jpa.entity.InstanceCircuitBreakerEntity;
 import org.unreal.modelrouter.persistence.jpa.entity.InstanceRateLimitEntity;
@@ -44,6 +45,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -258,5 +260,32 @@ class ServiceInstanceManagerVersionWriteTest {
                 "successThreshold=0 必须抛 IllegalArgumentException");
 
         verify(configVersionManager, never()).saveAsNewVersion(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("A-7 版本保存失败必须向上抛（issue #1374），不得吞掉后返回成功")
+    void saveVersionFailurePropagatesToCaller() {
+        InstanceRateLimitEntity existing = InstanceRateLimitEntity.builder()
+                .instanceId(INSTANCE_ID)
+                .enabled(false)
+                .algorithm("token-bucket")
+                .capacity(100)
+                .rate(10)
+                .scope("instance")
+                .clientIpEnable(false)
+                .build();
+        when(rateLimitRepository.findByInstanceId(INSTANCE_ID)).thenReturn(Optional.of(existing));
+        when(configVersionManager.saveAsNewVersion(any(), any(), any()))
+                .thenThrow(new IllegalStateException("版本存储不可用"));
+
+        InstanceRateLimitDTO dto = new InstanceRateLimitDTO();
+        dto.setCapacity(300);
+        dto.setRate(30);
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> manager.saveRateLimitConfig(INSTANCE_ID, dto),
+                "saveVersion 失败必须向上抛（issue #1374）：否则接口返回成功而版本缺失、副本间状态分叉");
+        assertFalse(ex.getMessage().contains("版本存储不可用"),
+                "对外文案只含固定短语，不得泄漏底层异常原文");
     }
 }
