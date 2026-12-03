@@ -8,6 +8,7 @@ import org.unreal.modelrouter.router.ratelimit.RateLimiter;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.function.LongSupplier;
 
 /**
  * 滑动窗口限流器实现
@@ -17,9 +18,12 @@ import java.util.Deque;
  * 不再在热路径上调用 {@code ConcurrentLinkedQueue.size()}（O(n)）。</p>
  */
 public class SlidingWindowRateLimiter implements RateLimiter {
-    private static final long WINDOW_MS = 1000L;
+    /** 滑动窗口长度：1 秒（issue #1384: 纳秒时间基准，免疫 NTP 墙钟跳变） */
+    private static final long WINDOW_NS = 1_000_000_000L;
 
     private final RateLimitConfig config;
+    /** 纳秒时钟，可注入以便测试模拟时钟跳变（issue #1384） */
+    private final LongSupplier nanoClock;
     /** 窗口内已放行时间戳；仅在 {@link #lock} 保护下访问 */
     private final Deque<Long> window = new ArrayDeque<>();
     private final Object lock = new Object();
@@ -28,7 +32,13 @@ public class SlidingWindowRateLimiter implements RateLimiter {
     private MetricsCollector metricsCollector;
 
     public SlidingWindowRateLimiter(final RateLimitConfig config) {
+        this(config, System::nanoTime);
+    }
+
+    /** issue #1384: 时钟可注入（测试用），生产默认 {@link System#nanoTime()} */
+    SlidingWindowRateLimiter(final RateLimitConfig config, final LongSupplier nanoClock) {
         this.config = config;
+        this.nanoClock = nanoClock;
     }
 
     /**
@@ -38,7 +48,7 @@ public class SlidingWindowRateLimiter implements RateLimiter {
      */
     @Override
     public boolean tryAcquire(final RateLimitContext context) {
-        final long now = System.currentTimeMillis();
+        final long now = nanoClock.getAsLong();
         final boolean allowed;
         synchronized (lock) {
             pruneExpired(now);
@@ -84,7 +94,7 @@ public class SlidingWindowRateLimiter implements RateLimiter {
      */
     @Override
     public long getRemainingCapacity() {
-        final long now = System.currentTimeMillis();
+        final long now = nanoClock.getAsLong();
         synchronized (lock) {
             pruneExpired(now);
             return Math.max(0, config.getRate() - window.size());
@@ -96,7 +106,7 @@ public class SlidingWindowRateLimiter implements RateLimiter {
      */
     @Override
     public double getUsageRatio() {
-        final long now = System.currentTimeMillis();
+        final long now = nanoClock.getAsLong();
         final long maxRequests = config.getRate();
         if (maxRequests <= 0) {
             return 0;
@@ -109,7 +119,7 @@ public class SlidingWindowRateLimiter implements RateLimiter {
 
     /** 清理窗口外过期时间戳（调用方须持有 {@link #lock}） */
     private void pruneExpired(final long now) {
-        final long cutoff = now - WINDOW_MS;
+        final long cutoff = now - WINDOW_NS;
         while (!window.isEmpty() && window.peekFirst() < cutoff) {
             window.removeFirst();
         }
