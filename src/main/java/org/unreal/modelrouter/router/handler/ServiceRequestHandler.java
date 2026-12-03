@@ -582,6 +582,7 @@ public class ServiceRequestHandler {
             // （缓存预扣或 selectInstance 内）、实例级（selectInstance 多实例尝试）、规则级各有自己的
             // 桶与扣减点，都不在这里触达，因此不会重复计数。
             if (rateLimitManager != null
+                    && rateLimitManager.isGlobalLimiterEnabled()
                     && !rateLimitManager.tryAcquireGlobal(
                             new RateLimitContext(serviceType, modelName, clientIp, 1, null, null))) {
                 applyRateLimitRetryHints(exchange, HttpStatus.TOO_MANY_REQUESTS.value());

@@ -254,6 +254,17 @@ public class RateLimitManager {
      * @param context 限流上下文
      * @return 是否通过限流检查
      */
+    /**
+     * 全局限流桶是否已装配。
+     *
+     * <p>调用方据此跳过判定：桶未装配时不应把「没有判定」当成「拒绝」，
+     * 这在既有单测里尤其重要——{@code RateLimitManager} 常被 mock，未 stub 的
+     * {@code tryAcquireGlobal} 会返回 false，若直接取反就成了「全部拒绝」。</p>
+     */
+    public boolean isGlobalLimiterEnabled() {
+        return this.globalLimiter != null;
+    }
+
     public boolean tryAcquireGlobal(final RateLimitContext context) {
         if (context == null) {
             return true;
