@@ -22,6 +22,8 @@ import org.unreal.modelrouter.router.loadbalancer.AffinityKeyResolver;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType;
 import reactor.core.publisher.Flux;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -422,11 +424,97 @@ final class ResponseCacheResolver {
     }
 
     ResponseEntity<?> buildStreamingCacheResponse(final CachedStreamingResponse cachedResponse) {
-        Flux<ServerSentEvent<String>> flux = Flux.fromIterable(cachedResponse.chunks())
+        Flux<ServerSentEvent<String>> flux = Flux.fromIterable(replayChunksWithUsage(cachedResponse))
                 .map(chunk -> ServerSentEvent.<String>builder().data(chunk).build());
         return applyReplayHeaders(ResponseEntity.ok())
                 .contentType(MediaType.TEXT_EVENT_STREAM)
                 .body(flux);
+    }
+
+    /**
+     * #1385：回放帧序列 —— {@code chunks} 原样回放，缓存带 usage 计数时按直连路径
+     * （{@code StreamingRequestProcessor} 的 {@code buildUsageEvent} + {@code [DONE]} 之前的次序）
+     * 同样规则补一帧 usage：OpenAI 语义要求 usage 帧出现在 {@code [DONE]} 之前、
+     * {@code choices} 为空数组。
+     *
+     * <p>补帧只发生在回放响应流里，<b>不写回缓存</b>（{@link CachedStreamingResponse} 是 record，
+     * 不可变；写缓存发生在新鲜响应的落缓存路径，与本方法无关）。</p>
+     *
+     * <p>三字段（{@code promptTokens} / {@code completionTokens} / {@code totalTokens}）全为空
+     * 时说明后端从未提供 usage（缓存里存的就是「无 usage」这一事实），此时不补 ——
+     * 否则缓存回放会凭空造出直连路径拿不到的计数。任一非空即补，缺失者按 0 计，
+     * {@code total_tokens} 为空或 0 时回落 {@code prompt + completion}（与直连口径一致）。</p>
+     *
+     * @param cachedResponse 流式缓存值
+     * @return 回放 data 串序列（含 {@code [DONE]}）
+     */
+    private List<String> replayChunksWithUsage(final CachedStreamingResponse cachedResponse) {
+        final List<String> chunks = cachedResponse.chunks();
+        if (chunks == null || chunks.isEmpty()) {
+            return chunks == null ? List.of() : chunks;
+        }
+        if (cachedResponse.promptTokens() == null
+                && cachedResponse.completionTokens() == null
+                && cachedResponse.totalTokens() == null) {
+            return chunks;
+        }
+        final String usageFrame = buildUsageFrame(cachedResponse);
+        // 与直连同序：usage 帧在终止帧 [DONE] 之前；缓存里没有终止帧时追加到末尾
+        int doneIndex = -1;
+        for (int i = chunks.size() - 1; i >= 0; i--) {
+            final String chunk = chunks.get(i);
+            if (chunk != null && "[DONE]".equals(chunk.trim())) {
+                doneIndex = i;
+                break;
+            }
+        }
+        final List<String> replay = new ArrayList<>(chunks.size() + 1);
+        if (doneIndex >= 0) {
+            replay.addAll(chunks.subList(0, doneIndex));
+            replay.add(usageFrame);
+            replay.addAll(chunks.subList(doneIndex, chunks.size()));
+        } else {
+            replay.addAll(chunks);
+            replay.add(usageFrame);
+        }
+        return replay;
+    }
+
+    /**
+     * #1385：构造 usage 帧（与直连路径 {@code StreamingRequestProcessor#buildUsageEvent} 同形：
+     * {@code object=chat.completion.chunk}、{@code choices} 为空数组、usage 三计数）。
+     *
+     * @param cachedResponse 流式缓存值（三字段至少一个非 null）
+     * @return usage 帧的 data 串
+     */
+    private String buildUsageFrame(final CachedStreamingResponse cachedResponse) {
+        final long prompt = cachedResponse.promptTokens() != null ? cachedResponse.promptTokens() : 0L;
+        final long completion = cachedResponse.completionTokens() != null
+                ? cachedResponse.completionTokens() : 0L;
+        final long total = cachedResponse.totalTokens() != null ? cachedResponse.totalTokens() : 0L;
+
+        final Map<String, Object> usage = new LinkedHashMap<>();
+        usage.put("prompt_tokens", prompt);
+        usage.put("completion_tokens", completion);
+        usage.put("total_tokens", total > 0 ? total : prompt + completion);
+
+        if (objectMapper != null) {
+            final Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("id", "chatcmpl-usage-" + java.util.UUID.randomUUID());
+            payload.put("object", "chat.completion.chunk");
+            payload.put("created", System.currentTimeMillis() / 1000L);
+            payload.put("model", cachedResponse.model() != null ? cachedResponse.model() : "");
+            payload.put("choices", List.of());
+            payload.put("usage", usage);
+            try {
+                return objectMapper.writeValueAsString(payload);
+            } catch (RuntimeException e) {
+                logger.warn("缓存回放 usage 帧序列化失败，回落手写 JSON: {}", e.getMessage());
+            }
+        }
+        return "{\"choices\":[],\"usage\":{\"prompt_tokens\":" + prompt
+                + ",\"completion_tokens\":" + completion
+                + ",\"total_tokens\":" + usage.get("total_tokens") + "}}";
     }
 
     /**
