@@ -262,6 +262,8 @@ public class ModelServiceRegistry {
             reinitializeLoadBalancers();
             // v2.8.8: 合并配置中的限流配置应用到运行时限流器(重启后持久化配置生效;YAML 无覆盖时不变)
             applyPersistedRateLimits(mergedConfig);
+            // #1368：全局限流段不在 services 子树下，需单独应用；否则 Web 改上限后必须重启才生效
+            applyPersistedGlobalRateLimit(mergedConfig);
 
             LOGGER.info("运行时配置刷新完成，当前包含 {} 个服务", newCache.size());
         } catch (Exception e) {
@@ -1145,6 +1147,32 @@ public class ModelServiceRegistry {
     }
 
     /**
+     * #1368：把合并配置顶层的全局限流参数应用到运行时限流器。
+     *
+     * <p>服务级配置走 {@link #applyPersistedRateLimits(Map)}，但全局限流段位于合并配置顶层
+     * （{@code rateLimit}），不在 {@code services} 子树下 —— 缺这一步时 Web 上改「全局限流」只会
+     * 回显成功，运行时限流器仍沿用启动时读到的 yml 值，必须重启才生效。</p>
+     *
+     * <p>配置项缺失时保持运行时限流器不动（不因一次无关刷新把已有的全局限流器清掉）。</p>
+     *
+     * @param mergedConfig 合并后的完整配置
+     */
+    private void applyPersistedGlobalRateLimit(final Map<String, Object> mergedConfig) {
+        if (mergedConfig == null || !(mergedConfig.get("rateLimit") instanceof Map)) {
+            return;
+        }
+        // 以回写后的 properties 为基底：持久化配置可能只含个别字段（例如只改 rate），
+        // 直接用 new RateLimitConfig() 会把未给出的 enabled/capacity 冲成默认值。
+        final ModelRouterProperties.RateLimitConfig globalRateLimit =
+                originalProperties.getRateLimit() != null
+                        ? originalProperties.getRateLimit()
+                        : new ModelRouterProperties.RateLimitConfig();
+        configConverterHelper.updateRateLimitConfig(
+                globalRateLimit, (Map<String, Object>) mergedConfig.get("rateLimit"));
+        rateLimitManager.updateGlobalRateLimiter(globalRateLimit);
+    }
+
+    /**
      * #707: 把单个服务配置里的 {@code rateLimit} 段应用到运行时限流器（无该段时保持原限流器）。
      */
     @SuppressWarnings("unchecked")
@@ -1177,7 +1205,24 @@ public class ModelServiceRegistry {
 
     @SuppressWarnings("unchecked")
     private void updateOriginalPropertiesFromConfig(final Map<String, Object> mergedConfig) {
-        if (mergedConfig == null || !mergedConfig.containsKey("services")) {
+        if (mergedConfig == null || originalProperties == null) {
+            return;
+        }
+
+        // #1368：全局限流配置也要回写 —— 只回写 services 时，updateGlobalRateLimiter
+        // 永远只能看到启动时的 yml 值，Web 上改「全局限流」后即使重建限流器也拿不到新参数。
+        // 以现有对象为基底做增量覆盖，避免持久化配置只含少数字段时把 yml 的其它值冲成默认值。
+        if (mergedConfig.get("rateLimit") instanceof Map) {
+            final ModelRouterProperties.RateLimitConfig globalRateLimit =
+                    originalProperties.getRateLimit() != null
+                            ? originalProperties.getRateLimit()
+                            : new ModelRouterProperties.RateLimitConfig();
+            configConverterHelper.updateRateLimitConfig(
+                    globalRateLimit, (Map<String, Object>) mergedConfig.get("rateLimit"));
+            originalProperties.setRateLimit(globalRateLimit);
+        }
+
+        if (!mergedConfig.containsKey("services")) {
             return;
         }
 

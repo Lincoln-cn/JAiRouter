@@ -35,6 +35,13 @@
     "on": "已启用",
     "off": "未启用",
     "immediateHint": "拨动即生效",
-    "thresholdInvalid": "阈值必须是不小于 1 的整数"
+    "thresholdInvalid": "阈值必须是不小于 1 的整数",
+    "globalTitle": "全局限流（服务级合计）",
+    "globalDesc": "对整机或整组副本的请求总量做限制，是 L1 / L2 之外的最后一道闸门。",
+    "globalCapacityLabel": "桶容量",
+    "globalRateLabel": "每秒补充速率",
+    "globalHint": "开关与数值改动后立即生效，无需重启；计数维度需改配置并重启。",
+    "globalScopeTag": "作用域：{scope}",
+    "globalSaveFailed": "保存失败，请重试"
   }
 }

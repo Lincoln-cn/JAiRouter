@@ -35,6 +35,13 @@
     "on": "Enabled",
     "off": "Disabled",
     "immediateHint": "Takes effect immediately",
-    "thresholdInvalid": "Threshold must be a whole number greater than or equal to 1"
+    "thresholdInvalid": "Threshold must be a whole number greater than or equal to 1",
+    "globalTitle": "Global rate limit (all services)",
+    "globalDesc": "Caps the total request volume of this deployment; it sits outside L1 and L2.",
+    "globalCapacityLabel": "Bucket capacity",
+    "globalRateLabel": "Refill rate per second",
+    "globalHint": "Toggles and values apply immediately without a restart; the counting dimension requires a config change and restart.",
+    "globalScopeTag": "Scope: {scope}",
+    "globalSaveFailed": "Save failed, please retry"
   }
 }

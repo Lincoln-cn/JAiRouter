@@ -236,6 +236,9 @@ public class PermissionRuleRegistry {
                 // ===== 限流配置管理（RatelimitConfigController，#1113 配套 Web 开关） =====
                 PermissionRule.get("/api/config/ratelimit/**", PermissionCodes.CONFIG_RATELIMIT_READ),
                 PermissionRule.write("/api/config/ratelimit/**", PermissionCodes.CONFIG_RATELIMIT_WRITE),
+                // #1368：全局限流器（服务级合计）的查询与热更新
+                PermissionRule.get("/api/config/ratelimit-global", PermissionCodes.CONFIG_RATELIMIT_READ),
+                PermissionRule.write("/api/config/ratelimit-global", PermissionCodes.CONFIG_RATELIMIT_WRITE),
 
                 // ===== 集群设置（ClusterConfigController，#1132 / #1136 / #1137） =====
                 PermissionRule.get("/api/config/cluster/**", PermissionCodes.CONFIG_CLUSTER_READ),

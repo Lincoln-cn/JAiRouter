@@ -244,6 +244,36 @@ public class RateLimitManager {
     /* ---------------- 单一级别限流 ---------------- */
 
     /**
+     * 尝试获取全局限流令牌（issue #1368）。
+     *
+     * <p>此前 {@link #globalLimiter} 只被 {@link #tryAcquireWithPriority} 引用，而该方法全仓
+     * 只有测试调用 —— 生产请求从不经过它，配置、启动日志与监控回显的全局桶实际从未生效。
+     * 此方法是生产链路里全局桶的唯一判定入口，语义与 {@link #tryAcquire} 一致：
+     * 上下文为空或全局桶未启用（未配置 / {@code enabled=false}）时放行。</p>
+     *
+     * @param context 限流上下文
+     * @return 是否通过限流检查
+     */
+    /**
+     * 全局限流桶是否已装配。
+     *
+     * <p>调用方据此跳过判定：桶未装配时不应把「没有判定」当成「拒绝」，
+     * 这在既有单测里尤其重要——{@code RateLimitManager} 常被 mock，未 stub 的
+     * {@code tryAcquireGlobal} 会返回 false，若直接取反就成了「全部拒绝」。</p>
+     */
+    public boolean isGlobalLimiterEnabled() {
+        return this.globalLimiter != null;
+    }
+
+    public boolean tryAcquireGlobal(final RateLimitContext context) {
+        if (context == null) {
+            return true;
+        }
+        final RateLimiter limiter = globalLimiter;
+        return limiter == null || limiter.tryAcquire(context);
+    }
+
+    /**
      * 尝试获取服务级限流令牌
      * @param context 限流上下文
      * @return 是否获取成功
