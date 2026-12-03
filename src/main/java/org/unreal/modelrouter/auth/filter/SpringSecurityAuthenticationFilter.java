@@ -19,11 +19,17 @@ import org.unreal.modelrouter.common.exception.SecurityAuthenticationException;
 import org.unreal.modelrouter.common.util.SecurityUtils;
 import org.unreal.modelrouter.auth.security.config.ExcludedPathsConfig;
 import org.unreal.modelrouter.auth.security.config.properties.SecurityProperties;
+import org.unreal.modelrouter.auth.security.model.SecurityAuditEvent;
+import org.unreal.modelrouter.auth.security.audit.SecurityAuditService;
+import org.unreal.modelrouter.auth.security.util.ClientIpUtils;
+import org.unreal.modelrouter.common.dto.AuditEventType;
 import reactor.core.publisher.Mono;
 
 import org.unreal.modelrouter.common.exceptionhandler.V1ErrorBodyMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -66,18 +72,51 @@ public class SpringSecurityAuthenticationFilter implements WebFilter {
      */
     private static final String DEFAULT_JWT_HEADER = "X-Jairouter-Token";
 
+    /**
+     * 认证失败审计事件的 action 常量（issue #1394）——复用既有 {@link AuditEventType#SUSPICIOUS_ACTIVITY}
+     * 事件类型，仅以 action 区分失败形态，避免新增枚举值带来的迁移面。
+     */
+    private static final String ACTION_AUTH_FAILED_MISSING_TOKEN = "AUTH_FAILED_MISSING_TOKEN";
+    private static final String ACTION_AUTH_FAILED_INVALID_TOKEN = "AUTH_FAILED_INVALID_TOKEN";
+
+    /**
+     * 认证失败审计的节流窗口：同一 IP 每分钟最多一条（issue #1394，热路径：每个未认证请求都会进来）。
+     */
+    private static final long AUTH_FAILURE_AUDIT_WINDOW_MS = 60_000L;
+    private static final int AUTH_FAILURE_AUDIT_MAX_TRACKED_IPS = 10_000;
+
     private final SecurityProperties securityProperties;
     private final ServerAuthenticationConverter authenticationConverter;
     private final ReactiveAuthenticationManager authenticationManager;
+    /**
+     * 审计写入（issue #1394）：可空——缺省时跳过审计而不阻断认证；审计异常与写入失败一律吞掉，不影响 401。
+     */
+    private final SecurityAuditService auditService;
+    /**
+     * 认证失败审计节流状态：IP → 上次审计时刻（epoch millis）。{@code compute} 保证同 IP 并发放行一条。
+     */
+    private final ConcurrentHashMap<String, Long> lastAuthFailureAuditByIp = new ConcurrentHashMap<>();
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    /**
+     * 兼容旧签名的构造器（不启用认证失败审计），供既有测试与无审计场景使用。
+     */
     public SpringSecurityAuthenticationFilter(
             final SecurityProperties securityProperties,
             final ServerAuthenticationConverter authenticationConverter,
             final ReactiveAuthenticationManager authenticationManager) {
+        this(securityProperties, authenticationConverter, authenticationManager, null);
+    }
+
+    public SpringSecurityAuthenticationFilter(
+            final SecurityProperties securityProperties,
+            final ServerAuthenticationConverter authenticationConverter,
+            final ReactiveAuthenticationManager authenticationManager,
+            final SecurityAuditService auditService) {
         this.securityProperties = securityProperties;
         this.authenticationConverter = authenticationConverter;
         this.authenticationManager = authenticationManager;
+        this.auditService = auditService;
     }
 
     @Override
@@ -290,6 +329,8 @@ public class SpringSecurityAuthenticationFilter implements WebFilter {
             final ServerWebExchange exchange, final String message) {
         return Mono.defer(() -> {
             log.warn("请求缺少认证信息: {}", exchange.getRequest().getPath().value());
+            // issue #1394：缺令牌是认证失败的一种，发审计（热路径节流，不影响 401）
+            auditAuthFailure(exchange, ACTION_AUTH_FAILED_MISSING_TOKEN, ErrorCode.AUTH_MISSING.code());
             return createAuthenticationErrorResponse(exchange, message, ErrorCode.AUTH_MISSING.code(),
                     HttpStatus.UNAUTHORIZED)
                     .then(Mono.<Authentication>empty());
@@ -337,6 +378,13 @@ public class SpringSecurityAuthenticationFilter implements WebFilter {
             errorCode = ErrorCode.AUTH_ERROR.code();
         }
 
+        // issue #1394：认证失败（非限流）发审计事件；限流拒绝不在审计面（那是限流/配额语义）。
+        final boolean rateLimited = status == HttpStatus.TOO_MANY_REQUESTS
+                || ErrorCode.RATE_LIMITED_API_KEY.code().equals(errorCode);
+        if (!rateLimited) {
+            auditAuthFailure(exchange, ACTION_AUTH_FAILED_INVALID_TOKEN, errorCode);
+        }
+
         logAuthenticationFailure(path, status, errorCode, message, throwable);
 
         return createAuthenticationErrorResponse(exchange, message, errorCode, status);
@@ -374,6 +422,69 @@ public class SpringSecurityAuthenticationFilter implements WebFilter {
         } else {
             log.warn("认证失败: {}", path, throwable);
         }
+    }
+
+    /**
+     * 认证失败审计（issue #1394）：复用 {@link AuditEventType#SUSPICIOUS_ACTIVITY}，action 区分失败形态。
+     *
+     * <p><b>热路径节流</b>：每个未认证请求都会进来，同一 IP 每分钟最多一条（{@link #shouldAuditAuthFailure}），
+     * 防审计洪泛。</p>
+     *
+     * <p><b>绝不阻断 401</b>：审计为 fire-and-forget，写入失败或抛异常一律吞掉（{@code onErrorResume} + try-catch），
+     * 认证失败响应的返回路径不受影响。</p>
+     */
+    private void auditAuthFailure(final ServerWebExchange exchange, final String action, final String errorCode) {
+        if (auditService == null) {
+            return;
+        }
+        try {
+            final String clientIp = ClientIpUtils.getClientIpAddress(exchange);
+            if (!shouldAuditAuthFailure(clientIp)) {
+                return;
+            }
+            final String path = exchange.getRequest().getPath().value();
+            final SecurityAuditEvent event = SecurityAuditEvent.builder()
+                    .eventType(AuditEventType.SUSPICIOUS_ACTIVITY.name())
+                    .action(action)
+                    .clientIp(clientIp)
+                    .resource(path)
+                    .success(false)
+                    .failureReason(errorCode)
+                    .timestamp(LocalDateTime.now())
+                    .details("认证失败审计（issue #1394）：" + action)
+                    .build();
+            auditService.recordEvent(event)
+                    .onErrorResume(e -> {
+                        // 审计写入失败：降级为 debug，不影响 401
+                        log.debug("认证失败审计写入失败（不影响 401）: {}", e.toString());
+                        return Mono.empty();
+                    })
+                    .subscribe();
+        } catch (RuntimeException e) {
+            // 审计异常兜底：绝不影响 401
+            log.debug("认证失败审计异常（不影响 401）: {}", e.toString());
+        }
+    }
+
+    /**
+     * 认证失败审计节流：同一 IP 在 {@link #AUTH_FAILURE_AUDIT_WINDOW_MS} 窗口内只放行一条。
+     */
+    private boolean shouldAuditAuthFailure(final String clientIp) {
+        final long now = System.currentTimeMillis();
+        final String key = (clientIp == null) ? "" : clientIp;
+        final boolean[] allowed = {false};
+        lastAuthFailureAuditByIp.compute(key, (k, last) -> {
+            if (last == null || now - last >= AUTH_FAILURE_AUDIT_WINDOW_MS) {
+                allowed[0] = true;
+                return now;
+            }
+            return last;
+        });
+        // 防 map 无限增长：超过阈值时清理已过期项
+        if (lastAuthFailureAuditByIp.size() > AUTH_FAILURE_AUDIT_MAX_TRACKED_IPS) {
+            lastAuthFailureAuditByIp.entrySet().removeIf(e -> now - e.getValue() >= AUTH_FAILURE_AUDIT_WINDOW_MS);
+        }
+        return allowed[0];
     }
 
     /**
