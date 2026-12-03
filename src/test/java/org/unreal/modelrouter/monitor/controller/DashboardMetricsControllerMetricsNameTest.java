@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 后缀、把下划线命名族写成点分族），而读取失败被 {@code catch (Exception) { return 0.0; }}
  * 静默吞掉，导致概览页安全 / 审计 / 监控三块长期显示 0，且与「真的是 0」不可区分。</p>
  *
- * <p>本类四条防线：</p>
+ * <p>本类五条防线：</p>
  * <ol>
  *   <li>已注册的 Counter / Gauge 必须按**注册名**读到真实值（非 0、且等于写入值）；</li>
  *   <li>未注册的指标返回 {@code null} 而不是 {@code 0.0}，且确无埋点的字段已从返回结构移除；</li>
@@ -37,6 +37,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>常量表里的每个名字必须能在**注册来源源码**里找到字面量定义（反漂移）；
  *       声明「暂无埋点」的常量必须在全部注册来源里都查不到（若将来补了埋点，本用例会红，
  *       提醒同步 controller 的读取语义，而不是继续返回 {@code null}）。</li>
+ *   <li>Counter 按注册名<b>聚合全部同名分片</b>求和：埋点方是「无 tag 基础计数器（恒 0）
+ *       + 带 tag 分片」两层注册（见 {@code SecurityMetrics.recordAuthenticationSuccess}），
+ *       只取单条会让基础计数器遮蔽真实业务计数。</li>
  * </ol>
  *
  * <p>A/B 反证（2026-12-03 实测）：把
@@ -45,6 +48,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@link #registeredCountersAndGaugesAreReadByTheirRegisteredNames()} 与
  * {@link #everyMeterConstantMatchesItsRegistrationSource()} 同时转红，
  * 说明这两条断言确实有检测力。</p>
+ *
+ * <p>A/B 反证第二轮（2026-12-03 实测）：把 {@code getCounterValue} 的求和改回
+ * {@code find(name).counter()} 单取一条后，用例
+ * {@link #taggedCounterShardsAreSummedByRegisteredName()} 转红
+ * （基础计数器遮蔽 ⇒ 读到 0 而不是 5.0）。</p>
  */
 @DisplayName("仪表盘指标读点与真实注册名一致性（#1371）")
 class DashboardMetricsControllerMetricsNameTest {
@@ -208,6 +216,37 @@ class DashboardMetricsControllerMetricsNameTest {
                 "已注册且值为 0 的 Counter 必须返回 0.0，而不是 null");
         assertEquals(0.0, number(monitoring, "cacheSize"),
                 "已注册且值为 0 的 Gauge 必须返回 0.0，而不是 null");
+    }
+
+    @Test
+    @DisplayName("同名不同 tag 的 Counter 分片按注册名聚合求和，不被基础计数器遮蔽")
+    void taggedCounterShardsAreSummedByRegisteredName() {
+        // 复刻 SecurityMetrics 的两层注册：无 tag 基础计数器（从不 increment ⇒ 恒 0）
+        // + 记录时新建带 tag 分片自增（SecurityMetrics.java:106-112 同型）
+        Counter.builder(DashboardMetricsController.METRIC_AUTHENTICATION_SUCCESSES)
+                .register(meterRegistry);
+        Counter.builder(DashboardMetricsController.METRIC_AUTHENTICATION_SUCCESSES)
+                .tag("auth_type", "jwt").register(meterRegistry).increment(2);
+        Counter.builder(DashboardMetricsController.METRIC_AUTHENTICATION_SUCCESSES)
+                .tag("auth_type", "apikey").register(meterRegistry).increment(3);
+
+        Map<String, Object> security = section(fetchMetrics(), "security");
+
+        assertEquals(5.0, number(security, "authSuccesses"),
+                "同名分片（基础 0 + 2 + 3）应聚合求和为 5.0 —— "
+                        + "读到 0 是基础计数器遮蔽，读到 2 或 3 是只取了单条分片");
+    }
+
+    @Test
+    @DisplayName("只有基础计数器、无分片时读到基础计数器自己的值")
+    void plainCounterWithoutShardsReadsItsOwnValue() {
+        Counter.builder(DashboardMetricsController.METRIC_AUTHENTICATION_SUCCESSES)
+                .register(meterRegistry).increment(4);
+
+        Map<String, Object> security = section(fetchMetrics(), "security");
+
+        assertEquals(4.0, number(security, "authSuccesses"),
+                "单个计数器（无 tag 分片）应读到它自己的计数值 4.0");
     }
 
     @Test

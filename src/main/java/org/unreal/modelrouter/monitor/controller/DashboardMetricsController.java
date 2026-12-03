@@ -15,6 +15,7 @@ import reactor.core.publisher.Mono;
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryMXBean;
 import java.lang.management.OperatingSystemMXBean;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -35,6 +36,9 @@ import java.util.concurrent.TimeUnit;
  *   <li><b>暂无埋点的指标保留键并返回 {@code null}，不补埋点。</b>补埋点会改动其他模块的
  *       运行行为，超出 #1371 范围；前端消费点一律用 {@code || 0} / {@code ?? 0} 兜底，
  *       返回 {@code null} 不会破坏页面。</li>
+ *   <li><b>Counter 按注册名聚合全部同名分片求和。</b>埋点方普遍是「无 tag 基础计数器 +
+ *       带 tag 分片」两层注册（见 {@code SecurityMetrics}），只取单条会让基础计数器
+ *       遮蔽真实业务计数，值恒 0；{@code getGaugeValue} 仍取第一条（Gauge 无分片语义）。</li>
  * </ul>
  *
  * <p>下方常量表集中管理全部指标读点名，每个常量标注其注册来源文件与行号；
@@ -365,18 +369,32 @@ public class DashboardMetricsController {
     }
 
     /**
-     * 读取 Counter 指标值。
+     * 读取 Counter 指标值：按<b>注册名</b>聚合全部同名计数器的计数后求和。
      *
-     * <p>#1371：语义同 {@link #getGaugeValue(String)} —— 未注册或读取异常返回 {@code null}，
-     * 只有查到 meter 且计数为 0 才返回 {@code 0.0}。</p>
+     * <p>#1371 后续（值恒 0 的第二层根因）：{@code SecurityMetrics} 等埋点方是
+     * 「构造器注册一个<b>无 tag 基础计数器</b>（从不 increment）+ 记录时
+     * {@code Counter.builder(同名).tag(...).register(...).increment()} <b>带 tag 分片</b>自增」。
+     * 若只取 {@code find(name).counter()} 的第一条匹配，拿到的往往是那个恒 0 的基础计数器，
+     * 真实业务计数被遮蔽（且同名多 meter 时取到哪一条还不确定）⇒ 这里改为对
+     * {@code find(name).counters()} 全部分片求和，基础计数器贡献 0、不影响总和。</p>
+     *
+     * <p>语义同 {@link #getGaugeValue(String)} —— 无任何同名计数器或读取异常返回 {@code null}，
+     * 只有查到 meter 且求和为 0 才返回 {@code 0.0}。</p>
      *
      * @param name 指标注册名（见类内常量表）
-     * @return 计数当前值；未注册或读取失败返回 {@code null}
+     * @return 全部同名分片的计数之和；无同名计数器或读取失败返回 {@code null}
      */
     private Double getCounterValue(final String name) {
         try {
-            Counter counter = meterRegistry.find(name).counter();
-            return counter == null ? null : counter.count();
+            final Collection<Counter> counters = meterRegistry.find(name).counters();
+            if (counters.isEmpty()) {
+                return null;
+            }
+            double sum = 0.0;
+            for (final Counter counter : counters) {
+                sum += counter.count();
+            }
+            return sum;
         } catch (Exception e) {
             logger.warn("读取指标 {} 失败: {}", name, e.getMessage());
             return null;
