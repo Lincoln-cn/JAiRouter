@@ -127,10 +127,14 @@ public class DashboardMetricsController {
     // 这些读点找不到 meter，永远返回 null。前端有消费的保留键（返回 null + 此处注释说明
     // 「该指标暂无埋点」），前端零消费的已从返回结构移除，见各 get*Metrics 方法内的说明。
     // 刻意不补埋点：补埋点会改动其他模块的运行行为，超出 #1371 范围。
+    //
+    // #1404：下方两个读点已在 #1404 补上真实埋点（此前同样「暂无埋点」），注释随埋点更新；
+    // 仍无埋点的是 METRIC_SECURITY_CACHE_* 三个。
 
     /**
-     * 该指标暂无埋点：全仓无 {@code jairouter.security.active.users} 的注册点。
-     * 前端 SystemMetricsPanel.vue:40 消费 ⇒ 保留键并返回 {@code null}。
+     * 注册来源：auth/security/service/ActiveUserTracker.java（#1404 补埋点）。
+     * 口径 = 最近 5 分钟内至少成功认证过一次的去重主体数（估算值）。
+     * 前端 SystemMetricsPanel.vue:40 消费。
      */
     static final String METRIC_SECURITY_ACTIVE_USERS = "jairouter.security.active.users";
     /**
@@ -150,11 +154,15 @@ public class DashboardMetricsController {
      */
     static final String METRIC_SECURITY_CACHE_SIZE = "jairouter.security.cache.size";
     /**
-     * 该指标暂无埋点：全仓无 {@code http.server.requests.active} 的注册点。
-     * 前端零消费，但 #1371 只授权移除点名的 4 个字段，故此处保留键并返回 {@code null}
-     * （同样不再返回常量 0），是否移除留待后续 issue 定夺。
+     * 注册来源：common/filter/ActiveRequestMetricsFilter.java（#1404 补埋点）。
+     * 口径 = 当前正在处理的 HTTP 请求数（complete / error / cancel 三种终止都 −1），
+     * 不含 {@code /actuator} 自检端点。
+     *
+     * <p>#1404 顺带修正读点名：原写 {@code http.server.requests.active}（少了
+     * {@code jairouter.} 前缀），与本仓 {@code jairouter.*} 命名族及埋点名不一致 ——
+     * 名字不对齐就永远读不到值，正是 #1371 那类漂移。现与注册名逐字一致。</p>
      */
-    static final String METRIC_HTTP_SERVER_REQUESTS_ACTIVE = "http.server.requests.active";
+    static final String METRIC_HTTP_SERVER_REQUESTS_ACTIVE = "jairouter.http.server.requests.active";
 
     private final MeterRegistry meterRegistry;
 
@@ -250,7 +258,7 @@ public class DashboardMetricsController {
                 http.put("maxResponseTimeMs", null);
             }
 
-            // 活跃请求数（该指标暂无埋点，见 METRIC_HTTP_SERVER_REQUESTS_ACTIVE 说明）
+            // 活跃请求数（注册来源与口径见 METRIC_HTTP_SERVER_REQUESTS_ACTIVE 说明）
             http.put("activeRequests", getGaugeValue(METRIC_HTTP_SERVER_REQUESTS_ACTIVE));
 
         } catch (Exception e) {
@@ -271,7 +279,7 @@ public class DashboardMetricsController {
         security.put("authSuccesses", getCounterValue(METRIC_AUTHENTICATION_SUCCESSES));
         security.put("authFailures", getCounterValue(METRIC_AUTHENTICATION_FAILURES));
         security.put("authAttempts", getCounterValue(METRIC_AUTHENTICATION_ATTEMPTS));
-        // 该指标暂无埋点（METRIC_SECURITY_ACTIVE_USERS），前端有消费 ⇒ 保留键返回 null
+        // 最近 5 分钟活跃主体数（#1404 已补埋点：ActiveUserTracker）⇒ 有值；未埋点时才是 null
         security.put("activeUsers", getGaugeValue(METRIC_SECURITY_ACTIVE_USERS));
         // #1371：activeApiKeys（原读点 jairouter.security.apikeys.active）已从返回结构移除 ——
         // 全仓无注册点，且 frontend/src/views/** 零消费，移除不破坏页面；不返回常量 0。

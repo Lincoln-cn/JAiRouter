@@ -11,12 +11,17 @@ import org.unreal.modelrouter.auth.security.authentication.JwtTokenValidator;
 import org.unreal.modelrouter.auth.security.config.properties.SecurityProperties;
 import org.unreal.modelrouter.auth.security.model.ApiKeyAuthentication;
 import org.unreal.modelrouter.auth.security.model.JwtAuthentication;
+import org.unreal.modelrouter.auth.security.service.ActiveUserTracker;
 import org.unreal.modelrouter.auth.security.service.ApiKeyService;
 import reactor.core.publisher.Mono;
 
 /**
  * 自定义响应式认证管理器
  * 处理API Key和JWT令牌认证
+ *
+ * <p>issue #1404：认证成功出口统一调用 {@link ActiveUserTracker#touch(String)} 记录活跃主体。
+ * 挂在这里（而不是各自的校验器里）是因为本类是 API Key 与 JWT 两条认证路径的**唯一汇聚点**
+ * （multipart 分支也经 {@code authenticate}），一处即可覆盖两类主体。</p>
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -25,9 +30,27 @@ public class CustomReactiveAuthenticationManager implements ReactiveAuthenticati
     private final ApiKeyService apiKeyService;
     private final JwtTokenValidator jwtTokenValidator;
     private final SecurityProperties securityProperties;
-    
+    /** issue #1404：活跃主体追踪器，认证成功后 {@code touch} 一次 */
+    private final ActiveUserTracker activeUserTracker;
+
     @Override
     public Mono<Authentication> authenticate(final Authentication authentication) throws AuthenticationException {
+        return doAuthenticate(authentication).doOnNext(this::recordActiveUser);
+    }
+
+    /**
+     * 记录一次成功认证的主体（issue #1404）。
+     *
+     * <p>挂在 {@code doOnNext} 上意味着**只有认证成功**才计入：失败路径是
+     * {@code Mono.error}，{@code doOnNext} 不触发。</p>
+     */
+    private void recordActiveUser(final Authentication authenticated) {
+        if (authenticated != null) {
+            activeUserTracker.touch(authenticated.getName());
+        }
+    }
+
+    private Mono<Authentication> doAuthenticate(final Authentication authentication) throws AuthenticationException {
         log.debug("开始认证，认证类型: {}", authentication.getClass().getSimpleName());
         
         // 如果是API Key认证

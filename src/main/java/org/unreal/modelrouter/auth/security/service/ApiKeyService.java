@@ -1,6 +1,8 @@
 package org.unreal.modelrouter.auth.security.service;
 
 import tools.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -56,6 +58,47 @@ public class ApiKeyService {
     @Autowired private ApiKeyBatchService apiKeyBatchService;
     @Autowired private ApiKeyPersistenceService apiKeyPersistenceService;
     @Autowired private ApplicationEventPublisher eventPublisher;
+
+    /**
+     * issue #1404：把「当前有效的 API Key 数量」注册成 gauge。
+     *
+     * <p>仪表盘概览的 {@code security.activeApiKeys} 原读点
+     * {@code jairouter.security.apikeys.active} 此前**没有任何注册点**。埋点按内存缓存
+     * 条目数计（见 {@link #registerActiveApiKeysMetric}），与「本副本当前能校验通过的
+     * Key 数」同义。</p>
+     *
+     * <p>未装配 {@code MeterRegistry}（如纯单测）时不注册任何 meter，与
+     * {@code CaffeineCacheStore} 同型。</p>
+     */
+    @Autowired(required = false)
+    private MeterRegistry meterRegistry;
+
+    /**
+     * 注册名与历史读点 {@code jairouter.security.apikeys.active} 逐字一致。
+     *
+     * <p>⚠️ 该读点本身已在 #1371 从 {@code DashboardMetricsController} 的返回结构移除
+     * （前端零消费），所以本 gauge 当前的服务对象是 {@code /actuator/prometheus} 抓取面；
+     * 若将来要把面板数据接回来，读点名应直接取此值。</p>
+     */
+    static final String METRIC_ACTIVE_API_KEYS = "jairouter.security.apikeys.active";
+
+    /**
+     * 注册「当前有效 API Key 数量」gauge（issue #1404）。
+     *
+     * <p>被观察对象是 {@link #apiKeyCache} 本身（{@code Gauge.builder} 对对象参数是弱引用，
+     * 不会阻止 GC；本服务是单例，缓存随它长期存活）。取值函数 {@code Map::size} 是 O(1)。</p>
+     *
+     * <p>由 Spring 在依赖注入完成后调用。</p>
+     */
+    @jakarta.annotation.PostConstruct
+    void registerActiveApiKeysMetric() {
+        if (meterRegistry == null) {
+            return;
+        }
+        Gauge.builder(METRIC_ACTIVE_API_KEYS, apiKeyCache, Map::size)
+                .description("当前有效的 API Key 数量（内存缓存中的条目数）")
+                .register(meterRegistry);
+    }
 
     @Autowired
     public ApiKeyService(@Qualifier("jpaStoreManager") StoreManager sm,

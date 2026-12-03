@@ -10,6 +10,7 @@ import org.unreal.modelrouter.auth.filter.DefaultAuthenticationConverter;
 import org.unreal.modelrouter.auth.security.authentication.JwtTokenValidator;
 import org.unreal.modelrouter.auth.security.config.properties.ApiKey;
 import org.unreal.modelrouter.auth.security.config.properties.SecurityProperties;
+import org.unreal.modelrouter.auth.security.service.ActiveUserTracker;
 import org.unreal.modelrouter.auth.security.service.ApiKeyService;
 import org.unreal.modelrouter.auth.security.service.ApiKeyValidator;
 import reactor.core.publisher.Mono;
@@ -58,7 +59,7 @@ class ApiKeyAuthenticationIpWiringTest {
         apiKeyService = mock(ApiKeyService.class);
         converter = new DefaultAuthenticationConverter(properties);
         manager = new CustomReactiveAuthenticationManager(
-                apiKeyService, mock(JwtTokenValidator.class), properties);
+                apiKeyService, mock(JwtTokenValidator.class), properties, new ActiveUserTracker());
     }
 
     @Test

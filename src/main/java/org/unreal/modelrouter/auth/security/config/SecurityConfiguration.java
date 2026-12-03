@@ -31,6 +31,7 @@ import org.unreal.modelrouter.auth.security.audit.SecurityAuditService;
 import org.unreal.modelrouter.auth.security.authentication.JwtTokenValidator;
 import org.unreal.modelrouter.auth.security.config.properties.SecurityProperties;
 import org.unreal.modelrouter.auth.security.permission.PermissionAuthorizationManager;
+import org.unreal.modelrouter.auth.security.service.ActiveUserTracker;
 import org.unreal.modelrouter.auth.security.service.ApiKeyService;
 import org.unreal.modelrouter.auth.security.service.SecurityBlacklistService;
 import org.unreal.modelrouter.monitor.tracing.config.TracingSecurityConfiguration;
@@ -231,14 +232,20 @@ public class SecurityConfiguration {
     /**
      * 配置响应式认证管理器
      * 处理不同类型的认证请求
+     *
+     * <p>issue #1404：活跃主体追踪器经方法参数注入（{@code @Bean} 方法参数由 Spring 解析），
+     * 不改本类构造器签名；它被认证成功出口调用，见
+     * {@code CustomReactiveAuthenticationManager#recordActiveUser}。</p>
      */
     @Bean
-    public ReactiveAuthenticationManager reactiveAuthenticationManager() {
+    public ReactiveAuthenticationManager reactiveAuthenticationManager(
+            final ActiveUserTracker activeUserTracker) {
         log.info("创建响应式认证管理器");
         return new CustomReactiveAuthenticationManager(
                 apiKeyService,
                 jwtTokenValidator,
-                securityProperties
+                securityProperties,
+                activeUserTracker
         );
     }
 

@@ -10,6 +10,7 @@ import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.security.web.server.authentication.ServerAuthenticationConverter;
 import org.unreal.modelrouter.auth.security.audit.SecurityAuditService;
+import org.unreal.modelrouter.auth.security.service.ActiveUserTracker;
 import org.unreal.modelrouter.auth.security.service.ApiKeyService;
 import org.unreal.modelrouter.auth.security.service.SecurityBlacklistService;
 import org.springframework.test.context.TestPropertySource;
@@ -60,7 +61,7 @@ class SecurityConfigurationTest {
         securityConfiguration.setJwtTokenValidator(jwtTokenValidator);
 
         // When
-        ReactiveAuthenticationManager authManager = securityConfiguration.reactiveAuthenticationManager();
+        ReactiveAuthenticationManager authManager = securityConfiguration.reactiveAuthenticationManager(new ActiveUserTracker());
 
         // Then
         assertNotNull(authManager);
@@ -75,7 +76,7 @@ class SecurityConfigurationTest {
         );
         securityConfiguration.setJwtTokenValidator(jwtTokenValidator);
         
-        ReactiveAuthenticationManager authManager = securityConfiguration.reactiveAuthenticationManager();
+        ReactiveAuthenticationManager authManager = securityConfiguration.reactiveAuthenticationManager(new ActiveUserTracker());
         ServerHttpSecurity http = ServerHttpSecurity.http();
         ServerAuthenticationConverter authConverter = securityConfiguration.serverAuthenticationConverter();
 
