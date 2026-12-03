@@ -315,6 +315,76 @@ class StreamingRequestProcessorQuotaSettleTest {
         assertEquals(0L, tokenCount(QuotaWindow.MINUTE));
     }
 
+    // ==================== issue #1387：取消与失败按同一口径结算 ====================
+
+    @Test
+    @DisplayName("#1387 流式取消且上游报了 usage：按上报的实际用量结算（settlePartial），请求数保留")
+    void streamingCancelledWithUsage_shouldSettleByReportedUsage() {
+        final ServerHttpRequest httpRequest = requestWithReservation(ESTIMATED_TOKENS);
+        final WebClient client = WebClient.builder()
+            .exchangeFunction(ignored -> Mono.just(ClientResponse.create(HttpStatus.OK)
+                .header("Content-Type", "text/event-stream")
+                .body(Flux.concat(
+                    Flux.just(buffer("data: {\"model\":\"gpt-4\",\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}"
+                        + SSE_EVENT_TERMINATOR),
+                        buffer("data: {\"model\":\"gpt-4\",\"choices\":[],\"usage\":{\"prompt_tokens\":3,"
+                            + "\"completion_tokens\":4,\"total_tokens\":7}}" + SSE_EVENT_TERMINATOR)),
+                    Flux.never()))
+                .build()))
+            .build();
+
+        final ResponseEntity<?> response = processor.processStreamingRequest(
+            chatRequest(), "Bearer downstream", client, "/v1/chat/completions",
+            instance, ServiceType.chat, "openai-compat", httpRequest).block(java.time.Duration.ofSeconds(10));
+
+        StepVerifier.create(sseBody(response))
+            .expectNextCount(2)
+            .thenCancel()
+            .verify();
+
+        // #1387：取消时按上报的实际用量（total_tokens=7）结算，而非估算值
+        final QuotaReservation reservation = QuotaReservation.from(httpRequest);
+        assertTrue(reservation.isSettled());
+        assertFalse(reservation.isFailed(), "#1387：有已交付产出的取消按部分结算，不是整笔回滚");
+        assertEquals(7L, tokenCount(QuotaWindow.MINUTE), "按 usage 的 total_tokens 结算");
+        assertEquals(1L, requestCount(QuotaWindow.MINUTE), "已交付产出的请求计入请求数");
+    }
+
+    @Test
+    @DisplayName("#1387 流式建流后异常：记 error tokens 并按已交付产出部分结算（与取消同口径）")
+    void streamingErrorAfterChunk_shouldSettlePartialByDeliveredTokens() {
+        final ServerHttpRequest httpRequest = requestWithReservation(ESTIMATED_TOKENS);
+        final WebClient client = WebClient.builder()
+            .exchangeFunction(ignored -> Mono.just(ClientResponse.create(HttpStatus.OK)
+                .header("Content-Type", "text/event-stream")
+                .body(Flux.concat(
+                    Flux.just(buffer("data: {\"model\":\"gpt-4\",\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}"
+                        + SSE_EVENT_TERMINATOR)),
+                    Flux.error(new IllegalStateException("下游流中断"))))
+                .build()))
+            .build();
+
+        final ResponseEntity<?> response = processor.processStreamingRequest(
+            chatRequest(), "Bearer downstream", client, "/v1/chat/completions",
+            instance, ServiceType.chat, "openai-compat", httpRequest).block(java.time.Duration.ofSeconds(10));
+
+        StepVerifier.create(sseBody(response))
+            .expectNextCount(1)
+            .thenConsumeWhile(event -> true)
+            .verifyError();
+
+        // #1387：异常路径记 error tokens（isSuccess=false）
+        org.mockito.Mockito.verify(tokenUsageService, org.mockito.Mockito.timeout(3000))
+            .recordTokenUsage(org.mockito.ArgumentMatchers.argThat(
+                record -> record != null && Boolean.FALSE.equals(record.getIsSuccess())));
+
+        final QuotaReservation reservation = QuotaReservation.from(httpRequest);
+        assertTrue(reservation.isSettled());
+        assertFalse(reservation.isFailed(), "#1387：有已交付产出的中断按部分结算，不再整笔回滚");
+        assertEquals(1L, tokenCount(QuotaWindow.MINUTE), "按已流出内容的估算值结算（\"hi\" → 1 token）");
+        assertEquals(1L, requestCount(QuotaWindow.MINUTE), "已交付产出的请求计入请求数");
+    }
+
     // ==================== 不变量 ====================
 
     @Test

@@ -259,6 +259,9 @@ public class NonStreamingRequestProcessor {
         }
         // #719：失败结算交给 BaseAdapter 在「确定不再重试」时统一执行；这里只在取消时立刻回滚
         // （取消不会重试，且不结算会让预留一直挂着）。
+        // issue #1387：取消时的已交付产出恒为 0（响应尚未开始写回），按「产出为 0 整笔撤销」的
+        // 统一口径回滚，不改为流式那样的 settlePartial —— 流式取消时可能已有内容流出客户端，
+        // 而非流式取消时拿不到任何用量信息，整笔冲正是唯一可确定的做法（有意不对称）。
         final Mono<? extends ResponseEntity<?>> guarded = result
                 .doOnCancel(() -> QuotaReservation.settleFailure(quotaReservation));
 
@@ -701,7 +704,13 @@ public class NonStreamingRequestProcessor {
     }
 
     /**
-     * 处理 4xx 错误
+     * 处理 4xx 错误。
+     *
+     * <p>issue #1387 口径（与 5xx 一致）：错误响应体不是模型产出，网关没有交付任何 token 给客户端，
+     * 因此这里不做 token 记账（不同于流式中断路径对「已流出内容」的记账 —— 那是真实交付的产出）。
+     * 「上游 5xx 可能已消耗资源」不由网关记账：非流式拿不到 usage，按上游成本记账不可实现；
+     * 口径统一为「按已交付产出记账」，两侧都可实现且对客户端公平（只为拿到的价值付费）。
+     * 配额结算在 {@code BaseAdapter#settleOnFinalGiveUp} 整笔回滚（产出为 0）。</p>
      */
     private Mono<Throwable> handle4xxError(final ClientResponse clientResponse,
                                             final String instanceName,

@@ -623,8 +623,15 @@ public class StreamingRequestProcessor {
                             requestStartTime, errorPrompt, errorCompletion, errorTotal, capturedKeyId,
                             recordLevel, throwable.getClass().getSimpleName(), capturedRequestBody,
                             recordedResponseBody(contentBuilder, contentTruncated.get()));
-                    // v3.1 PR-2: 流式中断/异常 — 回滚整笔配额预留
-                    QuotaReservation.settleFailure(quotaReservation);
+                    // issue #1387：中断/异常与取消走同一条结算口径 —— 按已交付给客户端的产出结算，
+                    // 产出为 0 的调用整笔撤销（请求不计、token 全退）。此前这里无条件整笔回滚，
+                    // 与下方 doOnCancel 的按实际结算分道：同样已流出内容，客户端取消扣配额、上游
+                    // 异常却不扣，而 token_usage 已记 errorTotal —— 用量账与配额账口径相反。
+                    if (errorTotal > 0) {
+                        QuotaReservation.settlePartial(quotaReservation, errorTotal);
+                    } else {
+                        QuotaReservation.settleFailure(quotaReservation);
+                    }
                 })
                 .doOnCancel(() -> {
                     // v3.2.3 (#126/#127): 同样释放累积缓冲（cancel 不与 onNext 串行，须持锁）
