@@ -1,5 +1,6 @@
 package org.unreal.modelrouter.router.circuitbreaker;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
@@ -11,7 +12,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.unreal.modelrouter.common.scheduling.ScheduledTaskLock;
 import org.unreal.modelrouter.persistence.jpa.entity.CircuitBreakerMetricsEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.CircuitBreakerMetricsRepository;
 
@@ -38,6 +41,9 @@ public class AdaptiveThresholdManager {
     private static final int MAX_FAILURE_THRESHOLD = 20;
     private static final int DEFAULT_FAILURE_THRESHOLD = 5;
 
+    // 评估周期（毫秒）：`@Scheduled` 的触发周期，同时用作集群排他锁的周期（租约=90%）
+    private static final long EVALUATE_INTERVAL_MS = 300000;
+
     // 失败率阈值
     private static final double LOW_FAILURE_RATE = 0.01;      // 1%
     private static final double MEDIUM_FAILURE_RATE = 0.05;   // 5%
@@ -50,6 +56,8 @@ public class AdaptiveThresholdManager {
 
     private final CircuitBreakerMetricsRepository metricsRepository;
     private final CircuitBreakerManager circuitBreakerManager;
+    private final ScheduledTaskLock scheduledTaskLock;
+    private final PlatformTransactionManager transactionManager;
 
     // 实时统计数据缓存（内存）
     private final Map<String, InstanceMetrics> metricsCache = new ConcurrentHashMap<>();
@@ -91,30 +99,48 @@ public class AdaptiveThresholdManager {
     }
 
     /**
-     * 定时执行阈值评估（每5分钟）
+     * 定时执行阈值评估（每5分钟）。
+     *
+     * <p><b>#1367：集群内同一时刻只有一个副本执行评估。</b>多副本部署下本方法原本
+     * 在每个副本各跑一遍，各自调整、互相覆盖，阈值在副本间长期不一致；这里用
+     * {@link ScheduledTaskLock} 串行化，取不到锁的副本直接跳过本轮。</p>
+     *
+     * <p><b>先取锁、再进入事务</b>：取不到锁就返回，不开任何事务（原先 {@code @Transactional}
+     * 挂在本方法上，会把取锁动作也包进事务，且取锁失败时事务已经开启）。评估整体在一个
+     * 事务内完成。锁在 {@code finally} 里释放，评估抛异常同样会释放。</p>
      */
-    @Scheduled(fixedRate = 300000, initialDelay = 60000)
-    @Transactional
+    @Scheduled(fixedRate = EVALUATE_INTERVAL_MS, initialDelay = 60000)
     public void evaluateAndAdjustThresholds() {
         if (!adaptiveEnabled) {
             return;
         }
 
-        log.debug("开始执行自适应阈值评估...");
-        
+        // 锁的租约按触发周期推导（90%），足以覆盖一次评估的耗时
+        final String taskName = "circuitbreaker.adaptive-threshold";
+        if (!scheduledTaskLock.tryAcquire(taskName, Duration.ofMillis(EVALUATE_INTERVAL_MS))) {
+            log.debug("自适应阈值评估正由其他副本执行，本副本跳过");
+            return;
+        }
+
         try {
-            // 1. 持久化当前统计数据
-            persistCurrentMetrics();
+            log.debug("开始执行自适应阈值评估...");
 
-            // 2. 分析历史数据并调整阈值
-            analyzeAndAdjust();
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                // 1. 持久化当前统计数据
+                persistCurrentMetrics();
 
-            // 3. 重置统计数据（开始新的时间窗口）
-            resetMetricsCache();
+                // 2. 分析历史数据并调整阈值
+                analyzeAndAdjust();
+
+                // 3. 重置统计数据（开始新的时间窗口）
+                resetMetricsCache();
+            });
 
             log.debug("自适应阈值评估完成");
         } catch (Exception e) {
             log.error("自适应阈值评估失败", e);
+        } finally {
+            scheduledTaskLock.release(taskName);
         }
     }
 
