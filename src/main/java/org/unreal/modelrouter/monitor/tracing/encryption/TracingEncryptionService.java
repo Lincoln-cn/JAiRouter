@@ -1,5 +1,6 @@
 package org.unreal.modelrouter.monitor.tracing.encryption;
 
+import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;
@@ -60,8 +61,12 @@ public class TracingEncryptionService {
     // 加密追踪数据缓存
     private final Map<String, EncryptedTraceData> encryptedTraceCache = new ConcurrentHashMap<>();
     
-    // 定期清理任务
-    private final ScheduledExecutorService cleanupScheduler = Executors.newScheduledThreadPool(2);
+    // 定期清理任务（issue #1381: daemon 线程 + @PreDestroy 双保险，避免容器关闭后线程池滞留）
+    private final ScheduledExecutorService cleanupScheduler = Executors.newScheduledThreadPool(2, runnable -> {
+        Thread thread = new Thread(runnable, "tracing-encryption-cleanup");
+        thread.setDaemon(true);
+        return thread;
+    });
     
     /**
      * 初始化加密服务
@@ -403,6 +408,22 @@ public class TracingEncryptionService {
                         );
                     });
         }, 24, 24, TimeUnit.HOURS);
+    }
+
+    /**
+     * 关闭清理调度器（issue #1381: 补 @PreDestroy，容器关闭时收口线程池）
+     */
+    @PreDestroy
+    public void shutdown() {
+        cleanupScheduler.shutdown();
+        try {
+            if (!cleanupScheduler.awaitTermination(5, TimeUnit.SECONDS)) {
+                cleanupScheduler.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            cleanupScheduler.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
     }
     
     /**

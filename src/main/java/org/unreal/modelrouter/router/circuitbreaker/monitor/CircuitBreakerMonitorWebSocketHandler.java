@@ -18,6 +18,7 @@ import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
 
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 熔断器监控 WebSocket 处理器
@@ -46,8 +47,14 @@ public class CircuitBreakerMonitorWebSocketHandler implements WebSocketHandler {
     private final Sinks.Many<String> eventSink = Sinks.many().multicast()
             .onBackpressureBuffer(256, false);
 
+    /** issue #1382: 推送回调是共享的（推同一个 eventSink），只注册一次，避免每事件被重复推送 */
+    private final AtomicBoolean callbackRegistered = new AtomicBoolean(false);
+
     public void registerEventCallback() {
-        monitorService.getEventRecorder().setEventCallback(event -> {
+        if (!callbackRegistered.compareAndSet(false, true)) {
+            return;
+        }
+        monitorService.getEventRecorder().addCallback(event -> {
             try {
                 String json = objectMapper.writeValueAsString(event);
                 Sinks.EmitResult result = eventSink.tryEmitNext(json);

@@ -4,6 +4,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -50,7 +51,12 @@ public final class MetricsCacheAndRetry {
     // 缓存存储
     private final ConcurrentHashMap<String, CachedMetric> metricsCache = new ConcurrentHashMap<>();
     private final BlockingQueue<RetryableMetric> retryQueue = new LinkedBlockingQueue<>();
-    private final ScheduledExecutorService retryExecutor = Executors.newScheduledThreadPool(2);
+    // issue #1381: daemon 线程 + @PreDestroy 双保险，避免容器关闭后线程池滞留
+    private final ScheduledExecutorService retryExecutor = Executors.newScheduledThreadPool(2, runnable -> {
+        Thread thread = new Thread(runnable, "metrics-cache-retry");
+        thread.setDaemon(true);
+        return thread;
+    });
     
     // 统计信息
     private final AtomicLong cacheSize = new AtomicLong(0);
@@ -316,8 +322,9 @@ public final class MetricsCacheAndRetry {
     }
     
     /**
-     * 关闭重试执行器
+     * 关闭重试执行器（issue #1381: 补 @PreDestroy，容器关闭时自动收口线程池）
      */
+    @PreDestroy
     public void shutdown() {
         retryExecutor.shutdown();
         try {
