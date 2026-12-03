@@ -61,6 +61,14 @@ public class ReversiblePiiService {
     /** 编译后的规则，按名字排序保证同一段文本每次得到相同的编号顺序。 */
     private final List<CompiledRule> rules;
 
+    /** 失败审计（#1395）。用 setter 注入，避免所有既有构造点与测试被迫改签名。 */
+    private PiiAuditService piiAuditService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPiiAuditService(PiiAuditService piiAuditService) {
+        this.piiAuditService = piiAuditService;
+    }
+
     public ReversiblePiiService(PiiTokenVaultRepository repository,
                                 RecordContentCipher cipher,
                                 PiiProperties properties) {
@@ -73,6 +81,14 @@ public class ReversiblePiiService {
     /**
      * 开关是否打开。关闭时调用方应完全跳过本服务（连文本都不解析）。
      */
+    private void auditFailure(String scopeId, String operation, Throwable error) {
+        if (piiAuditService == null) {
+            return;
+        }
+        final String reason = error == null ? "unknown" : error.getClass().getSimpleName();
+        piiAuditService.recordFailure(scopeId, operation, reason);
+    }
+
     public boolean enabled() {
         return properties.isEnabled();
     }
@@ -179,7 +195,10 @@ public class ReversiblePiiService {
             return Mono.justOrEmpty(text);
         }
         return Mono.fromCallable(() -> doTokenize(scopeId, text))
-                .doOnError(e -> log.warn("可逆脱敏失败，本次请求按未脱敏处理: {}", e.toString()));
+                .doOnError(e -> {
+                    log.warn("可逆脱敏失败，本次请求按未脱敏处理: {}", e.toString());
+                    auditFailure(scopeId, "TOKENIZE", e);
+                });
     }
 
     /**
@@ -208,6 +227,7 @@ public class ReversiblePiiService {
                 })
                 .onErrorResume(e -> {
                     log.warn("还原脱敏内容失败，按占位符原样返回: {}", e.toString());
+                    auditFailure(scopeId, "DETOKENIZE", e);
                     return Mono.just(text);
                 });
     }

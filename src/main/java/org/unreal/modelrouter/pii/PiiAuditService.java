@@ -55,6 +55,31 @@ public class PiiAuditService {
     /**
      * 最近的审计记录，用于控制台排查。
      */
+    /**
+     * 记录一次「脱敏/还原本身失败」的审计。
+     *
+     * <p>与 {@link #record} 的分工：{@code record} 记正常还原（数量 &gt; 0），本方法记失败，
+     * 用 {@code path} 承载操作名与异常类型，不落任何原文（#1395）。</p>
+     */
+    public void recordFailure(String scopeId, String operation, String reason) {
+        try {
+            String path = "pii-" + (operation == null ? "UNKNOWN" : operation)
+                    + "-failed:" + (reason == null ? "unknown" : reason);
+            if (path.length() > 200) {
+                path = path.substring(0, 200);
+            }
+            repository.save(PiiAccessAuditEntity.builder()
+                    .scopeId(scopeId)
+                    .caller(null)
+                    .path(path)
+                    .restoredCount(0)
+                    .createdAt(LocalDateTime.now())
+                    .build());
+        } catch (RuntimeException e) {
+            log.warn("记录可逆脱敏失败审计失败: {}", e.toString());
+        }
+    }
+
     public List<PiiAccessAuditEntity> recent() {
         return repository.findTop100ByOrderByCreatedAtDesc();
     }
