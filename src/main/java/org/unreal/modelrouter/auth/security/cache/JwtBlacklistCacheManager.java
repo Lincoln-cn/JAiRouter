@@ -24,6 +24,13 @@ import java.util.stream.Collectors;
 /**
  * JWT黑名单缓存管理器
  * 提供增强的TTL管理和自动清理功能
+ *
+ * <p>门控键 {@code jairouter.security.jwt.blacklist.redis.enabled}（默认关闭）与
+ * {@code jairouter.security.jwt.blacklist-enabled}（默认开启）<b>不是重复开关</b>
+ * （#1378 核实结论）：本键开关「黑名单 Redis 后端与本地缓存同步」（本类，并在
+ * {@code JwtServiceConfiguration} 里选择黑名单服务的存储实现）；后者开关
+ * 「鉴权时的 JWT 黑名单校验」（{@code EnhancedJwtBlacklistService}，始终以 Redis
+ * 为黑名单存储）。</p>
  */
 @Slf4j
 @Component

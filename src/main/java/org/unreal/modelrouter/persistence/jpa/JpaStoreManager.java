@@ -2,11 +2,13 @@ package org.unreal.modelrouter.persistence.jpa;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.unreal.modelrouter.persistence.jpa.entity.ConfigEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.ConfigRepository;
 import org.unreal.modelrouter.persistence.store.StoreManager;
@@ -23,7 +25,6 @@ import java.util.Optional;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class JpaStoreManager implements StoreManager {
 
     /** 跨副本并发首存时，撞唯一约束后的重试次数（#1249）。 */
@@ -33,7 +34,26 @@ public class JpaStoreManager implements StoreManager {
     private final ConfigRepository configRepository;
 
     /**
-     * 按配置键串行化「查 latest → 更新或新建」这段 check-then-act（#1249）。
+     * {@link #saveConfigVersion} 的写入事务（#1377）。
+     *
+     * <p>必须是 {@code REQUIRES_NEW}：「标记旧版本 + 插入新 is_latest 行」的提交点要落在
+     * per-key 锁的 {@code synchronized} 块<b>内部</b>。若沿用 {@code @Transactional}（REQUIRED），
+     * 事务提交发生在代理层（方法返回后），锁先于提交释放 —— 后到线程拿到锁后在自己的事务里
+     * 执行 {@code markAllAsNotLatest} 时，前一个线程的插入行尚未提交、不在它的语句快照里，
+     * 逃过置 false，库里留下两行 {@code is_latest=true}。</p>
+     */
+    private final TransactionTemplate transactionTemplate;
+
+    public JpaStoreManager(final ConfigRepository configRepository,
+                           final PlatformTransactionManager transactionManager) {
+        this.configRepository = configRepository;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    /**
+     * 按配置键串行化「查 latest → 更新或新建」这段 check-then-act（#1249），
+     * 以及 {@link #saveConfigVersion} 的「标记旧版本 + 插入新 is_latest 行」两步写（#1377）。
      *
      * <p>{@code saveConfig} 先查 {@code is_latest=true} 的行，查不到就以 {@code version=1} 建行；
      * 两个请求同时走到「查不到」分支时会各写一行，库表出现重复的 {@code (config_key, version)}，
@@ -145,32 +165,70 @@ public class JpaStoreManager implements StoreManager {
         saveConfig(key, config);
     }
 
+    /**
+     * 保存配置版本快照（#1377）。
+     *
+     * <p>原实现把 {@code markAllAsNotLatest} 与「插入新 is_latest 行」放在
+     * {@code @Transactional}（REQUIRED）里且无锁：并发交错下会留下两行
+     * {@code is_latest=true}，或让小 version 的行抢走 latest 标记（「最新行内容与版本号错位」）。
+     * 现在与 {@link #saveConfig} 共用 per-key 锁，锁内用 {@code REQUIRES_NEW} 事务提交，
+     * 并按「大者胜」收敛完成顺序倒挂 —— 不变量「{@code is_latest=true} 的行 =
+     * {@code MAX(version)} 的行」（V22 迁移 #1349 确立）在运行时同样成立。</p>
+     *
+     * <p>倒挂只可能来自并发：所有调用方的 {@code version} 都单调递增分配
+     * （{@code ConfigVersionAllocator.allocate} 或 {@code max(versions)+1}），
+     * 串行调用不会出现「保存更小 version」的场景。</p>
+     */
     @Override
-    @Transactional
     public void saveConfigVersion(final String key, final Map<String, Object> config, final int version) {
+        // 空配置不存版本历史（既有语义；saveConfig 的空表语义相反，见其 javadoc）
         if (config == null || config.isEmpty()) {
             return;
         }
+
+        // Serialize outside the lock to minimize critical section (matches saveConfig)
+        final String configValue;
         try {
-            String configValue = JacksonHelper.getObjectMapper().writeValueAsString(config);
-            
-            // v1.5.4: 标记所有现有版本为非最新，新版本标记为最新
-            // 这样 saveConfig 调用时能找到这个版本进行更新，而不是创建新版本
-            configRepository.markAllAsNotLatest(key);
-            
-            ConfigEntity entity = ConfigEntity.builder()
-                    .configKey(key)
-                    .configValue(configValue)
-                    .version(version)
-                    .isLatest(true)
-                    .build();
-            
-            configRepository.save(entity);
-            log.info("Saved config version for key: {} with version: {} (marked as latest)", key, version);
+            configValue = JacksonHelper.getObjectMapper().writeValueAsString(config);
         } catch (JacksonException e) {
             log.error("Failed to serialize config for key: {} version: {}", key, version, e);
             throw new RuntimeException("Failed to save config version", e);
         }
+
+        // #1377: 与 saveConfig 共用同一把 per-key 锁，把「撤销旧 is_latest + 插入新行」串行化——
+        // 否则并发提交会产生两行 is_latest=true，或低版本行最终抢走 is_latest
+        // （见本类 saveLocks 注释与并发测试 JpaStoreManagerSaveConfigVersionRaceTest）。
+        // 提交点必须落在 synchronized 块内（saveConfigVersionInTransaction 走 REQUIRES_NEW），
+        // 否则锁释放早于代理提交，另一线程的 markAllAsNotLatest 快照看不到未提交的插入行。
+        final Object lock = saveLocks.computeIfAbsent(key, k -> new Object());
+        synchronized (lock) {
+            transactionTemplate.executeWithoutResult(status -> saveConfigVersionInTransaction(key, configValue, version));
+        }
+    }
+
+    /**
+     * 单个事务内的版本快照写入（#1377）：先定 latest 归属，再插入。
+     */
+    private void saveConfigVersionInTransaction(final String key, final String configValue, final int version) {
+        // 大者胜：并发倒挂（先完成高版本、后完成低版本）时，晚到的低版本只作历史行，
+        // 不得接管 latest 标记；正常路径（递增分配）等价于无条件接管。
+        final Optional<ConfigEntity> currentLatest = configRepository.findFirstByConfigKeyAndIsLatestTrue(key);
+        final boolean becomesLatest = currentLatest.isEmpty()
+                || currentLatest.get().getVersion() == null
+                || version > currentLatest.get().getVersion();
+        if (becomesLatest) {
+            configRepository.markAllAsNotLatest(key);
+        }
+
+        ConfigEntity entity = ConfigEntity.builder()
+                .configKey(key)
+                .configValue(configValue)
+                .version(version)
+                .isLatest(becomesLatest)
+                .build();
+
+        configRepository.save(entity);
+        log.info("Saved config version for key: {} with version: {} (marked as latest: {})", key, version, becomesLatest);
     }
 
     @Override
