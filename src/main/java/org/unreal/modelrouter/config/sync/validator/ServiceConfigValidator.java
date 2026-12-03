@@ -81,6 +81,10 @@ public class ServiceConfigValidator {
             validateFallbackConfig(config.fallback());
         }
 
+        // 验证实例配置（issue #1375：保存/更新与导入/partial 路径统一校验口径，
+        // 负权重与非 active/inactive 状态不再落库）
+        validateInstances(config.instances());
+
         logger.debug("服务配置验证通过：adapter={}", config.adapter());
     }
 

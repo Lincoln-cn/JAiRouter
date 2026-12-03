@@ -112,6 +112,54 @@ class ServiceConfigValidatorTest {
 
             assertDoesNotThrow(() -> validator.validateConfiguration(config));
         }
+
+        @Test
+        @DisplayName("VAL-106: 服务配置验证 - 携带负权重实例抛异常（issue #1375）")
+        void testValidateConfigurationRejectsNegativeInstanceWeight() {
+            ModelInstanceConfiguration instance = new ModelInstanceConfiguration(
+                "instance-1", "http://localhost:8080", null, null, -1, null, null, null, null, null, null, null
+            );
+            ServiceConfiguration config = new ServiceConfiguration(
+                "ollama", Collections.singletonList(instance), null, null, null, null
+            );
+
+            IllegalArgumentException ex = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validateConfiguration(config)
+            );
+            assertTrue(ex.getMessage().contains("权重不能为负数"));
+        }
+
+        @Test
+        @DisplayName("VAL-107: 服务配置验证 - 携带非法状态实例抛异常（issue #1375）")
+        void testValidateConfigurationRejectsInvalidInstanceStatus() {
+            ModelInstanceConfiguration instance = new ModelInstanceConfiguration(
+                "instance-1", "http://localhost:8080", null, null, 1, "invalid-status",
+                null, null, null, null, null, null
+            );
+            ServiceConfiguration config = new ServiceConfiguration(
+                "ollama", Collections.singletonList(instance), null, null, null, null
+            );
+
+            IllegalArgumentException ex = assertThrows(
+                IllegalArgumentException.class,
+                () -> validator.validateConfiguration(config)
+            );
+            assertTrue(ex.getMessage().contains("实例状态必须是 active 或 inactive"));
+        }
+
+        @Test
+        @DisplayName("VAL-108: 服务配置验证 - 携带合法实例通过（issue #1375）")
+        void testValidateConfigurationAcceptsValidInstances() {
+            ModelInstanceConfiguration instance = new ModelInstanceConfiguration(
+                "instance-1", "http://localhost:8080", null, null, 1, "active", null, null, null, null, null, null
+            );
+            ServiceConfiguration config = new ServiceConfiguration(
+                "ollama", Collections.singletonList(instance), null, null, null, null
+            );
+
+            assertDoesNotThrow(() -> validator.validateConfiguration(config));
+        }
     }
 
     @Nested
