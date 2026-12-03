@@ -88,6 +88,9 @@ public class SecurityMetrics {
                 .description("安全违规事件总数")
                 .register(meterRegistry);
                 
+        // issue #1405：构造器只登记、不自增 —— 计数一律走下方 recordXxx() 的记账方法
+        //（认证尝试走 recordAuthenticationAttempt()，成功/失败/JWT 校验走带 tag 的分片计数器）。
+        // 若在此处 increment，会让计数在启动后即为 1 的虚增值；守卫见 SecurityMetricsStartupCountTest。
         log.info("安全监控指标已初始化");
     }
     
