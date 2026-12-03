@@ -4,6 +4,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.unreal.modelrouter.persistence.jpa.entity.ConfigEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.ConfigRepository;
 
@@ -40,6 +42,17 @@ import static org.mockito.Mockito.when;
 class JpaStoreManagerSaveRaceTest {
 
     private static final String KEY = "pool_definitions";
+
+    /**
+     * 构造 {@link JpaStoreManager}（#1377 起构造需要事务管理器：{@code saveConfigVersion}
+     * 用 REQUIRES_NEW 模板在 per-key 锁内提交）。这里给一个直通桩 —— 没有外层事务时
+     * 模板只执行回调，与生产侧无事务调用方（{@code ApiKeyConfigManager} 等）行为一致。
+     */
+    private static JpaStoreManager newStoreManager(final ConfigRepository repository) {
+        final PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
+        when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        return new JpaStoreManager(repository, txManager);
+    }
 
     private ConfigRepository repository;
     private final List<ConfigEntity> rows = new ArrayList<>();
@@ -119,7 +132,7 @@ class JpaStoreManagerSaveRaceTest {
     @Test
     @DisplayName("同一实例并发保存只落一行（按 key 串行化 check-then-act）")
     void concurrentSavesOnSameInstanceLeaveOneRow() throws Exception {
-        JpaStoreManager storeManager = new JpaStoreManager(repository);
+        JpaStoreManager storeManager = newStoreManager(repository);
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch fire = new CountDownLatch(1);
         AtomicReference<Throwable> failure = new AtomicReference<>();
@@ -152,8 +165,8 @@ class JpaStoreManagerSaveRaceTest {
     void concurrentSavesAcrossInstancesRecoverAfterConflict() throws Exception {
         staleOnce = true;
         staleOnceThreads.clear();
-        JpaStoreManager replicaA = new JpaStoreManager(repository);
-        JpaStoreManager replicaB = new JpaStoreManager(repository);
+        JpaStoreManager replicaA = newStoreManager(repository);
+        JpaStoreManager replicaB = newStoreManager(repository);
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch fire = new CountDownLatch(1);
         AtomicReference<Throwable> first = new AtomicReference<>();
@@ -197,8 +210,8 @@ class JpaStoreManagerSaveRaceTest {
     void crossReplicaConflictStillFailsAfterRetries() throws Exception {
         // 永久快照：两个副本始终互相看不见，重试次数用尽只能报错
         staleRead = true;
-        JpaStoreManager replicaA = new JpaStoreManager(repository);
-        JpaStoreManager replicaB = new JpaStoreManager(repository);
+        JpaStoreManager replicaA = newStoreManager(repository);
+        JpaStoreManager replicaB = newStoreManager(repository);
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch fire = new CountDownLatch(1);
         AtomicReference<Throwable> first = new AtomicReference<>();

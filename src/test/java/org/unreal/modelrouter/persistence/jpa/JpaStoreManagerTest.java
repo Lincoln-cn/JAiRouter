@@ -5,6 +5,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.unreal.modelrouter.persistence.jpa.entity.ConfigEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.ConfigRepository;
 
@@ -43,6 +45,17 @@ class JpaStoreManagerTest {
 
     private static final String KEY = "pool_definitions";
 
+    /**
+     * 构造 {@link JpaStoreManager}（#1377 起构造需要事务管理器：{@code saveConfigVersion}
+     * 用 REQUIRES_NEW 模板在 per-key 锁内提交）。这里给一个直通桩 —— 没有外层事务时
+     * 模板只执行回调，与生产侧无事务调用方（{@code ApiKeyConfigManager} 等）行为一致。
+     */
+    private static JpaStoreManager newStoreManager(final ConfigRepository repository) {
+        final PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
+        when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        return new JpaStoreManager(repository, txManager);
+    }
+
     private ConfigRepository repository;
     private JpaStoreManager storeManager;
 
@@ -62,7 +75,7 @@ class JpaStoreManagerTest {
             return entity;
         });
 
-        storeManager = new JpaStoreManager(repository);
+        storeManager = newStoreManager(repository);
     }
 
     private Map<String, Object> onePool() {
