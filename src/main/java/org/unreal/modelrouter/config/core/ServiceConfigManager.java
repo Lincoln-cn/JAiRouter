@@ -362,7 +362,8 @@ public class ServiceConfigManager {
             log.info("版本已保存: {}", description);
             modelServiceRegistry.refreshFromMergedConfig();
             log.info("运行时配置已刷新");
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
+            // 版本号与广播属旁路副作用：失败不阻断已落库的主配置写入，但必须留痕。
             log.warn("保存版本失败: {}", e.getMessage(), e);
         }
     }
