@@ -1,5 +1,6 @@
 package org.unreal.modelrouter.common.filter;
 
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -41,6 +42,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RequestIdWebFilterTest {
 
     private static final String HEADER = TracingConstants.Headers.X_REQUEST_ID;
+
+    @BeforeAll
+    static void openAutomaticContextPropagation() {
+        // 生产 main（ModelRouterApplication）会开 Hooks.enableAutomaticContextPropagation()。
+        // 本地若不开，本类的 MDC 清理断言在「传播未开」的假环境下是空转的（CI 全量里
+        // 启动 Spring 上下文的测试类会把 Hooks 打开，于是 mdcIsClearedAfterCompletion 暴露）。
+        // 因此这里显式开启，让本地与 CI 的判定面一致。
+        reactor.core.publisher.Hooks.enableAutomaticContextPropagation();
+    }
 
     private RequestIdWebFilter filter;
     private AtomicInteger invocations;
