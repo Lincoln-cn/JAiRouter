@@ -8,7 +8,10 @@ import org.unreal.modelrouter.common.dto.RerankDTO;
 
 import java.util.List;
 
+import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link QuotaTokenEstimator} 请求侧估算测试（v3.1 PR-2）。
@@ -75,5 +78,67 @@ class QuotaTokenEstimatorTest {
     void whitespace_shouldBeIgnored() {
         assertEquals(0L, QuotaTokenEstimator.estimateFromText("   \n\t"));
         assertEquals(2L, QuotaTokenEstimator.estimateFromText("abcdefgh"));
+    }
+
+    @Test
+    @DisplayName("chat：wireMessages 的 tool_calls 参与估算，估出值大于仅文本请求（#1390）")
+    void chatWithToolCalls_shouldExceedPlainText() {
+        final Map<String, Object> userMessage = Map.of("role", "user", "content", "你好");
+        final Map<String, Object> toolCallMessage = Map.of(
+            "role", "assistant",
+            "tool_calls", List.of(Map.of(
+                "type", "function",
+                "function", Map.of(
+                    "name", "get_weather",
+                    "arguments", "{\"city\":\"Beijing Beijing Beijing\"}"))));
+        final ChatDTO.Options plainOptions = ChatDTO.Options.builder()
+            .wireMessages(List.of(userMessage)).build();
+        final ChatDTO.Options toolOptions = ChatDTO.Options.builder()
+            .wireMessages(List.of(userMessage, toolCallMessage)).build();
+
+        final long plain = QuotaTokenEstimator.estimate(new ChatDTO.Request("gpt-4",
+            null, false, null, null, null, null, null, null, null, null, plainOptions));
+        final long withToolCalls = QuotaTokenEstimator.estimate(new ChatDTO.Request("gpt-4",
+            null, false, null, null, null, null, null, null, null, null, toolOptions));
+
+        assertTrue(withToolCalls > plain,
+            "含 tool_calls 的请求估算值必须大于仅文本请求（#1390）：plain=" + plain + " withToolCalls=" + withToolCalls);
+    }
+
+    @Test
+    @DisplayName("chat：wireMessages 的 1 张图片多出固定图片 token，base64/URL 不计作文本（#1390）")
+    void chatWithImage_shouldAddImageTokens() {
+        final Map<String, Object> textOnly = Map.of("role", "user",
+            "content", List.of(Map.of("type", "text", "text", "你好")));
+        final Map<String, Object> textAndImage = Map.of("role", "user",
+            "content", List.of(
+                Map.of("type", "text", "text", "你好"),
+                Map.of("type", "image_url",
+                    "image_url", Map.of("url", "data:image/png;base64,AAAAAAAABBBBBBBBCCCCCCCC"))));
+        final ChatDTO.Options textOptions = ChatDTO.Options.builder()
+            .wireMessages(List.of(textOnly)).build();
+        final ChatDTO.Options imageOptions = ChatDTO.Options.builder()
+            .wireMessages(List.of(textAndImage)).build();
+
+        final long textTokens = QuotaTokenEstimator.estimate(new ChatDTO.Request("gpt-4",
+            null, false, null, null, null, null, null, null, null, null, textOptions));
+        final long imageTokens = QuotaTokenEstimator.estimate(new ChatDTO.Request("gpt-4",
+            null, false, null, null, null, null, null, null, null, null, imageOptions));
+
+        assertEquals(85L, imageTokens - textTokens,
+            "含 1 张图片的请求必须多出固定 85 token/图，且 base64/URL 不得计成文本（#1390）");
+    }
+
+    @Test
+    @DisplayName("chat：wireMessages 有值时即完整消息集，不再与 messages 文本视图叠加（#1390）")
+    void chatWithWireMessages_shouldNotDoubleCountMessages() {
+        final ChatDTO.Request request = new ChatDTO.Request("gpt-4",
+            List.of(new ChatDTO.Message("user", "这段文本很长很长很长很长", null)),
+            false, null, null, null, null, null, null, null, null,
+            ChatDTO.Options.builder()
+                .wireMessages(List.of(Map.of("role", "user", "content", "abcdefgh"))).build());
+
+        // 8 英文 → 2 token；若与 messages 叠加会更大
+        assertEquals(2L, QuotaTokenEstimator.estimate(request));
     }
 }
