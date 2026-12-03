@@ -63,6 +63,22 @@ public final class JwtCleanupMetrics {
     }
 
     /**
+     * 记录一次清理操作的耗时。
+     *
+     * <p>成功与失败路径都必须调用，否则导出的
+     * {@code jwt_cleanup_duration_seconds_count} 会恒为 0（issue #1391）。
+     * 为保持 {@link #getTotalCleanupTimeMs()}（读取 {@code totalTime}）与告警规则
+     * {@code monitoring/prometheus/rules/jwt-persistence-alerts.yml} 中不带标签的
+     * {@code sum(rate(...))} 查询口径不变，这里不引入 {@code result} 标签，
+     * 成功与失败的耗时并入同一计时器。</p>
+     *
+     * @param duration 清理耗时
+     */
+    public void recordCleanupDuration(final java.time.Duration duration) {
+        cleanupTimer.record(duration);
+    }
+
+    /**
      * 获取总清理时间（毫秒）
      */
     public double getTotalCleanupTimeMs() {

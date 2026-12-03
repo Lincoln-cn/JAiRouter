@@ -1,5 +1,6 @@
 package org.unreal.modelrouter.auth.security.service.impl;
 
+import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -15,6 +16,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -41,14 +43,16 @@ class JwtCleanupServiceImplTest {
     private JwtPersistenceService persistenceService;
     private JwtBlacklistService blacklistService;
     private JwtCleanupService service;
+    private SimpleMeterRegistry meterRegistry;
 
     @BeforeEach
     void setUp() {
         persistenceService = mock(JwtPersistenceService.class);
         blacklistService = mock(JwtBlacklistService.class);
+        meterRegistry = new SimpleMeterRegistry();
         // storeManager.getConfig(...) 返回 null ⇒ loadStats() 走「从零开始」分支，不碰真实存储
         final JwtCleanupServiceImpl impl = new JwtCleanupServiceImpl(
-                persistenceService, blacklistService, mock(StoreManager.class), new SimpleMeterRegistry());
+                persistenceService, blacklistService, mock(StoreManager.class), meterRegistry);
         // 没有 Spring 上下文就不会触发 @PostConstruct，必须手动调一次，否则 metrics / statsManager 为 null
         impl.init();
         service = impl;
@@ -87,6 +91,39 @@ class JwtCleanupServiceImplTest {
                 "对外文案固定；原文只应出现在日志里");
         assertEquals("清理黑名单失败", result.getDetails().get("error"));
         assertNoLeak(result.getErrorMessage());
+    }
+
+    @Test
+    @DisplayName("清理耗时指标：成功清理后 jwt.cleanup.duration 计数增加（#1391）")
+    void cleanupDurationRecordedOnSuccess() {
+        when(persistenceService.countActiveTokens()).thenReturn(Mono.just(0L));
+        when(persistenceService.removeExpiredTokens()).thenReturn(Mono.empty());
+
+        final double before = cleanupDurationCount();
+        service.cleanupExpiredTokens().block();
+        final double after = cleanupDurationCount();
+
+        assertTrue(after > before,
+                "成功清理必须记录耗时，否则 jwt_cleanup_duration_seconds_count 恒为 0；before="
+                        + before + ", after=" + after);
+    }
+
+    @Test
+    @DisplayName("清理耗时指标：失败清理后 jwt.cleanup.duration 计数也增加（#1391）")
+    void cleanupDurationRecordedOnFailure() {
+        when(persistenceService.countActiveTokens()).thenReturn(Mono.error(new RuntimeException(LEAKY)));
+
+        final double before = cleanupDurationCount();
+        service.cleanupExpiredTokens().block();
+        final double after = cleanupDurationCount();
+
+        assertTrue(after > before,
+                "失败清理也必须记录耗时（成功/失败都要记）；before=" + before + ", after=" + after);
+    }
+
+    private double cleanupDurationCount() {
+        return meterRegistry.find("jwt.cleanup.duration").timers().stream()
+                .mapToDouble(Timer::count).sum();
     }
 
     private void assertNoLeak(final String text) {
