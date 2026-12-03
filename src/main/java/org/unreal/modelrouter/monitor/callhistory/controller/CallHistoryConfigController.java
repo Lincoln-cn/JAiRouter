@@ -80,9 +80,30 @@ public class CallHistoryConfigController {
                             ErrorCode.INVALID_RECORD_LEVEL.code()));
         }
 
+        // issue #1415：摘要开关 requestBodySummaryEnabled / responseBodySummaryEnabled 可经此链路
+        // 更新（可选字段，未提供则保持现值）。这两个键的消费方是 ApiCallHistoryService 的 SUMMARY
+        // 摘要生成（关闭时对应摘要列不写入），properties 是运行时单例，更新后即时生效。
+        // 错误消息自造、不透传异常原文（ErrorMessageExposureCeilingTest 守卫 #1197）。
+        final String rawRequestBodyToggle = body.get("requestBodySummaryEnabled");
+        final String rawResponseBodyToggle = body.get("responseBodySummaryEnabled");
+        if (!isValidOptionalBoolean(rawRequestBodyToggle) || !isValidOptionalBoolean(rawResponseBodyToggle)) {
+            return ResponseEntity.badRequest()
+                    .body(RouterResponse.error(
+                            "无效的 requestBodySummaryEnabled / responseBodySummaryEnabled 值，有效值: true, false",
+                            ErrorCode.INVALID_REQUEST.code()));
+        }
+
         // 记录旧值并更新
         RecordLevel oldLevel = callHistoryProperties.getRecordLevel();
         callHistoryProperties.setRecordLevel(newLevel);
+        Boolean newRequestBodySummaryEnabled = parseOptionalBoolean(rawRequestBodyToggle);
+        if (newRequestBodySummaryEnabled != null) {
+            callHistoryProperties.setRequestBodySummaryEnabled(newRequestBodySummaryEnabled);
+        }
+        Boolean newResponseBodySummaryEnabled = parseOptionalBoolean(rawResponseBodyToggle);
+        if (newResponseBodySummaryEnabled != null) {
+            callHistoryProperties.setResponseBodySummaryEnabled(newResponseBodySummaryEnabled);
+        }
 
         log.info("调用历史记录级别已更新: {} -> {}", oldLevel, newLevel);
 
@@ -91,6 +112,29 @@ public class CallHistoryConfigController {
 
         Map<String, Object> config = buildConfigMap();
         return ResponseEntity.ok(RouterResponse.success(config, "配置已更新"));
+    }
+
+    /**
+     * 可选布尔字段的取值是否合法（issue #1415）：未提供/空白合法（保持现值），否则须为 true/false。
+     */
+    private static boolean isValidOptionalBoolean(final String raw) {
+        if (raw == null || raw.isBlank()) {
+            return true;
+        }
+        String normalized = raw.trim().toLowerCase();
+        return "true".equals(normalized) || "false".equals(normalized);
+    }
+
+    /**
+     * 解析可选布尔字段（issue #1415）。未提供或空白返回 {@code null}（保持现值）。
+     *
+     * <p>调用前须先用 {@link #isValidOptionalBoolean} 校验，本方法不再报错。</p>
+     */
+    private static Boolean parseOptionalBoolean(final String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return Boolean.valueOf(raw.trim().toLowerCase());
     }
 
     /**

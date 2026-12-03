@@ -627,12 +627,15 @@ public class ApiCallHistoryService {
                 // 两条路径）与外部摄取面 POST /record 投喂的正文从未脱敏 —— 手机号/身份证/邮箱/
                 // 密钥会明文落进摘要列。在写入汇聚点先做正则遮蔽，再截断（截断可能把形态切断，
                 // 反而漏遮），三条写入路径一次覆盖。
-                if (dto.getRequestBody() != null) {
+                // issue #1415：摘要是否写入由 requestBodySummaryEnabled / responseBodySummaryEnabled
+                // 两个开关控制（此前配置键只有 CallHistoryConfigController 回显、无任何消费方）；
+                // 关闭时对应摘要列保持 null。
+                if (dto.getRequestBody() != null && properties.isRequestBodySummaryEnabled()) {
                     String safeBody = truncateToMaxLength(SummarySanitizer.sanitize(dto.getRequestBody()));
                     requestBodySummary = truncateAndSummarize(safeBody,
                             properties.getRequestBodySummaryMaxLength());
                 }
-                if (dto.getResponseBody() != null) {
+                if (dto.getResponseBody() != null && properties.isResponseBodySummaryEnabled()) {
                     String safeBody = truncateToMaxLength(SummarySanitizer.sanitize(dto.getResponseBody()));
                     responseBodySummary = truncateAndSummarize(safeBody,
                             properties.getResponseBodySummaryMaxLength());
