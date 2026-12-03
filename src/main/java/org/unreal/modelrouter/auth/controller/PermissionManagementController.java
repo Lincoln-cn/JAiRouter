@@ -13,11 +13,15 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.unreal.modelrouter.auth.security.audit.SecurityAuditService;
+import org.unreal.modelrouter.auth.security.model.SecurityAuditEvent;
 import org.unreal.modelrouter.auth.security.permission.PermissionCodes;
 import org.unreal.modelrouter.auth.security.service.RolePermissionSeeder;
 import org.unreal.modelrouter.auth.security.service.RolePermissionService;
 import org.unreal.modelrouter.common.constants.ErrorCode;
 import org.unreal.modelrouter.common.controller.response.RouterResponse;
+import org.unreal.modelrouter.common.dto.AuditEventType;
+import org.unreal.modelrouter.common.util.SecurityUtils;
 import org.unreal.modelrouter.persistence.jpa.entity.RolePermissionEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.RolePermissionRepository;
 
@@ -61,6 +65,8 @@ public class PermissionManagementController {
 
     private final RolePermissionService rolePermissionService;
     private final RolePermissionRepository rolePermissionRepository;
+    /** issue #1370：权限变更审计。软依赖（可为 null）——审计缺失不能让权限管理失效。 */
+    private final SecurityAuditService securityAuditService;
 
     /**
      * 获取全部权限码
@@ -130,7 +136,48 @@ public class PermissionManagementController {
         // 权限变更后清空缓存（缓存仅用于 JWT 签发，变更需重新登录生效）
         rolePermissionService.invalidateCache();
         log.info("已更新角色权限: role={}, codes={}", normalizedRole, validatedCodes);
+        // issue #1370：权限变更写入成功后留痕（操作者 + 角色 + 权限码）——
+        // 权限码可推导权限、属安全敏感，此前只有 log.info，security_audit 查不到。
+        audit(normalizedRole, validatedCodes);
         return ResponseEntity.ok(RouterResponse.success(validatedCodes, "角色权限更新成功"));
+    }
+
+    /**
+     * 写入权限变更审计事件（issue #1370）。
+     *
+     * <p>降级口径与既有 config/账号审计一致：审计失败只 {@code log.warn}，
+     * **绝不影响权限变更主流程**；写入发生在 saveAll 成功之后，失败的变更不记「成功」。
+     */
+    private void audit(final String roleName, final List<String> permissionCodes) {
+        if (securityAuditService == null) {
+            return;
+        }
+        try {
+            final SecurityAuditEvent event = SecurityAuditEvent.builder()
+                    .eventType(AuditEventType.PERMISSION_CHANGED.name())
+                    .userId(resolveOperator())
+                    .resource("role_permissions")
+                    .action("PERMISSION_CHANGE")
+                    .success(true)
+                    .details("角色权限码集合变更: " + roleName)
+                    .additionalData(Map.of("role", roleName, "permissionCodes", permissionCodes))
+                    .build();
+            securityAuditService.recordEvent(event)
+                    .subscribe(null, err -> log.warn("权限审计写入失败: {}", err.getMessage()));
+        } catch (RuntimeException e) {
+            log.warn("权限审计事件构造失败: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * 操作者：与配置/账号审计同口径从 SecurityContext 取；取不到回退 "system"。
+     */
+    private static String resolveOperator() {
+        try {
+            return SecurityUtils.getCurrentUserId();
+        } catch (RuntimeException e) {
+            return "system";
+        }
     }
 
     /**

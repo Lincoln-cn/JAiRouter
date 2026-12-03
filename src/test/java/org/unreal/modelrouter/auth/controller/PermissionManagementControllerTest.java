@@ -1,5 +1,6 @@
 package org.unreal.modelrouter.auth.controller;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -12,19 +13,26 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.unreal.modelrouter.auth.security.audit.SecurityAuditService;
 import org.unreal.modelrouter.auth.security.model.JwtAuthentication;
+import org.unreal.modelrouter.auth.security.model.SecurityAuditEvent;
 import org.unreal.modelrouter.auth.security.permission.PermissionCodes;
 import org.unreal.modelrouter.auth.security.service.RolePermissionService;
 import org.unreal.modelrouter.common.controller.response.RouterResponse;
+import org.unreal.modelrouter.common.dto.AuditEventType;
 import org.unreal.modelrouter.persistence.jpa.entity.RolePermissionEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.RolePermissionRepository;
+import reactor.core.publisher.Mono;
 
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
@@ -50,6 +58,10 @@ class PermissionManagementControllerTest {
 
     @Mock
     private RolePermissionRepository rolePermissionRepository;
+
+    /** issue #1370：权限变更审计写入（软依赖，mock 缺省返回 null 也被生产代码的降级口径兜住） */
+    @Mock
+    private SecurityAuditService securityAuditService;
 
     @InjectMocks
     private PermissionManagementController controller;
@@ -178,6 +190,59 @@ class PermissionManagementControllerTest {
             ArgumentCaptor<List<RolePermissionEntity>> captor = entityListCaptor();
             verify(rolePermissionRepository).saveAll(captor.capture());
             assertEquals(1, captor.getValue().size());
+        }
+    }
+
+    @Nested
+    @DisplayName("issue #1370：权限变更审计事件")
+    class AuditTests {
+
+        @BeforeEach
+        void stubAudit() {
+            when(securityAuditService.recordEvent(any())).thenReturn(Mono.empty());
+        }
+
+        @Test
+        @DisplayName("权限变更成功后发 PERMISSION_CHANGED：操作者 + 角色 + 权限码齐备")
+        void updateEmitsPermissionChanged() {
+            List<String> codes = List.of(
+                    PermissionCodes.OVERVIEW_DASHBOARD_READ, PermissionCodes.CONFIG_SERVICES_READ);
+
+            controller.updateRolePermissions("admin", codes);
+
+            ArgumentCaptor<SecurityAuditEvent> captor = ArgumentCaptor.forClass(SecurityAuditEvent.class);
+            verify(securityAuditService).recordEvent(captor.capture());
+            SecurityAuditEvent event = captor.getValue();
+            assertEquals(AuditEventType.PERMISSION_CHANGED.name(), event.getEventType());
+            assertDoesNotThrow(() -> AuditEventType.valueOf(event.getEventType()),
+                    "event_type 必须是 AuditEventType 枚举名（否则实体映射抛）");
+            assertEquals("PERMISSION_CHANGE", event.getAction());
+            assertEquals("role_permissions", event.getResource());
+            assertNotNull(event.getUserId(), "必须记操作者");
+            assertEquals("ADMIN", event.getAdditionalData().get("role"));
+            assertEquals(codes, event.getAdditionalData().get("permissionCodes"));
+        }
+
+        @Test
+        @DisplayName("校验失败的变更不留「成功」审计（非法角色/非法码都不发）")
+        void rejectedChangeEmitsNothing() {
+            controller.updateRolePermissions("ghost", List.of(PermissionCodes.OVERVIEW_DASHBOARD_READ));
+            controller.updateRolePermissions("user", List.of("bogus:code:read"));
+
+            verify(securityAuditService, never()).recordEvent(any());
+        }
+
+        @Test
+        @DisplayName("审计写入失败只 warn：权限变更主流程照常成功")
+        void auditFailureDoesNotBreakUpdate() {
+            when(securityAuditService.recordEvent(any()))
+                    .thenReturn(Mono.error(new RuntimeException("db down")));
+
+            ResponseEntity<RouterResponse<List<String>>> result = controller.updateRolePermissions(
+                    "user", List.of(PermissionCodes.OVERVIEW_DASHBOARD_READ));
+
+            assertTrue(result.getBody().isSuccess());
+            verify(rolePermissionService).invalidateCache();
         }
     }
 

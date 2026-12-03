@@ -54,6 +54,15 @@ public enum AuditEventType {
     LOGIN_GUARD_CONFIG_CHANGED, // 登录保护阈值变更
     LOGIN_GUARD_UNLOCKED,       // 登录锁定被手动解除
 
+    // 账号与权限管理（issue #1370）：JWT 账号与 RBAC 权限变更必须留痕
+    // 与 SLA_ACCOUNT_* 分开命名：那组是 SLA 服务账号（sla_service_accounts 表），
+    // 这组是控制台 JWT 账号（jwt_accounts 表），两者不是同一实体，不能共用事件名。
+    ACCOUNT_CREATED,            // 创建 JWT 账号（含复活同名软删除行）
+    ACCOUNT_PASSWORD_CHANGED,   // JWT 账号密码已变更（绝不记录明文或哈希）
+    ACCOUNT_DELETED,            // JWT 账号被软删除
+    ACCOUNT_STATUS_CHANGED,     // JWT 账号启用/停用状态变更
+    PERMISSION_CHANGED,         // 角色权限码集合变更（RBAC 权限提升类操作）
+
     // 系统事件
     SYSTEM_CLEANUP,         // 系统清理
     MONITORING_CONFIG_CHANGED, // 监控配置变更（含应急操作，含强制降级/熔断开合/清缓存）

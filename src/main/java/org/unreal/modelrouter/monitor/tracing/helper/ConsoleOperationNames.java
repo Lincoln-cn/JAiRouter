@@ -48,7 +48,15 @@ public final class ConsoleOperationNames {
             new Rule("PUT", "^/api/config/health$", "health.config.update"),
             new Rule("PUT", "^/api/config/ratelimit$", "ratelimit.config.update"),
             new Rule("PUT", "^/api/config/cache$", "cache.config.update"),
-            new Rule("PUT", "^/api/config/loadbalancer$", "loadbalancer.config.update")
+            new Rule("PUT", "^/api/config/loadbalancer$", "loadbalancer.config.update"),
+            // 账号与权限管理（#1370）：创建账号/改密/软删除/启停/改角色权限此前未登记，
+            // ConsoleAuditWebFilter 见 operation == null 直接放行 ⇒ 一个审计事件都不发。
+            // 只登记写入语义的端点：POST /{username}/verify 是纯校验、不写库，刻意不登记。
+            new Rule("PATCH", "^/api/security/jwt/accounts/([^/]+)/status$", "account.status.toggle"),
+            new Rule("POST", "^/api/security/jwt/accounts$", "account.create"),
+            new Rule("PUT", "^/api/security/jwt/accounts/([^/]+)$", "account.update"),
+            new Rule("DELETE", "^/api/security/jwt/accounts/([^/]+)$", "account.delete"),
+            new Rule("PUT", "^/api/security/permissions/roles/([^/]+)$", "permission.role.update")
     ));
 
     private ConsoleOperationNames() {
