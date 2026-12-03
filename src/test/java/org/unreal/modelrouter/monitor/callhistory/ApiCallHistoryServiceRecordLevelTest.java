@@ -109,10 +109,12 @@ class ApiCallHistoryServiceRecordLevelTest {
             assertEquals("METADATA_ONLY", result.getRecordLevel());
             assertNull(result.getRequestBodyEncrypted(), "METADATA_ONLY 不应有加密请求体");
             assertNull(result.getResponseBodyEncrypted(), "METADATA_ONLY 不应有加密响应体");
-            // 摘要列根据配置可能有值
-            if (properties.isRequestBodySummaryEnabled()) {
-                assertNotNull(result.getRequestBodySummary(), "METADATA_ONLY 根据配置应生成摘要");
-            }
+            // METADATA_ONLY 不落任何内容：即便外部摄取面投喂正文，摘要列也必须留空（#1397 回归断言）
+            // 防止以后有人把 body 塞回摘要列
+            assertNull(result.getRequestBodySummary(),
+                    "METADATA_ONLY 摘要列必须留空，实际: " + result.getRequestBodySummary());
+            assertNull(result.getResponseBodySummary(),
+                    "METADATA_ONLY 摘要列必须留空，实际: " + result.getResponseBodySummary());
         }
 
         @Test
@@ -197,7 +199,7 @@ class ApiCallHistoryServiceRecordLevelTest {
         }
 
         @Test
-        @DisplayName("FULL - 请求/响应体加密存储，摘要列有预览")
+        @DisplayName("FULL - 请求/响应体加密存储，摘要列为占位元数据")
         void testFullLevelEncryption() {
             CallHistoryRecordDTO dto = createTestRecord();
             String rawRequestBody = "{\"model\":\"gpt-4\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello World\"}]}";
@@ -221,9 +223,11 @@ class ApiCallHistoryServiceRecordLevelTest {
             assertNotEquals(rawRequestBody, result.getRequestBodyEncrypted());
             assertNotEquals(rawResponseBody, result.getResponseBodyEncrypted());
 
-            // 摘要列应有预览内容
-            assertNotNull(result.getRequestBodySummary(), "FULL 应有请求体摘要预览");
-            assertNotNull(result.getResponseBodySummary(), "FULL 应有响应体摘要预览");
+            // 摘要列应为占位元数据（不含明文，#1397）
+            assertNotNull(result.getRequestBodySummary(), "FULL 应有请求体占位摘要");
+            assertNotNull(result.getResponseBodySummary(), "FULL 应有响应体占位摘要");
+            assertFalse(result.getRequestBodySummary().contains("Hello"),
+                    "FULL 摘要不得含正文明文，实际: " + result.getRequestBodySummary());
         }
 
         @Test

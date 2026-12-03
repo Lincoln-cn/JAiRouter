@@ -50,6 +50,9 @@ public class ApiCallHistoryService {
     private final RecordContentCipher recordContentCipher;
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ISO_LOCAL_DATE_TIME;
 
+    /** FULL 模式摘要占位标记：正文已加密存于加密列（issue #1397） */
+    private static final String ENCRYPTED_MARKER = "[encrypted]";
+
     /**
      * 记录 API 调用
      *
@@ -612,15 +615,9 @@ public class ApiCallHistoryService {
 
         switch (level) {
             case METADATA_ONLY -> {
-                // 仅元数据模式：根据配置生成摘要，不捕获内容
-                if (properties.isRequestBodySummaryEnabled() && dto.getRequestBody() != null) {
-                    requestBodySummary = truncateAndSummarize(dto.getRequestBody(),
-                            properties.getRequestBodySummaryMaxLength());
-                }
-                if (properties.isResponseBodySummaryEnabled() && dto.getResponseBody() != null) {
-                    responseBodySummary = truncateAndSummarize(dto.getResponseBody(),
-                            properties.getResponseBodySummaryMaxLength());
-                }
+                // 仅元数据模式：只落元数据，不落任何内容 —— 摘要列一律留空（issue #1397）
+                // dto 正文仅在外部摄取面（POST /record）投喂时非 null，此时也必须丢弃，
+                // 否则外部调用方可借「元数据」模式把正文塞进明文摘要列
             }
             case SUMMARY -> {
                 // 摘要模式：适配器层已脱敏，截断后存入摘要列
@@ -636,18 +633,16 @@ public class ApiCallHistoryService {
                 }
             }
             case FULL -> {
-                // 完整模式：加密存储，摘要列存预览
+                // 完整模式：正文加密存储；摘要列不再写明文预览，只记占位与长度（issue #1397）
                 if (dto.getRequestBody() != null) {
                     String rawBody = truncateToMaxLength(dto.getRequestBody());
                     requestBodyEncrypted = recordContentCipher.encrypt(rawBody);
-                    requestBodySummary = truncateAndSummarize(rawBody,
-                            properties.getRequestBodySummaryMaxLength());
+                    requestBodySummary = encryptedSummary(rawBody);
                 }
                 if (dto.getResponseBody() != null) {
                     String rawBody = truncateToMaxLength(dto.getResponseBody());
                     responseBodyEncrypted = recordContentCipher.encrypt(rawBody);
-                    responseBodySummary = truncateAndSummarize(rawBody,
-                            properties.getResponseBodySummaryMaxLength());
+                    responseBodySummary = encryptedSummary(rawBody);
                 }
             }
         }
@@ -732,6 +727,21 @@ public class ApiCallHistoryService {
     }
 
     // ========== 工具方法（委托给 ApiCallHistoryStatisticsMapper）==========
+
+    /**
+     * 生成不含正文内容的摘要占位（issue #1397）
+     *
+     * <p>摘要列曾把正文前 {@code requestBodySummaryMaxLength} 字符明文直接落库，FULL 模式下正文虽走
+     * 加密列，摘要却绕过加密暴露明文。现改为「占位标记 + 正文长度」：长度是元数据，保留它是为了排查时
+     * 能判断该条记录的正文体量（正文内容仍须经解密面查看）；正文内容一律不进摘要列，
+     * 不做正则脱敏（PII 形态脱不干净）。</p>
+     *
+     * @param storedContent 该分支实际存入加密列的正文（仅用于计算长度，内容不落摘要）
+     * @return 形如 {@code [encrypted] len=123} 的占位摘要
+     */
+    private static String encryptedSummary(final String storedContent) {
+        return ENCRYPTED_MARKER + " len=" + (storedContent == null ? 0 : storedContent.length());
+    }
 
     /**
      * 截断并生成摘要
