@@ -488,6 +488,8 @@ public class CircuitBreakerManager {
             return null;
         }
         CircuitBreaker removed = circuitBreakers.remove(key);
+        // issue #1383: 自适应阈值与熔断器同生命周期，实例 ID 复用时不得把旧阈值带到新实例
+        adaptiveFailureThresholds.remove(key);
         if (removed != null) {
             CircuitBreaker.State previous = removed.getState();
             logger.info("Removed circuit breaker for instance: key={}, id={}, url={}, previousState={}",
