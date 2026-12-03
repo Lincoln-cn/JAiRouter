@@ -181,8 +181,10 @@ public class JpaStoreManager implements StoreManager {
      */
     @Override
     public void saveConfigVersion(final String key, final Map<String, Object> config, final int version) {
-        // 空配置不存版本历史（既有语义；saveConfig 的空表语义相反，见其 javadoc）
-        if (config == null || config.isEmpty()) {
+        // issue #1376: 空 Map 是合法状态（显式清空），序列化为 {} 后照常保存版本；
+        // 只有 null 才视为「无配置」跳过（与 saveConfig 的 EMPTY-003 口径一致）。
+        // #1377: 下方的 per-key 锁与 REQUIRES_NEW 事务结构不得退回旧的无锁实现。
+        if (config == null) {
             return;
         }
 

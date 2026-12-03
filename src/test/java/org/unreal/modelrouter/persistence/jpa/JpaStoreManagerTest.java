@@ -162,4 +162,45 @@ class JpaStoreManagerTest {
             assertTrue(back.containsKey("auto-model"));
         }
     }
+
+    @Nested
+    @DisplayName("版本保存的空表语义（issue #1376）")
+    class VersionTests {
+
+        @Test
+        @DisplayName("EMPTY-004: 显式清空（空 Map）必须产生新版本行，版本号推进")
+        void emptyMapVersionIsPersistedAndAdvances() {
+            storeManager.saveConfigVersion(KEY, onePool(), 1);
+            storeManager.saveConfigVersion(KEY, new HashMap<>(), 2);
+
+            ArgumentCaptor<ConfigEntity> captor = ArgumentCaptor.forClass(ConfigEntity.class);
+            verify(repository, times(2))
+                    .save(captor.capture());
+            ConfigEntity last = captor.getValue();
+            assertEquals(2, last.getVersion(), "版本号必须推进到 2（显式清空必须产生版本行：早退会让清空不产生版本号、其它副本收不到）");
+            assertEquals("{}", last.getConfigValue(), "空 Map 应序列化为 {} 落库");
+            assertTrue(last.getIsLatest());
+        }
+
+        @Test
+        @DisplayName("EMPTY-005: 下游按版本号读回空配置（而非 null 或旧值）")
+        void emptyMapVersionIsReadableAsEmpty() {
+            storeManager.saveConfigVersion(KEY, onePool(), 1);
+            storeManager.saveConfigVersion(KEY, new HashMap<>(), 2);
+            when(repository.findByConfigKeyAndVersion(KEY, 2))
+                    .thenAnswer(inv -> Optional.ofNullable(latestRow.get()));
+
+            Map<String, Object> back = storeManager.getConfigByVersion(KEY, 2);
+            assertNotNull(back, "清空版本必须可读（空 Map 而非 null）");
+            assertTrue(back.isEmpty(), "读回必须是空配置，而不是旧值");
+        }
+
+        @Test
+        @DisplayName("EMPTY-006: null 配置的版本不写库（与空 Map 区分开）")
+        void nullVersionIsNotPersisted() {
+            storeManager.saveConfigVersion(KEY, null, 3);
+
+            verify(repository, never()).save(any(ConfigEntity.class));
+        }
+    }
 }
