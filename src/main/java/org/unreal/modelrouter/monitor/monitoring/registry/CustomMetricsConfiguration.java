@@ -13,6 +13,14 @@ import org.unreal.modelrouter.monitor.monitoring.config.MonitoringEnabledConditi
 /**
  * 自定义指标注册配置类
  * 配置自定义指标注册相关的Bean和功能
+ *
+ * <p>门控键（#1378 统一加 {@code jairouter.} 前缀）：</p>
+ * <ul>
+ *   <li>{@code jairouter.monitoring.metrics.custom-registry.enabled}（默认 true）——
+ *       {@link CustomMeterRegistry} 与 {@link MetricRegistrationService}；</li>
+ *   <li>{@code jairouter.monitoring.metrics.lifecycle-management.enabled}（默认 true）——
+ *       {@link MetricLifecycleManager}。</li>
+ * </ul>
  */
 @Configuration
 @EnableScheduling
@@ -23,7 +31,7 @@ public class CustomMetricsConfiguration {
     
     @Bean
     @ConditionalOnProperty(
-            name = "monitoring.metrics.custom-registry.enabled",
+            name = "jairouter.monitoring.metrics.custom-registry.enabled",
             havingValue = "true", matchIfMissing = true)
     public CustomMeterRegistry customMeterRegistry(final MeterRegistry meterRegistry) {
         logger.info("Creating CustomMeterRegistry bean");
@@ -32,7 +40,7 @@ public class CustomMetricsConfiguration {
     
     @Bean
     @ConditionalOnProperty(
-            name = "monitoring.metrics.custom-registry.enabled",
+            name = "jairouter.monitoring.metrics.custom-registry.enabled",
             havingValue = "true", matchIfMissing = true)
     public MetricRegistrationService metricRegistrationService(final CustomMeterRegistry customMeterRegistry) {
         logger.info("Creating MetricRegistrationService bean");
@@ -41,7 +49,7 @@ public class CustomMetricsConfiguration {
     
     @Bean
     @ConditionalOnProperty(
-            name = "monitoring.metrics.lifecycle-management.enabled",
+            name = "jairouter.monitoring.metrics.lifecycle-management.enabled",
             havingValue = "true", matchIfMissing = true)
     public MetricLifecycleManager metricLifecycleManager(final MetricRegistrationService metricRegistrationService,
                                                         final CustomMeterRegistry customMeterRegistry) {
