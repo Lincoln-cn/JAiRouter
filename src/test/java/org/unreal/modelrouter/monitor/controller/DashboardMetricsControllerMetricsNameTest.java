@@ -74,6 +74,12 @@ class DashboardMetricsControllerMetricsNameTest {
     /** 注册来源：auth/security/audit/AuditMetricsService.java */
     private static final Path AUDIT_METRICS_SOURCE =
             MAIN_JAVA.resolve("auth/security/audit/AuditMetricsService.java");
+    /** 注册来源：auth/security/service/ActiveUserTracker.java（#1404 补埋点） */
+    private static final Path ACTIVE_USER_TRACKER_SOURCE =
+            MAIN_JAVA.resolve("auth/security/service/ActiveUserTracker.java");
+    /** 注册来源：common/filter/ActiveRequestMetricsFilter.java（#1404 补埋点） */
+    private static final Path ACTIVE_REQUEST_FILTER_SOURCE =
+            MAIN_JAVA.resolve("common/filter/ActiveRequestMetricsFilter.java");
 
     /** 全部「确实有注册点」的读点 → 其注册源码文件 */
     private static final Map<String, Path> CONSTANTS_WITH_REGISTRATION = Map.ofEntries(
@@ -100,19 +106,22 @@ class DashboardMetricsControllerMetricsNameTest {
             Map.entry(DashboardMetricsController.METRIC_MONITORING_DEGRADATION_LEVEL, DEGRADATION_STRATEGY_SOURCE),
             // MetricsErrorHandler.java
             Map.entry(DashboardMetricsController.METRIC_MONITORING_DEGRADATIONS, METRICS_ERROR_HANDLER_SOURCE),
-            Map.entry(DashboardMetricsController.METRIC_MONITORING_ERRORS, METRICS_ERROR_HANDLER_SOURCE));
+            Map.entry(DashboardMetricsController.METRIC_MONITORING_ERRORS, METRICS_ERROR_HANDLER_SOURCE),
+            // #1404 补的两条埋点（此前与其余「暂无埋点」读点同列）
+            Map.entry(DashboardMetricsController.METRIC_SECURITY_ACTIVE_USERS, ACTIVE_USER_TRACKER_SOURCE),
+            Map.entry(DashboardMetricsController.METRIC_HTTP_SERVER_REQUESTS_ACTIVE,
+                    ACTIVE_REQUEST_FILTER_SOURCE));
 
     /** 全部「暂无埋点」的读点：全仓无注册点，controller 一律返回 {@code null} */
     private static final List<String> CONSTANTS_WITHOUT_REGISTRATION = List.of(
-            DashboardMetricsController.METRIC_SECURITY_ACTIVE_USERS,
             DashboardMetricsController.METRIC_SECURITY_CACHE_HITS,
             DashboardMetricsController.METRIC_SECURITY_CACHE_MISSES,
-            DashboardMetricsController.METRIC_SECURITY_CACHE_SIZE,
-            DashboardMetricsController.METRIC_HTTP_SERVER_REQUESTS_ACTIVE);
+            DashboardMetricsController.METRIC_SECURITY_CACHE_SIZE);
 
     private static final List<Path> ALL_REGISTRATION_SOURCES = List.of(
             SECURITY_METRICS_SOURCE, CACHE_AND_RETRY_SOURCE, DEGRADATION_STRATEGY_SOURCE,
-            METRICS_ERROR_HANDLER_SOURCE, AUDIT_METRICS_SOURCE);
+            METRICS_ERROR_HANDLER_SOURCE, AUDIT_METRICS_SOURCE,
+            ACTIVE_USER_TRACKER_SOURCE, ACTIVE_REQUEST_FILTER_SOURCE);
 
     private SimpleMeterRegistry meterRegistry;
     private DashboardMetricsController controller;
@@ -176,11 +185,13 @@ class DashboardMetricsControllerMetricsNameTest {
         Map<String, Object> monitoring = section(metrics, "monitoring");
 
         // 暂无埋点 ⇒ 键保留、值为 null（不是 0.0）
-        assertNull(number(security, "activeUsers"), "activeUsers 无埋点，必须返回 null 而不是 0.0");
+        assertNull(number(security, "activeUsers"),
+                "activeUsers 未在本 registry 注册时必须返回 null 而不是 0.0（#1404 已补埋点，生产有值）");
         assertNull(number(security, "cacheHits"), "security.cacheHits 无埋点，必须返回 null 而不是 0.0");
         assertNull(number(security, "cacheMisses"), "security.cacheMisses 无埋点，必须返回 null 而不是 0.0");
         assertNull(number(security, "cacheSize"), "security.cacheSize 无埋点，必须返回 null 而不是 0.0");
-        assertNull(number(http, "activeRequests"), "http.activeRequests 无埋点，必须返回 null 而不是 0.0");
+        assertNull(number(http, "activeRequests"),
+                "http.activeRequests 未在本 registry 注册时必须返回 null 而不是 0.0（#1404 已补埋点，生产有值）");
         assertNull(number(http, "totalRequests"), "http.server.requests 未注册时 totalRequests 必须是 null 而不是 0");
 
         // 名字对齐后仍无注册点的，同样必须是 null
@@ -252,8 +263,8 @@ class DashboardMetricsControllerMetricsNameTest {
     @Test
     @DisplayName("常量表每个读点名都能在注册来源源码里找到字面量定义（防漂移）")
     void everyMeterConstantMatchesItsRegistrationSource() throws IOException {
-        assertEquals(19, CONSTANTS_WITH_REGISTRATION.size(),
-                "有注册点的读点常量数量应与 2026-12-03 取证清单一致（19 个）");
+        assertEquals(21, CONSTANTS_WITH_REGISTRATION.size(),
+                "有注册点的读点常量数量应与取证清单一致（21 个：#1371 的 19 个 + #1404 补埋点的 2 个）");
 
         for (Map.Entry<String, Path> entry : CONSTANTS_WITH_REGISTRATION.entrySet()) {
             String meterName = entry.getKey();

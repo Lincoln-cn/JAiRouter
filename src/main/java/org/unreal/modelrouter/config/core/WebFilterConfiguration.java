@@ -9,6 +9,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.server.reactive.ServerHttpRequestDecorator;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.unreal.modelrouter.common.filter.ActiveRequestMetricsFilter;
 import org.unreal.modelrouter.common.filter.CachedBodyWebFilter;
 import org.unreal.modelrouter.common.filter.RequestIdWebFilter;
 
@@ -37,6 +39,23 @@ public class WebFilterConfiguration {
     public WebFilter cachedBodyFilter() {
         log.info("注册 CachedBodyWebFilter，优先级: {}", Ordered.HIGHEST_PRECEDENCE);
         return new CachedBodyWebFilter();
+    }
+
+    /**
+     * 注册在途请求数埋点过滤器（issue #1404）
+     *
+     * <p>补 {@code jairouter.http.server.requests.active} 这条 gauge：进请求 +1、
+     * 请求终止（complete / error / cancel）−1。排在最外层，认证 401 与上游 5xx 等
+     * 提前终止也计入；{@code /actuator} 自检端点不计入。</p>
+     *
+     * @param meterRegistry meter 注册表
+     * @return 在途请求数过滤器
+     */
+    @Bean
+    @Order(Ordered.HIGHEST_PRECEDENCE)
+    public WebFilter activeRequestMetricsFilter(final MeterRegistry meterRegistry) {
+        log.info("注册 ActiveRequestMetricsFilter，优先级: {}", Ordered.HIGHEST_PRECEDENCE);
+        return new ActiveRequestMetricsFilter(meterRegistry);
     }
 
     /**
