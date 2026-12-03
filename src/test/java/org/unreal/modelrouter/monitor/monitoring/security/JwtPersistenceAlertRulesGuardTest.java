@@ -65,16 +65,25 @@ class JwtPersistenceAlertRulesGuardTest {
     @DisplayName("反空转：四个注册点确实产生了守卫所依赖的指标")
     void registrationPointsActuallyProduceMetrics() {
         Set<String> scraped = scrapedMetricNames();
-        assertTrue(scraped.contains("jairouter_security_jwt_validations_total"), "SecurityMetrics 注册点失效");
+        assertTrue(scraped.contains("jairouter_security_jwt_validations_total"), "SecurityMetrics 注册点失效（jwt.validations 只剩记账时才注册的分片）");
         assertTrue(scraped.contains("jwt_cleanup_failures_total"), "JwtCleanupMetrics 注册点失效");
         assertTrue(scraped.contains("jwt_storage_memory_usage_percent"), "StorageHealthMetricsService 注册点失效");
         assertTrue(scraped.contains("jairouter_audit_events_failure_total"), "AuditMetricsService 注册点失效");
     }
 
-    /** 与生产一致的四个注册点，返回 scrape 输出里的指标名集合。 */
+    /**
+     * 与生产一致的四个注册点，返回 scrape 输出里的指标名集合。
+     *
+     * <p>JWT 那条要走一次真实记账（见下）：#1407 删掉恒 0 的无 tag 基础计数器后，
+     * {@code jwt.validations} 只剩带 tag 分片，而分片是记账时才注册的。
+     */
     private Set<String> scrapedMetricNames() {
         PrometheusMeterRegistry registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
-        new SecurityMetrics(registry);
+        // #1407：无 tag 基础计数器已删（恒 0）；真实序列是带 tag 的分片、记账时才注册。
+        // 这里触发一次记账，让 scrape 面出现 jairouter_security_jwt_validations_total{result=...}。
+        SecurityMetrics securityMetrics = new SecurityMetrics(registry);
+        securityMetrics.recordJwtValidation(true);
+        securityMetrics.recordJwtValidation(false);
         new JwtCleanupMetrics(registry);
         StorageHealthMetricsService storageHealth = new StorageHealthMetricsService(registry);
         storageHealth.init();

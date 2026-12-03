@@ -20,12 +20,9 @@ public class SecurityMetrics {
     
     // 认证相关指标
     private final Counter authenticationAttempts;
-    private final Counter authenticationSuccesses;
-    private final Counter authenticationFailures;
     private final Timer authenticationDuration;
     
     // JWT相关指标
-    private final Counter jwtTokenValidations;
     private final Counter jwtTokenRefreshes;
     private final Counter jwtTokenExpired;
     private final Timer jwtValidationDuration;
@@ -45,23 +42,11 @@ public class SecurityMetrics {
                 .description("认证尝试总数")
                 .register(meterRegistry);
                 
-        this.authenticationSuccesses = Counter.builder("jairouter.security.authentication.successes")
-                .description("认证成功总数")
-                .register(meterRegistry);
-                
-        this.authenticationFailures = Counter.builder("jairouter.security.authentication.failures")
-                .description("认证失败总数")
-                .register(meterRegistry);
-                
         this.authenticationDuration = Timer.builder("jairouter.security.authentication.duration")
                 .description("认证处理时间")
                 .register(meterRegistry);
         
         // 初始化JWT指标
-        this.jwtTokenValidations = Counter.builder("jairouter.security.jwt.validations")
-                .description("JWT令牌验证总数")
-                .register(meterRegistry);
-                
         this.jwtTokenRefreshes = Counter.builder("jairouter.security.jwt.refreshes")
                 .description("JWT令牌刷新总数")
                 .register(meterRegistry);
@@ -250,14 +235,6 @@ public class SecurityMetrics {
     
     public Counter getAuthenticationAttempts() {
         return authenticationAttempts;
-    }
-    
-    public Counter getAuthenticationSuccesses() {
-        return authenticationSuccesses;
-    }
-    
-    public Counter getAuthenticationFailures() {
-        return authenticationFailures;
     }
     
     public Counter getSanitizationOperations() {

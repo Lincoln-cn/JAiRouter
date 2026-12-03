@@ -33,6 +33,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  *
  * <p>第三个用例把"登记面"钉成一份显式清单：以后谁再往构造器里加一个 Meter，必须同步改这份清单，
  * 也就必须回答"它的写入点在哪"——这正是本缺陷当初溜进来的路径。
+ *
+ * <p>第四条（#1407）：{@code jairouter.security.authentication.successes} /
+ * {@code ...authentication.failures} / {@code ...jwt.validations} 的无 tag 基础计数器
+ * 从未被 increment（真实计数走带 tag 的分片），已一并删除，清单随之收敛为 8 项。
  */
 class SecurityMetricsTest {
 
@@ -69,11 +73,8 @@ class SecurityMetricsTest {
         Set<String> expected = new TreeSet<>(Set.of(
                 // 认证
                 "jairouter.security.authentication.attempts",
-                "jairouter.security.authentication.successes",
-                "jairouter.security.authentication.failures",
                 "jairouter.security.authentication.duration",
                 // JWT
-                "jairouter.security.jwt.validations",
                 "jairouter.security.jwt.refreshes",
                 "jairouter.security.jwt.expired",
                 "jairouter.security.jwt.validation.duration",

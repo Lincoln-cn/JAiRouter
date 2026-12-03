@@ -58,17 +58,17 @@ public class DashboardMetricsController {
 
     // ---- 安全认证 / JWT（注册来源：monitor/monitoring/security/SecurityMetrics.java）----
 
-    /** 注册来源：SecurityMetrics.java:48（无 tag 基础计数器；:107 另有带 tag 分片） */
+    /** 注册来源：SecurityMetrics.java:95（带 tag 分片，recordAuthenticationSuccess；#1407 删去恒 0 的无 tag 基础计数器） */
     static final String METRIC_AUTHENTICATION_SUCCESSES = "jairouter.security.authentication.successes";
-    /** 注册来源：SecurityMetrics.java:52（无 tag 基础计数器；:117 另有带 tag 分片） */
+    /** 注册来源：SecurityMetrics.java:105（带 tag 分片，recordAuthenticationFailure；#1407 删去恒 0 的无 tag 基础计数器） */
     static final String METRIC_AUTHENTICATION_FAILURES = "jairouter.security.authentication.failures";
-    /** 注册来源：SecurityMetrics.java:44 */
+    /** 注册来源：SecurityMetrics.java:41 */
     static final String METRIC_AUTHENTICATION_ATTEMPTS = "jairouter.security.authentication.attempts";
-    /** 注册来源：SecurityMetrics.java:61（无 tag 基础计数器；:144 另有带 tag 分片） */
+    /** 注册来源：SecurityMetrics.java:132（带 tag 分片，recordJwtValidation；#1407 删去恒 0 的无 tag 基础计数器） */
     static final String METRIC_JWT_VALIDATIONS = "jairouter.security.jwt.validations";
-    /** 注册来源：SecurityMetrics.java:65 */
+    /** 注册来源：SecurityMetrics.java:50 */
     static final String METRIC_JWT_REFRESHES = "jairouter.security.jwt.refreshes";
-    /** 注册来源：SecurityMetrics.java:69 */
+    /** 注册来源：SecurityMetrics.java:54 */
     static final String METRIC_JWT_EXPIRED = "jairouter.security.jwt.expired";
 
     // ---- 审计（注册来源：auth/security/audit/AuditMetricsService.java，下划线命名族）----
