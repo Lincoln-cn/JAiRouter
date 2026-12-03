@@ -239,7 +239,8 @@ public class TokenUsageExtractor {
                     true,
                     null,
                     null,
-                    null
+                    null,
+                    estimated
             );
         }
 

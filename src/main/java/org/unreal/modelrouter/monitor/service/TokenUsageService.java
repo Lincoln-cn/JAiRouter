@@ -68,6 +68,7 @@ public class TokenUsageService {
                     .errorMessage(record.getErrorMessage())
                     .responseTimeMs(record.getResponseTimeMs())
                     .occurredAt(record.getOccurredAt() != null ? record.getOccurredAt() : LocalDateTime.now())
+                    .estimated(record.getEstimated() != null && record.getEstimated())
                     .metadata(record.getMetadata())
                     .build();
 

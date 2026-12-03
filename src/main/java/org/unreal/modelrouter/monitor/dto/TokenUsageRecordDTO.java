@@ -114,6 +114,15 @@ public final class TokenUsageRecordDTO {
     private LocalDateTime occurredAt;
 
     /**
+     * token 用量是否为估算值（#1386）。
+     *
+     * <p>后端未提供 usage 时网关按文本估算（中文 2 字/token、英文 4 字/token），
+     * 此时为 {@code true}；上游实报 usage 时为 {@code false}。{@code null} 按 {@code false}
+     * 处理（历史调用方没有该字段）。</p>
+     */
+    private Boolean estimated;
+
+    /**
      * 元数据
      */
     private String metadata;

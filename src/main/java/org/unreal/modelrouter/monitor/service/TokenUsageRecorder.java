@@ -106,6 +106,12 @@ public class TokenUsageRecorder {
                 isSuccess, errorCode, errorMessage, responseTimeMs);
     }
 
+    /**
+     * 兼容重载：不携带估算标记的调用（历史签名）。
+     *
+     * <p>实现上等价于 {@code estimated = false}；#1386 起调用方应显式传估算标记，
+     * 否则「按文本估算的用量」与「上游实报的用量」在库里无法区分。</p>
+     */
     public void recordTokenUsageNoAuth(
             final String serviceType,
             final String modelName,
@@ -122,6 +128,33 @@ public class TokenUsageRecorder {
             final String errorCode,
             final String errorMessage,
             final Long responseTimeMs) {
+        recordTokenUsageNoAuth(serviceType, modelName, provider, instanceName, instanceUrl, apiKeyId,
+                promptTokens, completionTokens, totalTokens, traceId, clientIp,
+                isSuccess, errorCode, errorMessage, responseTimeMs, false);
+    }
+
+    /**
+     * 记录 Token 使用量（带 API Key 与估算标记，#1386）。
+     *
+     * @param estimated token 用量是否为估算值（后端未提供 usage、网关按文本估算时为 {@code true}）
+     */
+    public void recordTokenUsageNoAuth(
+            final String serviceType,
+            final String modelName,
+            final String provider,
+            final String instanceName,
+            final String instanceUrl,
+            final String apiKeyId,
+            final Long promptTokens,
+            final Long completionTokens,
+            final Long totalTokens,
+            final String traceId,
+            final String clientIp,
+            final Boolean isSuccess,
+            final String errorCode,
+            final String errorMessage,
+            final Long responseTimeMs,
+            final boolean estimated) {
 
         // 阻塞 JPA 写入不得阻塞 EventLoop（issue #115）
         if (Schedulers.isInNonBlockingThread()) {
@@ -129,7 +162,7 @@ public class TokenUsageRecorder {
                 serviceType, modelName, provider, instanceName, instanceUrl,
                 promptTokens, completionTokens, totalTokens, traceId,
                 clientIp, null, isSuccess, errorCode, errorMessage, responseTimeMs,
-                apiKeyId
+                apiKeyId, estimated
             ));
             return;
         }
@@ -137,7 +170,7 @@ public class TokenUsageRecorder {
             serviceType, modelName, provider, instanceName, instanceUrl,
             promptTokens, completionTokens, totalTokens, traceId,
             clientIp, null, isSuccess, errorCode, errorMessage, responseTimeMs,
-            apiKeyId
+            apiKeyId, estimated
         );
     }
 
@@ -206,7 +239,8 @@ public class TokenUsageRecorder {
             final String errorCode,
             final String errorMessage,
             final Long responseTimeMs,
-            final String apiKeyId) {
+            final String apiKeyId,
+            final boolean estimated) {
 
         try {
             TokenUsageRecordDTO record = TokenUsageRecordDTO.builder()
@@ -228,6 +262,7 @@ public class TokenUsageRecorder {
                     .errorMessage(errorMessage)
                     .responseTimeMs(responseTimeMs)
                     .occurredAt(LocalDateTime.now())
+                .estimated(estimated)
                     .build();
 
             tokenUsageService.recordTokenUsage(record);

@@ -41,6 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.timeout;
@@ -101,7 +102,7 @@ class StreamingInterruptedAccountingTest {
     }
 
     @Test
-    @DisplayName("ACC-710-001 客户端取消：落一行 isSuccess=false 的用量与一条 CLIENT_CANCELLED 调用历史")
+    @DisplayName("ACC-710-001 客户端取消：落一行 isSuccess=false 的用量与一条 CLIENT_CANCELLED 调用历史（#1386 estimated=true）")
     void clientCancel_recordsUsageAndHistory() {
         final WebClient client = streamingClient(
             "data: {\"model\":\"gpt-4\",\"choices\":[{\"delta\":{\"content\":\"hello\"}}]}" + SSE_EVENT_TERMINATOR,
@@ -120,7 +121,7 @@ class StreamingInterruptedAccountingTest {
         final ArgumentCaptor<Long> totalCaptor = ArgumentCaptor.forClass(Long.class);
         verify(tokenUsageRecorder, timeout(3000)).recordTokenUsageNoAuth(
             any(), any(), any(), any(), any(), any(), any(), any(), totalCaptor.capture(),
-            any(), any(), successCaptor.capture(), any(), any(), any());
+            any(), any(), successCaptor.capture(), any(), any(), any(), eq(true));
         assertEquals(Boolean.FALSE, successCaptor.getValue(), "中断的流必须记为失败");
         assertTrue(totalCaptor.getValue() != null && totalCaptor.getValue() > 0,
             "已流出内容应计入用量，实际: " + totalCaptor.getValue());
@@ -137,7 +138,7 @@ class StreamingInterruptedAccountingTest {
     }
 
     @Test
-    @DisplayName("ACC-710-002 流内异常：落一行 isSuccess=false 的用量与带异常类名的调用历史")
+    @DisplayName("ACC-710-002 流内异常：落一行 isSuccess=false 的用量与带异常类名的调用历史（#1386 estimated=true）")
     void streamError_recordsUsageAndHistory() {
         final WebClient client = WebClient.builder()
             .exchangeFunction(ignored -> Mono.just(ClientResponse.create(HttpStatus.OK)
@@ -159,7 +160,7 @@ class StreamingInterruptedAccountingTest {
         final ArgumentCaptor<Boolean> errorSuccessCaptor = ArgumentCaptor.forClass(Boolean.class);
         verify(tokenUsageRecorder, timeout(3000)).recordTokenUsageNoAuth(
             any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
-            errorSuccessCaptor.capture(), any(), any(), any());
+            errorSuccessCaptor.capture(), any(), any(), any(), eq(true));
         assertEquals(Boolean.FALSE, errorSuccessCaptor.getValue(), "异常终态的流必须记为失败");
 
         final ArgumentCaptor<CallHistoryRecordDTO> captor = ArgumentCaptor.forClass(CallHistoryRecordDTO.class);
@@ -182,7 +183,7 @@ class StreamingInterruptedAccountingTest {
 
         verify(callHistoryRecorder, timeout(3000)).record(any());
         verify(tokenUsageRecorder, org.mockito.Mockito.after(300).never()).recordTokenUsageNoAuth(
-            any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+            any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean());
     }
 
     // ==================== helpers ====================

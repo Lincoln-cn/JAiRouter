@@ -100,6 +100,17 @@ public class TokenUsageEntity {
     private Long totalTokens = 0L;
 
     /**
+     * token 用量是否为估算值（#1386）。
+     *
+     * <p>后端未提供 usage 时网关按文本估算（中文 2 字/token、英文 4 字/token），
+     * 此时为 {@code true}；上游实报 usage 时为 {@code false}。默认 {@code false}。
+     * V24 迁移之前落库的行一律按 {@code false} 处理（当时无此口径）。</p>
+     */
+    @Column(name = "estimated", nullable = false)
+    @Builder.Default
+    private boolean estimated = false;
+
+    /**
      * API Key ID (如果使用了 API Key 认证)
      */
     @Column(name = "api_key_id", length = 255)
