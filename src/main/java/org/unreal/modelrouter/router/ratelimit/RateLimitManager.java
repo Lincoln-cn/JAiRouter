@@ -20,9 +20,11 @@ import org.unreal.modelrouter.router.ratelimit.impl.RedisSlidingWindowRateLimite
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -122,11 +124,19 @@ public class RateLimitManager {
 
     /* ===================== 初始化 ===================== */
 
-    private void initializeRateLimiters() {
+    /**
+     * 按当前配置重建限流器（issue #1379：重建必须与配置对账，已关闭的旧限流器要清掉）。
+     *
+     * <p>此前 disabled 分支只是跳过创建 / 直接 return，之前创建的限流器仍留在
+     * {@link #globalLimiter} 与各 map 里被后续判定与状态查询读到 —— 配置里关掉限流等于没关。</p>
+     */
+    void initializeRateLimiters() {
         LOGGER.info("Initializing rate limiters");
 
         if (properties.getServices() == null) {
-            LOGGER.info("No services configured, skipping");
+            // #1379: 配置整体移除后旧限流器不得残留
+            clearAllRateLimiters();
+            LOGGER.info("No services configured, stale limiters cleared");
             return;
         }
 
@@ -135,12 +145,19 @@ public class RateLimitManager {
         if (globalCfg != null && Boolean.TRUE.equals(globalCfg.getEnabled())) {
             globalLimiter = createScopedLimiter(globalCfg, "global");
             LOGGER.info("Global limiter initialized");
+        } else if (globalLimiter != null) {
+            // #1379: 关闭限流后旧的全局限流器必须清空
+            globalLimiter = null;
+            LOGGER.info("Global limiter cleared (rate limiting disabled)");
         }
 
         int svcCnt = 0, instCnt = 0;
 
         /* #824: 服务级限流桶按服务类型共享，未开启 client-ip-enable 时就是该服务的全局上限 */
         final List<String> sharedBucketServices = new ArrayList<>();
+        /* #1379: 本次配置仍启用的服务/实例 key，重建后据此清掉已关闭的旧条目 */
+        final Set<ModelServiceRegistry.ServiceType> activeServiceKeys = new HashSet<>();
+        final Set<String> activeInstanceKeys = new HashSet<>();
 
         /* 服务级 & 实例级 */
         for (var entry : properties.getServices().entrySet()) {
@@ -158,6 +175,7 @@ public class RateLimitManager {
                 serviceLimiters.put(type, createScopedLimiter(
                         configConverterHelper.convertRateLimitConfig(svcCfg.getRateLimit()),
                         "service:" + type.name().toLowerCase()));
+                activeServiceKeys.add(type);
                 svcCnt++;
                 if (!Boolean.TRUE.equals(svcCfg.getRateLimit().getClientIpEnable())) {
                     sharedBucketServices.add(serviceKey);
@@ -171,15 +189,34 @@ public class RateLimitManager {
                         final String instanceKey = generateInstanceKey(type, inst);
                         instanceLimiters.put(instanceKey,
                                 createScopedLimiter(inst.getRateLimit(), "instance:" + instanceKey));
+                        activeInstanceKeys.add(instanceKey);
                         instCnt++;
                     }
                 }
             }
         }
 
+        // #1379: 配置里已关闭或已删除的服务/实例，旧限流器一并清掉
+        final Map<ModelServiceRegistry.ServiceType, RateLimiter> reconciled =
+                new ConcurrentHashMap<>(serviceLimiters);
+        final boolean staleServiceRemoved = reconciled.keySet().removeIf(k -> !activeServiceKeys.contains(k));
+        serviceLimiters = reconciled;
+        final boolean staleInstanceRemoved =
+                instanceLimiters.keySet().removeIf(k -> !activeInstanceKeys.contains(k));
+        if (staleServiceRemoved || staleInstanceRemoved) {
+            LOGGER.info("Stale rate limiters cleared (disabled or removed in current config)");
+        }
+
         LOGGER.info("Initialization complete. Service: {}, Instance: {}", svcCnt, instCnt);
 
         sharedBucketWarning(sharedBucketServices).ifPresent(LOGGER::warn);
+    }
+
+    /** #1379: 配置整体移除时清空全部本地限流器状态。 */
+    private void clearAllRateLimiters() {
+        globalLimiter = null;
+        serviceLimiters = new ConcurrentHashMap<>();
+        instanceLimiters.clear();
     }
 
     /* ===================== 优先级限流 ===================== */
