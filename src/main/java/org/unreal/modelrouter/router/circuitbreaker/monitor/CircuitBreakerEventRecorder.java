@@ -42,9 +42,9 @@ public final class CircuitBreakerEventRecorder {
     private final AtomicLong samplingCounter = new AtomicLong(0);
 
     /**
-     * WebSocket 推送回调
+     * WebSocket 推送回调列表（issue #1382: 单槽改为多订阅，多个订阅者都能收到事件）
      */
-    private volatile Consumer<CircuitBreakerEvent> eventCallback;
+    private final CopyOnWriteArrayList<Consumer<CircuitBreakerEvent>> eventCallbacks = new CopyOnWriteArrayList<>();
 
     /**
      * 监控暂停状态
@@ -96,12 +96,14 @@ public final class CircuitBreakerEventRecorder {
         // 添加到缓冲区
         buffer.add(event);
 
-        // 触发 WebSocket 推送
-        if (config.isWebsocketEnabled() && eventCallback != null) {
-            try {
-                eventCallback.accept(event);
-            } catch (Exception e) {
-                log.debug("Failed to push event via WebSocket: {}", e.getMessage());
+        // 触发 WebSocket 推送（issue #1382: 遍历所有订阅者，单个回调抛异常不影响其它订阅者）
+        if (config.isWebsocketEnabled()) {
+            for (Consumer<CircuitBreakerEvent> callback : eventCallbacks) {
+                try {
+                    callback.accept(event);
+                } catch (Exception e) {
+                    log.debug("Failed to push event via WebSocket: {}", e.getMessage());
+                }
             }
         }
 
@@ -175,10 +177,26 @@ public final class CircuitBreakerEventRecorder {
     }
 
     /**
-     * 设置 WebSocket 事件回调
+     * 设置 WebSocket 事件回调（兼容入口，内部等价于 {@link #addCallback}，issue #1382）
      */
     public void setEventCallback(Consumer<CircuitBreakerEvent> callback) {
-        this.eventCallback = callback;
+        addCallback(callback);
+    }
+
+    /**
+     * 注册事件回调（issue #1382: 支持多个订阅者并存）
+     */
+    public void addCallback(Consumer<CircuitBreakerEvent> callback) {
+        if (callback != null) {
+            eventCallbacks.add(callback);
+        }
+    }
+
+    /**
+     * 移除事件回调（issue #1382: 订阅方断开时调用，避免回调泄漏）
+     */
+    public void removeCallback(Consumer<CircuitBreakerEvent> callback) {
+        eventCallbacks.remove(callback);
     }
 
     /**
