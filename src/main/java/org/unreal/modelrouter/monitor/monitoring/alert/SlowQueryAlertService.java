@@ -2,6 +2,7 @@ package org.unreal.modelrouter.monitor.monitoring.alert;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -337,6 +338,22 @@ public class SlowQueryAlertService {
         
         // 定期生成慢查询统计报告
         scheduledExecutor.scheduleAtFixedRate(this::generateSlowQueryReport, 5, 60, TimeUnit.MINUTES);
+    }
+
+    /**
+     * 关闭调度器（issue #1381: 补 @PreDestroy，容器关闭时收口常驻任务线程池）
+     */
+    @PreDestroy
+    public void shutdown() {
+        scheduledExecutor.shutdown();
+        try {
+            if (!scheduledExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+                scheduledExecutor.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            scheduledExecutor.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
     }
     
     /**

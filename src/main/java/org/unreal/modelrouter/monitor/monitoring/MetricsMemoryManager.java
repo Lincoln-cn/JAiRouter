@@ -1,6 +1,7 @@
 package org.unreal.modelrouter.monitor.monitoring;
 
 import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
@@ -268,8 +269,9 @@ public class MetricsMemoryManager {
     }
 
     /**
-     * 关闭内存管理器
+     * 关闭内存管理器（issue #1381: 补 @PreDestroy，容器关闭时自动收口线程池）
      */
+    @PreDestroy
     public void shutdown() {
         cleanupExecutor.shutdown();
         try {
