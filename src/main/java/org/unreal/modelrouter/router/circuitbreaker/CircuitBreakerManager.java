@@ -171,12 +171,18 @@ public class CircuitBreakerManager {
     }
 
     /**
-     * 按实例更新熔断失败阈值（v3.5.4，#653）。
+     * 按实例更新熔断失败阈值（v3.5.4，#653；#1367 后续改为**就地更新、不再重建**）。
      *
-     * <p>阈值在熔断器创建时是 final 的，所以这里先记录覆盖值、再丢弃该实例的熔断器，
-     * 下一次 {@link #getCircuitBreaker(String, String)} 会用新阈值重建。重建意味着该实例的失败计数
-     * 与状态从 CLOSED 重新开始 —— 这是「判定基准变了」的必然结果；与旧实现的关键区别是
-     * 只在阈值真的变化时发生一次，而不是每个自适应周期都清空一次。</p>
+     * <p>阈值写进 {@link #adaptiveFailureThresholds}（供**尚未创建**的熔断器在创建时取用），
+     * 同时对**已存在**的熔断器调 {@link LockFreeCircuitBreaker#setFailureThreshold(int)} 直接换上
+     * 新阈值。两者都到，才能让「已经在跑的熔断器」和「之后才创建的熔断器」拿到同一个值。</p>
+     *
+     * <p><b>不再 {@code circuitBreakers.remove(key)} 重建</b>：旧实现在这里丢弃熔断器、下次取用时
+     * 重建，等于把该实例的失败计数与状态清零。自适应每 5 分钟调一轮，每轮都清一次的话
+     * 「已累计的失败」会凭空消失，监控视图里的实例还会闪没。阈值收敛只改判定基准，不该动计数。</p>
+     *
+     * <p>实例级覆盖（#653）的语义不变：覆盖值优先生效，全局配置更新（{@link #applyConfig}）
+     * 不碰这些实例。</p>
      *
      * @param instanceId 实例 ID
      * @param instanceUrl 实例 URL（instanceId 为空时作为键）
@@ -191,8 +197,11 @@ public class CircuitBreakerManager {
         }
         final String key = resolveKey(instanceId, instanceUrl);
         adaptiveFailureThresholds.put(key, newFailureThreshold);
-        circuitBreakers.remove(key);
-        logger.info("实例 {} 的熔断失败阈值已更新为 {}", key, newFailureThreshold);
+        final CircuitBreaker existing = circuitBreakers.get(key);
+        if (existing instanceof LockFreeCircuitBreaker lockFreeCircuitBreaker) {
+            lockFreeCircuitBreaker.setFailureThreshold(newFailureThreshold);
+        }
+        logger.info("实例 {} 的熔断失败阈值已更新为 {}（就地生效，保留失败计数）", key, newFailureThreshold);
         return true;
     }
 

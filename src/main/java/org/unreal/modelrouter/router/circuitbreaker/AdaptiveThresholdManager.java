@@ -5,11 +5,15 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -26,6 +30,11 @@ import lombok.RequiredArgsConstructor;
  * 根据历史统计数据动态调整每个实例的熔断阈值：
  * - 低失败率：适当放宽阈值
  * - 高失败率：收紧阈值
+ *
+ * <p><b>多副本下的阈值统一（#1367 后续）</b>：评估由 {@link ScheduledTaskLock} 排他，同一时刻只有
+ * 一个副本在算；算出的结果写进共享阈值表（{@value #SHARED_THRESHOLD_KEY}），<b>所有副本</b>每轮
+ * {@link #evaluateAndAdjustThresholds()} 开头都回读并落到本地熔断器，各副本因此用同一套阈值。
+ * 没开自适应的副本同样会回读 —— 它们不产出阈值，但要跟着集群的阈值走。</p>
  * 
  * @author JAiRouter Team
  * @since v2.6.12
@@ -44,6 +53,17 @@ public class AdaptiveThresholdManager {
     // 评估周期（毫秒）：`@Scheduled` 的触发周期，同时用作集群排他锁的周期（租约=90%）
     private static final long EVALUATE_INTERVAL_MS = 300000;
 
+    /**
+     * 集群共享的自适应阈值表（#1367 后续）：Redis hash，field = instanceId，value = 阈值的十进制字符串。
+     *
+     * <p>只有持锁副本评估后写入，**所有副本**每轮读取并落到本地熔断器 —— 这是「各副本收敛到同一套
+     * 阈值」的唯一通道。评估仍由 {@link ScheduledTaskLock} 排他，写入者因此也是串行的。</p>
+     */
+    static final String SHARED_THRESHOLD_KEY = "jairouter:circuit:adaptive:thresholds";
+
+    /** 共享存储读写的阻塞上限，避免 Redis 抖动拖住调度线程（与 {@link ScheduledTaskLock} 同量级）。 */
+    private static final Duration SYNC_TIMEOUT = Duration.ofSeconds(2);
+
     // 失败率阈值
     private static final double LOW_FAILURE_RATE = 0.01;      // 1%
     private static final double MEDIUM_FAILURE_RATE = 0.05;   // 5%
@@ -59,8 +79,26 @@ public class AdaptiveThresholdManager {
     private final ScheduledTaskLock scheduledTaskLock;
     private final PlatformTransactionManager transactionManager;
 
+    /**
+     * 共享阈值表所在的 Redis（#1367 后续）。与 {@link ScheduledTaskLock} 一样用
+     * {@link ObjectProvider} 惰性取用：未配 Redis 时 {@code getIfAvailable()} 为 {@code null}，
+     * 同步与写入整体退化成「各副本各自的阈值」，不阻断、不报错。
+     */
+    private final ObjectProvider<ReactiveStringRedisTemplate> redisProvider;
+
     // 实时统计数据缓存（内存）
     private final Map<String, InstanceMetrics> metricsCache = new ConcurrentHashMap<>();
+
+    /**
+     * 本轮刚写进共享存储的实例（#1367 后续）：紧随其后的那次同步跳过它们。
+     *
+     * <p>写完立刻读回时，Redis 主从延迟可能让本副本读到**自己上一版**的值，把刚生效的新阈值
+     * 覆盖回旧值（来回抖动）。跳过一次即可避开，且该集合由 {@code remove} 一次性消费、不会增长。</p>
+     */
+    private final Set<String> recentlyWritten = ConcurrentHashMap.newKeySet();
+
+    /** 共享存储同步的降级告警只打一次，避免每 5 分钟刷屏（同 {@link ScheduledTaskLock} 的做法）。 */
+    private final AtomicBoolean syncDegradedWarned = new AtomicBoolean();
 
     // 是否启用自适应调整
     private volatile boolean adaptiveEnabled = false;
@@ -111,6 +149,11 @@ public class AdaptiveThresholdManager {
      */
     @Scheduled(fixedRate = EVALUATE_INTERVAL_MS, initialDelay = 60000)
     public void evaluateAndAdjustThresholds() {
+        // #1367 后续：所有副本（**含 adaptiveEnabled=false 的**）每轮先从共享存储收敛本地阈值。
+        // 这一步必须排在 adaptiveEnabled 判断之前 —— 未开启自适应的副本也要跟着集群的阈值走，
+        // 否则集群里仍会有一批副本按各自的旧阈值熔断，「统一阈值体系」就不成立。
+        syncThresholdsFromSharedStore();
+
         if (!adaptiveEnabled) {
             return;
         }
@@ -122,6 +165,9 @@ public class AdaptiveThresholdManager {
             return;
         }
 
+        // 本轮调出的阈值；事务提交后再写共享存储，别的副本读到的才是已落库的值
+        final Map<String, Integer> adjustedThisRound = new HashMap<>();
+
         try {
             log.debug("开始执行自适应阈值评估...");
 
@@ -130,11 +176,14 @@ public class AdaptiveThresholdManager {
                 persistCurrentMetrics();
 
                 // 2. 分析历史数据并调整阈值
-                analyzeAndAdjust();
+                adjustedThisRound.putAll(analyzeAndAdjust());
 
                 // 3. 重置统计数据（开始新的时间窗口）
                 resetMetricsCache();
             });
+
+            // 4.（#1367 后续）把本轮结果广播给集群：持锁副本是唯一的写入者，写入因此被锁串行化
+            persistThresholdsToSharedStore(adjustedThisRound);
 
             log.debug("自适应阈值评估完成");
         } catch (Exception e) {
@@ -174,9 +223,12 @@ public class AdaptiveThresholdManager {
     }
 
     /**
-     * 分析历史数据并调整阈值
+     * 分析历史数据并调整阈值。
+     *
+     * @return 本轮**真正调过**的 {@code instanceId -> 新阈值}（供写入共享存储）。阈值未变、
+     *         样本不足的实例不在其中 —— 共享表里上一轮写下的值仍然有效，不需要重写
      */
-    private void analyzeAndAdjust() {
+    private Map<String, Integer> analyzeAndAdjust() {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime analysisStart = now.minusMinutes(30); // 分析最近30分钟的数据
 
@@ -186,12 +238,17 @@ public class AdaptiveThresholdManager {
         Map<String, AggregatedMetrics> aggregated = aggregateMetrics(recentMetrics);
 
         // 对每个实例进行阈值调整
+        Map<String, Integer> adjusted = new HashMap<>();
         for (Map.Entry<String, AggregatedMetrics> entry : aggregated.entrySet()) {
             String instanceId = entry.getKey();
             AggregatedMetrics agg = entry.getValue();
 
-            adjustThresholdForInstance(instanceId, agg);
+            Integer newThreshold = adjustThresholdForInstance(instanceId, agg);
+            if (newThreshold != null) {
+                adjusted.put(instanceId, newThreshold);
+            }
         }
+        return adjusted;
     }
 
     /**
@@ -214,13 +271,15 @@ public class AdaptiveThresholdManager {
     }
 
     /**
-     * 调整单个实例的阈值
+     * 调整单个实例的阈值。
+     *
+     * @return 真正调下来的新阈值；未调整（样本不足 / 阈值不变）时返回 {@code null}
      */
-    private void adjustThresholdForInstance(final String instanceId, final AggregatedMetrics agg) {
+    private Integer adjustThresholdForInstance(final String instanceId, final AggregatedMetrics agg) {
         if (agg.totalCalls < 10) {
             // 调用次数太少，不调整
             log.debug("实例 {} 调用次数不足 ({})，跳过阈值调整", instanceId, agg.totalCalls);
-            return;
+            return null;
         }
 
         double failureRate = (double) agg.failureCalls / agg.totalCalls;
@@ -229,7 +288,9 @@ public class AdaptiveThresholdManager {
 
         if (newThreshold != currentThreshold) {
             applyThresholdAdjustment(instanceId, currentThreshold, newThreshold, failureRate);
+            return newThreshold;
         }
+        return null;
     }
 
     /**
@@ -316,6 +377,100 @@ public class AdaptiveThresholdManager {
         } catch (RuntimeException e) {
             log.warn("更新实例 {} 熔断器阈值失败: {}", instanceId, e.getMessage());
             return false;
+        }
+    }
+
+    // ==================== 集群共享阈值（#1367 后续） ====================
+
+    /**
+     * 从共享存储读回集群阈值，逐个落到本地熔断器（**所有副本都跑**）。
+     *
+     * <p>这是「各副本收敛到同一套阈值」的唯一通道：评估被 {@link ScheduledTaskLock} 串行化，
+     * 只有持锁副本会算并写；其余副本（以及**没开自适应的**副本）靠本方法跟上。</p>
+     *
+     * <p><b>fail-open</b>：Redis 缺失 / 读取异常 / 值非法时告警一次并跳过本轮，本地已有阈值
+     * 原封不动 —— 宁可暂时不收敛，也不让共享存储故障把本地阈值搅乱。</p>
+     *
+     * <p>用 {@code updateFailureThreshold} 而不是直接改熔断器，是为了让尚未创建的实例也能在
+     * 创建时取到集群阈值（覆盖表 #653 语义）。</p>
+     */
+    void syncThresholdsFromSharedStore() {
+        final ReactiveStringRedisTemplate redis = redisProvider.getIfAvailable();
+        if (redis == null) {
+            return;
+        }
+
+        final List<Map.Entry<Object, Object>> raw;
+        try {
+            raw = redis.opsForHash()
+                    .entries(SHARED_THRESHOLD_KEY)
+                    .collectList()
+                    .blockOptional(SYNC_TIMEOUT)
+                    .orElse(List.of());
+        } catch (RuntimeException e) {
+            warnSyncDegradedOnce("读取共享阈值异常（" + e.getClass().getSimpleName() + "）");
+            return;
+        }
+
+        for (final Map.Entry<Object, Object> item : raw) {
+            final String instanceId = item.getKey() == null ? null : String.valueOf(item.getKey()).trim();
+            final Object rawValue = item.getValue();
+            if (instanceId == null || instanceId.isEmpty() || rawValue == null) {
+                continue;
+            }
+            // 本副本刚写进去的条目跳过一次：Redis 主从延迟可能让这里读到上一版的值，
+            // 若照单全收会把刚生效的新阈值覆盖回旧值，来回抖动
+            if (recentlyWritten.remove(instanceId)) {
+                log.debug("实例 {} 的阈值本轮由本副本写入，跳过一次回读", instanceId);
+                continue;
+            }
+            final int threshold;
+            try {
+                threshold = Integer.parseInt(String.valueOf(rawValue).trim());
+            } catch (NumberFormatException e) {
+                log.warn("共享阈值表里实例 {} 的值不是合法整数，忽略该条: {}", instanceId, rawValue);
+                continue;
+            }
+            circuitBreakerManager.updateFailureThreshold(instanceId, null, threshold);
+        }
+    }
+
+    /**
+     * 把本轮调出的阈值广播进共享存储（**只有持锁副本**调用）。
+     *
+     * <p>hash 是累积快照：只写本轮变动的条目，其余保留上一轮的值，因此「本轮没调」不等于
+     * 「从共享表里删掉」。Redis 缺失或写失败时跳过并告警一次 —— 集群暂时收敛不了，但本地阈值是对的。</p>
+     *
+     * @param adjusted 本轮真正调过的 {@code instanceId -> 新阈值}
+     */
+    private void persistThresholdsToSharedStore(final Map<String, Integer> adjusted) {
+        if (adjusted.isEmpty()) {
+            return;
+        }
+        final ReactiveStringRedisTemplate redis = redisProvider.getIfAvailable();
+        if (redis == null) {
+            return;
+        }
+        try {
+            final Map<String, String> hash = new HashMap<>(adjusted.size());
+            for (final Map.Entry<String, Integer> entry : adjusted.entrySet()) {
+                hash.put(entry.getKey(), String.valueOf(entry.getValue()));
+            }
+            redis.opsForHash().putAll(SHARED_THRESHOLD_KEY, hash).block(SYNC_TIMEOUT);
+            // 记下写过的条目，让紧接着的那次回读跳过它们（见 syncThresholdsFromSharedStore）
+            recentlyWritten.addAll(adjusted.keySet());
+        } catch (RuntimeException e) {
+            warnSyncDegradedOnce("写入共享阈值异常（" + e.getClass().getSimpleName() + "）");
+        }
+    }
+
+    /** 共享存储降级只告警一次，避免每 5 分钟刷屏（同 {@link ScheduledTaskLock} 的处理）。 */
+    private void warnSyncDegradedOnce(final String reason) {
+        if (syncDegradedWarned.compareAndSet(false, true)) {
+            log.warn("集群共享阈值同步已降级：{}。多副本部署下各副本的熔断阈值不再收敛，"
+                    + "恢复 Redis 后会自动回到统一阈值。", reason);
+        } else {
+            log.debug("集群共享阈值同步降级（已告警过）：{}", reason);
         }
     }
 
