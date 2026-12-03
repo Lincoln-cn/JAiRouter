@@ -95,6 +95,68 @@ public class CircuitBreakerManager {
     }
 
     /**
+     * 把全局熔断配置的变更应用到已存在的熔断器（#1362）。
+     *
+     * <p>此前 {@code failureThreshold}/{@code timeout}/{@code successThreshold} 只在
+     * {@link #initialize} 与熔断器创建时被拷贝进实例，配置热更新对已存在的熔断器完全无效：
+     * 页面回显改了、库也写了，熔断判定仍按旧阈值走。本方法逐项比较后就地更新全局字段，
+     * 并重建已存在的熔断器，让它们拿到新的阈值。</p>
+     *
+     * <p><b>三值都没变时直接返回，不重建</b>——重建会把失败计数清零，
+     * 无谓的重建会让「已累计的失败」在每次配置刷新时归零。</p>
+     *
+     * <p><b>实例级覆盖（#653）不受影响</b>：带 {@code adaptiveFailureThresholds} 覆盖的
+     * 熔断器不参与重建，其阈值仍取覆盖值（{@code resolveFailureThreshold} 在重建时刻写入）。
+     * <b>取舍说明（「半新半旧」）</b>：这些熔断器的 {@code timeout}/{@code successThreshold}
+     * 仍是上一次重建时的全局值，不跟随本次更新——因为要换上新值只能连状态一起重建，
+     * 而重建会清零自适应调整积累的失败计数，代价大于收益。若后续认定这一取舍不可接受，
+     * 需要连同实例级覆盖的语义一并重新设计。</p>
+     *
+     * @param config 新的全局熔断配置；为 {@code null} 时直接返回
+     */
+    public synchronized void applyConfig(final ModelRouterProperties.CircuitBreakerConfig config) {
+        if (config == null) {
+            return;
+        }
+
+        final boolean failureThresholdChanged = config.getFailureThreshold() != null
+                && config.getFailureThreshold().intValue() != this.failureThreshold;
+        final boolean timeoutChanged = config.getTimeout() != null
+                && config.getTimeout().longValue() != this.timeout;
+        final boolean successThresholdChanged = config.getSuccessThreshold() != null
+                && config.getSuccessThreshold().intValue() != this.successThreshold;
+
+        if (!failureThresholdChanged && !timeoutChanged && !successThresholdChanged) {
+            return;
+        }
+
+        final int oldFailureThreshold = this.failureThreshold;
+        final long oldTimeout = this.timeout;
+        final int oldSuccessThreshold = this.successThreshold;
+
+        if (failureThresholdChanged) {
+            this.failureThreshold = config.getFailureThreshold();
+        }
+        if (timeoutChanged) {
+            this.timeout = config.getTimeout();
+        }
+        if (successThresholdChanged) {
+            this.successThreshold = config.getSuccessThreshold();
+        }
+
+        final int before = circuitBreakers.size();
+        circuitBreakers.keySet().removeIf(key -> !adaptiveFailureThresholds.containsKey(key));
+        final int rebuilt = before - circuitBreakers.size();
+
+        logger.info("全局熔断配置已更新（#1362）：failureThreshold {} -> {}，timeout {} -> {}，"
+                        + "successThreshold {} -> {}；重建熔断器 {} 个，实例级覆盖 {} 个未受影响",
+                oldFailureThreshold, this.failureThreshold,
+                oldTimeout, this.timeout,
+                oldSuccessThreshold, this.successThreshold,
+                rebuilt, adaptiveFailureThresholds.size());
+    }
+
+    /**
      * 获取指定实例的熔断器
      * @param instanceId 实例ID
      * @param instanceUrl 实例URL
