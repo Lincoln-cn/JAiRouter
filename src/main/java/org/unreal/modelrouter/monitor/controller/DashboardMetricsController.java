@@ -1,5 +1,7 @@
 package org.unreal.modelrouter.monitor.controller;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
@@ -20,12 +22,135 @@ import java.util.concurrent.TimeUnit;
 /**
  * 仪表盘业务指标控制器
  * 提供真实的业务监控数据，而非监控系统自身的状态
+ *
+ * <p>#1371 指标读点语义（改这块代码前先读完）：</p>
+ * <ul>
+ *   <li><b>读点名必须与 {@code MeterRegistry} 里的注册名逐字一致。</b>Micrometer 导出到
+ *       Prometheus 时会给 Counter 自动补 {@code _total} 后缀，但
+ *       {@code registry.find(name)} 用的是<b>注册名</b>，不含该导出后缀 ——
+ *       读点不得照抄导出名，也不得自行加 {@code .total}。</li>
+ *   <li><b>取不到值返回 {@code null}，与「真的是 0」区分。</b>只有确实查到 meter
+ *       且其值为 0 时才返回 {@code 0.0}。此前 {@code catch (Exception) { return 0.0; }}
+ *       把「读点名写错 / 指标未注册」静默吞成 0，与真实 0 不可区分，导致概览页长期显示 0。</li>
+ *   <li><b>暂无埋点的指标保留键并返回 {@code null}，不补埋点。</b>补埋点会改动其他模块的
+ *       运行行为，超出 #1371 范围；前端消费点一律用 {@code || 0} / {@code ?? 0} 兜底，
+ *       返回 {@code null} 不会破坏页面。</li>
+ * </ul>
+ *
+ * <p>下方常量表集中管理全部指标读点名，每个常量标注其注册来源文件与行号；
+ * 改注册名时必须同步核对来源文件并更新 {@code DashboardMetricsControllerMetricsNameTest}，
+ * 那条「常量 ↔ 注册源码字面量」的守卫测试就是为了防止下一次漂移。</p>
  */
 @RestController
 @RequestMapping("/api/dashboard")
 public class DashboardMetricsController {
 
     private static final Logger logger = LoggerFactory.getLogger(DashboardMetricsController.class);
+
+    // =========================================================================
+    // 指标读点常量表（#1371）
+    // 值 = MeterRegistry 里的真实注册名；右侧标注注册来源，改名时同步核对。
+    // =========================================================================
+
+    // ---- 安全认证 / JWT（注册来源：monitor/monitoring/security/SecurityMetrics.java）----
+
+    /** 注册来源：SecurityMetrics.java:48（无 tag 基础计数器；:107 另有带 tag 分片） */
+    static final String METRIC_AUTHENTICATION_SUCCESSES = "jairouter.security.authentication.successes";
+    /** 注册来源：SecurityMetrics.java:52（无 tag 基础计数器；:117 另有带 tag 分片） */
+    static final String METRIC_AUTHENTICATION_FAILURES = "jairouter.security.authentication.failures";
+    /** 注册来源：SecurityMetrics.java:44 */
+    static final String METRIC_AUTHENTICATION_ATTEMPTS = "jairouter.security.authentication.attempts";
+    /** 注册来源：SecurityMetrics.java:61（无 tag 基础计数器；:144 另有带 tag 分片） */
+    static final String METRIC_JWT_VALIDATIONS = "jairouter.security.jwt.validations";
+    /** 注册来源：SecurityMetrics.java:65 */
+    static final String METRIC_JWT_REFRESHES = "jairouter.security.jwt.refreshes";
+    /** 注册来源：SecurityMetrics.java:69 */
+    static final String METRIC_JWT_EXPIRED = "jairouter.security.jwt.expired";
+
+    // ---- 审计（注册来源：auth/security/audit/AuditMetricsService.java，下划线命名族）----
+
+    /** 注册来源：AuditMetricsService.java:63 */
+    static final String METRIC_AUDIT_EVENTS_TOTAL = "jairouter_audit_events_total";
+    /** 注册来源：AuditMetricsService.java:69 */
+    static final String METRIC_AUDIT_EVENTS_SUCCESS_TOTAL = "jairouter_audit_events_success_total";
+    /** 注册来源：AuditMetricsService.java:75 */
+    static final String METRIC_AUDIT_EVENTS_FAILURE_TOTAL = "jairouter_audit_events_failure_total";
+
+    // ---- 监控系统自身缓存 / 重试（注册来源：monitor/monitoring/circuitbreaker/MetricsCacheAndRetry.java）----
+
+    /** 注册来源：MetricsCacheAndRetry.java:61 */
+    static final String METRIC_MONITORING_CACHE_HITS = "jairouter.metrics.cache.hits";
+    /** 注册来源：MetricsCacheAndRetry.java:64 */
+    static final String METRIC_MONITORING_CACHE_MISSES = "jairouter.metrics.cache.misses";
+    /** 注册来源：MetricsCacheAndRetry.java:81 */
+    static final String METRIC_MONITORING_CACHE_SIZE = "jairouter.metrics.cache.size";
+    /** 注册来源：MetricsCacheAndRetry.java:67 */
+    static final String METRIC_MONITORING_RETRY_ATTEMPTS = "jairouter.metrics.retry.attempts";
+    /** 注册来源：MetricsCacheAndRetry.java:70 */
+    static final String METRIC_MONITORING_RETRY_SUCCESSES = "jairouter.metrics.retry.successes";
+    /** 注册来源：MetricsCacheAndRetry.java:73 */
+    static final String METRIC_MONITORING_RETRY_FAILURES = "jairouter.metrics.retry.failures";
+    /** 注册来源：MetricsCacheAndRetry.java:85 */
+    static final String METRIC_MONITORING_RETRY_ACTIVE = "jairouter.metrics.retry.active";
+
+    // ---- 监控降级 / 错误（注册来源：MetricsDegradationStrategy.java 与 error/MetricsErrorHandler.java）----
+
+    /** 注册来源：monitor/monitoring/circuitbreaker/MetricsDegradationStrategy.java:95 */
+    static final String METRIC_MONITORING_DEGRADATION_LEVEL = "jairouter.metrics.degradation.level";
+    /** 注册来源：monitor/monitoring/error/MetricsErrorHandler.java:51 */
+    static final String METRIC_MONITORING_DEGRADATIONS = "jairouter.metrics.degradations";
+    /** 注册来源：monitor/monitoring/error/MetricsErrorHandler.java:47 */
+    static final String METRIC_MONITORING_ERRORS = "jairouter.metrics.errors";
+
+    // ---- HTTP / 进程（注册来源：Spring Boot Actuator 自带的 MeterBinder，非本仓代码注册）----
+
+    /** 注册来源：Spring Boot Actuator 的 HTTP 观测（WebFlux），注册名即此，无 {@code _total} 后缀 */
+    static final String METRIC_HTTP_SERVER_REQUESTS = "http.server.requests";
+    /** 注册来源：Spring Boot Actuator 的 ProcessorMetrics */
+    static final String METRIC_PROCESS_CPU_USAGE = "process.cpu.usage";
+    /** 注册来源：Spring Boot Actuator 的 ProcessorMetrics */
+    static final String METRIC_SYSTEM_CPU_USAGE = "system.cpu.usage";
+    /** 注册来源：Spring Boot Actuator 的 UptimeMetrics */
+    static final String METRIC_PROCESS_UPTIME = "process.uptime";
+    /** 注册来源：Spring Boot Actuator 的 UptimeMetrics */
+    static final String METRIC_PROCESS_START_TIME = "process.start.time";
+    /** 注册来源：Spring Boot Actuator 的 FileDescriptorMetrics（Windows 上可能不注册） */
+    static final String METRIC_PROCESS_FILES_OPEN = "process.files.open.files";
+    /** 注册来源：Spring Boot Actuator 的 FileDescriptorMetrics（Windows 上可能不注册） */
+    static final String METRIC_PROCESS_FILES_MAX = "process.files.max.files";
+
+    // ---- ⚠️ 暂无埋点的读点（全仓无任何注册点，2026-12-03 逐一核对）----
+    // 这些读点找不到 meter，永远返回 null。前端有消费的保留键（返回 null + 此处注释说明
+    // 「该指标暂无埋点」），前端零消费的已从返回结构移除，见各 get*Metrics 方法内的说明。
+    // 刻意不补埋点：补埋点会改动其他模块的运行行为，超出 #1371 范围。
+
+    /**
+     * 该指标暂无埋点：全仓无 {@code jairouter.security.active.users} 的注册点。
+     * 前端 SystemMetricsPanel.vue:40 消费 ⇒ 保留键并返回 {@code null}。
+     */
+    static final String METRIC_SECURITY_ACTIVE_USERS = "jairouter.security.active.users";
+    /**
+     * 该指标暂无埋点：全仓无 {@code jairouter.security.cache.hits} 的注册点
+     * （监控系统自身的缓存计数是 {@code jairouter.metrics.cache.hits}，语义不同，不可混用）。
+     * 前端 SystemMetricsPanel.vue:46 消费 ⇒ 保留键并返回 {@code null}。
+     */
+    static final String METRIC_SECURITY_CACHE_HITS = "jairouter.security.cache.hits";
+    /**
+     * 该指标暂无埋点：全仓无 {@code jairouter.security.cache.misses} 的注册点。
+     * 前端 SystemMetricsPanel.vue:47 消费 ⇒ 保留键并返回 {@code null}。
+     */
+    static final String METRIC_SECURITY_CACHE_MISSES = "jairouter.security.cache.misses";
+    /**
+     * 该指标暂无埋点：全仓无 {@code jairouter.security.cache.size} 的注册点。
+     * 前端 SystemMetricsPanel.vue:48 消费 ⇒ 保留键并返回 {@code null}。
+     */
+    static final String METRIC_SECURITY_CACHE_SIZE = "jairouter.security.cache.size";
+    /**
+     * 该指标暂无埋点：全仓无 {@code http.server.requests.active} 的注册点。
+     * 前端零消费，但 #1371 只授权移除点名的 4 个字段，故此处保留键并返回 {@code null}
+     * （同样不再返回常量 0），是否移除留待后续 issue 定夺。
+     */
+    static final String METRIC_HTTP_SERVER_REQUESTS_ACTIVE = "http.server.requests.active";
 
     private final MeterRegistry meterRegistry;
 
@@ -35,6 +160,9 @@ public class DashboardMetricsController {
 
     /**
      * 获取仪表盘真实业务指标
+     *
+     * <p>各分块的数值型指标键在指标未注册时取值为 {@code null}（JSON 中为 {@code null}），
+     * 与「真的是 0」区分；语义见类 javadoc。</p>
      */
     @GetMapping("/metrics")
     public Mono<RouterResponse<Map<String, Object>>> getDashboardMetrics() {
@@ -106,24 +234,27 @@ public class DashboardMetricsController {
 
         // HTTP 请求统计
         try {
-            Timer totalTimer = meterRegistry.find("http.server.requests").timer();
+            Timer totalTimer = meterRegistry.find(METRIC_HTTP_SERVER_REQUESTS).timer();
             if (totalTimer != null) {
                 http.put("totalRequests", totalTimer.count());
                 http.put("avgResponseTimeMs", Math.round(totalTimer.mean(TimeUnit.MILLISECONDS) * 100) / 100.0);
                 http.put("maxResponseTimeMs", Math.round(totalTimer.max(TimeUnit.MILLISECONDS)));
             } else {
-                http.put("totalRequests", 0L);
-                http.put("avgResponseTimeMs", 0.0);
-                http.put("maxResponseTimeMs", 0L);
+                // #1371：未注册 ⇒ null，而不是常量 0（0 与「查不到」必须可区分）
+                http.put("totalRequests", null);
+                http.put("avgResponseTimeMs", null);
+                http.put("maxResponseTimeMs", null);
             }
 
-            // 活跃请求数
-            http.put("activeRequests", getGaugeValue("http.server.requests.active"));
+            // 活跃请求数（该指标暂无埋点，见 METRIC_HTTP_SERVER_REQUESTS_ACTIVE 说明）
+            http.put("activeRequests", getGaugeValue(METRIC_HTTP_SERVER_REQUESTS_ACTIVE));
 
         } catch (Exception e) {
-            logger.debug("获取HTTP指标失败: {}", e.getMessage());
-            http.put("totalRequests", 0L);
-            http.put("avgResponseTimeMs", 0.0);
+            logger.warn("获取HTTP指标失败: {}", e.getMessage());
+            http.put("totalRequests", null);
+            http.put("avgResponseTimeMs", null);
+            http.put("maxResponseTimeMs", null);
+            http.put("activeRequests", null);
         }
 
         return http;
@@ -133,21 +264,23 @@ public class DashboardMetricsController {
         Map<String, Object> security = new HashMap<>();
 
         // 认证统计
-        security.put("authSuccesses", getCounterValue("jairouter.security.authentication.successes.total"));
-        security.put("authFailures", getCounterValue("jairouter.security.authentication.failures.total"));
-        security.put("authAttempts", getCounterValue("jairouter.security.authentication.attempts.total"));
-        security.put("activeUsers", getGaugeValue("jairouter.security.active.users"));
-        security.put("activeApiKeys", getGaugeValue("jairouter.security.apikeys.active"));
+        security.put("authSuccesses", getCounterValue(METRIC_AUTHENTICATION_SUCCESSES));
+        security.put("authFailures", getCounterValue(METRIC_AUTHENTICATION_FAILURES));
+        security.put("authAttempts", getCounterValue(METRIC_AUTHENTICATION_ATTEMPTS));
+        // 该指标暂无埋点（METRIC_SECURITY_ACTIVE_USERS），前端有消费 ⇒ 保留键返回 null
+        security.put("activeUsers", getGaugeValue(METRIC_SECURITY_ACTIVE_USERS));
+        // #1371：activeApiKeys（原读点 jairouter.security.apikeys.active）已从返回结构移除 ——
+        // 全仓无注册点，且 frontend/src/views/** 零消费，移除不破坏页面；不返回常量 0。
 
         // JWT 统计
-        security.put("jwtValidations", getCounterValue("jairouter.security.jwt.validations.total"));
-        security.put("jwtRefreshes", getCounterValue("jairouter.security.jwt.refreshes.total"));
-        security.put("jwtExpired", getCounterValue("jairouter.security.jwt.expired.total"));
+        security.put("jwtValidations", getCounterValue(METRIC_JWT_VALIDATIONS));
+        security.put("jwtRefreshes", getCounterValue(METRIC_JWT_REFRESHES));
+        security.put("jwtExpired", getCounterValue(METRIC_JWT_EXPIRED));
 
-        // 安全缓存
-        security.put("cacheHits", getCounterValue("jairouter.security.cache.hits.total"));
-        security.put("cacheMisses", getCounterValue("jairouter.security.cache.misses.total"));
-        security.put("cacheSize", getGaugeValue("jairouter.security.cache.size"));
+        // 安全缓存（该指标暂无埋点，前端 SystemMetricsPanel.vue:46-48 有消费 ⇒ 保留键返回 null）
+        security.put("cacheHits", getCounterValue(METRIC_SECURITY_CACHE_HITS));
+        security.put("cacheMisses", getCounterValue(METRIC_SECURITY_CACHE_MISSES));
+        security.put("cacheSize", getGaugeValue(METRIC_SECURITY_CACHE_SIZE));
 
         return security;
     }
@@ -155,11 +288,12 @@ public class DashboardMetricsController {
     private Map<String, Object> getAuditMetrics() {
         Map<String, Object> audit = new HashMap<>();
 
-        audit.put("totalEvents", getCounterValue("jairouter.audit.events.total"));
-        audit.put("successEvents", getCounterValue("jairouter.audit.events.success.total"));
-        audit.put("failureEvents", getCounterValue("jairouter.audit.events.failure.total"));
-        audit.put("bufferSize", getGaugeValue("jairouter.audit.buffer.size"));
-        audit.put("healthScore", getGaugeValue("jairouter.audit.health.score"));
+        audit.put("totalEvents", getCounterValue(METRIC_AUDIT_EVENTS_TOTAL));
+        audit.put("successEvents", getCounterValue(METRIC_AUDIT_EVENTS_SUCCESS_TOTAL));
+        audit.put("failureEvents", getCounterValue(METRIC_AUDIT_EVENTS_FAILURE_TOTAL));
+        // #1371：bufferSize（原读点 jairouter.audit.buffer.size）与 healthScore
+        // （原读点 jairouter.audit.health.score）已从返回结构移除 —— 全仓无注册点，
+        // 且 frontend/src/views/** 零消费；不返回常量 0，也不擅自补埋点。
 
         return audit;
     }
@@ -173,16 +307,16 @@ public class DashboardMetricsController {
         system.put("systemLoadAverage", osBean.getSystemLoadAverage());
 
         // 进程 CPU 使用率
-        system.put("processCpuUsage", getGaugeValue("process.cpu.usage"));
-        system.put("systemCpuUsage", getGaugeValue("system.cpu.usage"));
+        system.put("processCpuUsage", getGaugeValue(METRIC_PROCESS_CPU_USAGE));
+        system.put("systemCpuUsage", getGaugeValue(METRIC_SYSTEM_CPU_USAGE));
 
         // 运行时间
-        system.put("uptimeSeconds", getGaugeValue("process.uptime"));
-        system.put("startTime", getGaugeValue("process.start.time"));
+        system.put("uptimeSeconds", getGaugeValue(METRIC_PROCESS_UPTIME));
+        system.put("startTime", getGaugeValue(METRIC_PROCESS_START_TIME));
 
         // 文件描述符
-        system.put("openFiles", getGaugeValue("process.files.open.files"));
-        system.put("maxFiles", getGaugeValue("process.files.max.files"));
+        system.put("openFiles", getGaugeValue(METRIC_PROCESS_FILES_OPEN));
+        system.put("maxFiles", getGaugeValue(METRIC_PROCESS_FILES_MAX));
 
         return system;
     }
@@ -191,39 +325,61 @@ public class DashboardMetricsController {
         Map<String, Object> monitoring = new HashMap<>();
 
         // 监控系统缓存（注意：这是监控系统自身的缓存）
-        monitoring.put("cacheHits", getCounterValue("jairouter.metrics.cache.hits.total"));
-        monitoring.put("cacheMisses", getCounterValue("jairouter.metrics.cache.misses.total"));
-        monitoring.put("cacheSize", getGaugeValue("jairouter.metrics.cache.size"));
+        monitoring.put("cacheHits", getCounterValue(METRIC_MONITORING_CACHE_HITS));
+        monitoring.put("cacheMisses", getCounterValue(METRIC_MONITORING_CACHE_MISSES));
+        monitoring.put("cacheSize", getGaugeValue(METRIC_MONITORING_CACHE_SIZE));
 
         // 重试统计
-        monitoring.put("retryAttempts", getCounterValue("jairouter.metrics.retry.attempts.total"));
-        monitoring.put("retrySuccesses", getCounterValue("jairouter.metrics.retry.successes.total"));
-        monitoring.put("retryFailures", getCounterValue("jairouter.metrics.retry.failures.total"));
-        monitoring.put("retryActive", getGaugeValue("jairouter.metrics.retry.active"));
+        monitoring.put("retryAttempts", getCounterValue(METRIC_MONITORING_RETRY_ATTEMPTS));
+        monitoring.put("retrySuccesses", getCounterValue(METRIC_MONITORING_RETRY_SUCCESSES));
+        monitoring.put("retryFailures", getCounterValue(METRIC_MONITORING_RETRY_FAILURES));
+        monitoring.put("retryActive", getGaugeValue(METRIC_MONITORING_RETRY_ACTIVE));
 
         // 降级统计
-        monitoring.put("degradationLevel", getGaugeValue("jairouter.metrics.degradation.level"));
-        monitoring.put("degradations", getCounterValue("jairouter.metrics.degradations.total"));
+        monitoring.put("degradationLevel", getGaugeValue(METRIC_MONITORING_DEGRADATION_LEVEL));
+        monitoring.put("degradations", getCounterValue(METRIC_MONITORING_DEGRADATIONS));
 
         // 错误统计
-        monitoring.put("errorsTotal", getCounterValue("jairouter.metrics.errors.total"));
+        monitoring.put("errorsTotal", getCounterValue(METRIC_MONITORING_ERRORS));
 
         return monitoring;
     }
 
-    private double getGaugeValue(final String name) {
+    /**
+     * 读取 Gauge 指标值。
+     *
+     * <p>#1371：指标未注册或读取异常时返回 {@code null}，而不是 {@code 0.0} ——
+     * 「查不到」与「真的是 0」必须可区分。只有确实查到 meter 且值为 0 才返回 {@code 0.0}。</p>
+     *
+     * @param name 指标注册名（见类内常量表）
+     * @return 指标当前值；未注册或读取失败返回 {@code null}
+     */
+    private Double getGaugeValue(final String name) {
         try {
-            return meterRegistry.get(name).gauge().value();
+            Gauge gauge = meterRegistry.find(name).gauge();
+            return gauge == null ? null : gauge.value();
         } catch (Exception e) {
-            return 0.0;
+            logger.warn("读取指标 {} 失败: {}", name, e.getMessage());
+            return null;
         }
     }
 
-    private double getCounterValue(final String name) {
+    /**
+     * 读取 Counter 指标值。
+     *
+     * <p>#1371：语义同 {@link #getGaugeValue(String)} —— 未注册或读取异常返回 {@code null}，
+     * 只有查到 meter 且计数为 0 才返回 {@code 0.0}。</p>
+     *
+     * @param name 指标注册名（见类内常量表）
+     * @return 计数当前值；未注册或读取失败返回 {@code null}
+     */
+    private Double getCounterValue(final String name) {
         try {
-            return meterRegistry.get(name).counter().count();
+            Counter counter = meterRegistry.find(name).counter();
+            return counter == null ? null : counter.count();
         } catch (Exception e) {
-            return 0.0;
+            logger.warn("读取指标 {} 失败: {}", name, e.getMessage());
+            return null;
         }
     }
 }
