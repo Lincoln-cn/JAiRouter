@@ -56,6 +56,37 @@ class ConsoleOperationNamesTest {
             assertEquals("cluster.config.update", ConsoleOperationNames.resolve("PUT", "/api/config/cluster"));
             assertEquals("health.config.update", ConsoleOperationNames.resolve("PUT", "/api/config/health"));
         }
+
+        @Test
+        @DisplayName("账号管理四类写操作（#1370）")
+        void accountManagement() {
+            assertEquals("account.create",
+                ConsoleOperationNames.resolve("POST", "/api/security/jwt/accounts"));
+            assertEquals("account.update",
+                ConsoleOperationNames.resolve("PUT", "/api/security/jwt/accounts/alice"));
+            assertEquals("account.delete",
+                ConsoleOperationNames.resolve("DELETE", "/api/security/jwt/accounts/alice"));
+            assertEquals("account.status.toggle",
+                ConsoleOperationNames.resolve("PATCH", "/api/security/jwt/accounts/alice/status"));
+        }
+
+        @Test
+        @DisplayName("带 /admin 前缀的账号写操作同样命中（#1370）")
+        void accountManagementWithAdminPrefix() {
+            assertEquals("account.create",
+                ConsoleOperationNames.resolve("POST", "/admin/api/security/jwt/accounts"));
+            assertEquals("account.status.toggle",
+                ConsoleOperationNames.resolve("PATCH", "/admin/api/security/jwt/accounts/alice/status"));
+        }
+
+        @Test
+        @DisplayName("角色权限更新（#1370）")
+        void permissionRoleUpdate() {
+            assertEquals("permission.role.update",
+                ConsoleOperationNames.resolve("PUT", "/api/security/permissions/roles/ADMIN"));
+            assertEquals("permission.role.update",
+                ConsoleOperationNames.resolve("PUT", "/admin/api/security/permissions/roles/OPERATOR"));
+        }
     }
 
     @Nested
@@ -66,6 +97,14 @@ class ConsoleOperationNamesTest {
         @DisplayName("读方法不映射")
         void readMethodsAreNotMapped() {
             assertNull(ConsoleOperationNames.resolve("GET", "/api/config/instance/chat/10"));
+            assertNull(ConsoleOperationNames.resolve("GET", "/api/security/jwt/accounts"));
+            assertNull(ConsoleOperationNames.resolve("GET", "/api/security/permissions/roles"));
+        }
+
+        @Test
+        @DisplayName("密码校验端点不写库，刻意不登记（#1370）")
+        void passwordVerifyIsNotMapped() {
+            assertNull(ConsoleOperationNames.resolve("POST", "/api/security/jwt/accounts/alice/verify"));
         }
 
         @Test
