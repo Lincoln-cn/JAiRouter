@@ -12,6 +12,7 @@ import org.unreal.modelrouter.monitor.tracing.TracingContextHolder;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -35,6 +36,9 @@ public class SlowQueryDetector {
     
     // 总慢查询计数
     private final AtomicLong totalSlowQueryCount = new AtomicLong(0);
+
+    // 告警写入失败只 warn 一次的节流开关：持续失败时不刷屏，后续同类降为 debug（#1393）
+    private final AtomicBoolean alertFailureWarned = new AtomicBoolean(false);
     
     // 慢查询告警服务（延迟注入避免循环依赖）
     @Autowired(required = false)
@@ -117,7 +121,12 @@ public class SlowQueryDetector {
                     currentContext, additionalInfo);
             
         } catch (Exception e) {
-            logger.debug("触发慢查询告警时发生错误：operation={}, duration={}ms", operationName, durationMillis, e);
+            // 告警写入失败不得中断慢查询记录主流程；至少告警一次以便定位，持续失败时后续同类降为 debug 防刷屏（#1393）
+            if (alertFailureWarned.compareAndSet(false, true)) {
+                logger.warn("触发慢查询告警时发生错误（后续同类失败降为 debug）：operation={}, duration={}ms", operationName, durationMillis, e);
+            } else {
+                logger.debug("触发慢查询告警时发生错误：operation={}, duration={}ms", operationName, durationMillis, e);
+            }
         }
     }
     

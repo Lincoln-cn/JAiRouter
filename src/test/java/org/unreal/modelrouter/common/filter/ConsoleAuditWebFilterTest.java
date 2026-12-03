@@ -1,8 +1,13 @@
 package org.unreal.modelrouter.common.filter;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpMethod;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
@@ -15,8 +20,10 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 /**
@@ -85,6 +92,35 @@ class ConsoleAuditWebFilterTest {
         filter.filter(exchange, passthrough()).block();
 
         verify(publisher, never()).publishEvent(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    @DisplayName("AUDIT-005 审计发布异常只 warn 一次且不影响主流程（#1393）")
+    void auditPublishFailureWarnsOnceAndDoesNotBreakFlow() {
+        final ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+        doThrow(new RuntimeException("audit store down"))
+                .when(publisher).publishEvent(org.mockito.ArgumentMatchers.any(Object.class));
+        final ConsoleAuditWebFilter filter = new ConsoleAuditWebFilter(publisher);
+
+        final Logger appLogger = (Logger) LoggerFactory.getLogger(ConsoleAuditWebFilter.class);
+        final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        appLogger.addAppender(appender);
+        try {
+            // 连续两次写操作：主流程都不因审计失败而中断
+            filter.filter(MockServerWebExchange.from(MockServerHttpRequest.put("/api/config/health").build()), passthrough()).block();
+            filter.filter(MockServerWebExchange.from(MockServerHttpRequest.put("/api/config/health").build()), passthrough()).block();
+
+            // 主流程继续：两次都走到了发布点
+            verify(publisher, times(2)).publishEvent(org.mockito.ArgumentMatchers.any(Object.class));
+            // warn 只出现一次（后续降为 debug 防刷屏），且含操作名可定位
+            final long warnCount = appender.list.stream()
+                    .filter(e -> e.getLevel() == Level.WARN && e.getFormattedMessage().contains("发布控制台审计事件失败"))
+                    .count();
+            assertEquals(1, warnCount, "审计失败应 warn 一次并节流后续（#1393）");
+        } finally {
+            appLogger.detachAppender(appender);
+        }
     }
 
     private static WebFilterChain passthrough() {

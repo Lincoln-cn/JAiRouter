@@ -19,6 +19,7 @@ import reactor.core.publisher.Mono;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 控制台写操作的审计过滤器
@@ -48,6 +49,9 @@ public class ConsoleAuditWebFilter implements WebFilter, Ordered {
     private static final String API_PREFIX = "/api/";
 
     private final ApplicationEventPublisher eventPublisher;
+
+    /** 审计发布失败只 warn 一次的节流开关：持续失败时不刷屏，后续同类失败降为 debug（#1393） */
+    private final AtomicBoolean auditFailureWarned = new AtomicBoolean(false);
 
     @Override
     public int getOrder() {
@@ -125,8 +129,12 @@ public class ConsoleAuditWebFilter implements WebFilter, Ordered {
             eventPublisher.publishEvent(AuditLogEvent.serviceConfig(
                 operation, ConsoleOperationNames.stripAdminPrefix(path), data, userId));
         } catch (RuntimeException e) {
-            // 审计失败不能影响业务响应
-            log.debug("发布控制台审计事件失败: operation={}, path={}", operation, path, e);
+            // 审计失败不能影响业务响应；但必须至少告警一次以便定位，持续失败时后续同类降为 debug 防刷屏（#1393）
+            if (auditFailureWarned.compareAndSet(false, true)) {
+                log.warn("发布控制台审计事件失败（后续同类失败降为 debug）: operation={}, path={}", operation, path, e);
+            } else {
+                log.debug("发布控制台审计事件失败: operation={}, path={}", operation, path, e);
+            }
         }
     }
 }
