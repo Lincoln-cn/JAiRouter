@@ -7,6 +7,7 @@ import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.unreal.modelrouter.auth.cli.KeyGeneratorCommandLine;
+import reactor.core.publisher.Hooks;
 
 @Slf4j
 @SpringBootApplication
@@ -21,6 +22,12 @@ public class ModelRouterApplication {
     private ModelRouterApplication() {}
 
     public static void main(final String[] args) {
+        // issue #1392: 打开 Reactor 的自动上下文传播，让 MDC 与 TracingContextHolder 的
+        // ThreadLocal 在 publishOn/subscribeOn 等线程切换点自动捕获-恢复。此前
+        // RequestIdWebFilter 的 contextCapture() 因缺 io.micrometer:context-propagation 是
+        // no-op，异步审计（boundedElastic）的 trace_id 恒空。必须在 SpringApplication.run
+        // 之前调用：WebFlux 的调度器在启动阶段就开始切线程。
+        Hooks.enableAutomaticContextPropagation();
         if (KeyGeneratorCommandLine.tryGenerate(args)) {
             return;
         }

@@ -7,6 +7,7 @@ import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
 import org.unreal.modelrouter.common.util.SecurityUtils;
+import org.unreal.modelrouter.monitor.tracing.MdcThreadLocalAccessor;
 import org.unreal.modelrouter.monitor.tracing.TracingConstants;
 import org.unreal.modelrouter.monitor.tracing.TracingContext;
 import reactor.core.publisher.Mono;
@@ -55,6 +56,13 @@ public class RequestIdWebFilter implements WebFilter, Ordered {
      * 所以该列一直是空的。本过滤器负责补齐这一环：请求 ID 选定后立即放进 MDC，并通过
      * Reactor Context + {@code contextCapture()} 跨线程传播（WebFlux 的线程切换会让纯
      * ThreadLocal 的 MDC 丢失，只有捕获-恢复语义才能在业务线程里继续看到它）。</p>
+     *
+     * <p><b>算子顺序不得调换</b>：{@code doFinally} 的清理必须在 {@code contextCapture()}
+     * <b>内侧</b>。{@code contextCapture()} 的 {@code Scope} 会先保存当前线程的
+     * ThreadLocal（previousValues）再恢复捕获值，收尾时把 previousValues 写回；
+     * 若清理放在它外侧，清理后 scope.close() 又会把含 traceId 的旧 map 写回
+     * （同步链上尤其如此，因为方法体里的 {@code MDC.put} 就是那个 previousValues），
+     * 于是 MDC 里的 traceId 永远清不掉、线程复用时串号（issue #1392 的 CI 红文）。</p>
      */
     public static final String MDC_TRACE_ID_KEY = "traceId";
 
@@ -89,8 +97,14 @@ public class RequestIdWebFilter implements WebFilter, Ordered {
         log.debug("请求 ID 已回写响应头 {}: {}", TracingConstants.Headers.X_REQUEST_ID, requestId);
         return chain.filter(exchange)
                 .contextWrite(Context.of(MDC_TRACE_ID_KEY, mdcTraceId))
-                .contextCapture()
-                .doFinally(signal -> MDC.remove(MDC_TRACE_ID_KEY));
+                .doFinally(signal -> {
+                    // 自动上下文传播的 Scope.close() 会在所有算子回调之后把订阅时保存的
+                    // MDC 原样写回，会撤销下面的清理（导致线程复用时 traceId 串号）。
+                    // 先记下本次 MDC 快照，让那些同值写回失效、改为空，再清 MDC。
+                    MdcThreadLocalAccessor.markRequestEnded(MDC.getCopyOfContextMap());
+                    MDC.remove(MDC_TRACE_ID_KEY);
+                })
+                .contextCapture();
     }
 
     /**

@@ -242,6 +242,14 @@
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-registry-prometheus</artifactId>
         </dependency>
+        <!-- issue #1392: Reactor 跨线程上下文传播的运行时支撑。没有它时
+             RequestIdWebFilter 的 contextCapture() 是 no-op —— MDC 与 TracingContextHolder
+             的 ThreadLocal 不会随 publishOn/subscribeOn 跨线程捕获-恢复，异步审计的 trace_id 恒空。
+             版本由 Spring Boot BOM 管理（micrometer-bom 1.17.2 → context-propagation 1.2.1）。 -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>context-propagation</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
