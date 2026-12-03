@@ -372,8 +372,18 @@ public class ServiceInstanceManager {
             entity.setClientIpEnable(dto.getClientIpEnable());
         }
 
+        // issue #1364: capacity/rate 必须为正数，0/负值会让限流行为未定义
+        if (entity.getCapacity() == null || entity.getCapacity() <= 0) {
+            throw new IllegalArgumentException("capacity 必须为正数");
+        }
+        if (entity.getRate() == null || entity.getRate() <= 0) {
+            throw new IllegalArgumentException("rate 必须为正数");
+        }
+
         InstanceRateLimitEntity saved = rateLimitRepository.save(entity);
         log.info("Saved rate limit config for instance: {}", instanceId);
+        // issue #1364: 保存后写入新版本，让热改立即进入版本流程（运行时读 instances[].rateLimit）
+        saveVersion("更新实例限流配置: " + instanceId);
         return convertRateLimitToDTO(saved, instanceUuidOf(instanceId));
     }
 
@@ -398,7 +408,7 @@ public class ServiceInstanceManager {
 
     /**
      * 保存或更新熔断器配置
-     * v2.x: 更新熔断器配置时重置内存中的熔断器状态（使用正确的 instanceId）
+     * issue #1364: 只更新配置、写入新版本，不再重置内存中的熔断器状态（配置变更≠故障恢复）
      */
     @Transactional
     public InstanceCircuitBreakerDTO saveCircuitBreakerConfig(
@@ -432,23 +442,24 @@ public class ServiceInstanceManager {
             entity.setSuccessThreshold(dto.getSuccessThreshold());
         }
 
+        // issue #1364: 阈值必须为正数，0/负值会让熔断行为未定义
+        if (entity.getFailureThreshold() == null || entity.getFailureThreshold() <= 0) {
+            throw new IllegalArgumentException("failureThreshold 必须为正数");
+        }
+        if (entity.getTimeoutMs() == null || entity.getTimeoutMs() <= 0) {
+            throw new IllegalArgumentException("timeout 必须为正数");
+        }
+        if (entity.getSuccessThreshold() == null || entity.getSuccessThreshold() <= 0) {
+            throw new IllegalArgumentException("successThreshold 必须为正数");
+        }
+
         InstanceCircuitBreakerEntity saved = circuitBreakerRepository.save(entity);
         log.info("Saved circuit breaker config for instance: {}", instanceId);
 
-        // 重置内存中的熔断器状态
-        String parentUuid = String.valueOf(instanceId);
-        var instOpt = serviceInstanceRepository.findById(instanceId);
-        if (instOpt.isPresent()) {
-            var inst = instOpt.get();
-            // 使用 entity.getInstanceId()（UUID）而不是数据库 ID
-            String circuitBreakerKey = inst.getInstanceId() != null ? inst.getInstanceId() : String.valueOf(instanceId);
-            parentUuid = circuitBreakerKey;
-            String instUrl = inst.getBaseUrl() + inst.getPath();
-            circuitBreakerManager.resetCircuitBreaker(circuitBreakerKey, instUrl);
-            log.info("Reset circuit breaker state after config update: dbId={}, instanceId={}, url={}", 
-                    instanceId, circuitBreakerKey, instUrl);
-        }
+        // issue #1364: 保存后写入新版本，让热改立即进入版本流程（运行时读 instances[].circuitBreaker）
+        saveVersion("更新实例熔断配置: " + instanceId);
 
+        String parentUuid = instanceUuidOf(instanceId);
         return convertCircuitBreakerToDTO(saved, parentUuid);
     }
 
