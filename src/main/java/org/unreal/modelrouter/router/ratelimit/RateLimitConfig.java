@@ -278,6 +278,30 @@ public class RateLimitConfig {
     }
 
     /**
+     * 返回第一个不满足 {@link #isValid()} 的字段名；配置合法时返回 {@code null}（issue #1380）。
+     *
+     * <p>与 {@link #isValid()} 的判定一一对应，用于「非法配置放行但告警」时点名非法字段。</p>
+     */
+    public String firstInvalidField() {
+        if (!enabled) {
+            return "enabled";
+        }
+        if (algorithm == null) {
+            return "algorithm";
+        }
+        if (capacity <= 0) {
+            return "capacity";
+        }
+        if (rate <= 0) {
+            return "rate";
+        }
+        if (scope == null) {
+            return "scope";
+        }
+        return null;
+    }
+
+    /**
      * 复制配置
      * @return 配置副本
      */

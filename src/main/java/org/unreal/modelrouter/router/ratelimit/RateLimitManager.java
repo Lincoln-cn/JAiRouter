@@ -53,6 +53,8 @@ public class RateLimitManager {
             new ConcurrentHashMap<>();                               // 实例级
     private final Map<String, RateLimiter> ruleLimiters =
             new ConcurrentHashMap<>();                               // v2.8.8: 规则级(按 ruleId keyed)
+    // issue #1380: 已对非法限流配置告警过的 configKey（每 key 只 warn 一次，防刷屏）
+    private final Set<String> warnedInvalidConfigKeys = ConcurrentHashMap.newKeySet();
 
     // v2.7.10: 使用 Caffeine 缓存替代 ConcurrentHashMap，解决内存泄漏风险
     // #1267：容量与过期时间改为可配置，构造推迟到 @PostConstruct（此时 @Value 已注入）
@@ -364,12 +366,29 @@ public class RateLimitManager {
      * @return 是否通过限流检查
      */
     public boolean tryAcquireRule(final String ruleId, final RateLimitConfig cfg, final RateLimitContext context) {
-        if (ruleId == null || cfg == null || !cfg.isEnabled() || !cfg.isValid()) {
+        if (ruleId == null || cfg == null || !cfg.isEnabled()) {
+            return true;
+        }
+        if (!cfg.isValid()) {
+            // issue #1380: 非法配置不阻断业务（放行），但每个 configKey 只告警一次
+            warnInvalidConfigOnce(ruleId, cfg);
             return true;
         }
         RateLimiter limiter = ruleLimiters.computeIfAbsent(ruleId,
                 k -> createScopedLimiter(cfg, "rule:" + ruleId));
         return limiter.tryAcquire(context);
+    }
+
+    /**
+     * issue #1380: 非法限流配置按不限流放行时点名告警，每个 configKey 只 warn 一次
+     * （并发去重，防止配置错误在每条请求上刷屏）。
+     */
+    private void warnInvalidConfigOnce(final String ruleId, final RateLimitConfig cfg) {
+        final String configKey = (cfg.getKey() == null || cfg.getKey().isBlank()) ? ruleId : cfg.getKey();
+        if (warnedInvalidConfigKeys.add(configKey)) {
+            LOGGER.warn("规则限流配置非法，按不限流放行（configKey={}，非法字段={}，config={}）",
+                    configKey, cfg.firstInvalidField(), cfg);
+        }
     }
 
     /**
