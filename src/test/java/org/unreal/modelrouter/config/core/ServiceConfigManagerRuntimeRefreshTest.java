@@ -7,6 +7,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.unreal.modelrouter.auth.audit.ConfigChangeAuditService;
+import org.unreal.modelrouter.config.core.manager.ConfigVersionManager;
 import org.unreal.modelrouter.config.core.dto.ServiceConfiguration;
 import org.unreal.modelrouter.config.sync.merger.ConfigMerger;
 import org.unreal.modelrouter.config.sync.repository.StoreConfigRepository;
@@ -69,6 +70,9 @@ class ServiceConfigManagerRuntimeRefreshTest {
     @Mock
     private ConfigChangeAuditService configChangeAuditService;
 
+    @Mock
+    private ConfigVersionManager configVersionManager;
+
     private ServiceConfigManager manager;
 
     @BeforeEach
@@ -80,7 +84,8 @@ class ServiceConfigManagerRuntimeRefreshTest {
                 configRepository,
                 jpaRepository,
                 modelServiceRegistry,
-                configChangeAuditService);
+                configChangeAuditService,
+                configVersionManager);
     }
 
     @Test
