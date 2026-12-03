@@ -21,7 +21,16 @@ public class LockFreeCircuitBreaker implements CircuitBreaker {
     
     private static final Logger logger = LoggerFactory.getLogger(LockFreeCircuitBreaker.class);
     private final String instanceId;
-    private final int failureThreshold;
+
+    /**
+     * 失败阈值（可运行时更新，#1367 后续）。
+     *
+     * <p>不再是 {@code final}：集群共享阈值要求换上新阈值时**就地生效**，不能靠重建熔断器
+     * —— 重建会清零失败计数，让「已累计的失败」在阈值收敛时凭空消失。用 {@code volatile}
+     * 保证更新对判定线程立即可见；判定处 {@code newFailureCount >= failureThreshold} 只读一次，
+     * 与 {@link #setFailureThreshold(int)} 之间不需要原子配对。</p>
+     */
+    private volatile int failureThreshold;
     private final long timeout;
     private final int successThreshold;
 
@@ -65,6 +74,32 @@ public class LockFreeCircuitBreaker implements CircuitBreaker {
         this.openedAt = new AtomicLong(0);
         this.halfOpenProbeInFlight = new AtomicBoolean(false);
         this.halfOpenProbeStartedAt = new AtomicLong(0);
+    }
+
+    /**
+     * 运行时更新失败阈值（#1367 后续，集群共享阈值）。
+     *
+     * <p><b>只接受正数</b>：{@code <= 0} 视为非法输入，警告后忽略，保留原阈值。</p>
+     *
+     * <p><b>值不变时静默返回</b>：每 5 分钟一轮的集群同步会反复喂同一批阈值，不该每轮都刷日志。</p>
+     *
+     * <p><b>不清零失败计数、不改状态</b>：阈值收敛只改变「多少次失败算熔断」这个判定基准，
+     * 已累计的失败仍然有效。清零会让阈值收紧时本该立刻打开的熔断器凭空拿到一次宽限。</p>
+     *
+     * @param threshold 新的失败阈值，必须 &gt; 0
+     */
+    public void setFailureThreshold(final int threshold) {
+        if (threshold <= 0) {
+            logger.warn("忽略非法的熔断失败阈值：instanceId={}, threshold={}", instanceId, threshold);
+            return;
+        }
+        final int old = this.failureThreshold;
+        if (old == threshold) {
+            return;
+        }
+        this.failureThreshold = threshold;
+        logger.info("熔断失败阈值已更新（保留失败计数与状态）：instanceId={}, {} -> {}，failureCount={}",
+                instanceId, old, threshold, failureCount.get());
     }
 
     /**

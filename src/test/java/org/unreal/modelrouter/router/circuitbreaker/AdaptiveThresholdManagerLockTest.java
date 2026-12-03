@@ -2,6 +2,8 @@ package org.unreal.modelrouter.router.circuitbreaker;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.unreal.modelrouter.common.scheduling.ScheduledTaskLock;
 import org.unreal.modelrouter.persistence.jpa.entity.CircuitBreakerMetricsEntity;
@@ -38,8 +40,12 @@ class AdaptiveThresholdManagerLockTest {
     private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
 
     private AdaptiveThresholdManager newManager() {
+        // 不 stub getIfAvailable() ⇒ 返回 null = 本副本没有 Redis ⇒ 共享阈值同步退化，
+        // 这里只管排他锁，共享表相关的行为由 CircuitBreakerSharedThresholdSyncTest 钉住。
+        @SuppressWarnings("unchecked")
+        final ObjectProvider<ReactiveStringRedisTemplate> provider = mock(ObjectProvider.class);
         return new AdaptiveThresholdManager(metricsRepository, circuitBreakerManager,
-                scheduledTaskLock, transactionManager);
+                scheduledTaskLock, transactionManager, provider);
     }
 
     /** 一个评估窗口的统计数据：total=100 / failure=20 / success=80 ⇒ 失败率 20%（> 10%）。 */
