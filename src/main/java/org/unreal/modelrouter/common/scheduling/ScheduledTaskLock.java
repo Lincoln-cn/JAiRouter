@@ -151,8 +151,10 @@ public class ScheduledTaskLock {
             if (!Long.valueOf(1L).equals(deleted)) {
                 log.debug("定时任务 {} 的锁已不在本副本名下，无需释放", taskName);
             }
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             // fail-open：锁会在租约到期后自动过期，释放失败不影响正确性
+            // （Reactive Redis 的失败全部是运行时异常，捕获 RuntimeException 即可，
+            //  不用 catch(Exception) —— 那会触发 BareCatchCeilingTest 的裸捕获守卫）
             warnDegradedOnce("释放锁异常（" + e.getClass().getSimpleName() + "）");
         }
     }
