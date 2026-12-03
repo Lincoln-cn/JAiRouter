@@ -30,7 +30,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  * <ol>
  *   <li>静态守卫：H2 与 PostgreSQL 的 V7 迁移都必须点名全部枚举常量（防止以后再扩枚举忘记同步 DDL）；</li>
  *   <li>行为守卫：在 H2 上先造一张只有 16 个取值的旧表，断言新事件类型写不进去，
- *       再执行 V7 里的 ALTER，断言 26 个取值全部可写（证明迁移本身有效，而不是只写了个文件）。</li>
+ *       再依次执行 V7→V15→V16→V17→V20→V23 的 ALTER，每一段都断言「下一版才放开的取值
+ *       此刻仍被拒」，最后断言全部枚举取值都可写（证明迁移本身有效，而不是只写了个文件）。</li>
  * </ol>
  */
 class AuditEventTypeConstraintMigrationTest {
@@ -43,6 +44,8 @@ class AuditEventTypeConstraintMigrationTest {
     private static final String POSTGRES_V17_MIGRATION = "db/migration/postgres/V17__login_guard_config.sql";
     private static final String H2_V20_MIGRATION = "db/migration/h2/V20__sla_credential_policy.sql";
     private static final String POSTGRES_V20_MIGRATION = "db/migration/postgres/V20__sla_credential_policy.sql";
+    private static final String H2_V23_MIGRATION = "db/migration/h2/V23__account_audit_event_types.sql";
+    private static final String POSTGRES_V23_MIGRATION = "db/migration/postgres/V23__account_audit_event_types.sql";
 
     /** V1 建表时的 16 个旧取值，用来复现迁移前的状态。 */
     private static final String LEGACY_ENUM_VALUES = "'API_KEY_CREATED','API_KEY_EXPIRED','API_KEY_REVOKED',"
@@ -53,17 +56,17 @@ class AuditEventTypeConstraintMigrationTest {
     @Test
     void everyEnumConstantIsAllowedByBothMigrations() throws IOException {
         // 每版都用「重设整列类型 / 重建 check 约束」的方式扩取值，必须一次性列全，
-        // 因此这里只校验最新一版迁移（V7、V15、V16、V17 都已被 V20 覆盖）。
-        final String h2 = stripComments(readResource(H2_V20_MIGRATION));
-        final String postgres = stripComments(readResource(POSTGRES_V20_MIGRATION));
+        // 因此这里只校验最新一版迁移（V7、V15、V16、V17、V20 都已被 V23 覆盖）。
+        final String h2 = stripComments(readResource(H2_V23_MIGRATION));
+        final String postgres = stripComments(readResource(POSTGRES_V23_MIGRATION));
 
         for (final AuditEventType type : AuditEventType.values()) {
             assertTrue(h2.contains("'" + type.name() + "'"),
-                    "H2 的 V20 迁移缺少审计事件类型: " + type.name());
+                    "H2 的 V23 迁移缺少审计事件类型: " + type.name());
             assertTrue(postgres.contains("'" + type.name() + "'"),
-                    "PostgreSQL 的 V20 迁移缺少审计事件类型: " + type.name());
+                    "PostgreSQL 的 V23 迁移缺少审计事件类型: " + type.name());
         }
-        assertEquals(37, AuditEventType.values().length,
+        assertEquals(42, AuditEventType.values().length,
                 "枚举常量数量变了：请确认新增迁移与实体映射同步更新，再调整此断言");
     }
 
@@ -125,7 +128,20 @@ class AuditEventTypeConstraintMigrationTest {
                 statement.execute(extractAlterStatement(H2_V20_MIGRATION));
             }
 
-            // 迁移后：全部 36 个取值都可写
+            // V20 之后、V23 之前 ACCOUNT_* / PERMISSION_* 仍应被拒（issue #1370 的类型还没扩进来）
+            for (final String rejected : new String[] {
+                    "ACCOUNT_CREATED", "ACCOUNT_PASSWORD_CHANGED", "ACCOUNT_DELETED",
+                    "ACCOUNT_STATUS_CHANGED", "PERMISSION_CHANGED"}) {
+                assertThrows(SQLException.class, () -> insertEvent(connection, rejected),
+                        "V20 之后、V23 之前 " + rejected + " 本应仍被拒；若通过说明断言失去检测力");
+            }
+
+            // 执行 V23 里的 ALTER（42 个取值）
+            try (Statement statement = connection.createStatement()) {
+                statement.execute(extractAlterStatement(H2_V23_MIGRATION));
+            }
+
+            // 迁移后：全部取值（当前 42 个）都可写
             for (final AuditEventType type : AuditEventType.values()) {
                 insertEvent(connection, type.name());
             }
