@@ -29,6 +29,53 @@
     />
 
     <template v-else>
+      <!-- 全局限流（服务级合计，热更新） -->
+      <ConfigSectionCard
+        :title="t('ratelimitGlobal.globalTitle')"
+        :description="t('ratelimitGlobal.globalDesc')"
+        :error="globalError"
+      >
+        <template #actions>
+          <el-tag size="small" type="warning" effect="plain">
+            {{ t('ratelimitGlobal.globalScopeTag', { scope: globalSnapshot?.global.scope ?? '-' }) }}
+          </el-tag>
+        </template>
+
+        <template v-if="globalSnapshot">
+          <div class="config-switch-item">
+            <span class="config-switch-label">{{ t('ratelimitGlobal.enableLabel') }}</span>
+            <SettingsSwitch
+              :model-value="globalSnapshot.global.enabled"
+              :disabled="!canWrite"
+              :immediate-hint="t('ratelimitGlobal.immediateHint')"
+              :submit="submitGlobalEnabled"
+              @update:model-value="globalSnapshot.global.enabled = $event"
+            />
+          </div>
+
+          <div class="global-limit-numbers">
+            <span class="config-switch-label">{{ t('ratelimitGlobal.globalCapacityLabel') }}</span>
+            <el-input-number
+              :model-value="globalSnapshot.global.capacity"
+              :min="1"
+              :step="100"
+              :disabled="!canWrite"
+              @change="(value: number | undefined) => submitGlobalNumber('capacity', value)"
+            />
+            <span class="config-switch-label">{{ t('ratelimitGlobal.globalRateLabel') }}</span>
+            <el-input-number
+              :model-value="globalSnapshot.global.rate"
+              :min="1"
+              :step="10"
+              :disabled="!canWrite"
+              @change="(value: number | undefined) => submitGlobalNumber('rate', value)"
+            />
+          </div>
+
+          <p class="mode-hint">{{ t('ratelimitGlobal.globalHint') }}</p>
+        </template>
+      </ConfigSectionCard>
+
       <!-- L1：API Key 级每分钟限流（开关即时生效） -->
       <ConfigSectionCard
         :title="t('ratelimitGlobal.apiKeyTitle')"
@@ -160,6 +207,12 @@ import {
   type RatelimitConfigPayload,
 } from '@/api/ratelimitConfig'
 
+import {
+  getGlobalRateLimit,
+  updateGlobalRateLimit,
+  type GlobalRateLimitSnapshot,
+} from '@/api/globalRateLimitConfig'
+
 const { t } = useI18n()
 const { hasPermission } = usePermission()
 
@@ -168,6 +221,10 @@ const canWrite = computed(() => hasPermission('config:ratelimit:write'))
 
 const loading = ref(false)
 const config = ref<RatelimitConfig | null>(null)
+
+/** 全局限流（服务级合计）快照，与 L1/L2 分属不同后端接口 */
+const globalSnapshot = ref<GlobalRateLimitSnapshot | null>(null)
+const globalError = ref('')
 
 /** 即时开关提交失败的分区级错误（草稿错误由 useConfigDraft 写在 errors 上） */
 const switchErrors = reactive<{ apiKey: string; endUser: string }>({ apiKey: '', endUser: '' })
@@ -245,6 +302,27 @@ const submitSwitch = async (
     switchErrors[field] = message
     throw new Error(message)
   }
+}
+
+const submitGlobalPatch = async (patch: Record<string, unknown>): Promise<void> => {
+  globalError.value = ''
+  try {
+    const updated = await updateGlobalRateLimit(patch)
+    if (updated) globalSnapshot.value = updated
+  } catch (error) {
+    globalError.value = t('ratelimitGlobal.globalSaveFailed')
+    throw error
+  }
+}
+
+const submitGlobalEnabled = (next: boolean): Promise<void> => submitGlobalPatch({ enabled: next })
+
+const submitGlobalNumber = async (
+  field: 'capacity' | 'rate',
+  value: number | undefined
+): Promise<void> => {
+  if (value === undefined || value === null) return
+  await submitGlobalPatch({ [field]: value })
 }
 
 const submitApiKeyEnabled = (next: boolean): Promise<void> =>
@@ -342,7 +420,12 @@ const loadConfig = async (): Promise<void> => {
   switchErrors.apiKey = ''
   switchErrors.endUser = ''
   try {
-    const snapshot = await getRatelimitConfig()
+    const [snapshot, global] = await Promise.all([
+      getRatelimitConfig(),
+      getGlobalRateLimit().catch(() => null),
+    ])
+    globalSnapshot.value = global
+    globalError.value = ''
     if (snapshot) {
       applySnapshot(snapshot)
     } else {
@@ -382,6 +465,14 @@ onMounted(loadConfig)
 </script>
 
 <style scoped>
+.global-limit-numbers {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+
 .restart-hint {
   display: flex;
   align-items: center;
