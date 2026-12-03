@@ -48,7 +48,8 @@ public class TokenUsageEntity {
     private String traceId;
 
     /**
-     * 服务类型 (chat, embedding, rerank, tts, stt, imgGen 等)
+     * 服务类型，取 {@code ServiceType.name()}（chat, embedding, rerank, tts, stt, imgGen, imgEdit），
+     * 与 call_history.serviceType 同口径（#1369 修复前硬编码 "CHAT"，历史行仍为 "CHAT"，需按此分界统计）
      */
     @Column(name = "service_type", nullable = false, length = 50)
     private String serviceType;

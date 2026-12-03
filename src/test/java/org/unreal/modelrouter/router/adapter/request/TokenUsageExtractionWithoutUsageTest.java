@@ -55,12 +55,12 @@ class TokenUsageExtractionWithoutUsageTest {
         final String responseBody = "{\"model\":\"gpt-4\",\"choices\":[{\"message\":{\"role\":\"assistant\","
                 + "\"content\":\"我是一个模型路由网关。要点如下：第一，支持多协议；第二，支持配额；第三，支持审计。\"}}]}";
 
-        extractor.extractAndRecordTokenUsage(responseBody, requestBody, ADAPTER, INSTANCE, API_KEY_ID, null);
+        extractor.extractAndRecordTokenUsage(responseBody, requestBody, "chat", ADAPTER, INSTANCE, API_KEY_ID, null);
 
         final ArgumentCaptor<Long> promptCaptor = ArgumentCaptor.forClass(Long.class);
         final ArgumentCaptor<Long> completionCaptor = ArgumentCaptor.forClass(Long.class);
         final ArgumentCaptor<Long> totalCaptor = ArgumentCaptor.forClass(Long.class);
-        verify(recorder).recordTokenUsageNoAuth(eq("CHAT"), eq("gpt-4"), eq(ADAPTER), eq(INSTANCE),
+        verify(recorder).recordTokenUsageNoAuth(eq("chat"), eq("gpt-4"), eq(ADAPTER), eq(INSTANCE),
                 isNull(), eq(API_KEY_ID), promptCaptor.capture(), completionCaptor.capture(), totalCaptor.capture(),
                 any(), isNull(), eq(true), isNull(), isNull(), isNull());
 
@@ -82,12 +82,12 @@ class TokenUsageExtractionWithoutUsageTest {
         final String responseBody = "{\"model\":\"gpt-4\",\"usage\":{\"prompt_tokens\":11,"
                 + "\"completion_tokens\":7,\"total_tokens\":18},\"choices\":[{\"message\":{\"content\":\"ok\"}}]}";
 
-        extractor.extractAndRecordTokenUsage(responseBody, "{\"messages\":[]}", ADAPTER, INSTANCE, API_KEY_ID, null);
+        extractor.extractAndRecordTokenUsage(responseBody, "{\"messages\":[]}", "chat", ADAPTER, INSTANCE, API_KEY_ID, null);
 
         final ArgumentCaptor<Long> promptCaptor = ArgumentCaptor.forClass(Long.class);
         final ArgumentCaptor<Long> completionCaptor = ArgumentCaptor.forClass(Long.class);
         final ArgumentCaptor<Long> totalCaptor = ArgumentCaptor.forClass(Long.class);
-        verify(recorder).recordTokenUsageNoAuth(eq("CHAT"), eq("gpt-4"), eq(ADAPTER), eq(INSTANCE),
+        verify(recorder).recordTokenUsageNoAuth(eq("chat"), eq("gpt-4"), eq(ADAPTER), eq(INSTANCE),
                 isNull(), eq(API_KEY_ID), promptCaptor.capture(), completionCaptor.capture(), totalCaptor.capture(),
                 any(), isNull(), eq(true), isNull(), isNull(), isNull());
 
@@ -102,12 +102,12 @@ class TokenUsageExtractionWithoutUsageTest {
         final String responseBody = "{\"model\":\"claude-3\",\"usage\":{\"input_tokens\":13,"
                 + "\"output_tokens\":52},\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}";
 
-        extractor.extractAndRecordTokenUsage(responseBody, "{\"messages\":[]}", "claude", INSTANCE, API_KEY_ID, null);
+        extractor.extractAndRecordTokenUsage(responseBody, "{\"messages\":[]}", "chat", "claude", INSTANCE, API_KEY_ID, null);
 
         final ArgumentCaptor<Long> promptCaptor = ArgumentCaptor.forClass(Long.class);
         final ArgumentCaptor<Long> completionCaptor = ArgumentCaptor.forClass(Long.class);
         final ArgumentCaptor<Long> totalCaptor = ArgumentCaptor.forClass(Long.class);
-        verify(recorder).recordTokenUsageNoAuth(eq("CHAT"), eq("claude-3"), eq("claude"), eq(INSTANCE),
+        verify(recorder).recordTokenUsageNoAuth(eq("chat"), eq("claude-3"), eq("claude"), eq(INSTANCE),
                 isNull(), eq(API_KEY_ID), promptCaptor.capture(), completionCaptor.capture(), totalCaptor.capture(),
                 any(), isNull(), eq(true), isNull(), isNull(), isNull());
 
@@ -122,12 +122,12 @@ class TokenUsageExtractionWithoutUsageTest {
         final String responseBody = "{\"model\":\"gemini-2.0\",\"usageMetadata\":{\"promptTokenCount\":7,"
                 + "\"candidatesTokenCount\":3,\"totalTokenCount\":10}}";
 
-        extractor.extractAndRecordTokenUsage(responseBody, "{\"contents\":[]}", "gemini", INSTANCE, API_KEY_ID, null);
+        extractor.extractAndRecordTokenUsage(responseBody, "{\"contents\":[]}", "chat", "gemini", INSTANCE, API_KEY_ID, null);
 
         final ArgumentCaptor<Long> promptCaptor = ArgumentCaptor.forClass(Long.class);
         final ArgumentCaptor<Long> completionCaptor = ArgumentCaptor.forClass(Long.class);
         final ArgumentCaptor<Long> totalCaptor = ArgumentCaptor.forClass(Long.class);
-        verify(recorder).recordTokenUsageNoAuth(eq("CHAT"), eq("gemini-2.0"), eq("gemini"), eq(INSTANCE),
+        verify(recorder).recordTokenUsageNoAuth(eq("chat"), eq("gemini-2.0"), eq("gemini"), eq(INSTANCE),
                 isNull(), eq(API_KEY_ID), promptCaptor.capture(), completionCaptor.capture(), totalCaptor.capture(),
                 any(), isNull(), eq(true), isNull(), isNull(), isNull());
 
@@ -139,7 +139,7 @@ class TokenUsageExtractionWithoutUsageTest {
     @Test
     @DisplayName("既无 usage 也无任何文本时不写 0 token 记录")
     void recordsNothingWhenNothingToEstimate() {
-        extractor.extractAndRecordTokenUsage("{}", null, ADAPTER, INSTANCE, API_KEY_ID, null);
+        extractor.extractAndRecordTokenUsage("{}", null, "chat", ADAPTER, INSTANCE, API_KEY_ID, null);
 
         verify(recorder, never()).recordTokenUsageNoAuth(any(), any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any());
