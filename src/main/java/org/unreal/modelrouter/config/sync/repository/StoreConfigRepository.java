@@ -9,6 +9,8 @@ import org.unreal.modelrouter.persistence.store.StoreManager;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.UnaryOperator;
 
 /**
  * 服务配置仓库（基于 StoreManager）
@@ -26,6 +28,15 @@ public class StoreConfigRepository {
     private static final String CONFIG_KEY = "model-router-config";
 
     private final StoreManager storeManager;
+
+    /**
+     * issue #1373: 按 configKey 的细粒度锁池。
+     *
+     * <p>「读当前配置 → 改 → saveConfig」三步若不整体互斥，并发调用会以最后写入者的快照
+     * 覆盖先完成者的修改（丢失更新）。锁按 configKey 池化：同一 key 的读-改-写互相串行，
+     * 不同 key 互不阻塞，不用全局 {@code synchronized} 拖慢无关配置键的吞吐。</p>
+     */
+    private final ConcurrentHashMap<String, Object> configLocks = new ConcurrentHashMap<>();
 
     public StoreConfigRepository(final StoreManager storeManager) {
         this.storeManager = storeManager;
@@ -89,17 +100,17 @@ public class StoreConfigRepository {
         logger.info("保存服务配置：serviceType={}", serviceType);
 
         try {
-            Map<String, Object> currentConfig = getCurrentConfig();
-            @SuppressWarnings("unchecked")
-            Map<String, Object> services = (Map<String, Object>) currentConfig.get("services");
+            mutateCurrentConfig(currentConfig -> {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> services = (Map<String, Object>) currentConfig.get("services");
 
-            // 保存配置
-            services.put(serviceType, config.toMap());
+                // 保存配置
+                services.put(serviceType, config.toMap());
 
-            // 添加版本元数据
-            addMetadata(currentConfig, "save", "保存服务配置：" + serviceType, serviceType);
-
-            storeManager.saveConfig(CONFIG_KEY, currentConfig);
+                // 添加版本元数据
+                addMetadata(currentConfig, "save", "保存服务配置：" + serviceType, serviceType);
+                return currentConfig;
+            });
             logger.info("服务配置保存成功：serviceType={}", serviceType);
 
         } catch (Exception e) {
@@ -117,22 +128,24 @@ public class StoreConfigRepository {
         logger.info("删除服务配置：serviceType={}", serviceType);
 
         try {
-            Map<String, Object> currentConfig = getCurrentConfig();
-            @SuppressWarnings("unchecked")
-            Map<String, Object> services = (Map<String, Object>) currentConfig.get("services");
+            final boolean deleted = mutateCurrentConfig(currentConfig -> {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> services = (Map<String, Object>) currentConfig.get("services");
 
-            if (!services.containsKey(serviceType)) {
-                logger.warn("删除不存在的服配置：serviceType={}", serviceType);
-                return;
+                if (!services.containsKey(serviceType)) {
+                    logger.warn("删除不存在的服配置：serviceType={}", serviceType);
+                    return null;
+                }
+
+                services.remove(serviceType);
+
+                // 添加版本元数据
+                addMetadata(currentConfig, "delete", "删除服务配置：" + serviceType, serviceType);
+                return currentConfig;
+            });
+            if (deleted) {
+                logger.info("服务配置删除成功：serviceType={}", serviceType);
             }
-
-            services.remove(serviceType);
-
-            // 添加版本元数据
-            addMetadata(currentConfig, "delete", "删除服务配置：" + serviceType, serviceType);
-
-            storeManager.saveConfig(CONFIG_KEY, currentConfig);
-            logger.info("服务配置删除成功：serviceType={}", serviceType);
 
         } catch (Exception e) {
             logger.error("删除服务配置失败：serviceType={}, error={}", serviceType, e.getMessage(), e);
@@ -206,15 +219,15 @@ public class StoreConfigRepository {
     public void saveRateLimitRaw(final String serviceType, final Map<String, Object> rateLimitMap) {
         logger.info("保存服务限流配置：serviceType={}", serviceType);
         try {
-            Map<String, Object> currentConfig = getCurrentConfig();
-            Map<String, Object> services = (Map<String, Object>) currentConfig.get("services");
-            Map<String, Object> svc = (Map<String, Object>) services.computeIfAbsent(
-                    serviceType, k -> new HashMap<String, Object>());
-            svc.put("rateLimit", rateLimitMap);
+            mutateCurrentConfig(currentConfig -> {
+                Map<String, Object> services = (Map<String, Object>) currentConfig.get("services");
+                Map<String, Object> svc = (Map<String, Object>) services.computeIfAbsent(
+                        serviceType, k -> new HashMap<String, Object>());
+                svc.put("rateLimit", rateLimitMap);
 
-            addMetadata(currentConfig, "save", "保存服务限流配置：" + serviceType, serviceType);
-
-            storeManager.saveConfig(CONFIG_KEY, currentConfig);
+                addMetadata(currentConfig, "save", "保存服务限流配置：" + serviceType, serviceType);
+                return currentConfig;
+            });
             logger.info("服务限流配置保存成功：serviceType={}", serviceType);
         } catch (Exception e) {
             logger.error("保存服务限流配置失败：serviceType={}, error={}", serviceType, e.getMessage(), e);
@@ -223,6 +236,36 @@ public class StoreConfigRepository {
     }
 
     // ==================== 辅助方法 ====================
+
+    /**
+     * issue #1373: 取某 configKey 的细粒度锁对象（同 key 恒返回同一对象，不同 key 互不阻塞）。
+     *
+     * <p>锁外的写者（不经 {@link #mutateCurrentConfig(UnaryOperator)} 的直接写入）仍会与锁内的
+     * 写者交错 —— 所有「读-改-写」路径都必须经 {@link #mutateCurrentConfig(UnaryOperator)} 或
+     * 显式持有本锁。</p>
+     */
+    public Object configLock(final String configKey) {
+        return configLocks.computeIfAbsent(configKey, key -> new Object());
+    }
+
+    /**
+     * issue #1373: 原子「读-改-写」入口：读当前配置 → mutator 修改 → 整体落库，三步在
+     * {@link #configLock(String)} 锁内完成，并发调用不再互相覆盖丢更新。
+     *
+     * @param mutator 修改函数：入参为当前配置 Map（保证含 {@code services} 键），返回要落库的
+     *                完整配置；返回 {@code null} 表示放弃本次写入（如「删除不存在的服务」不落库）
+     * @return 是否落库（{@code mutator} 返回 {@code null} 时为 {@code false}）
+     */
+    public boolean mutateCurrentConfig(final UnaryOperator<Map<String, Object>> mutator) {
+        synchronized (configLock(CONFIG_KEY)) {
+            Map<String, Object> updated = mutator.apply(getCurrentConfig());
+            if (updated == null) {
+                return false;
+            }
+            storeManager.saveConfig(CONFIG_KEY, updated);
+            return true;
+        }
+    }
 
     /**
      * 获取当前配置

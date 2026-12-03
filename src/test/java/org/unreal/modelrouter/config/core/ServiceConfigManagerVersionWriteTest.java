@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -85,13 +86,20 @@ class ServiceConfigManagerVersionWriteTest {
         final Map<String, Object> fullConfig = new HashMap<>();
         fullConfig.put("services", services);
         when(configRepository.getConfigAsMap()).thenReturn(fullConfig);
+        // issue #1373: 读-改-写改经 mutateCurrentConfig（假仓库执行传入的 mutator）
+        doAnswer(inv -> {
+            @SuppressWarnings("unchecked")
+            final java.util.function.UnaryOperator<Map<String, Object>> mutator = inv.getArgument(0);
+            mutator.apply(fullConfig);
+            return true;
+        }).when(configRepository).mutateCurrentConfig(any());
 
         manager.saveServiceConfigRaw(SERVICE_TYPE, serviceConfig -> {
             serviceConfig.put("rateLimit", rateLimitMap);
             return serviceConfig;
         });
 
-        verify(configRepository).saveConfigMap(fullConfig);
+        verify(configRepository).mutateCurrentConfig(any());
         @SuppressWarnings({"unchecked", "rawtypes"})
         final ArgumentCaptor<Map<String, Object>> versionCaptor =
                 (ArgumentCaptor<Map<String, Object>>) (ArgumentCaptor<?>) ArgumentCaptor.forClass(Map.class);

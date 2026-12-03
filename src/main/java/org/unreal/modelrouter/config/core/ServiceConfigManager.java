@@ -328,23 +328,23 @@ public class ServiceConfigManager {
      */
     @Transactional
     public void saveServiceConfigRaw(final String serviceType, final UnaryOperator<Map<String, Object>> updater) {
-        Map<String, Object> currentConfig = configRepository.getConfigAsMap();
-        if (currentConfig == null) {
-            currentConfig = new HashMap<>();
-        }
-        @SuppressWarnings("unchecked")
-        Map<String, Object> services = currentConfig.get("services") instanceof Map
-                ? (Map<String, Object>) currentConfig.get("services")
-                : new HashMap<>();
-        Map<String, Object> serviceMap = new HashMap<>();
-        if (services.get(serviceType) instanceof Map<?, ?> existingMap) {
-            for (Map.Entry<?, ?> entry : existingMap.entrySet()) {
-                serviceMap.put(String.valueOf(entry.getKey()), entry.getValue());
+        // issue #1373: 读-改-写整体在 StoreConfigRepository 的 per-key 锁内完成，
+        // 与 save/delete/saveRateLimitRaw 共用同一把锁，互相不再丢更新
+        configRepository.mutateCurrentConfig(currentConfig -> {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> services = currentConfig.get("services") instanceof Map
+                    ? (Map<String, Object>) currentConfig.get("services")
+                    : new HashMap<>();
+            Map<String, Object> serviceMap = new HashMap<>();
+            if (services.get(serviceType) instanceof Map<?, ?> existingMap) {
+                for (Map.Entry<?, ?> entry : existingMap.entrySet()) {
+                    serviceMap.put(String.valueOf(entry.getKey()), entry.getValue());
+                }
             }
-        }
-        services.put(serviceType, updater.apply(serviceMap));
-        currentConfig.put("services", services);
-        configRepository.saveConfigMap(currentConfig);
+            services.put(serviceType, updater.apply(serviceMap));
+            currentConfig.put("services", services);
+            return currentConfig;
+        });
         // issue #1365: 写后分配配置版本并广播 + 刷新本机运行时
         saveVersionAndRefresh("更新服务配置: " + serviceType);
     }
