@@ -169,21 +169,29 @@ class SemanticCacheServiceTest {
     }
 
     @Test
-    void entriesWrittenBeforeUpgradeRemainReusable() {
+    void entriesWrittenBeforeUpgradeAreNotReused() {
         final InMemorySemanticCacheStore store = new InMemorySemanticCacheStore(properties);
         final SemanticCacheService upgradeService = new SemanticCacheService(properties, registry, store);
         final String normalized = SemanticCacheService.normalize(JSON_BASE);
-        // paramsSignature = 0：模拟本 issue 之前写入的老条目
-        store.put("qwen3", new SemanticCacheEntry(SemanticCacheService.simHash(normalized),
+        // paramsSignature = 0：模拟 issue #1350 之前写入的老条目（响应形态未记录）
+        store.put("legacy-scope", new SemanticCacheEntry(SemanticCacheService.simHash(normalized),
                 SemanticCacheService.tokenCount(normalized), "legacy-answer",
                 System.currentTimeMillis() + Duration.ofMinutes(5).toMillis()));
+        // 同指纹、同 token 数、带签名的正常条目：唯一差别就是签名门
+        store.put("fresh-scope", new SemanticCacheEntry(SemanticCacheService.simHash(normalized),
+                SemanticCacheService.tokenCount(normalized), "fresh-answer",
+                System.currentTimeMillis() + Duration.ofMinutes(5).toMillis(),
+                service.paramsSignature(JSON_BASE)));
 
-        assertThat(upgradeService.find("qwen3", JSON_BASE)).contains("legacy-answer");
+        // issue #1372: 旧条目缺签名，无法判定流式/非流式响应形态 —— 不返回，等 TTL 自然淘汰
+        assertThat(upgradeService.find("legacy-scope", JSON_BASE)).isEmpty();
+        // 正常条目（签名相等）仍按相似度命中
+        assertThat(upgradeService.find("fresh-scope", JSON_BASE)).contains("fresh-answer");
     }
 
     @Test
     void plainTextRequestsAreUnaffectedByParamSignature() {
-        // 非 JSON 请求体：签名恒为 0，仍由 SimHash 判定（既有行为不回归）
+        // 非 JSON 请求体：签名恒为 0，双方都无签名时仍由 SimHash 判定（#1350 语义不回归）
         assertThat(service.paramsSignature("请介绍一下这个产品的功能特性")).isZero();
         service.put("qwen3", "What is the deployment guide?", "answer");
 
