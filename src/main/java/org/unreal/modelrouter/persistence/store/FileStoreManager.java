@@ -168,8 +168,9 @@ public class FileStoreManager extends BaseStoreManager {
      */
     @Override
     public void saveConfigVersion(final String key, final Map<String, Object> config, final int version) {
-        // 只有当配置不为空时才保存版本文件
-        if (config != null && !config.isEmpty()) {
+        // issue #1376: 空 Map 是合法状态（显式清空），序列化为 {} 后照常保存版本文件；
+        // 只有 null 才视为「无配置」跳过
+        if (config != null) {
             try {
                 String sanitizedKey = PathSanitizer.sanitizeFileName(key);
                 File versionFile = new File(storagePath, sanitizedKey + "@" + version + ".json");
