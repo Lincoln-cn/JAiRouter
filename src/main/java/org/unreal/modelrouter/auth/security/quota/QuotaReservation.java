@@ -19,6 +19,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *
  * <p>所有静态入口对 {@code reservation == null} 均安全：账本未启用 / 未预扣的请求直接返回。</p>
  *
+ * <p><b>结算口径（issue #1387，流式与非流式统一于此）</b>：按「已交付给客户端的实际产出」结算 ——
+ * 有产出（流式取消/中断前已流出内容）走 {@link #settlePartial} 按实际结算；产出为 0 的调用走
+ * {@link #settleFailure} 整笔撤销（请求不计、token 全退，空请求不占额度）。非流式在取消 / 失败时的
+ * 已交付产出恒为 0（响应尚未开始写回），因此整笔回滚与流式走的是同一条规则，不需要改成
+ * {@code settlePartial}。流式取消时可能已有内容流出客户端、非流式取消时拿不到任何用量信息，
+ * 这个不对称由信息可得性决定，有意为之（用测试钉住：非流式取消回滚且不记 token，
+ * 流式取消按已流出部分结算）。</p>
+ *
  * @author JAiRouter Team
  * @since 3.1.0
  */

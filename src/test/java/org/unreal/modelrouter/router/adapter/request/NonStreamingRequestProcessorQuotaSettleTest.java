@@ -294,6 +294,74 @@ class NonStreamingRequestProcessorQuotaSettleTest {
         assertTrue(QuotaReservation.from(httpRequest).isSettled());
     }
 
+    // ==================== issue #1387：取消与 4xx/5xx 的记账口径 ====================
+
+    @Test
+    @DisplayName("#1387 非流式取消：整笔回滚且不记 token（已交付产出恒为 0，与流式取消的按实际结算有意不对称）")
+    void nonStreamingCancelled_shouldRollbackWithoutTokenUsage() {
+        final ServerHttpRequest httpRequest = requestWithReservation();
+        // 响应永不返回：取消发生在任何内容交付之前，已交付产出恒为 0
+        final WebClient client = WebClient.builder()
+            .exchangeFunction(ignored -> Mono.never())
+            .build();
+
+        StepVerifier.create(invoke(client, httpRequest))
+            .thenCancel()
+            .verify();
+
+        final QuotaReservation reservation = QuotaReservation.from(httpRequest);
+        assertTrue(reservation.isSettled(), "取消时必须立刻结算，不留悬挂预留");
+        assertTrue(reservation.isFailed(), "#1387：产出为 0 的调用整笔撤销");
+        assertEquals(0L, requestCount(QuotaWindow.MINUTE), "整笔撤销不计请求数");
+        assertEquals(0L, tokenCount(QuotaWindow.MINUTE), "整笔撤销 token 全退");
+        org.mockito.Mockito.verifyNoInteractions(tokenUsageService);
+    }
+
+    @Test
+    @DisplayName("#1387 非流式 4xx：错误体不是模型产出，零 token 记账且整笔回滚")
+    void downstream4xx_shouldRecordNoTokenUsage() {
+        final ServerHttpRequest httpRequest = requestWithReservation();
+        final WebClient client = clientOf(jsonResponse(HttpStatus.BAD_REQUEST,
+            "{\"error\":{\"message\":\"bad request\",\"code\":\"invalid_request\"}}"));
+
+        StepVerifier.create(invoke(client, httpRequest))
+            .expectErrorMatches(error ->
+                error instanceof org.unreal.modelrouter.common.exception.DownstreamServiceException downstream
+                    && downstream.getStatusCode() == HttpStatus.BAD_REQUEST)
+            .verify();
+
+        org.mockito.Mockito.verifyNoInteractions(tokenUsageService);
+        // 4xx 不可重试，BaseAdapter 在最终放弃路径整笔回滚（此处按同一入口结算以验证结果）
+        BaseAdapter.settleOnFinalGiveUp(QuotaReservation.from(httpRequest), false);
+        final QuotaReservation reservation = QuotaReservation.from(httpRequest);
+        assertTrue(reservation.isSettled());
+        assertTrue(reservation.isFailed(), "#1387：错误响应体是 0 产出，整笔撤销");
+        assertEquals(0L, requestCount(QuotaWindow.MINUTE));
+        assertEquals(0L, tokenCount(QuotaWindow.MINUTE));
+    }
+
+    @Test
+    @DisplayName("#1387 非流式 5xx：错误体不是模型产出，零 token 记账且整笔回滚")
+    void downstream5xx_shouldRecordNoTokenUsage() {
+        final ServerHttpRequest httpRequest = requestWithReservation();
+        final WebClient client = clientOf(jsonResponse(HttpStatus.INTERNAL_SERVER_ERROR,
+            "{\"error\":{\"message\":\"internal\"}}"));
+
+        StepVerifier.create(invoke(client, httpRequest))
+            .expectErrorMatches(error ->
+                error instanceof org.unreal.modelrouter.common.exception.DownstreamServiceException downstream
+                    && downstream.getStatusCode() == HttpStatus.INTERNAL_SERVER_ERROR)
+            .verify();
+
+        org.mockito.Mockito.verifyNoInteractions(tokenUsageService);
+        BaseAdapter.settleOnFinalGiveUp(QuotaReservation.from(httpRequest), false);
+        final QuotaReservation reservation = QuotaReservation.from(httpRequest);
+        assertTrue(reservation.isSettled());
+        assertTrue(reservation.isFailed(), "#1387：错误响应体是 0 产出，整笔撤销");
+        assertEquals(0L, requestCount(QuotaWindow.MINUTE));
+        assertEquals(0L, tokenCount(QuotaWindow.MINUTE));
+    }
+
     // ==================== 辅助方法 ====================
 
     /**
