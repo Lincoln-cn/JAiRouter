@@ -264,6 +264,9 @@ public class ModelServiceRegistry {
             applyPersistedRateLimits(mergedConfig);
             // #1368：全局限流段不在 services 子树下，需单独应用；否则 Web 改上限后必须重启才生效
             applyPersistedGlobalRateLimit(mergedConfig);
+            // #1362：熔断阈值/超时/成功阈值同理 —— 否则 Web 改熔断配置后已存在的熔断器仍按旧阈值判定。
+            // 三个值都没变时 applyConfig 直接返回，不会无谓重建把失败计数清零。
+            circuitBreakerManager.applyConfig(originalProperties.getCircuitBreaker());
 
             LOGGER.info("运行时配置刷新完成，当前包含 {} 个服务", newCache.size());
         } catch (Exception e) {
@@ -1220,6 +1223,19 @@ public class ModelServiceRegistry {
             configConverterHelper.updateRateLimitConfig(
                     globalRateLimit, (Map<String, Object>) mergedConfig.get("rateLimit"));
             originalProperties.setRateLimit(globalRateLimit);
+        }
+
+        // #1362：熔断配置同样要回写 —— 只回写 services 时，CircuitBreakerManager.applyConfig
+        // 永远只能看到启动时的 yml 值，Web 上改「熔断阈值/超时/成功阈值」后即使重建熔断器也拿不到新参数。
+        // 以现有对象为基底做增量覆盖，持久化配置只给部分字段时不把 yml 的其它值冲成默认值。
+        if (mergedConfig.get("circuitBreaker") instanceof Map) {
+            final ModelRouterProperties.CircuitBreakerConfig circuitBreaker =
+                    originalProperties.getCircuitBreaker() != null
+                            ? originalProperties.getCircuitBreaker()
+                            : new ModelRouterProperties.CircuitBreakerConfig();
+            configConverterHelper.updateCircuitBreakerConfig(
+                    circuitBreaker, (Map<String, Object>) mergedConfig.get("circuitBreaker"));
+            originalProperties.setCircuitBreaker(circuitBreaker);
         }
 
         if (!mergedConfig.containsKey("services")) {

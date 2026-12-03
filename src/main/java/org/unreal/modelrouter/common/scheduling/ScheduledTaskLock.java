@@ -4,10 +4,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.common.util.InstanceIdentity;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -19,9 +21,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *
  * <h2>设计取舍</h2>
  * <ul>
- *   <li><b>不释放锁，只靠 TTL 过期。</b>任务按固定周期触发，持锁到租约到期最多让下一个周期被跳过，
- *       这是无害的；而「执行完主动删锁」需要 compare-and-delete 才能避免误删他人的锁，
- *       复杂度不值得。调用方只需传入触发周期，租约由本组件按周期推导（见 {@code leaseOf}）。</li>
+ *   <li><b>默认不主动释放锁，靠 TTL 过期；确实需要提前放锁时用 {@link #release}。</b>
+ *       任务按固定周期触发，持锁到租约到期最多让下一个周期被跳过，这是无害的。
+ *       而「执行完主动删锁」必须用 compare-and-delete，否则会误删其他副本刚取到的锁——
+ *       {@link #release} 即按此实现（只删 value 仍是本副本标识的锁），因此可以放心在
+ *       {@code finally} 里调用。调用方只需传入触发周期，租约由本组件按周期推导（见 {@code leaseOf}）。</li>
  *   <li><b>Redis 不可用时 fail-open（返回可执行）。</b>这些任务多为清理与巡检，若因 Redis 不可用
  *       而长期不执行，后果（数据无限增长、无人巡检）比重复执行更严重；且这正是当前单实例下的行为。
  *       降级时会告警，便于运维发现。</li>
@@ -101,6 +105,58 @@ public class ScheduledTaskLock {
     private static Duration leaseOf(final Duration period) {
         Duration lease = period.multipliedBy(9).dividedBy(10);
         return lease.compareTo(Duration.ofSeconds(1)) < 0 ? Duration.ofSeconds(1) : lease;
+    }
+
+    /**
+     * 释放锁用的 compare-and-delete 脚本：只有锁仍归本副本（value 是本副本标识）才删除。
+     *
+     * <p>不能用无条件 {@code DEL}：租约可能在任务执行期间到期，此时别的副本已取到锁，
+     * 无条件删除会把别人的锁误删掉。</p>
+     */
+    private static final String RELEASE_SCRIPT = String.join("\n",
+            "if redis.call('GET', KEYS[1]) == ARGV[1] then",
+            "    return redis.call('DEL', KEYS[1])",
+            "else",
+            "    return 0",
+            "end");
+
+    private static final RedisScript<Long> RELEASE = RedisScript.of(RELEASE_SCRIPT, Long.class);
+
+    /**
+     * 释放本副本持有的排他锁（compare-and-delete）。
+     *
+     * <p>供任务在 {@code finally} 里调用，让同一个触发周期内其他副本可以立即接管，
+     * 而不必等租约到期。<b>只在真正取到锁时才需要调用</b>；锁已不在本副本名下（租约过期后
+     * 被他人取走）时本方法是无害的空操作。</p>
+     *
+     * <p>Redis 不可用或释放异常时 fail-open：锁会在租约到期后自动过期，不影响正确性，
+     * 只告警一次。</p>
+     *
+     * @param taskName 任务名（与 {@link #tryAcquire} 用同一个名字）
+     */
+    public void release(final String taskName) {
+        if (!enabled) {
+            return;
+        }
+        ReactiveStringRedisTemplate redis = redisProvider.getIfAvailable();
+        if (redis == null) {
+            return;
+        }
+        try {
+            Long deleted = redis.execute(RELEASE,
+                            List.of(KEY_PREFIX + taskName), List.of(InstanceIdentity.id()))
+                    .next()
+                    .blockOptional(ACQUIRE_TIMEOUT)
+                    .orElse(null);
+            if (!Long.valueOf(1L).equals(deleted)) {
+                log.debug("定时任务 {} 的锁已不在本副本名下，无需释放", taskName);
+            }
+        } catch (RuntimeException e) {
+            // fail-open：锁会在租约到期后自动过期，释放失败不影响正确性
+            // （Reactive Redis 的失败全部是运行时异常，捕获 RuntimeException 即可，
+            //  不用 catch(Exception) —— 那会触发 BareCatchCeilingTest 的裸捕获守卫）
+            warnDegradedOnce("释放锁异常（" + e.getClass().getSimpleName() + "）");
+        }
     }
 
     private void warnDegradedOnce(final String reason) {

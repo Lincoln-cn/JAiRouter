@@ -2,6 +2,8 @@ package org.unreal.modelrouter.router.circuitbreaker;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.unreal.modelrouter.common.scheduling.ScheduledTaskLock;
 import org.unreal.modelrouter.persistence.jpa.repository.CircuitBreakerMetricsRepository;
 import org.unreal.modelrouter.router.model.ModelRouterProperties;
 
@@ -63,7 +65,8 @@ class CircuitBreakerThresholdApplyTest {
         breaker.onFailure();
 
         final AdaptiveThresholdManager adaptive = new AdaptiveThresholdManager(
-                mock(CircuitBreakerMetricsRepository.class), manager);
+                mock(CircuitBreakerMetricsRepository.class), manager,
+                mock(ScheduledTaskLock.class), mock(PlatformTransactionManager.class));
 
         assertTrue(adaptive.updateCircuitBreakerThreshold(INSTANCE, 5), "与全局阈值一致时应视为已满足");
         assertEquals(2, intDetail(manager, "failureCount"), "失败计数不该被清空");
