@@ -21,6 +21,7 @@ import org.unreal.modelrouter.monitor.callhistory.crypto.RecordContentCipher;
 import org.unreal.modelrouter.monitor.callhistory.dto.CallHistoryQueryDTO;
 import org.unreal.modelrouter.monitor.callhistory.dto.CallHistoryRecordDTO;
 import org.unreal.modelrouter.monitor.callhistory.dto.CallHistoryStatisticsDTO;
+import org.unreal.modelrouter.monitor.callhistory.support.SummarySanitizer;
 import org.unreal.modelrouter.persistence.jpa.entity.ApiCallHistoryEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.ApiCallHistoryRepository;
 import org.unreal.modelrouter.persistence.jpa.repository.spec.ApiCallHistorySpecifications;
@@ -620,14 +621,19 @@ public class ApiCallHistoryService {
                 // 否则外部调用方可借「元数据」模式把正文塞进明文摘要列
             }
             case SUMMARY -> {
-                // 摘要模式：适配器层已脱敏，截断后存入摘要列
+                // 摘要模式：遮蔽后截断存入摘要列（issue #1414）。此处注释曾声称「适配器层已脱敏」，
+                // 但只对响应体成立（AdapterMetricsRecorder / StreamingRequestProcessor 的响应体走
+                // SanitizationService）；请求体（StreamingRequestProcessor 自建 DTO 的成功与中断
+                // 两条路径）与外部摄取面 POST /record 投喂的正文从未脱敏 —— 手机号/身份证/邮箱/
+                // 密钥会明文落进摘要列。在写入汇聚点先做正则遮蔽，再截断（截断可能把形态切断，
+                // 反而漏遮），三条写入路径一次覆盖。
                 if (dto.getRequestBody() != null) {
-                    String safeBody = truncateToMaxLength(dto.getRequestBody());
+                    String safeBody = truncateToMaxLength(SummarySanitizer.sanitize(dto.getRequestBody()));
                     requestBodySummary = truncateAndSummarize(safeBody,
                             properties.getRequestBodySummaryMaxLength());
                 }
                 if (dto.getResponseBody() != null) {
-                    String safeBody = truncateToMaxLength(dto.getResponseBody());
+                    String safeBody = truncateToMaxLength(SummarySanitizer.sanitize(dto.getResponseBody()));
                     responseBodySummary = truncateAndSummarize(safeBody,
                             properties.getResponseBodySummaryMaxLength());
                 }
