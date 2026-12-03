@@ -4,6 +4,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -12,13 +13,16 @@ import org.mockito.quality.Strictness;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.server.ResponseStatusException;
+import org.unreal.modelrouter.config.core.ServiceConfigManager;
 import org.unreal.modelrouter.config.core.helper.ServiceTypeResolver;
 import org.unreal.modelrouter.config.sync.repository.StoreConfigRepository;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 import org.unreal.modelrouter.router.ratelimit.RateLimitManager;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -44,6 +48,9 @@ class ServiceRateLimitControllerTest {
 
     @Mock
     private ServiceTypeResolver serviceTypeResolver;
+
+    @Mock
+    private ServiceConfigManager serviceConfigManager;
 
     @InjectMocks
     private ServiceRateLimitController controller;
@@ -115,7 +122,14 @@ class ServiceRateLimitControllerTest {
 
             assertEquals(HttpStatus.OK, result.getStatusCode());
             assertEquals(newConfig, result.getBody());
-            verify(storeConfigRepository).saveRateLimitRaw(eq("chat"), eq(newConfig));
+            // issue #1365: 写路径走 ServiceConfigManager 统一保存（分配版本 + 广播 + 刷新）
+            final ArgumentCaptor<UnaryOperator> updaterCaptor = ArgumentCaptor.forClass(UnaryOperator.class);
+            verify(serviceConfigManager).saveServiceConfigRaw(eq("chat"), updaterCaptor.capture());
+            @SuppressWarnings("unchecked")
+            final Map<String, Object> updatedServiceConfig =
+                    ((UnaryOperator<Map<String, Object>>) updaterCaptor.getValue()).apply(new HashMap<>());
+            assertEquals(newConfig, updatedServiceConfig.get("rateLimit"),
+                    "统一写路径必须把 rateLimit 写进服务配置子树");
             verify(rateLimitManager).setRateLimiter(eq(ModelServiceRegistry.ServiceType.chat), any());
         }
 
@@ -128,7 +142,13 @@ class ServiceRateLimitControllerTest {
             ResponseEntity<Map<String, Object>> result = controller.updateRateLimitConfig("chat", disabledConfig);
 
             assertEquals(HttpStatus.OK, result.getStatusCode());
-            verify(storeConfigRepository).saveRateLimitRaw(eq("chat"), eq(disabledConfig));
+            // issue #1365: 走统一写路径
+            final ArgumentCaptor<UnaryOperator> updaterCaptor = ArgumentCaptor.forClass(UnaryOperator.class);
+            verify(serviceConfigManager).saveServiceConfigRaw(eq("chat"), updaterCaptor.capture());
+            @SuppressWarnings("unchecked")
+            final Map<String, Object> updatedServiceConfig =
+                    ((UnaryOperator<Map<String, Object>>) updaterCaptor.getValue()).apply(new HashMap<>());
+            assertEquals(disabledConfig, updatedServiceConfig.get("rateLimit"));
             verify(rateLimitManager).setRateLimiter(eq(ModelServiceRegistry.ServiceType.chat), argThat(cfg -> !cfg.isEnabled()));
         }
 
@@ -141,7 +161,7 @@ class ServiceRateLimitControllerTest {
                     () -> controller.updateRateLimitConfig("unknown", Map.of("enabled", true)));
 
             assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
-            verify(storeConfigRepository, never()).saveRateLimitRaw(anyString(), any());
+            verify(serviceConfigManager, never()).saveServiceConfigRaw(anyString(), any());
         }
 
         @Test
@@ -153,7 +173,7 @@ class ServiceRateLimitControllerTest {
                     () -> controller.updateRateLimitConfig("chat", Map.of("enabled", true, "capacity", 0L, "rate", 10L)));
 
             assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
-            verify(storeConfigRepository, never()).saveRateLimitRaw(anyString(), any());
+            verify(serviceConfigManager, never()).saveServiceConfigRaw(anyString(), any());
         }
 
         @Test
@@ -165,7 +185,7 @@ class ServiceRateLimitControllerTest {
                     () -> controller.updateRateLimitConfig("chat", Map.of("enabled", true, "capacity", 100L, "rate", 0L)));
 
             assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
-            verify(storeConfigRepository, never()).saveRateLimitRaw(anyString(), any());
+            verify(serviceConfigManager, never()).saveServiceConfigRaw(anyString(), any());
         }
     }
 }

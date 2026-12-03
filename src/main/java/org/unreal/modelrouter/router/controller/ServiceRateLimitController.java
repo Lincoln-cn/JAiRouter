@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import org.unreal.modelrouter.config.core.ServiceConfigManager;
 import org.unreal.modelrouter.config.core.helper.ServiceTypeResolver;
 import org.unreal.modelrouter.config.sync.repository.StoreConfigRepository;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry;
@@ -33,6 +34,8 @@ public class ServiceRateLimitController {
     private final StoreConfigRepository storeConfigRepository;
     private final RateLimitManager rateLimitManager;
     private final ServiceTypeResolver serviceTypeResolver;
+    // issue #1365: 写路径走 ServiceConfigManager 统一保存（分配配置版本 + 广播 + 刷新运行时）
+    private final ServiceConfigManager serviceConfigManager;
 
     /**
      * 获取限流配置(canonical 格式)
@@ -64,7 +67,12 @@ public class ServiceRateLimitController {
             }
         }
 
-        storeConfigRepository.saveRateLimitRaw(serviceType, rateLimitConfig);
+        // issue #1365: 走统一写路径 —— 写主配置 + 分配版本 + 广播 + 刷新本机运行时，
+        // 否则其他副本永远检测不到变化（JpaStoreManager.saveConfig 不新增版本行）
+        serviceConfigManager.saveServiceConfigRaw(serviceType, serviceConfig -> {
+            serviceConfig.put("rateLimit", rateLimitConfig);
+            return serviceConfig;
+        });
 
         RateLimitConfig cfg = RateLimitConfig.fromMap(rateLimitConfig);
         rateLimitManager.setRateLimiter(type, cfg);

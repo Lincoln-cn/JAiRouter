@@ -18,12 +18,15 @@ import org.unreal.modelrouter.config.sync.converter.ServiceConfigConverter;
 import org.unreal.modelrouter.config.sync.merger.ConfigMerger;
 import org.unreal.modelrouter.config.sync.repository.StoreConfigRepository;
 import org.unreal.modelrouter.config.sync.validator.ServiceConfigValidator;
+import org.unreal.modelrouter.config.core.manager.ConfigVersionManager;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 import tools.jackson.core.type.TypeReference;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 /**
@@ -59,6 +62,9 @@ public class ServiceConfigManager {
 
     // issue #1343: 配置变更审计（改动前后值落库）；审计只旁路记录，失败不得影响写入
     private final ConfigChangeAuditService configChangeAuditService;
+
+    // issue #1365: 写路径统一分配配置版本（含集群广播），否则其他副本检测不到变化（轮询按版本号判定）
+    private final ConfigVersionManager configVersionManager;
 
     /** issue #1343: {@code config_change_audit_log.config_type} 的口径值 —— 服务配置。 */
     private static final String AUDIT_CONFIG_TYPE = "SERVICE_CONFIG";
@@ -123,6 +129,9 @@ public class ServiceConfigManager {
         // 6. #776: 刷新运行时缓存（否则本次进程仍按旧配置路由）
         refreshRuntimeConfig(serviceType);
 
+        // issue #1365: 写后分配配置版本并广播，否则其他副本永远检测不到变化
+        saveVersionAndRefresh("保存服务配置: " + serviceType);
+
         return converter.toDTO(saved);
     }
 
@@ -145,6 +154,9 @@ public class ServiceConfigManager {
 
         // 3. #776: 刷新运行时缓存（服务已不存在 ⇒ 对应缓存条目被移除）
         refreshRuntimeConfig(serviceType);
+
+        // issue #1365: 写后分配配置版本并广播
+        saveVersionAndRefresh("删除服务配置: " + serviceType);
     }
 
     /**
@@ -180,6 +192,9 @@ public class ServiceConfigManager {
 
         // 6. #776: 刷新运行时缓存
         refreshRuntimeConfig(serviceType);
+
+        // issue #1365: 写后分配配置版本并广播
+        saveVersionAndRefresh("更新服务配置: " + serviceType);
         log.info("服务配置更新成功：serviceType={}", serviceType);
     }
 
@@ -231,6 +246,9 @@ public class ServiceConfigManager {
                 SecurityUtils.getCurrentUserId(), null, null));
         // 6. #776: 刷新运行时缓存
         refreshRuntimeConfig(serviceType);
+
+        // issue #1365: 写后分配配置版本并广播
+        saveVersionAndRefresh("创建服务配置: " + serviceType);
         log.info("服务配置创建成功：serviceType={}", serviceType);
     }
 
@@ -263,6 +281,9 @@ public class ServiceConfigManager {
         configRepository.save(serviceType, merged);
         // 6. #776: 刷新运行时缓存
         refreshRuntimeConfig(serviceType);
+
+        // issue #1365: 写后分配配置版本并广播
+        saveVersionAndRefresh("更新服务配置: " + serviceType);
         log.info("服务配置更新成功：serviceType={}", serviceType);
 
         return merged;
@@ -283,6 +304,8 @@ public class ServiceConfigManager {
         configRepository.delete(serviceType);
         // 3. #776: 刷新运行时缓存（服务已不存在 ⇒ 对应缓存条目被移除）
         refreshRuntimeConfig(serviceType);
+        // issue #1365: 写后分配配置版本并广播
+        saveVersionAndRefresh("删除服务配置: " + serviceType);
         // issue #1343: 删除审计（改动前值 = 被删配置；改动后值不存在，传 null）
         auditSafely(() -> configChangeAuditService.recordConfigDeletion(
                 serviceType, AUDIT_CONFIG_TYPE, toConfigMap(deleted),
@@ -291,6 +314,58 @@ public class ServiceConfigManager {
     }
 
     // ==================== 辅助方法 ====================
+
+    /**
+     * issue #1365: 服务级配置写路径的统一保存入口（raw Map 形态）。
+     *
+     * <p>updater 只负责替换目标字段（如 {@code rateLimit}），服务既有的 sticky / circuitBreaker /
+     * fallback 等字段原样保留 —— 不用 {@link ConfigMerger} 做整段合并替换，避免 issue #1102
+     * 的「丢字段」覆辙。写完统一分配配置版本（含集群广播）并刷新本机运行时，否则其他副本
+     * 检测不到变化（{@code JpaStoreManager.saveConfig} 不新增版本行，轮询兜底按版本号判定）。</p>
+     *
+     * @param serviceType 服务类型（{@code chat} / {@code embedding} 等）
+     * @param updater     目标字段替换函数：入参为该服务既有配置 Map 的副本，返回更新后的 Map
+     */
+    @Transactional
+    public void saveServiceConfigRaw(final String serviceType, final UnaryOperator<Map<String, Object>> updater) {
+        Map<String, Object> currentConfig = configRepository.getConfigAsMap();
+        if (currentConfig == null) {
+            currentConfig = new HashMap<>();
+        }
+        @SuppressWarnings("unchecked")
+        Map<String, Object> services = currentConfig.get("services") instanceof Map
+                ? (Map<String, Object>) currentConfig.get("services")
+                : new HashMap<>();
+        Map<String, Object> serviceMap = new HashMap<>();
+        if (services.get(serviceType) instanceof Map<?, ?> existingMap) {
+            for (Map.Entry<?, ?> entry : existingMap.entrySet()) {
+                serviceMap.put(String.valueOf(entry.getKey()), entry.getValue());
+            }
+        }
+        services.put(serviceType, updater.apply(serviceMap));
+        currentConfig.put("services", services);
+        configRepository.saveConfigMap(currentConfig);
+        // issue #1365: 写后分配配置版本并广播 + 刷新本机运行时
+        saveVersionAndRefresh("更新服务配置: " + serviceType);
+    }
+
+    /**
+     * issue #1365: 写入后把完整主配置交给 {@link ConfigVersionManager#saveAsNewVersion(Map, String, String)}
+     * 分配新版本（内部同时写版本行、更新主配置并广播 config.changed 事件），再整体刷新本机运行时。
+     * 形态沿用 {@code ServiceInstanceManager.saveVersion}：写入已落库，版本分配失败只告警不回滚
+     * （不把已持久化的写入包装成失败）。
+     */
+    private void saveVersionAndRefresh(final String description) {
+        try {
+            Map<String, Object> fullConfig = configRepository.getConfigAsMap();
+            configVersionManager.saveAsNewVersion(fullConfig, description, SecurityUtils.getCurrentUserId());
+            log.info("版本已保存: {}", description);
+            modelServiceRegistry.refreshFromMergedConfig();
+            log.info("运行时配置已刷新");
+        } catch (Exception e) {
+            log.warn("保存版本失败: {}", e.getMessage(), e);
+        }
+    }
 
     /**
      * #776: 写入/删除成功后立即刷新运行时缓存，避免「接口返回成功、路由仍按旧配置工作」。

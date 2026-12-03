@@ -11,6 +11,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.unreal.modelrouter.auth.audit.ConfigChangeAuditService;
+import org.unreal.modelrouter.config.core.manager.ConfigVersionManager;
 import org.unreal.modelrouter.config.core.dto.ServiceConfiguration;
 import org.unreal.modelrouter.config.sync.converter.ServiceConfigConverter;
 import org.unreal.modelrouter.config.sync.merger.ConfigMerger;
@@ -57,13 +58,15 @@ class ServiceConfigManagerConfigAuditTest {
     private ModelServiceRegistry modelServiceRegistry;
     @Mock
     private ConfigChangeAuditService configChangeAuditService;
+    @Mock
+    private ConfigVersionManager configVersionManager;
 
     private ServiceConfigManager manager;
 
     @BeforeEach
     void setUp() {
         manager = new ServiceConfigManager(validator, merger, converter, configRepository, jpaRepository,
-                modelServiceRegistry, configChangeAuditService);
+                modelServiceRegistry, configChangeAuditService, configVersionManager);
     }
 
     @Test
