@@ -531,7 +531,7 @@ public class StreamingRequestProcessor {
 
                     // 记录 token 使用量(含 KV 缓存指标)。
                     // v3.2.3 (#127): 估算走独立计数，不依赖可能被截断的 contentBuilder。
-                    recordTokenUsage(adapterType, instanceName, modelRef.get(),
+                    recordTokenUsage(serviceType != null ? serviceType.name() : null, adapterType, instanceName, modelRef.get(),
                             promptTokens.get(), completionTokens.get(), totalTokens.get(),
                             cacheHitTokens.get(), cacheMissTokens.get(),
                             estimateTokensFromCounts(contentChineseChars.get(), contentOtherChars.get()),
@@ -615,7 +615,7 @@ public class StreamingRequestProcessor {
                     final long errorPrompt = promptTokens.get();
                     final long errorTotal = totalTokens.get() > 0
                             ? totalTokens.get() : errorPrompt + errorCompletion;
-                    recordTokenUsage(adapterType, instanceName, modelRef.get(), errorPrompt, errorCompletion,
+                    recordTokenUsage(serviceType != null ? serviceType.name() : null, adapterType, instanceName, modelRef.get(), errorPrompt, errorCompletion,
                             errorTotal, cacheHitTokens.get(), cacheMissTokens.get(), errorEstimated,
                             contentSawAnyChar.get(), capturedKeyId, false, null);
                     recordInterruptedCallHistory(serviceType, adapterType, instanceName, modelRef.get(),
@@ -641,7 +641,7 @@ public class StreamingRequestProcessor {
                     final long cancelPrompt = promptTokens.get();
                     final long cancelTotal = totalTokens.get() > 0
                             ? totalTokens.get() : cancelPrompt + cancelCompletion;
-                    recordTokenUsage(adapterType, instanceName, modelRef.get(), cancelPrompt, cancelCompletion,
+                    recordTokenUsage(serviceType != null ? serviceType.name() : null, adapterType, instanceName, modelRef.get(), cancelPrompt, cancelCompletion,
                             cancelTotal, cacheHitTokens.get(), cacheMissTokens.get(), cancelEstimated,
                             contentSawAnyChar.get(), capturedKeyId, false, null);
                     recordInterruptedCallHistory(serviceType, adapterType, instanceName, modelRef.get(),
@@ -1176,7 +1176,8 @@ public class StreamingRequestProcessor {
      * <p>v3.2.3 (#127): 估算入参改为独立累计的 token 数与「是否见过内容」标记，
      * 不再读取可能被截断的累积缓冲——截断不影响账单/配额。</p>
      */
-    private void recordTokenUsage(final String adapterType,
+    private void recordTokenUsage(final String serviceType,
+                                   final String adapterType,
                                    final String instanceName,
                                    final String model,
                                    final long promptTokens,
@@ -1211,7 +1212,7 @@ public class StreamingRequestProcessor {
                 String traceId = TracingContextHolder.getCurrentTraceId();
 
                 tokenUsageRecorder.recordTokenUsageNoAuth(
-                        "CHAT",
+                        serviceType,
                         model,
                         adapterType,
                         instanceName,

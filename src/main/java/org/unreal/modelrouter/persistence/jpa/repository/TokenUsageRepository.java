@@ -32,9 +32,13 @@ public interface TokenUsageRepository extends JpaRepository<TokenUsageEntity, Lo
     List<TokenUsageEntity> findByModelName(String modelName);
 
     /**
-     * 根据服务类型查找
+     * 根据服务类型查找（大小写不敏感）
+     * <p>
+     * #1369：修复前 token_usage.serviceType 固定写入大写 "CHAT"，修复后与 call_history 一致
+     * 写 {@code ServiceType.name()}（如 embedding）；此处用 UPPER 统一比较，兼容两种存量口径。
      */
-    List<TokenUsageEntity> findByServiceType(String serviceType);
+    @Query("SELECT t FROM TokenUsageEntity t WHERE UPPER(t.serviceType) = UPPER(:serviceType)")
+    List<TokenUsageEntity> findByServiceType(@Param("serviceType") String serviceType);
 
     /**
      * 根据 API Key ID 查找

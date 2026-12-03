@@ -488,6 +488,7 @@ public class NonStreamingRequestProcessor {
                             tokenUsageExtractor.extractAndRecordTokenUsage(bodyStr,
                                     capturedRequestBody != null
                                             ? capturedRequestBody : serializeAndTruncate(transformedRequest),
+                                    serviceType != null ? serviceType.name() : null,
                                     adapterType, instanceName, capturedKeyId, quotaReservation);
                         }
 

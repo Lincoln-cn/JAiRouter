@@ -72,15 +72,17 @@ public class TokenUsageExtractor {
      * 从下游服务响应中提取 token 使用量并记录（不带配额结算，保留既有签名）。
      *
      * @param bodyStr      下游响应体
+     * @param serviceType  服务类型（取 {@code ServiceType.name()}，与 call_history 口径一致，#1369）
      * @param adapterType  适配器类型
      * @param instanceName 实例名
      * @param apiKeyId     API Key ID
      */
     void extractAndRecordTokenUsage(final String bodyStr,
+                                              final String serviceType,
                                               final String adapterType,
                                               final String instanceName,
                                               final String apiKeyId) {
-        extractAndRecordTokenUsage(bodyStr, adapterType, instanceName, apiKeyId, null);
+        extractAndRecordTokenUsage(bodyStr, serviceType, adapterType, instanceName, apiKeyId, null);
     }
 
     /**
@@ -93,17 +95,19 @@ public class TokenUsageExtractor {
      * 估算值（“预留即计费”），会导致预估 token 被永久占用直到配额窗口滚动。</p>
      *
      * @param bodyStr        下游响应体
+     * @param serviceType    服务类型（取 {@code ServiceType.name()}，与 call_history 口径一致，#1369）
      * @param adapterType    适配器类型
      * @param instanceName   实例名
      * @param apiKeyId       API Key ID
      * @param quotaReservation 配额预留凭据，{@code null}（未预扣 / 账本未启用）时空操作
      */
     void extractAndRecordTokenUsage(final String bodyStr,
+                                              final String serviceType,
                                               final String adapterType,
                                               final String instanceName,
                                               final String apiKeyId,
                                               final QuotaReservation quotaReservation) {
-        extractAndRecordTokenUsage(bodyStr, null, adapterType, instanceName, apiKeyId, quotaReservation);
+        extractAndRecordTokenUsage(bodyStr, null, serviceType, adapterType, instanceName, apiKeyId, quotaReservation);
     }
 
     /**
@@ -114,6 +118,7 @@ public class TokenUsageExtractor {
      *
      * @param bodyStr          下游响应体
      * @param requestBodyStr   转发给下游的请求体，可为 null（仅用于估算 prompt）
+     * @param serviceType      服务类型（取 {@code ServiceType.name()}，与 call_history 口径一致，#1369）
      * @param adapterType      适配器类型
      * @param instanceName     实例名
      * @param apiKeyId         API Key ID
@@ -121,6 +126,7 @@ public class TokenUsageExtractor {
      */
     void extractAndRecordTokenUsage(final String bodyStr,
                                               final String requestBodyStr,
+                                              final String serviceType,
                                               final String adapterType,
                                               final String instanceName,
                                               final String apiKeyId,
@@ -184,7 +190,7 @@ public class TokenUsageExtractor {
             }
 
             final String model = jsonNode.has("model") ? jsonNode.get("model").asText() : "unknown";
-            recordUsage(model, adapterType, instanceName, apiKeyId,
+            recordUsage(serviceType, model, adapterType, instanceName, apiKeyId,
                     promptTokens, completionTokens, totalTokens, estimated);
             actualTotalTokens = totalTokens;
 
@@ -202,8 +208,12 @@ public class TokenUsageExtractor {
 
     /**
      * 落库 + 更新 Key 的累计用量（配额结算统一由调用方在 finally 执行，见 #1276）。
+     *
+     * @param serviceType 服务类型，写入 {@code TokenUsageEntity.serviceType}；#1369 修复前硬编码 {@code "CHAT"}，
+     *                    导致 embedding / rerank 等用量全部混入 CHAT 分组
      */
-    void recordUsage(final String model,
+    void recordUsage(final String serviceType,
+                     final String model,
                      final String adapterType,
                      final String instanceName,
                      final String apiKeyId,
@@ -215,7 +225,7 @@ public class TokenUsageExtractor {
         if (tokenUsageRecorder != null) {
             final String traceId = TracingContextHolder.getCurrentTraceId();
             tokenUsageRecorder.recordTokenUsageNoAuth(
-                    "CHAT",
+                    serviceType,
                     model,
                     adapterType,
                     instanceName,

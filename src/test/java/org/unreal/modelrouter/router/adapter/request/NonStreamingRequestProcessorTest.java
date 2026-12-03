@@ -223,11 +223,11 @@ class NonStreamingRequestProcessorTest {
             String bodyStr = "{\"model\": \"gpt-4\"}";
 
             var method = TokenUsageExtractor.class.getDeclaredMethod("extractAndRecordTokenUsage",
-                    String.class, String.class, String.class, String.class);
+                    String.class, String.class, String.class, String.class, String.class);
             method.setAccessible(true);
 
             // Should not throw
-            method.invoke(realTokenUsageExtractor, bodyStr, "normal", "instance-1", null);
+            method.invoke(realTokenUsageExtractor, bodyStr, "chat", "normal", "instance-1", null);
         }
 
         @Test
@@ -236,10 +236,10 @@ class NonStreamingRequestProcessorTest {
             String bodyStr = "{\"usage\": {\"prompt_tokens\": 10, \"completion_tokens\": 5, \"total_tokens\": 0}}";
 
             var method = TokenUsageExtractor.class.getDeclaredMethod("extractAndRecordTokenUsage",
-                    String.class, String.class, String.class, String.class);
+                    String.class, String.class, String.class, String.class, String.class);
             method.setAccessible(true);
 
-            method.invoke(realTokenUsageExtractor, bodyStr, "normal", "instance-1", null);
+            method.invoke(realTokenUsageExtractor, bodyStr, "chat", "normal", "instance-1", null);
         }
 
         @Test
@@ -248,11 +248,11 @@ class NonStreamingRequestProcessorTest {
             String bodyStr = "invalid json";
 
             var method = TokenUsageExtractor.class.getDeclaredMethod("extractAndRecordTokenUsage",
-                    String.class, String.class, String.class, String.class);
+                    String.class, String.class, String.class, String.class, String.class);
             method.setAccessible(true);
 
             // Should not throw
-            method.invoke(realTokenUsageExtractor, bodyStr, "normal", "instance-1", null);
+            method.invoke(realTokenUsageExtractor, bodyStr, "chat", "normal", "instance-1", null);
         }
     }
 
