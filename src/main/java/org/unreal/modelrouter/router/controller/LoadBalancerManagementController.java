@@ -11,10 +11,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ServerWebInputException;
 import org.unreal.modelrouter.common.constants.ErrorCode;
+import org.unreal.modelrouter.common.util.SecurityUtils;
 import org.unreal.modelrouter.common.controller.response.RouterResponse;
 import org.unreal.modelrouter.common.exception.ClientErrors;
 import org.unreal.modelrouter.config.core.ServiceConfigManager;
+import org.unreal.modelrouter.config.core.dto.LoadBalanceConfiguration;
 import org.unreal.modelrouter.config.core.dto.ServiceConfiguration;
+import org.unreal.modelrouter.config.core.manager.ConfigVersionManager;
+import org.unreal.modelrouter.config.sync.repository.StoreConfigRepository;
 import org.unreal.modelrouter.router.loadbalancer.LoadBalancer;
 import org.unreal.modelrouter.router.loadbalancer.LoadBalancerManager;
 import org.unreal.modelrouter.router.model.ModelRouterProperties;
@@ -42,7 +46,9 @@ public class LoadBalancerManagementController {
 
     private final LoadBalancerManager loadBalancerManager;
     private final ModelRouterProperties properties;
-    private final ServiceConfigManager serviceConfigManager;  // 替换 ConfigurationService
+    private final ServiceConfigManager serviceConfigManager;
+    private final ConfigVersionManager configVersionManager;
+    private final StoreConfigRepository storeConfigRepository;  // 替换 ConfigurationService
 
     /**
      * 获取所有负载均衡器状态
@@ -264,6 +270,30 @@ public class LoadBalancerManagementController {
                 config.setEwmaAlpha(request.ewmaAlpha);
             }
 
+            // issue #1366: PUT 原只刷内存（reinitializeLoadBalancer），不持久化 ⇒ GET 仍返回旧值、重启丢失。
+            // 现在先真写、成功后才刷本机（失败走兜底 catch，不改动本机，保持配置与内存一致）：
+            // ① ServiceConfigManager.updateServiceConfig：写 model-router-config + 刷本机单服务运行时。
+            //    loadBalance 块内 null 字段不覆盖（request 未给的字段保留原值）；updates 显式携带
+            //    existing.sticky()，避免 merge 丢 sticky（issue #1102 教训）。
+            //    注：virtualNodes 不在服务级持久化口径（GET /config/{serviceType} 明确取全局值），只作用于本机。
+            ServiceConfiguration existing = serviceConfigManager.getServiceConfiguration(serviceType);
+            if (existing == null) {
+                throw new ServiceConfigManager.NotFoundException("服务配置不存在：" + serviceType);
+            }
+            ServiceConfiguration updates = new ServiceConfiguration(
+                    null, null,
+                    new LoadBalanceConfiguration(request.type, request.hashAlgorithm, request.ewmaAlpha),
+                    null, null, null,
+                    existing.sticky());
+            serviceConfigManager.updateServiceConfig(serviceType, updates);
+
+            // ② 分配版本号 + clusterEventBus 广播（其他副本按版本收敛）
+            configVersionManager.saveAsNewVersion(
+                    storeConfigRepository.getConfigAsMap(),
+                    "更新负载均衡配置: " + serviceType,
+                    SecurityUtils.getCurrentUserId());
+
+            // ③ 成功后本机重初始化（即时生效）
             loadBalancerManager.reinitializeLoadBalancer(type, config);
 
             log.info("服务 {} 负载均衡配置已更新: type={}, hashAlgorithm={}, virtualNodes={}",
@@ -274,6 +304,12 @@ public class LoadBalancerManagementController {
             log.warn("无效的服务类型: {}", serviceType);
             return ResponseEntity.status(ApiException.resolveStatus(ErrorCode.INVALID_REQUEST.code()))
                     .body(RouterResponse.error("无效的服务类型: " + serviceType,
+                            ErrorCode.INVALID_REQUEST.code()));
+        } catch (ServiceConfigManager.NotFoundException e) {
+            // issue #1366: 服务配置不存在时无法持久化（GET 缺失回落全局是读语义；写必须有持久化对象）
+            log.warn("服务配置不存在，无法持久化负载均衡配置: {}", serviceType);
+            return ResponseEntity.status(ApiException.resolveStatus(ErrorCode.INVALID_REQUEST.code()))
+                    .body(RouterResponse.error("服务配置不存在: " + serviceType,
                             ErrorCode.INVALID_REQUEST.code()));
         } catch (Exception e) {
             log.error("更新负载均衡配置失败: {}", e.getMessage());

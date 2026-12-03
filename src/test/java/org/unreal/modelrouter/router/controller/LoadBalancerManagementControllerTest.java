@@ -5,6 +5,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -15,6 +16,9 @@ import org.unreal.modelrouter.common.controller.response.RouterResponse;
 import org.unreal.modelrouter.config.core.ServiceConfigManager;
 import org.unreal.modelrouter.config.core.dto.LoadBalanceConfiguration;
 import org.unreal.modelrouter.config.core.dto.ServiceConfiguration;
+import org.unreal.modelrouter.config.core.dto.StickyConfiguration;
+import org.unreal.modelrouter.config.core.manager.ConfigVersionManager;
+import org.unreal.modelrouter.config.sync.repository.StoreConfigRepository;
 import org.unreal.modelrouter.router.loadbalancer.LoadBalancer;
 import org.unreal.modelrouter.router.loadbalancer.LoadBalancerManager;
 import org.unreal.modelrouter.router.model.ModelRouterProperties;
@@ -23,6 +27,7 @@ import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -55,6 +60,12 @@ class LoadBalancerManagementControllerTest {
 
     @Mock
     private ServiceConfigManager serviceConfigManager;
+
+    @Mock
+    private ConfigVersionManager configVersionManager;
+
+    @Mock
+    private StoreConfigRepository storeConfigRepository;
 
     @InjectMocks
     private LoadBalancerManagementController controller;
@@ -302,6 +313,9 @@ class LoadBalancerManagementControllerTest {
             request.virtualNodes = 200;
 
             doNothing().when(loadBalancerManager).reinitializeLoadBalancer(any(), any());
+            // issue #1366: PUT 现在要真持久化，需先有服务级配置对象（否则 400「服务配置不存在」）
+            when(serviceConfigManager.getServiceConfiguration("chat"))
+                    .thenReturn(new ServiceConfiguration(null, null, null, null, null, null, null));
 
             // When
             ResponseEntity<RouterResponse<String>> result = controller.updateServiceConfig(serviceType, request);
@@ -330,6 +344,100 @@ class LoadBalancerManagementControllerTest {
             assertTrue(result.getBody().getMessage().contains("无效的服务类型"));
             // issue #413：端点已按 INVALID_REQUEST 解析状态，响应体必须带同一个码（此前为 null）
             assertEquals(ErrorCode.INVALID_REQUEST.code(), result.getBody().getErrorCode());
+        }
+
+        @Test
+        @DisplayName("LB-1366-001: PUT 真持久化——写库 + 版本广播 + 本机重初始化（#1366）")
+        void testUpdate_persistsVersionsAndReinitializes() {
+            // Given
+            StickyConfiguration sticky = mock(StickyConfiguration.class);
+            ServiceConfiguration existing = mock(ServiceConfiguration.class);
+            when(existing.sticky()).thenReturn(sticky);
+            when(serviceConfigManager.getServiceConfiguration("chat")).thenReturn(existing);
+            when(serviceConfigManager.updateServiceConfig(eq("chat"), any(ServiceConfiguration.class)))
+                    .thenAnswer(invocation -> invocation.getArgument(1));
+
+            LoadBalancerManagementController.LoadBalanceConfigRequest request =
+                    new LoadBalancerManagementController.LoadBalanceConfigRequest();
+            request.type = "round-robin";
+            request.hashAlgorithm = "sha256";
+            request.virtualNodes = 200;
+
+            // When
+            ResponseEntity<RouterResponse<String>> result = controller.updateServiceConfig("chat", request);
+
+            // Then
+            assertEquals(HttpStatus.OK, result.getStatusCode());
+            assertTrue(result.getBody().isSuccess());
+
+            // ① 真写：服务级 loadBalance 块（null 字段不覆盖语义由 merge 保证）
+            ArgumentCaptor<ServiceConfiguration> updatesCaptor =
+                    ArgumentCaptor.forClass(ServiceConfiguration.class);
+            verify(serviceConfigManager).updateServiceConfig(eq("chat"), updatesCaptor.capture());
+            assertNotNull(updatesCaptor.getValue().loadBalance());
+            assertEquals("round-robin", updatesCaptor.getValue().loadBalance().type());
+            assertEquals("sha256", updatesCaptor.getValue().loadBalance().hashAlgorithm());
+            // merge 丢 sticky 是 issue #1102 的教训：updates 必须显式携带原 sticky
+            assertSame(sticky, updatesCaptor.getValue().sticky());
+
+            // ② 版本 + 广播
+            verify(configVersionManager).saveAsNewVersion(any(), eq("更新负载均衡配置: chat"), any());
+
+            // ③ 成功后本机重初始化（即时生效）
+            verify(loadBalancerManager).reinitializeLoadBalancer(eq(ModelServiceRegistry.ServiceType.chat), any());
+        }
+
+        @Test
+        @DisplayName("LB-1366-002: PUT 后 GET 读到新值（issue #1366 验收 1）")
+        void testUpdate_thenGetReturnsNewValue() {
+            // Given: 持久层闭环模拟——updateServiceConfig 落库，getServiceConfiguration 读回持久面
+            AtomicReference<LoadBalanceConfiguration> persisted =
+                    new AtomicReference<>(new LoadBalanceConfiguration("random", "md5", null));
+            when(serviceConfigManager.getServiceConfiguration("chat")).thenAnswer(invocation ->
+                    new ServiceConfiguration(null, null, persisted.get(), null, null, null, null));
+            when(serviceConfigManager.updateServiceConfig(eq("chat"), any(ServiceConfiguration.class)))
+                    .thenAnswer(invocation -> {
+                        ServiceConfiguration updates = invocation.getArgument(1);
+                        persisted.set(updates.loadBalance());
+                        return updates;
+                    });
+
+            LoadBalancerManagementController.LoadBalanceConfigRequest request =
+                    new LoadBalancerManagementController.LoadBalanceConfigRequest();
+            request.type = "round-robin";
+
+            // When: PUT
+            ResponseEntity<RouterResponse<String>> result = controller.updateServiceConfig("chat", request);
+            assertEquals(HttpStatus.OK, result.getStatusCode());
+
+            // Then: GET 必须读到新值（修复前只刷内存，GET 仍返回旧值）
+            ResponseEntity<RouterResponse<LoadBalancerManagementController.LoadBalanceConfigResponse>> get =
+                    controller.getServiceConfig("chat");
+            assertEquals("round-robin", get.getBody().getData().type);
+            assertFalse(get.getBody().getData().isGlobal);
+        }
+
+        @Test
+        @DisplayName("LB-1366-003: 持久化失败 ⇒ 本机不重初始化，返回 500（配置与内存保持一致）")
+        void testUpdate_persistenceFailureDoesNotReinitialize() {
+            // Given
+            when(serviceConfigManager.getServiceConfiguration("chat"))
+                    .thenReturn(new ServiceConfiguration(null, null, null, null, null, null, null));
+            when(serviceConfigManager.updateServiceConfig(eq("chat"), any(ServiceConfiguration.class)))
+                    .thenThrow(new RuntimeException("persist failed"));
+
+            LoadBalancerManagementController.LoadBalanceConfigRequest request =
+                    new LoadBalancerManagementController.LoadBalanceConfigRequest();
+            request.type = "round-robin";
+
+            // When
+            ResponseEntity<RouterResponse<String>> result = controller.updateServiceConfig("chat", request);
+
+            // Then: 失败不得改动本机，也不得分配版本/广播
+            assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, result.getStatusCode());
+            assertFalse(result.getBody().isSuccess());
+            verify(loadBalancerManager, never()).reinitializeLoadBalancer(any(), any());
+            verify(configVersionManager, never()).saveAsNewVersion(any(), any(), any());
         }
     }
 
@@ -386,6 +494,9 @@ class LoadBalancerManagementControllerTest {
             LoadBalancerManagementController.LoadBalanceConfigRequest request =
                     new LoadBalancerManagementController.LoadBalanceConfigRequest();
             request.type = "random";
+            // issue #1366: 持久化链路先于 reinitialize 执行，需 stub 通过前两步
+            when(serviceConfigManager.getServiceConfiguration("chat"))
+                    .thenReturn(new ServiceConfiguration(null, null, null, null, null, null, null));
             doThrow(new RuntimeException("boom"))
                     .when(loadBalancerManager).reinitializeLoadBalancer(
                             eq(ModelServiceRegistry.ServiceType.chat), any());
