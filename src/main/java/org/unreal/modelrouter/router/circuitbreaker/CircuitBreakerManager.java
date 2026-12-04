@@ -2,9 +2,11 @@ package org.unreal.modelrouter.router.circuitbreaker;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.config.event.CircuitBreakerStateChangeEvent;
+import org.unreal.modelrouter.router.adapter.metrics.UpstreamFormatAnomalyDetector;
 import org.unreal.modelrouter.router.circuitbreaker.monitor.CircuitBreakerMonitorService;
 import org.unreal.modelrouter.router.model.ModelRouterProperties;
 
@@ -43,6 +45,10 @@ public class CircuitBreakerManager {
 
     // 监控服务（可选，通过 setter 注入）
     private CircuitBreakerMonitorService monitorService;
+
+    /** issue #1436: 上游响应格式错误的软摘除检测器（可选，未注入时该能力不生效）。 */
+    @Autowired(required = false)
+    private UpstreamFormatAnomalyDetector formatAnomalyDetector;
 
     public CircuitBreakerManager() {
         // 默认构造函数
@@ -397,6 +403,13 @@ public class CircuitBreakerManager {
      */
     public boolean canExecute(final String instanceId, final String instanceUrl) {
         try {
+            // issue #1436: 上游响应格式错误不计入熔断，由独立检测器按「全局对比」软摘除；
+            // 这里先短路，使「格式错误的坏实例」不再进入选择池。
+            if (formatAnomalyDetector != null && formatAnomalyDetector.isSuspended(instanceId)) {
+                logger.debug("实例因上游响应格式错误被摘除: instance={}",
+                        instanceUrl != null ? instanceUrl : instanceId);
+                return false;
+            }
             CircuitBreaker cb = getCircuitBreaker(instanceId, instanceUrl);
             boolean canExecute = cb.canExecute();
             if (!canExecute) {
