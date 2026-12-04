@@ -1,9 +1,12 @@
 package org.unreal.modelrouter.router.adapter.metrics;
 
 import lombok.extern.slf4j.Slf4j;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.auth.sanitization.SanitizationService;
+import org.unreal.modelrouter.router.adapter.UpstreamResponseFormatException;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 import org.unreal.modelrouter.router.model.ModelRouterProperties;
 import org.unreal.modelrouter.monitor.monitoring.collector.MetricsCollector;
@@ -42,6 +45,12 @@ public class AdapterMetricsRecorder {
     private final ModelCallStatsRepository statsRepository;
     private final ModelServiceRegistry registry;
 
+    /**
+     * issue #1435: 独立计数器 {@code jairouter_upstream_format_errors_total} 的注册表；
+     * 未注入（旧 3 参构造器）时只跳过打点，不影响记账。
+     */
+    private final MeterRegistry meterRegistry;
+
     @Autowired(required = false)
     private ApiCallHistoryRecorder callHistoryRecorder;
 
@@ -57,9 +66,23 @@ public class AdapterMetricsRecorder {
     public AdapterMetricsRecorder(MetricsCollector metricsCollector,
                                   ModelCallStatsRepository statsRepository,
                                   ModelServiceRegistry registry) {
+        this(metricsCollector, statsRepository, registry, null);
+    }
+
+    /**
+     * issue #1435: 带 {@link MeterRegistry} 的构造器（Spring 装配用，注入 Micrometer 注册表
+     * 以打 {@code jairouter_upstream_format_errors_total}）；旧 3 参构造器保持兼容
+     * （测试与手动装配沿用，指标只跳过打点）。
+     */
+    @Autowired
+    public AdapterMetricsRecorder(MetricsCollector metricsCollector,
+                                  ModelCallStatsRepository statsRepository,
+                                  ModelServiceRegistry registry,
+                                  MeterRegistry meterRegistry) {
         this.metricsCollector = metricsCollector;
         this.statsRepository = statsRepository;
         this.registry = registry;
+        this.meterRegistry = meterRegistry;
     }
 
     /**
@@ -72,12 +95,18 @@ public class AdapterMetricsRecorder {
      *   <li>{@link #SUCCESS}：2xx，计入成功、重置失败计数；</li>
      *   <li>{@link #CLIENT_ERROR}：4xx（含上游 429），记统计与调用历史，但<b>不</b>计入实例熔断失败；</li>
      *   <li>{@link #INSTANCE_FAILURE}：5xx / 连接超时 / DNS / 连接拒绝等实例侧故障，计入熔断失败。</li>
+     *   <li>{@link #UPSTREAM_FORMAT_ERROR}：上游 200 但响应体不可解析（issue #1435），
+     *       不计入熔断失败，走独立指标 {@code jairouter_upstream_format_errors_total}。</li>
      * </ul>
+     *
+     * <p>⚠️ 新增值一律追加到枚举末尾：存储层（ModelCallStatsRepository）按枚举序号存取，调整既有顺序会串数据。</p>
      */
     public enum CallOutcome {
         SUCCESS,
         CLIENT_ERROR,
-        INSTANCE_FAILURE;
+        INSTANCE_FAILURE,
+        /** issue #1435: 上游 200 + 响应体不可解析（WAF 拦截页 / 网关错误页），非实例故障，不计熔断 */
+        UPSTREAM_FORMAT_ERROR;
 
         public boolean isSuccess() {
             return this == SUCCESS;
@@ -538,6 +567,12 @@ public class AdapterMetricsRecorder {
      * @since 3.5.5
      */
     public static CallOutcome classifyFailure(final Throwable throwable) {
+        // issue #1435: 上游 200 + 响应体不可解析 —— 独立结果分类（非实例故障），
+        // 必须在按「HTTP 状态码 / 异常族」归类的分支之前特判，否则会落 INSTANCE_FAILURE
+        // 计入熔断（ResponseStatusException 形态时还会因 5xx 状态被误判）。
+        if (throwable instanceof UpstreamResponseFormatException) {
+            return CallOutcome.UPSTREAM_FORMAT_ERROR;
+        }
         if (throwable instanceof org.springframework.web.reactive.function.client.WebClientResponseException clientError
                 && clientError.getStatusCode().is4xxClientError()) {
             return CallOutcome.CLIENT_ERROR;
@@ -551,6 +586,24 @@ public class AdapterMetricsRecorder {
 
     private static CallOutcome fromBoolean(final boolean success) {
         return success ? CallOutcome.SUCCESS : CallOutcome.INSTANCE_FAILURE;
+    }
+
+    /**
+     * issue #1435: 上游响应体不可解析的独立计数器（tags: adapter, instance）。
+     *
+     * <p>这类失败不计入实例熔断（见 {@link CallOutcome#UPSTREAM_FORMAT_ERROR}），
+     * 但必须能被监控看到 —— 否则「全站响应格式错误」会变成无声故障。</p>
+     */
+    private void incrementUpstreamFormatErrors(final String adapterType, final String instanceId) {
+        if (meterRegistry == null) {
+            return;
+        }
+        Counter.builder("jairouter_upstream_format_errors_total")
+                .description("上游响应体不可解析（200 + 非 JSON 正文）的次数，不计入实例熔断（#1435）")
+                .tags("adapter", adapterType == null ? "" : adapterType,
+                        "instance", instanceId == null ? "" : instanceId)
+                .register(meterRegistry)
+                .increment();
     }
 
     /**
@@ -718,6 +771,13 @@ public class AdapterMetricsRecorder {
         switch (outcome) {
             case SUCCESS -> recordCallSuccessToRegistry(serviceType, instance, durationMs, true);
             case CLIENT_ERROR -> recordCallClientErrorToRegistry(serviceType, instance, durationMs, errorCode);
+            // issue #1435: 上游响应格式错误不是实例故障 —— 与 CLIENT_ERROR 同款只完成在途计数、
+            // 不记熔断失败（default 分支走 recordCallFailureToRegistry，本值绝不能落进去）；
+            // 另打独立指标 jairouter_upstream_format_errors_total（tags: adapter, instance）。
+            case UPSTREAM_FORMAT_ERROR -> {
+                recordCallClientErrorToRegistry(serviceType, instance, durationMs, errorCode);
+                incrementUpstreamFormatErrors(adapterType, instanceId);
+            }
             case INSTANCE_FAILURE -> recordCallFailureToRegistry(serviceType, instance, durationMs, errorCode, exceptionClass);
             default -> recordCallFailureToRegistry(serviceType, instance, durationMs, errorCode, exceptionClass);
         }

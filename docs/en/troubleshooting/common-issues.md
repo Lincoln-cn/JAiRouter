@@ -813,6 +813,44 @@ no `jairouter.security.audit.file` switch to turn one on.
 `jairouter-structured.log`; edit that file rather than looking for
 `logging.logback.rollingpolicy.*`, which does not affect a custom XML configuration.
 
+## Upstream Response Format Issues
+
+### Issue 21: Upstream Returns 200 with an Unparseable Body (502 `UPSTREAM_RESPONSE_INVALID`)
+
+**Symptom**: The call returns `502` with error code `UPSTREAM_RESPONSE_INVALID` and the message
+"无法解析下游服务响应" (unable to parse the downstream service response).
+
+**Cause**: The upstream instance returned HTTP 200, but the body is not valid JSON — typically a
+WAF block page, a gateway error page, or an HTML login redirect page placed in front of the model
+API. The gateway cannot turn it into a model response and treats it as a response format error.
+
+**Behavioral semantics** (issue #1435):
+
+- The caller always gets `502` plus error code `UPSTREAM_RESPONSE_INVALID`;
+- The gateway retries **at most once** on a different instance (the first failure may just be one
+  instance being blocked); on the second failure it returns immediately without switching again;
+- These failures **do not count toward instance circuit breaking** (a healthy instance is never
+  tripped by them), but they feed a dedicated metric `jairouter_upstream_format_errors_total`
+  (tags `adapter` and `instance`);
+- For safety (#1352), the error body never echoes upstream content; the body digest goes only to
+  the server log (length and digest only, #725).
+
+**How to diagnose**:
+
+1. Search the server log for "无法解析下游服务的响应体" — the digest line records body length and a
+   prefix digest (the raw body never enters the log);
+2. Check whether the metric `jairouter_upstream_format_errors_total` is growing, and use the
+   `adapter` / `instance` tags to tell a single bad instance from a fleet-wide problem;
+3. Send the same request (curl) directly to the instance's `baseUrl` and see whether the response
+   is really JSON — if it is HTML or plain text, look for a WAF or reverse proxy rewriting
+   responses in front of that instance;
+4. If every instance returns non-JSON, it is most likely a global problem (gateway error page,
+   upstream authentication redirect) and has nothing to do with instance selection.
+
+**Relation to circuit breaking**: These failures never increment the circuit breaker failure
+count, so repeated occurrences cannot trip an instance into the OPEN state; removing a bad
+instance relies on health checks or manual removal rather than the circuit breaker.
+
 ## Getting Help
 
 If the above solutions don't resolve your issue, please:

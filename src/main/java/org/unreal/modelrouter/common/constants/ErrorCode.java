@@ -173,6 +173,9 @@ public enum ErrorCode {
     RATE_LIMIT_EXCEEDED("RATE_LIMIT_EXCEEDED", HttpStatus.TOO_MANY_REQUESTS, RenderPath.ERROR_BODY,
             "管理面限流器（/api/auth/api-keys 前缀）直写的 429 扁平体；"
                     + "API Key 校验链的超限改用 RATE_LIMITED_API_KEY（issue #404 拆码）"),
+    UPSTREAM_RESPONSE_INVALID("UPSTREAM_RESPONSE_INVALID", HttpStatus.BAD_GATEWAY, RenderPath.ERROR_BODY,
+            "上游返回 200 但响应体不是合法 JSON（如 WAF 拦截页 / 网关错误页）；"
+                    + "固定 502 回给调用方，允许换实例重试 1 次，不计入实例熔断（issue #1435）"),
 
     ;
 

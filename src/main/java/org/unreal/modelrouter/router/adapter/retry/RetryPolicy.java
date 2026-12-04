@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
+import org.unreal.modelrouter.router.adapter.UpstreamResponseFormatException;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 
 import java.time.Duration;
@@ -133,6 +134,14 @@ public class RetryPolicy {
      * @return 是否可以重试
      */
     public boolean canRetry(final int retryCount, final Throwable error, final ModelServiceRegistry.ServiceType serviceType) {
+        // #1435: 上游响应体不可解析（200 + 非 JSON 正文）最多换实例重试 1 次 ——
+        // 第一次失败可能是单实例被 WAF 拦，换一个实例试一次；第二次仍失败说明是
+        // 全局性响应格式问题（网关错误页等），继续换实例只会放大无效流量。
+        // 不改 getMaxRetriesByServiceType 的语义，此处只对本异常加特例。
+        if (error instanceof UpstreamResponseFormatException && retryCount >= 1) {
+            logger.debug("上游响应格式错误最多换实例重试 1 次，当前 retryCount={}，不再重试", retryCount);
+            return false;
+        }
         final int serviceMaxRetries = getMaxRetriesByServiceType(serviceType);
         if (retryCount >= serviceMaxRetries) {
             logger.debug("达到最大重试次数：{}/{}", retryCount, serviceMaxRetries);
@@ -256,6 +265,13 @@ public class RetryPolicy {
      */
     public boolean isRetryableForService(final Throwable error,
             final ModelServiceRegistry.ServiceType serviceType) {
+        // #1435: 上游响应体不可解析（200 + 非 JSON 正文，如 WAF 拦截页）——
+        // 允许换实例重试（首次失败可能只是单实例被拦），次数上限由 canRetry 的
+        // 特例限制为最多 1 次。放在 isRetryable 之前：媒体类服务的
+        // isNonIdempotent 分支不得否决这次换实例（响应是 200，无重复下发风险）。
+        if (error instanceof UpstreamResponseFormatException) {
+            return true;
+        }
         if (!isRetryable(error)) {
             return false;
         }

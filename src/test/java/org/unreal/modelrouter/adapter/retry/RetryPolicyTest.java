@@ -2,6 +2,7 @@ package org.unreal.modelrouter.router.adapter.retry;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.unreal.modelrouter.router.adapter.UpstreamResponseFormatException;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
@@ -136,6 +137,40 @@ class RetryPolicyTest {
         Exception error = new Exception("test");
         assertTrue(retryPolicy.canRetry(0, error, org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType.tts));
         assertFalse(retryPolicy.canRetry(1, error, org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType.tts));
+    }
+
+    @Test
+    void testCanRetry_upstreamResponseFormatErrorAllowsOneInstanceSwitchOnly() {
+        // issue #1435: 上游 200 + 响应体不可解析（WAF 拦截页 / 网关错误页）——
+        // 允许换实例重试 1 次，之后不再重试；不改 getMaxRetriesByServiceType 的语义
+        final UpstreamResponseFormatException error =
+                new UpstreamResponseFormatException("无法解析下游服务响应");
+
+        assertTrue(retryPolicy.isRetryableForService(error,
+                        org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType.chat),
+                "响应格式错误必须允许换实例重试（isRetryableForService=true）");
+        assertTrue(retryPolicy.canRetry(0, error,
+                        org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType.chat),
+                "retryCount=0（首次失败）必须允许重试一次");
+        assertFalse(retryPolicy.canRetry(1, error,
+                        org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType.chat),
+                "最多重试 1 次：retryCount=1 之后必须停止，不再换实例");
+        assertFalse(retryPolicy.canRetry(2, error,
+                        org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType.chat),
+                "retryCount>=1 一律停止");
+    }
+
+    @Test
+    void testCanRetry_upstreamResponseFormatErrorMediaServiceSameCap() {
+        // 媒体类服务 getMaxRetriesByServiceType 本来就是 1，特例不得改变其语义，
+        // 但断言口径一致：格式错误最多 1 次重试
+        final UpstreamResponseFormatException error =
+                new UpstreamResponseFormatException("无法解析下游服务响应");
+
+        assertTrue(retryPolicy.canRetry(0, error,
+                org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType.tts));
+        assertFalse(retryPolicy.canRetry(1, error,
+                org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType.tts));
     }
 
     @Test

@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.unreal.modelrouter.common.filter.RequestIdWebFilter;
 import org.unreal.modelrouter.monitor.tracing.TracingContextHolder;
 import org.unreal.modelrouter.pii.PiiAuditService;
+import org.unreal.modelrouter.router.adapter.UpstreamResponseFormatException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -541,8 +542,10 @@ public class NonStreamingRequestProcessor {
                     } catch (JacksonException e) {
                         // #725: 只记长度与摘要 —— 响应体含用户 prompt/补全内容，ERROR 日志会随采集外流
                         logUnparseableResponseBody(responseEntity.getBody(), e);
-                        throw new ResponseStatusException(
-                                HttpStatus.INTERNAL_SERVER_ERROR, "无法解析下游服务响应");
+                        // #1435: 上游 200 + 非 JSON 正文（WAF 拦截页 / 网关错误页）是「响应格式错误」
+                        // 而不是实例故障 —— 抛独立异常：502 语义、最多换实例重试 1 次、不计入熔断。
+                        // message 只写描述，不带响应体内容（#1352）。
+                        throw new UpstreamResponseFormatException("无法解析下游服务响应", e);
                     }
                 }).subscribeOn(Schedulers.boundedElastic())))
                 .doOnSuccess(responseEntity -> {
