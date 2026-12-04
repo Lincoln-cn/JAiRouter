@@ -162,14 +162,14 @@ public class IpBlacklistEnforcementFilter implements WebFilter {
     }
 
     /**
-     * 拦截审计事件：复用既有 {@link AuditEventType#SUSPICIOUS_ACTIVITY}（可疑活动），
-     * 不新造事件类型（issue #1342）。语义 = 来源 IP 在安全黑名单中、请求被拒绝。
+     * 拦截审计事件：使用独立类型 {@link AuditEventType#IP_BLACKLIST_BLOCKED}（#1396）。
+     * 语义 = 来源 IP 在安全黑名单中、请求被拒绝；与「异常行为检测」分开，便于按类型统计。
      */
     private SecurityAuditEvent buildBlockedEvent(final ServerWebExchange exchange,
                                                  final String clientIp, final String userName) {
         return SecurityAuditEvent.builder()
                 .eventId(UUID.randomUUID().toString())
-                .eventType(AuditEventType.SUSPICIOUS_ACTIVITY.name())
+                .eventType(AuditEventType.IP_BLACKLIST_BLOCKED.name())
                 .userId(userName)
                 .clientIp(clientIp)
                 .userAgent(exchange.getRequest().getHeaders().getFirst(HttpHeaders.USER_AGENT))

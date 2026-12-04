@@ -40,6 +40,7 @@ public enum AuditEventType {
 
     // 适配器测试（issue #1308）：运维测试工具的出站探测必须留痕（目标地址/私网标记/结果）
     ADAPTER_TEST_EXECUTED,  // 适配器连通性测试执行
+    IP_BLACKLIST_BLOCKED,   // 来源 IP 命中安全黑名单，请求被拒绝（#1396）
 
     // SLA 接入（issue #1174）：一次性令牌的签发/消费、刷新、吊销
     SLA_BOOTSTRAP_ISSUED,   // 签发 SLA 一次性接入令牌

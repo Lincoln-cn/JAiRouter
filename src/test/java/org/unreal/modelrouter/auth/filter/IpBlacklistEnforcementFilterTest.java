@@ -107,8 +107,9 @@ class IpBlacklistEnforcementFilterTest {
         final ArgumentCaptor<SecurityAuditEvent> captor = ArgumentCaptor.forClass(SecurityAuditEvent.class);
         verify(auditService, times(1)).recordEvent(captor.capture());
         final SecurityAuditEvent event = captor.getValue();
-        // 事件类型必须落在 AuditEventType 枚举内（#301 判据：用 valueOf 防字面量漂移），复用 SUSPICIOUS_ACTIVITY
-        assertEquals(AuditEventType.SUSPICIOUS_ACTIVITY, AuditEventType.valueOf(event.getEventType()));
+        // 事件类型必须落在 AuditEventType 枚举内（#301 判据：用 valueOf 防字面量漂移）；
+        // #1396：拦截改用独立类型 IP_BLACKLIST_BLOCKED，不再与 SUSPICIOUS_ACTIVITY 混在一起
+        assertEquals(AuditEventType.IP_BLACKLIST_BLOCKED, AuditEventType.valueOf(event.getEventType()));
         assertEquals(BLACKLISTED_IP, event.getClientIp());
         assertEquals("IP_BLACKLIST_BLOCKED", event.getAction());
         assertFalse(event.isSuccess());
