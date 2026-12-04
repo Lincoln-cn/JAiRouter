@@ -535,7 +535,7 @@ public class StreamingRequestProcessor {
                             promptTokens.get(), completionTokens.get(), totalTokens.get(),
                             cacheHitTokens.get(), cacheMissTokens.get(),
                             estimateTokensFromCounts(contentChineseChars.get(), contentOtherChars.get()),
-                            contentSawAnyChar.get(), capturedKeyId, true, quotaReservation);
+                            contentSawAnyChar.get(), capturedKeyId, true, quotaReservation, totalTokens.get() == 0 && contentSawAnyChar.get());
 
                     // v2.9.2: 记录治理 - 记录含请求/响应体的调用历史
                     // 脱敏与落库不得阻塞 EventLoop（doOnComplete 可能在 IO 线程执行）
@@ -617,7 +617,7 @@ public class StreamingRequestProcessor {
                             ? totalTokens.get() : errorPrompt + errorCompletion;
                     recordTokenUsage(serviceType != null ? serviceType.name() : null, adapterType, instanceName, modelRef.get(), errorPrompt, errorCompletion,
                             errorTotal, cacheHitTokens.get(), cacheMissTokens.get(), errorEstimated,
-                            contentSawAnyChar.get(), capturedKeyId, false, null);
+                            contentSawAnyChar.get(), capturedKeyId, false, null, completionTokens.get() <= 0 && contentSawAnyChar.get());
                     recordInterruptedCallHistory(serviceType, adapterType, instanceName, modelRef.get(),
                             accountedInstance != null ? accountedInstance.getBaseUrl() : null,
                             requestStartTime, errorPrompt, errorCompletion, errorTotal, capturedKeyId,
@@ -650,7 +650,7 @@ public class StreamingRequestProcessor {
                             ? totalTokens.get() : cancelPrompt + cancelCompletion;
                     recordTokenUsage(serviceType != null ? serviceType.name() : null, adapterType, instanceName, modelRef.get(), cancelPrompt, cancelCompletion,
                             cancelTotal, cacheHitTokens.get(), cacheMissTokens.get(), cancelEstimated,
-                            contentSawAnyChar.get(), capturedKeyId, false, null);
+                            contentSawAnyChar.get(), capturedKeyId, false, null, completionTokens.get() <= 0 && contentSawAnyChar.get());
                     recordInterruptedCallHistory(serviceType, adapterType, instanceName, modelRef.get(),
                             accountedInstance != null ? accountedInstance.getBaseUrl() : null,
                             requestStartTime, cancelPrompt, cancelCompletion, cancelTotal, capturedKeyId,
@@ -1196,7 +1196,11 @@ public class StreamingRequestProcessor {
                                    final boolean sawContent,
                                    final String apiKeyId,
                                    final boolean success,
-                                   final QuotaReservation quotaReservation) {
+                                   final QuotaReservation quotaReservation,
+                                   final boolean usageEstimated) {
+        // #1386：本次记录含估算值的两种情形 —— 调用方判定的（中断路径 completion 来自估算）
+        // 或本方法估算分支替换的（后端无 usage 时按文本估算）
+        final boolean estimated = usageEstimated || (totalTokens == 0 && sawContent);
         long finalPromptTokens = promptTokens;
         long finalCompletionTokens = completionTokens;
         long finalTotalTokens = totalTokens;
@@ -1233,7 +1237,8 @@ public class StreamingRequestProcessor {
                         success, // #710：中断路径落 isSuccess=false，别把断流记成成功调用
                         null, // errorCode
                         null, // errorMessage
-                        null  // responseTimeMs
+                        null, // responseTimeMs
+                        estimated
                 );
 
                 // 更新 API Key 的每日 Token 使用量配额

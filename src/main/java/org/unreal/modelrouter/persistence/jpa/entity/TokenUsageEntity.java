@@ -100,6 +100,17 @@ public class TokenUsageEntity {
     private Long totalTokens = 0L;
 
     /**
+     * token 用量是否为估算值（#1386）。
+     *
+     * <p>后端未提供 usage 时网关按文本估算（中文 2 字/token、英文 4 字/token），
+     * 此时为 {@code true}；上游实报 usage 时为 {@code false}。默认 {@code false}。
+     * V24 迁移之前落库的行一律按 {@code false} 处理（当时无此口径）。</p>
+     */
+    @Column(name = "estimated", nullable = false)
+    @Builder.Default
+    private boolean estimated = false;
+
+    /**
      * API Key ID (如果使用了 API Key 认证)
      */
     @Column(name = "api_key_id", length = 255)
@@ -161,7 +172,8 @@ public class TokenUsageEntity {
     private Integer dayOfWeek;
 
     /**
-     * 周数 (用于按周统计，ISO-8601 周数)
+     * 周数 (用于按周统计，ISO-8601 周数：周一为首日、首周含 1 月 4 日=「第一天最少 4 天」，
+     * 跨年周边的日期可能属于上一年的第 52/53 周)
      */
     @Column(name = "week_of_year")
     private Integer weekOfYear;
@@ -208,7 +220,10 @@ public class TokenUsageEntity {
             dayOfWeek = occurredAt.getDayOfWeek().getValue() % 7; // 0=周日
         }
         if (weekOfYear == null) {
-            weekOfYear = occurredAt.get(java.time.temporal.WeekFields.of(java.util.Locale.CHINA).weekOfWeekBasedYear());
+            // ISO-8601 周（WeekFields.ISO：周一为首日、首周最少 4 天）。
+            // 不用 WeekFields.of(Locale.CHINA)：实测其 firstDayOfWeek=SUNDAY、minimalDaysInFirstWeek=1
+            // （2027-01-01 会被算成 2027-W1，而 ISO 属 2026-W53），与 ISO 口径不等价，故一律以 WeekFields.ISO 为准。
+            weekOfYear = occurredAt.get(java.time.temporal.WeekFields.ISO.weekOfWeekBasedYear());
         }
         if (month == null) {
             month = occurredAt.getMonthValue();

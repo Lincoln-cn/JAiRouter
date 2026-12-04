@@ -10,6 +10,7 @@ import org.unreal.modelrouter.monitor.service.TokenUsageRecorder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -48,7 +49,7 @@ class TokenUsageExtractionWithoutUsageTest {
     }
 
     @Test
-    @DisplayName("响应没有 usage 时要按请求与响应文本估算出用量")
+    @DisplayName("响应没有 usage 时要按请求与响应文本估算出用量（#1386：estimated=true）")
     void estimatesWhenUsageIsAbsent() {
         final String requestBody = "{\"model\":\"gpt-4\",\"messages\":["
                 + "{\"role\":\"user\",\"content\":\"请用中文介绍一下你自己，并给出三个要点。\"}]}";
@@ -62,7 +63,7 @@ class TokenUsageExtractionWithoutUsageTest {
         final ArgumentCaptor<Long> totalCaptor = ArgumentCaptor.forClass(Long.class);
         verify(recorder).recordTokenUsageNoAuth(eq("chat"), eq("gpt-4"), eq(ADAPTER), eq(INSTANCE),
                 isNull(), eq(API_KEY_ID), promptCaptor.capture(), completionCaptor.capture(), totalCaptor.capture(),
-                any(), isNull(), eq(true), isNull(), isNull(), isNull());
+                any(), isNull(), eq(true), isNull(), isNull(), isNull(), eq(true));
 
         assertThat(promptCaptor.getValue())
                 .as("请求文本非空，prompt 估算必须为正")
@@ -77,7 +78,7 @@ class TokenUsageExtractionWithoutUsageTest {
     }
 
     @Test
-    @DisplayName("响应自带 usage 时必须用上游数值，不能被估算值覆盖")
+    @DisplayName("响应自带 usage 时必须用上游数值，不能被估算值覆盖（#1386：estimated=false）")
     void usesUpstreamUsageWhenPresent() {
         final String responseBody = "{\"model\":\"gpt-4\",\"usage\":{\"prompt_tokens\":11,"
                 + "\"completion_tokens\":7,\"total_tokens\":18},\"choices\":[{\"message\":{\"content\":\"ok\"}}]}";
@@ -89,7 +90,7 @@ class TokenUsageExtractionWithoutUsageTest {
         final ArgumentCaptor<Long> totalCaptor = ArgumentCaptor.forClass(Long.class);
         verify(recorder).recordTokenUsageNoAuth(eq("chat"), eq("gpt-4"), eq(ADAPTER), eq(INSTANCE),
                 isNull(), eq(API_KEY_ID), promptCaptor.capture(), completionCaptor.capture(), totalCaptor.capture(),
-                any(), isNull(), eq(true), isNull(), isNull(), isNull());
+                any(), isNull(), eq(true), isNull(), isNull(), isNull(), eq(false));
 
         assertThat(promptCaptor.getValue()).isEqualTo(11L);
         assertThat(completionCaptor.getValue()).isEqualTo(7L);
@@ -109,7 +110,7 @@ class TokenUsageExtractionWithoutUsageTest {
         final ArgumentCaptor<Long> totalCaptor = ArgumentCaptor.forClass(Long.class);
         verify(recorder).recordTokenUsageNoAuth(eq("chat"), eq("claude-3"), eq("claude"), eq(INSTANCE),
                 isNull(), eq(API_KEY_ID), promptCaptor.capture(), completionCaptor.capture(), totalCaptor.capture(),
-                any(), isNull(), eq(true), isNull(), isNull(), isNull());
+                any(), isNull(), eq(true), isNull(), isNull(), isNull(), eq(false));
 
         assertThat(promptCaptor.getValue()).isEqualTo(13L);
         assertThat(completionCaptor.getValue()).isEqualTo(52L);
@@ -129,7 +130,7 @@ class TokenUsageExtractionWithoutUsageTest {
         final ArgumentCaptor<Long> totalCaptor = ArgumentCaptor.forClass(Long.class);
         verify(recorder).recordTokenUsageNoAuth(eq("chat"), eq("gemini-2.0"), eq("gemini"), eq(INSTANCE),
                 isNull(), eq(API_KEY_ID), promptCaptor.capture(), completionCaptor.capture(), totalCaptor.capture(),
-                any(), isNull(), eq(true), isNull(), isNull(), isNull());
+                any(), isNull(), eq(true), isNull(), isNull(), isNull(), eq(false));
 
         assertThat(promptCaptor.getValue()).isEqualTo(7L);
         assertThat(completionCaptor.getValue()).isEqualTo(3L);
@@ -142,7 +143,7 @@ class TokenUsageExtractionWithoutUsageTest {
         extractor.extractAndRecordTokenUsage("{}", null, "chat", ADAPTER, INSTANCE, API_KEY_ID, null);
 
         verify(recorder, never()).recordTokenUsageNoAuth(any(), any(), any(), any(), any(), any(), any(), any(),
-                any(), any(), any(), any(), any(), any(), any());
+                any(), any(), any(), any(), any(), any(), any(), anyBoolean());
         verifyNoInteractions(apiKeyService);
     }
 }
