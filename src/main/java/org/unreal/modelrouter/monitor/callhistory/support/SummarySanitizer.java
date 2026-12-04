@@ -31,11 +31,8 @@ public final class SummarySanitizer {
     /** Bearer Token（大小写不敏感；字符集含 @ 以免把 {@code Bearer user@host} 拆残） */
     private static final Pattern BEARER_TOKEN = Pattern.compile("(?i)\\bbearer\\s+[A-Za-z0-9._@\\-]+");
 
-    /** 邮箱 */
-    // 域名段不含点、点由 (\.[...]+)* 显式吃掉：避免 [A-Za-z0-9.-]+ 与后续 \. 之间的
-    // 歧义回溯（CodeQL java/polynomial-redos，high）。
-    private static final Pattern EMAIL = Pattern.compile(
-            "[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}");
+    /** 邮箱 local-part 允许的字符（不含 @）。 */
+    private static final String EMAIL_LOCAL_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._%+-";
 
     /** 身份证号（18 位，末位可为 X/x） */
     private static final Pattern ID_CARD = Pattern.compile("(?<!\\d)\\d{17}[\\dXx](?![\\dXx])");
@@ -59,10 +56,54 @@ public final class SummarySanitizer {
         String current = text;
         current = replace(current, SK_TOKEN, "[REDACTED:token]");
         current = replace(current, BEARER_TOKEN, "[REDACTED:token]");
-        current = replace(current, EMAIL, "[REDACTED:email]");
+        current = redactEmails(current);
         current = replace(current, ID_CARD, "[REDACTED:idcard]");
         current = replace(current, PHONE, "[REDACTED:phone]");
         return current;
+    }
+
+    /**
+     * 遮蔽邮箱。
+     *
+     * <p>刻意不用正则：邮箱形态的正则（local-part 与域名段都含点）在长串无匹配时会产生
+     * 多项式回溯，CodeQL {@code java/polynomial-redos} 会报 high。这里用 {@code indexOf('@')}
+     * + 字符类手写扫描，扫描过程只前进、不回退，复杂度严格 O(n)。</p>
+     *
+     * <p>判定口径：{@code @} 左侧至少一个 local 字符、右侧至少一个字母数字且整段域名里含至少一个点。</p>
+     */
+    private static String redactEmails(final String text) {
+        final int n = text.length();
+        final StringBuilder out = new StringBuilder(n);
+        int i = 0;
+        while (i < n) {
+            final int at = text.indexOf('@', i);
+            if (at < 0) {
+                out.append(text, i, n);
+                break;
+            }
+            int start = at;
+            while (start > i && EMAIL_LOCAL_CHARS.indexOf(text.charAt(start - 1)) >= 0) {
+                start--;
+            }
+            int end = at + 1;
+            while (end < n && isEmailDomainChar(text.charAt(end))) {
+                end++;
+            }
+            // 域名段至少含一个点（TLD 分隔），否则不当作邮箱，保持原文
+            if (start < at && end > at + 1 && text.substring(at + 1, end).indexOf('.') > 0) {
+                out.append(text, i, start).append("[REDACTED:email]");
+                i = end;
+            } else {
+                out.append(text, i, at + 1);
+                i = at + 1;
+            }
+        }
+        return out.toString();
+    }
+
+    private static boolean isEmailDomainChar(final char ch) {
+        return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+                || (ch >= '0' && ch <= '9') || ch == '.' || ch == '-';
     }
 
     private static String replace(final String text, final Pattern pattern, final String placeholder) {
