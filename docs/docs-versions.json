@@ -32,16 +32,15 @@
     },
     "docs/en/api-reference/error-codes.md": {
       "FilePath": "docs/en/api-reference/error-codes.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-11-01T04:22:05.455825",
-      "ContentHash": "eadcab9a5c88c90e",
-      "GitCommit": "98446fb8",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-04T17:29:23.497596",
+      "ContentHash": "b35ed496f4da9236",
+      "GitCommit": "6aeecc8f",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/api-reference/universal-api.md"
-      ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      ]
     },
     "docs/en/api-reference/index.md": {
       "FilePath": "docs/en/api-reference/index.md",
@@ -111,14 +110,15 @@
     },
     "docs/en/configuration/adapter-config.md": {
       "FilePath": "docs/en/configuration/adapter-config.md",
-      "Version": "1.0.5",
-      "LastModified": "2026-11-29T06:23:18.100438",
-      "ContentHash": "44d0ddf71646bef5",
-      "GitCommit": "2e581ecb",
+      "Version": "1.0.6",
+      "LastModified": "2026-12-04T17:29:23.537412",
+      "ContentHash": "6aeaa632075f1c99",
+      "GitCommit": "6aeecc8f",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
-        "docs/en/configuration/validation-rules.md"
+        "docs/en/configuration/validation-rules.md",
+        "docs/en/troubleshooting/common-issues.md"
       ]
     },
     "docs/en/configuration/application-config.md": {
@@ -227,10 +227,10 @@
     },
     "docs/en/configuration/load-balancing.md": {
       "FilePath": "docs/en/configuration/load-balancing.md",
-      "Version": "1.0.7",
-      "LastModified": "2026-11-30T19:19:36.396597",
-      "ContentHash": "cb4e46059abcd952",
-      "GitCommit": "298b3d22",
+      "Version": "1.0.8",
+      "LastModified": "2026-12-04T17:29:23.588542",
+      "ContentHash": "9ba4be6531eaa47c",
+      "GitCommit": "01edeb53",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1164,10 +1164,10 @@
     },
     "docs/en/troubleshooting/common-issues.md": {
       "FilePath": "docs/en/troubleshooting/common-issues.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-11-29T12:23:44.190943",
-      "ContentHash": "aec8d1b44cfd90c2",
-      "GitCommit": "8875a18a",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-04T17:29:24.368787",
+      "ContentHash": "d28f50c23b6dbfa2",
+      "GitCommit": "6aeecc8f",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -1214,16 +1214,15 @@
     },
     "docs/zh/api-reference/error-codes.md": {
       "FilePath": "docs/zh/api-reference/error-codes.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-11-01T04:22:06.142140",
-      "ContentHash": "f56fff2ad58e02f4",
-      "GitCommit": "98446fb8",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-04T17:29:24.410456",
+      "ContentHash": "dbbbc3fa769181d8",
+      "GitCommit": "6aeecc8f",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/api-reference/universal-api.md"
-      ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      ]
     },
     "docs/zh/api-reference/index.md": {
       "FilePath": "docs/zh/api-reference/index.md",
@@ -1293,14 +1292,15 @@
     },
     "docs/zh/configuration/adapter-config.md": {
       "FilePath": "docs/zh/configuration/adapter-config.md",
-      "Version": "1.0.5",
-      "LastModified": "2026-11-29T06:23:19.049707",
-      "ContentHash": "f3289b04fdddd581",
-      "GitCommit": "2e581ecb",
+      "Version": "1.0.6",
+      "LastModified": "2026-12-04T17:29:24.448972",
+      "ContentHash": "3540205726b2ebbf",
+      "GitCommit": "6aeecc8f",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
-        "docs/zh/configuration/validation-rules.md"
+        "docs/zh/configuration/validation-rules.md",
+        "docs/zh/troubleshooting/common-issues.md"
       ]
     },
     "docs/zh/configuration/application-config.md": {
@@ -1408,10 +1408,10 @@
     },
     "docs/zh/configuration/load-balancing.md": {
       "FilePath": "docs/zh/configuration/load-balancing.md",
-      "Version": "1.0.7",
-      "LastModified": "2026-11-30T19:19:37.063615",
-      "ContentHash": "ec61ca1022b47128",
-      "GitCommit": "298b3d22",
+      "Version": "1.0.8",
+      "LastModified": "2026-12-04T17:29:24.500511",
+      "ContentHash": "2cf0c562827b210d",
+      "GitCommit": "01edeb53",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2352,10 +2352,10 @@
     },
     "docs/zh/troubleshooting/common-issues.md": {
       "FilePath": "docs/zh/troubleshooting/common-issues.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-11-29T12:23:45.103220",
-      "ContentHash": "cb1a17aa0fa4b938",
-      "GitCommit": "8875a18a",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-04T17:29:25.279827",
+      "ContentHash": "ac52d5fda95e872c",
+      "GitCommit": "6aeecc8f",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -9815,7 +9815,71 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-04T12:12:44.229359",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/api-reference/error-codes.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-04T17:29:23.497604",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/adapter-config.md",
+      "OldVersion": "1.0.5",
+      "NewVersion": "1.0.6",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-04T17:29:23.537423",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/load-balancing.md",
+      "OldVersion": "1.0.7",
+      "NewVersion": "1.0.8",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-04T17:29:23.588550",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/troubleshooting/common-issues.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-04T17:29:24.368796",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/api-reference/error-codes.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-04T17:29:24.410464",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/adapter-config.md",
+      "OldVersion": "1.0.5",
+      "NewVersion": "1.0.6",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-04T17:29:24.448980",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/load-balancing.md",
+      "OldVersion": "1.0.7",
+      "NewVersion": "1.0.8",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-04T17:29:24.500518",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/troubleshooting/common-issues.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-04T17:29:25.279837",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-04T12:12:44.929419"
+  "last_updated": "2026-12-04T17:29:25.318255"
 }
