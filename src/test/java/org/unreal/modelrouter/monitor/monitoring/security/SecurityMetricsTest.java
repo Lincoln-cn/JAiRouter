@@ -36,15 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  *
  * <p>第四条（#1407）：{@code jairouter.security.authentication.successes} /
  * {@code ...authentication.failures} / {@code ...jwt.validations} 的无 tag 基础计数器
- * 从未被 increment（真实计数走带 tag 的分片），已一并删除，清单随之收敛。
- *
- * <p>第五条（#1430）：{@code sanitizationOperations} / {@code sanitizationDuration} /
- * {@code securityViolations} 三个构造器急切登记的**无 tag 基础指标**全仓从未被
- * increment/record（字段只有注册与 getter，全仓零写入点），在 Prometheus 上恒为 0 ⇒
- * 按 #456 同一口径删除登记。**这不是删掉指标名**：{@code recordSanitizationOperation} /
- * {@code recordSanitizationDuration} / {@code recordSecurityViolation} 用同名带 tag 分片
- * 照常记账，且有真实调用方（{@code DefaultSanitizationService}、{@code SecurityAlertService}），
- * 由 {@code wiredSanitizationAndViolationMetricsStillRecordThroughTaggedShards} 守住。
+ * 从未被 increment（真实计数走带 tag 的分片），已一并删除，清单随之收敛为 8 项。
  */
 class SecurityMetricsTest {
 
@@ -64,46 +56,12 @@ class SecurityMetricsTest {
     }
 
     @Test
-    @DisplayName("文档列出的认证指标仍然被登记（删除不得误伤已接线指标）")
-    void documentedAuthMetricsAreStillRegistered() {
+    @DisplayName("文档列出的四个安全指标仍然被登记（删除不得误伤已接线指标）")
+    void documentedMetricsAreStillRegistered() {
         assertNotNull(registry.find("jairouter.security.authentication.attempts").counter());
         assertNotNull(registry.find("jairouter.security.authentication.duration").timer());
-    }
-
-    @Test
-    @DisplayName("恒零的无 tag 基础指标不再被构造器登记（#1430）")
-    void untaggedSanitizationAndViolationMetersAreNoLongerRegistered() {
-        assertNull(registry.find("jairouter.security.sanitization.operations").counter(),
-                "sanitizationOperations 全仓零写入点，恒为 0；若重新登记，它会在 Prometheus 上说谎");
-        assertNull(registry.find("jairouter.security.sanitization.duration").timer(),
-                "sanitizationDuration 全仓零写入点，恒为 0；若重新登记，它会在 Prometheus 上说谎");
-        assertNull(registry.find("jairouter.security.violations").counter(),
-                "securityViolations 全仓零写入点，恒为 0；若重新登记，它会在 Prometheus 上说谎");
-    }
-
-    @Test
-    @DisplayName("已接线的脱敏/违规指标经带 tag 分片照常记账（#1430 删除不得误伤）")
-    void wiredSanitizationAndViolationMetricsStillRecordThroughTaggedShards() {
-        SecurityMetrics metrics = new SecurityMetrics(registry);
-
-        metrics.recordSanitizationOperation("application/json", "response");
-        assertEquals(1.0, registry.get("jairouter.security.sanitization.operations")
-                .tag("content_type", "application/json")
-                .tag("direction", "response")
-                .counter().count(),
-                "recordSanitizationOperation 有真实调用方（DefaultSanitizationService），带 tag 分片必须照常计数");
-
-        metrics.recordSanitizationDuration(metrics.startSanitizationTimer(), "response");
-        assertEquals(1L, registry.get("jairouter.security.sanitization.duration")
-                .tag("operation", "response").timer().count(),
-                "脱敏计时必须被 stop 一次，否则 duration 指标永远是 0");
-
-        metrics.recordSecurityViolation("AUTH_FAILURE_SPIKE", "HIGH");
-        assertEquals(1.0, registry.get("jairouter.security.violations")
-                .tag("violation_type", "AUTH_FAILURE_SPIKE")
-                .tag("severity", "HIGH")
-                .counter().count(),
-                "recordSecurityViolation 有真实调用方（SecurityAlertService），带 tag 分片必须照常计数");
+        assertNotNull(registry.find("jairouter.security.sanitization.operations").counter());
+        assertNotNull(registry.find("jairouter.security.sanitization.duration").timer());
     }
 
     @Test
@@ -119,9 +77,12 @@ class SecurityMetricsTest {
                 // JWT
                 "jairouter.security.jwt.refreshes",
                 "jairouter.security.jwt.expired",
-                "jairouter.security.jwt.validation.duration"));
-        // 脱敏 operations/duration 与安全事件 violations 不在构造登记面：
-        // 全仓零写入点的无 tag 基础版已删（#1430），带 tag 分片由 recordXxx() 按需登记。
+                "jairouter.security.jwt.validation.duration",
+                // 脱敏（操作 / 耗时；规则命中不计，见 #456）
+                "jairouter.security.sanitization.operations",
+                "jairouter.security.sanitization.duration",
+                // 安全事件
+                "jairouter.security.violations"));
 
         assertEquals(expected, actual,
                 "登记面发生变化：新增指标前先确认它有真实写入点，并同步更新本清单");

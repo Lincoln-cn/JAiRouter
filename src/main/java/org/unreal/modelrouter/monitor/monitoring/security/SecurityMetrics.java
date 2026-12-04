@@ -27,6 +27,13 @@ public class SecurityMetrics {
     private final Counter jwtTokenExpired;
     private final Timer jwtValidationDuration;
     
+    // 脱敏相关指标
+    private final Counter sanitizationOperations;
+    private final Timer sanitizationDuration;
+    
+    // 安全事件指标
+    private final Counter securityViolations;
+    
     public SecurityMetrics(final MeterRegistry meterRegistry) {
         this.meterRegistry = meterRegistry;
         
@@ -52,6 +59,20 @@ public class SecurityMetrics {
                 .description("JWT验证处理时间")
                 .register(meterRegistry);
         
+        // 初始化脱敏指标
+        this.sanitizationOperations = Counter.builder("jairouter.security.sanitization.operations")
+                .description("数据脱敏操作总数")
+                .register(meterRegistry);
+                
+        this.sanitizationDuration = Timer.builder("jairouter.security.sanitization.duration")
+                .description("数据脱敏处理时间")
+                .register(meterRegistry);
+        
+        // 初始化安全事件指标
+        this.securityViolations = Counter.builder("jairouter.security.violations")
+                .description("安全违规事件总数")
+                .register(meterRegistry);
+                
         // issue #1405：构造器只登记、不自增 —— 计数一律走下方 recordXxx() 的记账方法
         //（认证尝试走 recordAuthenticationAttempt()，成功/失败/JWT 校验走带 tag 的分片计数器）。
         // 若在此处 increment，会让计数在启动后即为 1 的虚增值；守卫见 SecurityMetricsStartupCountTest。
@@ -216,4 +237,7 @@ public class SecurityMetrics {
         return authenticationAttempts;
     }
     
+    public Counter getSanitizationOperations() {
+        return sanitizationOperations;
+    }
 }
