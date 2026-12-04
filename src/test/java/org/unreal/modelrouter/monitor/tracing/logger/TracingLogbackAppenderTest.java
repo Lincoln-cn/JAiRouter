@@ -3,6 +3,9 @@ package org.unreal.modelrouter.monitor.tracing.logger;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.status.Status;
+import org.mockito.Mockito;
 import ch.qos.logback.classic.spi.LoggingEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -67,6 +71,32 @@ class TracingLogbackAppenderTest {
 
         final String out = captured.toString(StandardCharsets.UTF_8);
         assertFalse(out.contains("instanceId"), "空值不应产生字段（保持既有 JSON 形状）：" + out);
+    }
+
+    @Test
+    @DisplayName("格式化失败时诊断进 Logback Status，不写 stdout/stderr（issue #1432）")
+    void formattingFailureGoesToStatusNotStdout() {
+        final LoggerContext context = new LoggerContext();
+        appender.setContext(context);
+        final PrintStream originalErr = System.err;
+        final ByteArrayOutputStream capturedErr = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(capturedErr, true, StandardCharsets.UTF_8));
+        try {
+            // getLevel() 为 null：formatAsJson 里 event.getLevel().toString() 抛 NPE，进 catch 兜底
+            final ILoggingEvent brokenEvent = Mockito.mock(ILoggingEvent.class);
+
+            appender.append(brokenEvent);
+
+            assertTrue(captured.toString(StandardCharsets.UTF_8).isEmpty(),
+                    "格式化失败不得向 stdout 兜底回显（issue #1432 已删除该直写）：" + captured);
+            assertTrue(capturedErr.toString(StandardCharsets.UTF_8).isEmpty(),
+                    "格式化失败不得向 stderr 直写诊断（issue #1432 改走 Logback Status）：" + capturedErr);
+            final List<Status> statuses = context.getStatusManager().getCopyOfStatusList();
+            assertTrue(statuses.stream().anyMatch(s -> s.getMessage().contains("Formatting error")),
+                    "格式化失败的诊断应进 Logback Status：" + statuses);
+        } finally {
+            System.setErr(originalErr);
+        }
     }
 
     private static LoggingEvent eventOf(final String message) {
