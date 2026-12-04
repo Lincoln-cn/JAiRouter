@@ -10,4 +10,4 @@
 -- 为什么另起一版：Flyway checksum 不可修改已应用迁移（参考 V15 的分权口径分离、V19 的审计
 -- 事件类型宽化），该改动必须走新版本。
 
-ALTER TABLE token_usage ADD COLUMN estimated BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE token_usage ADD COLUMN IF NOT EXISTS estimated BOOLEAN NOT NULL DEFAULT FALSE;
