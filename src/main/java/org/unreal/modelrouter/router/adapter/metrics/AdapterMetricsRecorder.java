@@ -60,6 +60,10 @@ public class AdapterMetricsRecorder {
     @Autowired(required = false)
     private SanitizationService sanitizationService;
 
+    /** issue #1436: 格式错误集中检测（可选注入，测试与手动装配不注入即跳过）。 */
+    @Autowired(required = false)
+    private UpstreamFormatAnomalyDetector formatAnomalyDetector;
+
     /** 脱敏链路失败时写进调用历史的占位内容（issue #1058：宁可无正文，也不回退原文）。 */
     private static final String SANITIZATION_FAILED_PLACEHOLDER = "[脱敏失败，内容未记录]";
 
@@ -777,6 +781,11 @@ public class AdapterMetricsRecorder {
             case UPSTREAM_FORMAT_ERROR -> {
                 recordCallClientErrorToRegistry(serviceType, instance, durationMs, errorCode);
                 incrementUpstreamFormatErrors(adapterType, instanceId);
+                // issue #1436: 格式错误不计入熔断，改由独立检测器做「全局对比 + 软摘除」，
+                // 否则单个实例持续返回格式错误响应时永远不会被摘除。
+                if (formatAnomalyDetector != null) {
+                    formatAnomalyDetector.recordFormatError(adapterType, instanceId);
+                }
             }
             case INSTANCE_FAILURE -> recordCallFailureToRegistry(serviceType, instance, durationMs, errorCode, exceptionClass);
             default -> recordCallFailureToRegistry(serviceType, instance, durationMs, errorCode, exceptionClass);
