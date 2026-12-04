@@ -815,7 +815,7 @@ no `jairouter.security.audit.file` switch to turn one on.
 
 ## Upstream Response Format Issues
 
-### Issue 21: Upstream Returns 200 with an Unparseable Body (502 `UPSTREAM_RESPONSE_INVALID`)
+### Issue 21: Upstream Returns 200 with a Non-JSON Body (502 `UPSTREAM_RESPONSE_INVALID`)
 
 **Symptom**: The call returns `502` with error code `UPSTREAM_RESPONSE_INVALID` and the message
 "无法解析下游服务响应" (unable to parse the downstream service response).

@@ -249,6 +249,7 @@ JAiRouter uses a standardized error code system to identify various error condit
 | Error Code | Description | Common Cause | Solution |
 |------------|-------------|--------------|----------|
 | `DOWNSTREAM_SERVICE_ERROR` | Downstream service error | The upstream model service failed or timed out | Check the downstream service and the network |
+| `UPSTREAM_RESPONSE_INVALID` | Upstream returned 200 with a body that is not valid JSON | The upstream returned an HTML error page or a gateway interception page (WAF, reverse proxy) | Check whether a gateway or WAF rewrote the upstream response; the gateway does not retry, so a reproducible failure on another instance points to upstream configuration |
 
 > This code's **HTTP status is not fixed**: `SecurityExceptionHandler` writes the error body with the downstream
 > status verbatim ⇒ the registry records its status as context-dependent (it is not one of 502/503).

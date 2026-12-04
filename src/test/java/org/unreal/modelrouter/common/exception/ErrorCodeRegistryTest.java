@@ -261,8 +261,9 @@ class ErrorCodeRegistryTest {
         assertTrue(counts.get(RenderPath.API_EXCEPTION) >= 20, "规则链路径码数异常: " + counts);
         assertTrue(counts.get(RenderPath.AUTHENTICATION) >= 20, "认证路径码数异常: " + counts);
         assertEquals(3, counts.get(RenderPath.SANITIZATION), "脱敏码应为 3 个（多一个都要走同一套取证）: " + counts);
-        assertEquals(2, counts.get(RenderPath.ERROR_BODY),
-                "错误体直写路径今天有 2 个：DOWNSTREAM_SERVICE_ERROR（随上下文）与 "
+        assertEquals(3, counts.get(RenderPath.ERROR_BODY),
+                "错误体直写路径今天有 3 个：DOWNSTREAM_SERVICE_ERROR（随上下文）、"
+                        + "UPSTREAM_RESPONSE_INVALID（上游 200 非 JSON，issue #1435）与 "
                         + "RATE_LIMIT_EXCEEDED（管理面固定 429，issue #404）: " + counts);
     }
 }
