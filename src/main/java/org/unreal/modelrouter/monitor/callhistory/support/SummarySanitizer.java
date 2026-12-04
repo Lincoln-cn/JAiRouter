@@ -32,7 +32,10 @@ public final class SummarySanitizer {
     private static final Pattern BEARER_TOKEN = Pattern.compile("(?i)\\bbearer\\s+[A-Za-z0-9._@\\-]+");
 
     /** 邮箱 */
-    private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}");
+    // 域名段不含点、点由 (\.[...]+)* 显式吃掉：避免 [A-Za-z0-9.-]+ 与后续 \. 之间的
+    // 歧义回溯（CodeQL java/polynomial-redos，high）。
+    private static final Pattern EMAIL = Pattern.compile(
+            "[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}");
 
     /** 身份证号（18 位，末位可为 X/x） */
     private static final Pattern ID_CARD = Pattern.compile("(?<!\\d)\\d{17}[\\dXx](?![\\dXx])");
