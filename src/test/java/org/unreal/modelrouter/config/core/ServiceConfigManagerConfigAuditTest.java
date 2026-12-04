@@ -74,7 +74,7 @@ class ServiceConfigManagerConfigAuditTest {
     void createServiceRecordsNewValue() {
         final ServiceConfiguration config = ServiceConfiguration.defaultConfig();
 
-        manager.createService(SERVICE_TYPE, config);
+        manager.createService(SERVICE_TYPE, config, null, null);
 
         final ArgumentCaptor<Map<String, Object>> valueCaptor = ArgumentCaptor.forClass(Map.class);
         verify(configChangeAuditService).recordConfigCreation(eq(SERVICE_TYPE), eq("SERVICE_CONFIG"),
@@ -90,7 +90,7 @@ class ServiceConfigManagerConfigAuditTest {
         final ServiceConfiguration existing = ServiceConfiguration.defaultConfig();
         when(configRepository.findById(SERVICE_TYPE)).thenReturn(Optional.of(existing));
 
-        manager.deleteService(SERVICE_TYPE);
+        manager.deleteService(SERVICE_TYPE, null, null);
 
         final ArgumentCaptor<Map<String, Object>> valueCaptor = ArgumentCaptor.forClass(Map.class);
         verify(configChangeAuditService).recordConfigDeletion(eq(SERVICE_TYPE), eq("SERVICE_CONFIG"),
@@ -105,7 +105,7 @@ class ServiceConfigManagerConfigAuditTest {
         doThrow(new RuntimeException("审计存储不可用"))
                 .when(configChangeAuditService).recordConfigCreation(anyString(), anyString(), any(), any(), any(), any());
 
-        assertDoesNotThrow(() -> manager.createService(SERVICE_TYPE, ServiceConfiguration.defaultConfig()),
+        assertDoesNotThrow(() -> manager.createService(SERVICE_TYPE, ServiceConfiguration.defaultConfig(), null, null),
                 "审计失败不得拖垮配置写入");
         verify(configRepository).save(eq(SERVICE_TYPE), any());
     }
@@ -117,7 +117,7 @@ class ServiceConfigManagerConfigAuditTest {
         doThrow(new RuntimeException("审计存储不可用"))
                 .when(configChangeAuditService).recordConfigDeletion(anyString(), anyString(), any(), any(), any(), any());
 
-        assertDoesNotThrow(() -> manager.deleteService(SERVICE_TYPE));
+        assertDoesNotThrow(() -> manager.deleteService(SERVICE_TYPE, null, null));
         verify(configRepository).delete(SERVICE_TYPE);
     }
 }

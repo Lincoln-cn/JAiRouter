@@ -280,7 +280,7 @@ class ConfigurationServiceTest {
             when(configVersionManager.saveAsNewVersion(any(), anyString(), any())).thenReturn(2);
 
             // When
-            configurationService.updateServiceConfigDto("gpustack", request);
+            configurationService.updateServiceConfigDto("gpustack", request, null, null);
 
             // Then
             verify(storeManager).saveConfig(anyString(), any());
@@ -532,7 +532,7 @@ class ConfigurationServiceTest {
             when(registry.refreshServiceConfigs(any())).thenReturn(Set.of("gpustack"));
 
             // When
-            configurationService.updateServiceConfigDto("gpustack", request);
+            configurationService.updateServiceConfigDto("gpustack", request, null, null);
 
             // Then - 只精确失效这一个服务，不整表清空
             verify(registry).refreshServiceConfigs(Set.of("gpustack"));
@@ -620,7 +620,7 @@ class ConfigurationServiceTest {
             when(configVersionManager.saveAsNewVersion(any(), anyString(), any())).thenReturn(2);
 
             // When & Then
-            assertDoesNotThrow(() -> configurationService.updateServiceConfigDto("gpustack", request));
+            assertDoesNotThrow(() -> configurationService.updateServiceConfigDto("gpustack", request, null, null));
             verify(storeManager).saveConfig(anyString(), any());
         }
     }

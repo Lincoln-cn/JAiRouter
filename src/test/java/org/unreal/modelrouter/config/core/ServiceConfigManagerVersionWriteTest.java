@@ -123,7 +123,7 @@ class ServiceConfigManagerVersionWriteTest {
         final ServiceConfiguration config = ServiceConfiguration.defaultConfig();
         when(modelServiceRegistry.refreshServiceConfig(SERVICE_TYPE)).thenReturn(true);
 
-        manager.createService(SERVICE_TYPE, config);
+        manager.createService(SERVICE_TYPE, config, null, null);
 
         verify(configVersionManager).saveAsNewVersion(any(), eq("创建服务配置: " + SERVICE_TYPE), any());
         verify(modelServiceRegistry).refreshFromMergedConfig();
@@ -148,7 +148,7 @@ class ServiceConfigManagerVersionWriteTest {
         when(configVersionManager.saveAsNewVersion(any(), any(), any()))
                 .thenThrow(new IllegalStateException("版本服务不可用"));
 
-        manager.createService(SERVICE_TYPE, config);
+        manager.createService(SERVICE_TYPE, config, null, null);
 
         verify(configRepository).save(SERVICE_TYPE, config);
         // 版本分配被尝试过（失败仅告警），写入结果不受影响
