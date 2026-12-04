@@ -185,7 +185,7 @@ public class SecurityReportGenerator {
         return Mono.fromCallable(() -> {
             LocalDateTime cutoffTime = LocalDateTime.now().minusDays(retentionDays);
             // 只删除 riskLevels 指定风险等级的过期日志，其余风险等级保留
-            int deletedCount = auditRepository.deleteLowRiskEventsBefore(
+            int deletedCount = auditRepository.deleteEventsBefore(
                     cutoffTime,
                     List.copyOf(riskLevels)
             );

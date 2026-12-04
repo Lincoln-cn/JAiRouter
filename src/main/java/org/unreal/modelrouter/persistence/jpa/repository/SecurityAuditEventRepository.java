@@ -13,6 +13,7 @@ import org.unreal.modelrouter.persistence.jpa.entity.SecurityAuditEventEntity;
 import org.unreal.modelrouter.persistence.jpa.entity.SecurityAuditEventEntity.RiskLevel;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -147,10 +148,10 @@ public interface SecurityAuditEventRepository extends JpaRepository<SecurityAudi
     int deleteByTimestampBefore(@Param("cutoffTime") LocalDateTime cutoffTime);
 
     @Modifying
-    @Query("DELETE FROM SecurityAuditEventEntity e WHERE e.timestamp < :cutoffTime AND e.riskLevel IN :lowRiskLevels")
-    int deleteLowRiskEventsBefore(
-            @Param("cutoffTime") LocalDateTime cutoffTime,
-            @Param("lowRiskLevels") List<RiskLevel> lowRiskLevels);
+    @Query("DELETE FROM SecurityAuditEventEntity e WHERE e.timestamp < :cutoff AND e.riskLevel IN :riskLevels")
+    int deleteEventsBefore(
+            @Param("cutoff") LocalDateTime cutoff,
+            @Param("riskLevels") Collection<RiskLevel> riskLevels);
 
     // ========== 获取最近事件 ==========
 
