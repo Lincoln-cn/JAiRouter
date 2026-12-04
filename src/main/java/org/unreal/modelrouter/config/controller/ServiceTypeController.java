@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.unreal.modelrouter.common.constants.ErrorCode;
+import org.unreal.modelrouter.common.util.ClientIpResolver;
 import org.unreal.modelrouter.common.exception.ClientErrors;
 import org.unreal.modelrouter.config.core.ConfigurationService;
 import org.unreal.modelrouter.config.core.ServiceConfigManager;
@@ -258,7 +260,8 @@ public class ServiceTypeController {
             @Parameter(description = "服务类型", example = "chat")
             @PathVariable("serviceType") final String serviceType,
             @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "服务配置信息")
-            @RequestBody Map<String, Object> serviceConfig) {
+            @RequestBody Map<String, Object> serviceConfig,
+            ServerHttpRequest httpRequest) {
         // 验证参数
         List<String> errors = validateServiceConfiguration(serviceType, serviceConfig);
 
@@ -270,7 +273,8 @@ public class ServiceTypeController {
 
         // 使用 ServiceConfigManager 替代废弃方法，将 Map 转换为 ServiceConfiguration
         ServiceConfiguration config = ServiceConfiguration.fromMap(serviceConfig);
-        serviceConfigManager.createService(serviceType, config);
+        serviceConfigManager.createService(serviceType, config,
+                resolveOperatorIp(httpRequest), resolveChangeReason(httpRequest));
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(RouterResponse.success(null, "服务创建成功"));
 
@@ -290,7 +294,8 @@ public class ServiceTypeController {
             @Parameter(description = "服务类型", example = "chat")
             @PathVariable("serviceType") final String serviceType,
             @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "服务配置信息")
-            @RequestBody final UpdateServiceConfigRequest request) {
+            @RequestBody final UpdateServiceConfigRequest request,
+            ServerHttpRequest httpRequest) {
 
         logger.info("更新服务配置: serviceType={}, adapter={}", serviceType, request.getAdapter());
 
@@ -301,7 +306,8 @@ public class ServiceTypeController {
         }
 
         // 更新配置
-        configurationService.updateServiceConfigDto(serviceType, request);
+        configurationService.updateServiceConfigDto(serviceType, request,
+                resolveOperatorIp(httpRequest), resolveChangeReason(httpRequest));
 
         return ResponseEntity.ok(RouterResponse.success(request, "服务配置更新成功"));
     }
@@ -318,16 +324,34 @@ public class ServiceTypeController {
     @ApiResponse(responseCode = "500", description = "服务器内部错误")
     public ResponseEntity<RouterResponse<Void>> deleteService(
             @Parameter(description = "服务类型", example = "chat")
-            @PathVariable("serviceType") final String serviceType) {
+            @PathVariable("serviceType") final String serviceType,
+            ServerHttpRequest httpRequest) {
         // 验证服务类型参数
         if (!configurationValidator.isValidServiceType(serviceType)) {
             throw new IllegalArgumentException("无效的服务类型: " + serviceType);
         }
 
         // 使用 ServiceConfigManager 替代废弃方法
-        serviceConfigManager.deleteService(serviceType);
+        serviceConfigManager.deleteService(serviceType,
+                resolveOperatorIp(httpRequest), resolveChangeReason(httpRequest));
         return ResponseEntity.ok(RouterResponse.success(null, "服务删除成功"));
 
     }
 
+    // ==================== issue #1433: 操作上下文取参 ====================
+
+    /**
+     * issue #1433: 操作人 IP 取自请求对端地址（经 {@link ClientIpResolver}，#151 口径：默认不信任
+     * X-Forwarded-*，只有显式配置的受信代理才取转发头），绝不写死假值。
+     */
+    private static String resolveOperatorIp(final ServerHttpRequest request) {
+        return ClientIpResolver.resolve(request);
+    }
+
+    /**
+     * issue #1433: 变更原因取自请求头 X-Change-Reason，不存在则为 null（审计行如实记录「未提供」）。
+     */
+    private static String resolveChangeReason(final ServerHttpRequest request) {
+        return request == null ? null : request.getHeaders().getFirst("X-Change-Reason");
+    }
 }

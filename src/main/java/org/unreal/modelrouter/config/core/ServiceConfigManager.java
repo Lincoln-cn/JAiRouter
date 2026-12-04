@@ -223,9 +223,13 @@ public class ServiceConfigManager {
 
     /**
      * 创建服务配置 (业务用)
+     *
+     * @param operatorIp 操作人 IP（issue #1433：由 controller 层经 ClientIpResolver 从请求解析，无对端地址时为 "unknown"）
+     * @param reason 变更原因（issue #1433：取自请求头 X-Change-Reason，不存在则为 null）
      */
     @Transactional
-    public void createService(final String serviceType, final ServiceConfiguration config) {
+    public void createService(final String serviceType, final ServiceConfiguration config,
+            final String operatorIp, final String reason) {
         log.info("创建服务配置：serviceType={}", serviceType);
 
         // 1. 验证服务类型
@@ -249,7 +253,7 @@ public class ServiceConfigManager {
         // issue #1343: 创建审计（改动后值 = 新配置；改动前值不存在，传 null）
         auditSafely(() -> configChangeAuditService.recordConfigCreation(
                 serviceType, AUDIT_CONFIG_TYPE, toConfigMap(config),
-                SecurityUtils.getCurrentUserId(), null, null));
+                SecurityUtils.getCurrentUserId(), operatorIp, reason));
         // 6. #776: 刷新运行时缓存
         refreshRuntimeConfig(serviceType);
 
@@ -297,9 +301,12 @@ public class ServiceConfigManager {
 
     /**
      * 删除服务 (业务用)
+     *
+     * @param operatorIp 操作人 IP（issue #1433：由 controller 层经 ClientIpResolver 从请求解析，无对端地址时为 "unknown"）
+     * @param reason 变更原因（issue #1433：取自请求头 X-Change-Reason，不存在则为 null）
      */
     @Transactional
-    public void deleteService(final String serviceType) {
+    public void deleteService(final String serviceType, final String operatorIp, final String reason) {
         log.info("删除服务：serviceType={}", serviceType);
 
         // 1. 检查是否存在（顺带取出被删配置，供变更审计记录「改动前值」，issue #1343）
@@ -315,7 +322,7 @@ public class ServiceConfigManager {
         // issue #1343: 删除审计（改动前值 = 被删配置；改动后值不存在，传 null）
         auditSafely(() -> configChangeAuditService.recordConfigDeletion(
                 serviceType, AUDIT_CONFIG_TYPE, toConfigMap(deleted),
-                SecurityUtils.getCurrentUserId(), null, null));
+                SecurityUtils.getCurrentUserId(), operatorIp, reason));
         log.info("服务删除成功：serviceType={}", serviceType);
     }
 

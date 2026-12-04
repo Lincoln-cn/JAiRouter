@@ -152,7 +152,7 @@ class ServiceConfigManagerRuntimeRefreshTest {
         final ServiceConfiguration config = ServiceConfiguration.defaultConfig();
         when(modelServiceRegistry.refreshServiceConfig(SERVICE_TYPE)).thenReturn(true);
 
-        manager.createService(SERVICE_TYPE, config);
+        manager.createService(SERVICE_TYPE, config, null, null);
 
         verify(configRepository).save(SERVICE_TYPE, config);
         verify(modelServiceRegistry).refreshServiceConfig(SERVICE_TYPE);
@@ -182,7 +182,7 @@ class ServiceConfigManagerRuntimeRefreshTest {
         when(configRepository.findById(SERVICE_TYPE)).thenReturn(Optional.of(ServiceConfiguration.defaultConfig()));
         when(modelServiceRegistry.refreshServiceConfig(SERVICE_TYPE)).thenReturn(false);
 
-        manager.deleteService(SERVICE_TYPE);
+        manager.deleteService(SERVICE_TYPE, null, null);
 
         verify(configRepository).delete(SERVICE_TYPE);
         verify(modelServiceRegistry).refreshServiceConfig(SERVICE_TYPE);

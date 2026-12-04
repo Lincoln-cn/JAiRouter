@@ -252,9 +252,13 @@ public class ConfigurationService {
     /**
      * 使用强类型 DTO 更新服务配置
      * v2.6.15: 委托到 ServiceConfigUpdateService
+     *
+     * @param operatorIp 操作人 IP（issue #1433：由 controller 层经 ClientIpResolver 从请求解析，无对端地址时为 "unknown"）
+     * @param reason 变更原因（issue #1433：取自请求头 X-Change-Reason，不存在则为 null）
      */
     @SuppressWarnings("unchecked")
-    public void updateServiceConfigDto(final String serviceType, final UpdateServiceConfigRequest request) {
+    public void updateServiceConfigDto(final String serviceType, final UpdateServiceConfigRequest request,
+            final String operatorIp, final String reason) {
         logger.info("更新服务配置(DTO)：serviceType={}", serviceType);
 
         try {
@@ -279,7 +283,7 @@ public class ConfigurationService {
             // buildServiceConfigUpdate 用副本合并、不就地改旧 Map，两份引用此刻都干净
             auditSafely(() -> configChangeAuditService.recordConfigUpdate(
                     serviceType, AUDIT_CONFIG_TYPE, existingServiceConfig, newConfig,
-                    SecurityUtils.getCurrentUserId(), null, null));
+                    SecurityUtils.getCurrentUserId(), operatorIp, reason));
 
             // #707: 落库成功后立刻让本机运行时缓存跟上（只重建这一个服务），否则控制台报成功、
             // 路由仍按旧 adapter/LB/限流跑，直到重启才生效

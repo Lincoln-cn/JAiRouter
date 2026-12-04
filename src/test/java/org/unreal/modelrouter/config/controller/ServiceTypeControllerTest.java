@@ -24,6 +24,7 @@ import java.util.*;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -151,16 +152,16 @@ class ServiceTypeControllerTest {
     @DisplayName("测试 5: 删除服务 - 成功")
     void testDeleteServiceSuccess() {
         when(configurationValidator.isValidServiceType("embedding")).thenReturn(true);
-        doNothing().when(serviceConfigManager).deleteService(anyString());
+        doNothing().when(serviceConfigManager).deleteService(anyString(), any(), any());
 
-        ResponseEntity<RouterResponse<Void>> response = controller.deleteService("embedding");
+        ResponseEntity<RouterResponse<Void>> response = controller.deleteService("embedding", null);
 
         assertTrue(response.getStatusCode().is2xxSuccessful());
         assertNotNull(response.getBody());
         assertTrue(response.getBody().isSuccess());
 
         verify(configurationValidator).isValidServiceType("embedding");
-        verify(serviceConfigManager).deleteService("embedding");
+        verify(serviceConfigManager).deleteService(eq("embedding"), any(), any());
     }
 
     @Test
@@ -169,11 +170,11 @@ class ServiceTypeControllerTest {
         when(configurationValidator.isValidServiceType("nonexistent")).thenReturn(false);
 
         assertThrows(IllegalArgumentException.class, () -> {
-            controller.deleteService("nonexistent");
+            controller.deleteService("nonexistent", null);
         });
 
         verify(configurationValidator).isValidServiceType("nonexistent");
-        verify(serviceConfigManager, never()).deleteService(anyString());
+        verify(serviceConfigManager, never()).deleteService(anyString(), any(), any());
     }
 
     // ==================== issue #413：失败响应必须带 errorCode ====================
@@ -202,7 +203,7 @@ class ServiceTypeControllerTest {
             return null;
         }).when(configurationValidator).validateServiceConfig(eq("chat"), anyMap(), anyList(), anyList());
 
-        ResponseEntity<RouterResponse<Void>> response = controller.createService("chat", Map.of());
+        ResponseEntity<RouterResponse<Void>> response = controller.createService("chat", Map.of(), null);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode(), "HTTP 状态码不得因补码而变化");
         assertNotNull(response.getBody());
@@ -216,7 +217,7 @@ class ServiceTypeControllerTest {
         when(configurationValidator.isValidServiceType("nonexistent")).thenReturn(false);
 
         ResponseEntity<RouterResponse<UpdateServiceConfigRequest>> response =
-                controller.updateServiceConfig("nonexistent", new UpdateServiceConfigRequest());
+                controller.updateServiceConfig("nonexistent", new UpdateServiceConfigRequest(), null);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode(), "HTTP 状态码不得因补码而变化");
         assertNotNull(response.getBody());

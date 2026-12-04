@@ -120,7 +120,7 @@ class ConfigurationServiceConfigAuditTest {
         newConfig.put("adapter", "anthropic");
         when(serviceConfigUpdateService.buildServiceConfigUpdate(any(), any())).thenReturn(newConfig);
 
-        configurationService.updateServiceConfigDto(SERVICE_TYPE, new UpdateServiceConfigRequest());
+        configurationService.updateServiceConfigDto(SERVICE_TYPE, new UpdateServiceConfigRequest(), null, null);
 
         final ArgumentCaptor<Map<String, Object>> oldCaptor = ArgumentCaptor.forClass(Map.class);
         final ArgumentCaptor<Map<String, Object>> newCaptor = ArgumentCaptor.forClass(Map.class);
@@ -142,8 +142,23 @@ class ConfigurationServiceConfigAuditTest {
         doThrow(new RuntimeException("审计存储不可用"))
                 .when(configChangeAuditService).recordConfigUpdate(anyString(), anyString(), any(), any(), any(), any(), any());
 
-        assertDoesNotThrow(() -> configurationService.updateServiceConfigDto(SERVICE_TYPE, new UpdateServiceConfigRequest()),
+        assertDoesNotThrow(() -> configurationService.updateServiceConfigDto(SERVICE_TYPE, new UpdateServiceConfigRequest(), null, null),
                 "审计失败必须只记 warn，配置更新照常完成");
         verify(storeManager).saveConfig(eq("model-router-config"), any());
+    }
+
+    @Test
+    @DisplayName("#1433: 更新审计行记录操作人 IP 与变更原因")
+    void updateRecordsOperatorIpAndChangeReason() {
+        stubCurrentConfig();
+        final Map<String, Object> newConfig = new HashMap<>();
+        newConfig.put("adapter", "anthropic");
+        when(serviceConfigUpdateService.buildServiceConfigUpdate(any(), any())).thenReturn(newConfig);
+
+        configurationService.updateServiceConfigDto(SERVICE_TYPE, new UpdateServiceConfigRequest(),
+                "203.0.113.9", "ops-review-1433");
+
+        verify(configChangeAuditService).recordConfigUpdate(eq(SERVICE_TYPE), eq("SERVICE_CONFIG"), any(), any(),
+                any(), eq("203.0.113.9"), eq("ops-review-1433"));
     }
 }
