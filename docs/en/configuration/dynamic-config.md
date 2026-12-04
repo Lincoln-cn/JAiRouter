@@ -384,7 +384,7 @@ Not every setting can be changed while the gateway is running, and the ones that
 | Monitoring switches and sampling | Monitoring configuration endpoints | No (in-memory property only) | Reverts to the configuration file value |
 | Response sanitization rules | `PUT /api/config/sanitization` | Yes (persisted, then rules rebuilt) | Preserved |
 | Circuit breaker global configuration | `PUT /api/config/circuit-breaker/global-config` | Yes (persisted and mirrored to memory) | Preserved |
-| Instance and service configuration | `/api/config/instance/**` | Yes | Preserved, see the caveat below |
+| Instance and service configuration | `/api/config/instance/**` | Yes | Preserved, see rule 3 below |
 | YAML / environment variables | — | — | Requires a restart |
 
 ### Three rules for reading this table

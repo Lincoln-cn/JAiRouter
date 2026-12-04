@@ -160,7 +160,8 @@
         "docs/en/configuration/load-balancing.md",
         "docs/en/configuration/rate-limiting.md",
         "docs/en/monitoring/index.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-04T20:04:03.932467"
     },
     "docs/en/configuration/index.md": {
       "FilePath": "docs/en/configuration/index.md",
@@ -222,7 +223,8 @@
         "docs/en/configuration/load-balancing.md",
         "docs/en/configuration/routing-rules.md",
         "docs/en/reference/changelog.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-04T20:04:03.932467"
     },
     "docs/en/configuration/load-balancing.md": {
       "FilePath": "docs/en/configuration/load-balancing.md",
@@ -263,7 +265,8 @@
         "docs/en/configuration/response-cache.md",
         "docs/en/reference/changelog.md",
         "docs/en/security/rbac-permissions.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-04T20:04:03.932467"
     },
     "docs/en/configuration/rate-limiting.md": {
       "FilePath": "docs/en/configuration/rate-limiting.md",
@@ -1340,7 +1343,8 @@
         "docs/zh/configuration/load-balancing.md",
         "docs/zh/configuration/rate-limiting.md",
         "docs/zh/monitoring/index.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-04T20:04:03.932467"
     },
     "docs/zh/configuration/index.md": {
       "FilePath": "docs/zh/configuration/index.md",
@@ -1401,7 +1405,8 @@
         "docs/zh/configuration/load-balancing.md",
         "docs/zh/configuration/routing-rules.md",
         "docs/zh/reference/changelog.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-04T20:04:03.932467"
     },
     "docs/zh/configuration/load-balancing.md": {
       "FilePath": "docs/zh/configuration/load-balancing.md",
@@ -1442,7 +1447,8 @@
         "docs/zh/configuration/response-cache.md",
         "docs/zh/reference/changelog.md",
         "docs/zh/security/rbac-permissions.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-04T20:04:03.932467"
     },
     "docs/zh/configuration/rate-limiting.md": {
       "FilePath": "docs/zh/configuration/rate-limiting.md",
@@ -9797,5 +9803,5 @@
       "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-04T02:51:11.507875"
+  "last_updated": "2026-12-04T20:04:03.933521"
 }
