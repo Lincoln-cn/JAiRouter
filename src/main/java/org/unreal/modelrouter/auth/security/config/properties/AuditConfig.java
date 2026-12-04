@@ -113,9 +113,24 @@ public class AuditConfig {
 
     /**
      * 根据风险等级获取保留天数
+     *
+     * <p>查找顺序：精确匹配 → 大小写不敏感匹配 → {@code retentionDays} 兜底。
+     * yml 里可能写小写键（如 {@code retention-by-risk-level.low: 7}），而调用方传的是
+     * {@code RiskLevel} 枚举名（大写），不做大小写不敏感查找时小写键会静默失效（issue #1428）。</p>
      */
     public int getRetentionDaysByRiskLevel(final String riskLevel) {
-        return retentionByRiskLevel.getOrDefault(riskLevel, retentionDays);
+        if (riskLevel != null) {
+            final Integer exact = retentionByRiskLevel.get(riskLevel);
+            if (exact != null) {
+                return exact;
+            }
+            for (Map.Entry<String, Integer> entry : retentionByRiskLevel.entrySet()) {
+                if (riskLevel.equalsIgnoreCase(entry.getKey())) {
+                    return entry.getValue();
+                }
+            }
+        }
+        return retentionDays;
     }
 
     /**

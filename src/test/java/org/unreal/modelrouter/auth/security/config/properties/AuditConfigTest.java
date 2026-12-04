@@ -21,6 +21,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -127,6 +130,31 @@ class AuditConfigTest {
         @DisplayName("未知风险等级使用默认值")
         void testUnknownRiskRetention() {
             assertEquals(90, auditConfig.getRetentionDaysByRiskLevel("UNKNOWN"));
+        }
+
+        @Test
+        @DisplayName("小写键 low=7 绑定后按大写枚举名查询必须命中 7（issue #1428）")
+        void testLowercaseConfigKeyMatchesEnumName() {
+            // yml 写 retention-by-risk-level.low: 7 时，绑定进来的键是小写 "low"
+            // （实测 Spring 对 Map 属性按此形态合并进 map），而调用方传 RiskLevel 枚举名 "LOW"
+            Map<String, Integer> bound = new HashMap<>();
+            bound.put("low", 7);
+            auditConfig.setRetentionByRiskLevel(bound);
+
+            assertEquals(7, auditConfig.getRetentionDaysByRiskLevel("LOW"));
+        }
+
+        @Test
+        @DisplayName("精确大写键仍返回原值（issue #1428）")
+        void testExactUppercaseKeyReturnsOriginalValue() {
+            Map<String, Integer> bound = new HashMap<>();
+            bound.put("LOW", 7);
+            auditConfig.setRetentionByRiskLevel(bound);
+            assertEquals(7, auditConfig.getRetentionDaysByRiskLevel("LOW"));
+
+            // 大小写并存时（真实绑定下 yml 小写键会与 Java 默认的大写项并存）仍精确匹配优先
+            bound.put("low", 1);
+            assertEquals(7, auditConfig.getRetentionDaysByRiskLevel("LOW"));
         }
     }
 
