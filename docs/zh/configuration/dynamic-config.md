@@ -380,7 +380,7 @@ curl -X POST -H "X-Jairouter-Token: $TOKEN" "http://localhost:8080/api/config/ve
 | 监控开关与采样 | 监控配置更新接口 | 否（只改内存属性） | 回到配置文件的值 |
 | 响应脱敏规则 | `PUT /api/config/sanitization` | 是（先落库再热重建规则） | 保留 |
 | 熔断器全局配置 | `PUT /api/config/circuit-breaker/global-config` | 是（落库并同步内存） | 保留 |
-| 实例与服务配置 | `/api/config/instance/**` | 是 | 保留，见注意事项 |
+| 实例与服务配置 | `/api/config/instance/**` | 是 | 保留，见下方判读规则 3 |
 | YAML / 环境变量 | — | — | 需重启才生效 |
 
 ### 三条判读规则
