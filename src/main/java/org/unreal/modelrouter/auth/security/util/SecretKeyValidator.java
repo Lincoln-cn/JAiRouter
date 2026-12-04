@@ -323,25 +323,6 @@ public class SecretKeyValidator {
     }
 
     /**
-     * 单个弱模式是否应判定为命中。
-     * 非高熵（人择）密钥：contains 即可。
-     * 高熵（随机）密钥：仅当模式长度占比达到 {@link #DOMINANCE_NUMERATOR}/{@link #DOMINANCE_DENOMINATOR}
-     * 才认为“密钥本身就是该弱模式”，否则视为随机串中的偶然子串。
-     */
-    private static boolean isWeakPatternHit(final String lower,
-                                            final String pattern,
-                                            final int secretLength,
-                                            final boolean highEntropy) {
-        if (!lower.contains(pattern)) {
-            return false;
-        }
-        if (!highEntropy) {
-            return true;
-        }
-        return pattern.length() * DOMINANCE_DENOMINATOR >= secretLength * DOMINANCE_NUMERATOR;
-    }
-
-    /**
      * 计算字符串的字符级香农熵（bit/字符）。
      */
     private static double shannonEntropy(final String s) {

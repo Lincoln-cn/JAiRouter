@@ -248,11 +248,6 @@ public class LoginBruteForceGuard {
         return state == null ? 0L : state.lockedUntilMs;
     }
 
-    private boolean isLocked(final String key, final long now) {
-        final FailureState state = states.get(key);
-        return state != null && state.lockedUntilMs > now;
-    }
-
     private boolean crossedThreshold(final String key, final int threshold, final long now) {
         final FailureState state = states.computeIfAbsent(key, k -> new FailureState(now));
         synchronized (state) {

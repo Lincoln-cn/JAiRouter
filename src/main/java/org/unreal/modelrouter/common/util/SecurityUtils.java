@@ -1,5 +1,7 @@
 package org.unreal.modelrouter.common.util;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.server.ServerWebExchange;
 import org.unreal.modelrouter.monitor.tracing.TracingConstants;
@@ -21,6 +23,9 @@ public class SecurityUtils {
     private SecurityUtils() {}
     
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
+    /** 日志记录器（issue #1432：兜底输出改走 logger，不再直写 System.err） */
+    private static final Logger LOGGER = LoggerFactory.getLogger(SecurityUtils.class);
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
     /**
@@ -251,8 +256,9 @@ public class SecurityUtils {
                     
         } catch (Exception e) {
             // 如果获取用户信息失败，记录警告并返回系统默认用户
-            // 注意：这里不使用log，因为可能在静态初始化时调用
-            System.err.println("获取当前用户ID时发生异常: " + e.getMessage());
+            // issue #1432：不直写 System.err（污染 stderr、绕过日志级别与收集配置），改走 logger；
+            // SLF4J 的 getLogger 是无副作用的工厂调用，静态初始化期调用也安全。
+            LOGGER.warn("获取当前用户ID时发生异常: {}", e.getMessage(), e);
             return "system";
         }
     }

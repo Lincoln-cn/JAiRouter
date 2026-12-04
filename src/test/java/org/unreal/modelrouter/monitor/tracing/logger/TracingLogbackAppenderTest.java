@@ -3,6 +3,9 @@ package org.unreal.modelrouter.monitor.tracing.logger;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.status.Status;
+import org.mockito.Mockito;
 import ch.qos.logback.classic.spi.LoggingEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -67,6 +71,48 @@ class TracingLogbackAppenderTest {
 
         final String out = captured.toString(StandardCharsets.UTF_8);
         assertFalse(out.contains("instanceId"), "空值不应产生字段（保持既有 JSON 形状）：" + out);
+    }
+
+    @Test
+    @DisplayName("格式化失败时诊断进 Logback Status，不写 stdout/stderr（issue #1432）")
+    void formattingFailureGoesToStatusNotStdout() {
+        final LoggerContext context = new LoggerContext();
+        appender.setContext(context);
+        final PrintStream originalErr = System.err;
+        final ByteArrayOutputStream capturedErr = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(capturedErr, true, StandardCharsets.UTF_8));
+        try {
+            // getLevel() 为 null：formatAsJson 里 event.getLevel().toString() 抛 NPE，进 catch 兜底。
+            // 用哨兵消息判断「是否把原文回显」：断言「整体为空」会被框架自有的 stdout 噪音干扰，
+            // 而回显兜底必然带出这条哨兵，判定更精确（issue #1432 删掉的正是 println(event.getFormattedMessage())）。
+            // 用真实的 LoggingEvent 且不设 level：formatAsJson 里 event.getLevel() 为 null 会抛 NPE，
+            // 必然进入 catch 兜底（比 mock 更可靠 —— mock 的 getLevel() 可能给出默认值，导致事件被
+            // 正常格式化输出，等于没测到失败路径）。
+            captured.reset();
+            final String sentinel = "LEAK-SENTINEL-1432";
+            // 参数顺序：fqcn, logger, level, message, throwable, argArray；level 传 null 触发 NPE，message 传哨兵用于检测回显
+            final ch.qos.logback.classic.spi.LoggingEvent brokenEvent =
+                    new ch.qos.logback.classic.spi.LoggingEvent(
+                            "org.unreal.modelrouter.test",
+                            new ch.qos.logback.classic.LoggerContext().getLogger("org.unreal.modelrouter.test"),
+                            null, sentinel, null, null);
+
+            appender.append(brokenEvent);
+
+            final String stdout = captured.toString(StandardCharsets.UTF_8);
+            final String stderr = capturedErr.toString(StandardCharsets.UTF_8);
+            assertFalse(stdout.contains(sentinel),
+                    "格式化失败不得向 stdout 回显原文（issue #1432 删掉了兜底回显）：" + stdout);
+            assertTrue(stdout.isEmpty(),
+                    "格式化失败不得向 stdout 写任何东西（issue #1432）：" + stdout);
+            assertTrue(stderr.isEmpty(),
+                    "格式化失败不得向 stderr 直写诊断（issue #1432 改走 Logback Status）：" + stderr);
+            final List<Status> statuses = context.getStatusManager().getCopyOfStatusList();
+            assertTrue(statuses.stream().anyMatch(s -> s.getMessage().contains("Formatting error")),
+                    "格式化失败的诊断应进 Logback Status：" + statuses);
+        } finally {
+            System.setErr(originalErr);
+        }
     }
 
     private static LoggingEvent eventOf(final String message) {
