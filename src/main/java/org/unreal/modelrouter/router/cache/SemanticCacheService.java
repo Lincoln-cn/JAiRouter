@@ -238,8 +238,13 @@ public class SemanticCacheService {
      * <p>三道门，全部通过才算相似：</p>
      * <ol>
      *   <li><b>采样参数签名</b>：{@code max_tokens}、{@code temperature} 这类字段对 SimHash 几乎没有
-     *       影响，却决定响应内容 —— 必须完全相同才允许复用。{@code paramsSignature = 0} 是升级前
-     *       写入的旧条目（未记录签名），退回按后两道门判定，随 TTL 自然淘汰。</li>
+     *       影响，却决定响应内容 —— 必须完全相同才允许复用（issue #1350）。issue #1372 起这道门收紧为
+     *       「签名必须完全相等」：{@code paramsSignature = 0} 表示条目未记录签名（#1350 之前的旧条目，
+     *       或非 JSON 纯文本写入），它无法证明与本次请求同采样参数，更无法证明同响应形态（流式
+     *       {@code CachedStreamingResponse} / 非流式 JSON）—— 跨形态命中会把完整非流式 JSON 当 SSE
+     *       回放、或把 SSE 值当 JSON 返回。因此缺签名的条目遇上带签名的请求（JSON 请求体，即生产
+     *       读路径的全部流量）一律不复用，等 TTL 自然淘汰。只有双方都未记录签名（纯文本对纯文本）
+     *       时才退回按后两道门判定，保持 #1350 对纯文本文本的既定语义。</li>
      *   <li><b>SimHash 汉明距离</b>：不超过 {@code maxHammingDistance}。</li>
      *   <li><b>token 数差</b>：不超过较大者的 20%。</li>
      * </ol>
@@ -252,7 +257,9 @@ public class SemanticCacheService {
      */
     private boolean isSimilar(final SemanticCacheEntry entry, final long fingerprint, final int tokens,
                               final long paramsSignature) {
-        if (entry.paramsSignature() != 0L && entry.paramsSignature() != paramsSignature) {
+        // issue #1372: 签名必须完全相等。旧条目（paramsSignature = 0）缺签名门，无法判定
+        // 流式/非流式响应形态，跨形态命中会把完整非流式 JSON 当 SSE 回放 —— 不复用，等 TTL 淘汰。
+        if (entry.paramsSignature() != paramsSignature) {
             return false;
         }
         if (Long.bitCount(entry.fingerprint() ^ fingerprint) > properties.getMaxHammingDistance()) {
