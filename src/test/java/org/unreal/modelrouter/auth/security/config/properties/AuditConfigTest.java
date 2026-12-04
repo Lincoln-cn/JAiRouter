@@ -156,6 +156,16 @@ class AuditConfigTest {
             bound.put("low", 1);
             assertEquals(7, auditConfig.getRetentionDaysByRiskLevel("LOW"));
         }
+
+        @Test
+        @DisplayName("未配置任何等级时按内置默认值（issue #1428：默认值不再预置在字段上）")
+        void testEmptyMapFallsBackToBuiltinDefaults() {
+            auditConfig.setRetentionByRiskLevel(new HashMap<>());
+            assertEquals(30, auditConfig.getRetentionDaysByRiskLevel("LOW"));
+            assertEquals(90, auditConfig.getRetentionDaysByRiskLevel("MEDIUM"));
+            assertEquals(365, auditConfig.getRetentionDaysByRiskLevel("HIGH"));
+            assertEquals(730, auditConfig.getRetentionDaysByRiskLevel("CRITICAL"));
+        }
     }
 
     @Nested
