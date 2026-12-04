@@ -149,10 +149,10 @@
     },
     "docs/en/configuration/dynamic-config.md": {
       "FilePath": "docs/en/configuration/dynamic-config.md",
-      "Version": "1.0.4",
-      "LastModified": "2026-11-12T15:06:27.800084",
-      "ContentHash": "b3d7cdd64fc5601c",
-      "GitCommit": "53ff72ac",
+      "Version": "1.0.5",
+      "LastModified": "2026-12-04T12:12:43.476910",
+      "ContentHash": "aedbbb432c5875ba",
+      "GitCommit": "e8737348",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -160,8 +160,7 @@
         "docs/en/configuration/load-balancing.md",
         "docs/en/configuration/rate-limiting.md",
         "docs/en/monitoring/index.md"
-      ],
-      "ReviewedAt": "2026-12-04T20:04:03.932467"
+      ]
     },
     "docs/en/configuration/index.md": {
       "FilePath": "docs/en/configuration/index.md",
@@ -1332,10 +1331,10 @@
     },
     "docs/zh/configuration/dynamic-config.md": {
       "FilePath": "docs/zh/configuration/dynamic-config.md",
-      "Version": "1.0.5",
-      "LastModified": "2026-11-12T15:06:28.529780",
-      "ContentHash": "ad3a9ec3ecd128ea",
-      "GitCommit": "53ff72ac",
+      "Version": "1.0.6",
+      "LastModified": "2026-12-04T12:12:44.229350",
+      "ContentHash": "33c6676462b35d12",
+      "GitCommit": "e8737348",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1343,8 +1342,7 @@
         "docs/zh/configuration/load-balancing.md",
         "docs/zh/configuration/rate-limiting.md",
         "docs/zh/monitoring/index.md"
-      ],
-      "ReviewedAt": "2026-12-04T20:04:03.932467"
+      ]
     },
     "docs/zh/configuration/index.md": {
       "FilePath": "docs/zh/configuration/index.md",
@@ -9801,7 +9799,23 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-02T11:59:47.765795",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/dynamic-config.md",
+      "OldVersion": "1.0.4",
+      "NewVersion": "1.0.5",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-04T12:12:43.476920",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/dynamic-config.md",
+      "OldVersion": "1.0.5",
+      "NewVersion": "1.0.6",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-04T12:12:44.229359",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-04T20:04:03.933521"
+  "last_updated": "2026-12-04T12:12:44.929419"
 }
