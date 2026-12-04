@@ -141,6 +141,7 @@ public final class JwtCleanupServiceImpl implements JwtCleanupService {
                         removedCount, duration, startTime, endTime));
 
                 metrics.recordTokenCleanup(removedCount);
+                metrics.recordCleanupDuration(java.time.Duration.ofMillis(duration));
 
                 if (removedCount > 0) {
                     log.info("Expired tokens cleanup completed. Removed {} tokens in {}ms", removedCount, duration);
@@ -179,6 +180,7 @@ public final class JwtCleanupServiceImpl implements JwtCleanupService {
         result.setDetails(details);
 
         metrics.recordFailure();
+        metrics.recordCleanupDuration(java.time.Duration.ofMillis(duration));
         statsManager.recordFailure();
         log.error("Failed to cleanup expired tokens after {}ms: {}", duration, e.getMessage(), e);
         return result;
@@ -201,6 +203,7 @@ public final class JwtCleanupServiceImpl implements JwtCleanupService {
                 result.setDetails(buildBlacklistDetails(removedCount, duration, startTime, endTime));
 
                 metrics.recordBlacklistCleanup(removedCount);
+                metrics.recordCleanupDuration(java.time.Duration.ofMillis(duration));
 
                 if (removedCount > 0) {
                     log.info("Expired blacklist entries cleanup completed. "
@@ -241,6 +244,7 @@ public final class JwtCleanupServiceImpl implements JwtCleanupService {
         result.setDetails(details);
 
         metrics.recordFailure();
+        metrics.recordCleanupDuration(java.time.Duration.ofMillis(duration));
         statsManager.recordFailure();
         log.error("Failed to cleanup expired blacklist entries after {}ms: {}", duration, e.getMessage(), e);
         return result;

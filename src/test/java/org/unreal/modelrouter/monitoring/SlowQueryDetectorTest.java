@@ -1,13 +1,24 @@
 package org.unreal.modelrouter.monitor.monitoring;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.unreal.modelrouter.config.core.MonitoringProperties;
+import org.unreal.modelrouter.monitor.monitoring.alert.SlowQueryAlertService;
 
 import java.util.HashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 
 class SlowQueryDetectorTest {
 
@@ -24,6 +35,32 @@ class SlowQueryDetectorTest {
         thresholds.setSlowQueryThresholds(slowQueryThresholds);
         monitoringProperties.setThresholds(thresholds);
         slowQueryDetector = new SlowQueryDetector(monitoringProperties);
+    }
+
+    @Test
+    void alertFailureWarnsOnceAndDoesNotBreakFlow() {
+        final SlowQueryAlertService alertService = mock(SlowQueryAlertService.class);
+        doThrow(new RuntimeException("alert sink down")).when(alertService)
+                .checkAndAlert(any(), anyLong(), anyLong(), any(), any());
+        ReflectionTestUtils.setField(slowQueryDetector, "slowQueryAlertService", alertService);
+
+        final Logger appLogger = (Logger) LoggerFactory.getLogger(SlowQueryDetector.class);
+        final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        appLogger.addAppender(appender);
+        try {
+            // 连续两次慢查询：主流程都不因告警写入失败而中断，统计照常累计
+            assertDoesNotThrow(() -> slowQueryDetector.detectSlowQuery("op", 2000L, null));
+            assertDoesNotThrow(() -> slowQueryDetector.detectSlowQuery("op", 2500L, null));
+            assertEquals(2, slowQueryDetector.getTotalSlowQueryCount());
+            // 告警失败 warn 一次并节流后续（detectSlowQuery 自身另有 "Slow query detected" WARN，故按消息过滤）
+            final long alertFailWarns = appender.list.stream()
+                    .filter(e -> e.getLevel() == Level.WARN && e.getFormattedMessage().contains("触发慢查询告警时发生错误"))
+                    .count();
+            assertEquals(1, alertFailWarns, "告警失败应 warn 一次并节流后续（#1393）");
+        } finally {
+            appLogger.detachAppender(appender);
+        }
     }
 
     @Test

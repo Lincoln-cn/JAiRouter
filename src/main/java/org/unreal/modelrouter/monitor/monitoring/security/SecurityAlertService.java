@@ -183,8 +183,13 @@ public class SecurityAlertService {
                     alertType, title, severity, description, alertData);
 
         })
-                // 另落一条 SECURITY_ALERT 审计事件：告警本身成为可查询记录（#291 的「近 24h 告警数」即由此计数）
-                .then(auditService.recordEvent(buildAlertEvent(alertType, title, description, severity, alertData)))
+                // 另落一条 SECURITY_ALERT 审计事件：告警本身成为可查询记录（#291 的「近 24h 告警数」即由此计数）。
+                // 审计写入失败不得中断告警主流程（指标与 WARN 日志已记），捕获后仅告警（#1393）。
+                .then(auditService.recordEvent(buildAlertEvent(alertType, title, description, severity, alertData))
+                        .onErrorResume(e -> {
+                            log.warn("安全告警审计事件写入失败（不影响告警主流程）: alertType={}, severity={}", alertType, severity, e);
+                            return Mono.empty();
+                        }))
                 .subscribeOn(Schedulers.boundedElastic())
                 .then();
     }

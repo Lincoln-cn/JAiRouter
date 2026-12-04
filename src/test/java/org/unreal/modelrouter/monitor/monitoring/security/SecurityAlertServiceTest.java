@@ -6,7 +6,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.unreal.modelrouter.auth.security.audit.SecurityAuditService;
 import org.unreal.modelrouter.auth.security.model.SecurityAuditEvent;
 import org.unreal.modelrouter.common.dto.AuditEventType;
@@ -17,6 +22,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -102,6 +108,31 @@ class SecurityAlertServiceTest {
         assertEquals(AuditEventType.SECURITY_ALERT.name(), captor.getValue().getEventType());
         assertEquals("AUTH_FAILURE_SPIKE", captor.getValue().getAction());
         assertEquals("HIGH", captor.getValue().getAdditionalData().get("severity"));
+    }
+
+    @Test
+    @DisplayName("审计写入失败只 warn 一次且不影响告警主流程（#1393）")
+    void auditWriteFailure_warnsAndKeepsAlertFlow() {
+        when(auditService.shouldTriggerAlert(AuditEventType.AUTHENTICATION_FAILED.name(), 5, 5))
+                .thenReturn(Mono.just(true));
+        when(auditService.recordEvent(any(SecurityAuditEvent.class)))
+                .thenReturn(Mono.error(new RuntimeException("audit store down")));
+
+        final Logger appLogger = (Logger) LoggerFactory.getLogger(SecurityAlertService.class);
+        final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        appLogger.addAppender(appender);
+        try {
+            assertDoesNotThrow(() -> alertService.checkAuthenticationFailureAlert(CLIENT_IP, "bad credentials").block());
+            // 主流程继续：审计写入失败不得阻断告警（指标仍按契约记下）
+            verify(securityMetrics).recordSecurityViolation("AUTH_FAILURE_SPIKE", "HIGH");
+            // 审计写入失败必须 warn（可定位），不得降级为 debug
+            final boolean warned = appender.list.stream().anyMatch(e ->
+                    e.getLevel() == Level.WARN && e.getFormattedMessage().contains("安全告警审计事件写入失败"));
+            assertTrue(warned, "审计写入失败必须 warn（#1393）");
+        } finally {
+            appLogger.detachAppender(appender);
+        }
     }
 
     @Test

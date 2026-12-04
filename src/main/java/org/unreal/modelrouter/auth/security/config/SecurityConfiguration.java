@@ -100,7 +100,7 @@ public class SecurityConfiguration {
         // 和 addFilterBefore() 重复添加，引发请求体被多次消费的问题
         SpringSecurityAuthenticationFilter securityFilter =
                 new SpringSecurityAuthenticationFilter(securityProperties,
-                        serverAuthenticationConverter, authenticationManager);
+                        serverAuthenticationConverter, authenticationManager, securityAuditService);
 
         // 如果启用了追踪功能，则添加追踪过滤器
         ServerHttpSecurity customizedHttp = http;

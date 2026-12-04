@@ -46,6 +46,8 @@ class AuditEventTypeConstraintMigrationTest {
     private static final String POSTGRES_V20_MIGRATION = "db/migration/postgres/V20__sla_credential_policy.sql";
     private static final String H2_V23_MIGRATION = "db/migration/h2/V23__account_audit_event_types.sql";
     private static final String POSTGRES_V23_MIGRATION = "db/migration/postgres/V23__account_audit_event_types.sql";
+    private static final String H2_V25_MIGRATION = "db/migration/h2/V25__ip_blacklist_audit_event_type.sql";
+    private static final String POSTGRES_V25_MIGRATION = "db/migration/postgres/V25__ip_blacklist_audit_event_type.sql";
 
     /** V1 建表时的 16 个旧取值，用来复现迁移前的状态。 */
     private static final String LEGACY_ENUM_VALUES = "'API_KEY_CREATED','API_KEY_EXPIRED','API_KEY_REVOKED',"
@@ -56,17 +58,17 @@ class AuditEventTypeConstraintMigrationTest {
     @Test
     void everyEnumConstantIsAllowedByBothMigrations() throws IOException {
         // 每版都用「重设整列类型 / 重建 check 约束」的方式扩取值，必须一次性列全，
-        // 因此这里只校验最新一版迁移（V7、V15、V16、V17、V20 都已被 V23 覆盖）。
-        final String h2 = stripComments(readResource(H2_V23_MIGRATION));
-        final String postgres = stripComments(readResource(POSTGRES_V23_MIGRATION));
+        // 因此这里只校验最新一版迁移（V7、V15、V16、V17、V20、V23 都已被 V25 覆盖）。
+        final String h2 = stripComments(readResource(H2_V25_MIGRATION));
+        final String postgres = stripComments(readResource(POSTGRES_V25_MIGRATION));
 
         for (final AuditEventType type : AuditEventType.values()) {
             assertTrue(h2.contains("'" + type.name() + "'"),
-                    "H2 的 V23 迁移缺少审计事件类型: " + type.name());
+                    "H2 的 V25 迁移缺少审计事件类型: " + type.name());
             assertTrue(postgres.contains("'" + type.name() + "'"),
-                    "PostgreSQL 的 V23 迁移缺少审计事件类型: " + type.name());
+                    "PostgreSQL 的 V25 迁移缺少审计事件类型: " + type.name());
         }
-        assertEquals(42, AuditEventType.values().length,
+        assertEquals(43, AuditEventType.values().length,
                 "枚举常量数量变了：请确认新增迁移与实体映射同步更新，再调整此断言");
     }
 
@@ -141,7 +143,16 @@ class AuditEventTypeConstraintMigrationTest {
                 statement.execute(extractAlterStatement(H2_V23_MIGRATION));
             }
 
-            // 迁移后：全部取值（当前 42 个）都可写
+            // V23 之后、V25 之前 IP_BLACKLIST_BLOCKED 仍应被拒（issue #1396 的类型还没扩进来）
+            assertThrows(SQLException.class, () -> insertEvent(connection, "IP_BLACKLIST_BLOCKED"),
+                    "V23 之后、V25 之前 IP_BLACKLIST_BLOCKED 本应仍被拒；若通过说明断言失去检测力");
+
+            // 执行 V25 里的 ALTER（43 个取值）
+            try (Statement statement = connection.createStatement()) {
+                statement.execute(extractAlterStatement(H2_V25_MIGRATION));
+            }
+
+            // 迁移后：全部取值（当前 43 个）都可写
             for (final AuditEventType type : AuditEventType.values()) {
                 insertEvent(connection, type.name());
             }
