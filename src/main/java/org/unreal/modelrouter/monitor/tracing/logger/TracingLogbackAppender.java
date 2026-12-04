@@ -2,6 +2,7 @@ package org.unreal.modelrouter.monitor.tracing.logger;
 
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.AppenderBase;
+import ch.qos.logback.core.status.ErrorStatus;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -37,6 +38,18 @@ public final class TracingLogbackAppender extends AppenderBase<ILoggingEvent> {
      */
     private String instanceId;
     
+    /**
+     * 把格式化后的日志写到 {@code System.out}。
+     *
+     * <p><b>这是本 appender 的输出契约，不是遗留调试直写（issue #1432 刻意保留）：</b>
+     * {@code json-logs} profile 下它是容器 stdout 结构化日志的唯一写出点（见
+     * {@code logback-spring.xml} 与 {@code TracingLogbackAppenderTest}）；事件是否送到这里
+     * 由 logback 配置的挂载决定（必须经 {@code ASYNC_TRACING} 异步挂载，见
+     * {@code LogbackTracingAppenderWiringTest}）。把这两行改道到 Status 或 SLF4J 会让
+     * stdout 结构化日志整体消失。</p>
+     *
+     * @param event 日志事件
+     */
     @Override
     protected void append(final ILoggingEvent event) {
         try {
@@ -48,10 +61,17 @@ public final class TracingLogbackAppender extends AppenderBase<ILoggingEvent> {
                 System.out.println(textLog);
             }
         } catch (Exception e) {
-            // 降级到标准输出，防止日志系统异常影响主流程
-            // 注意：此处不能使用log.error()，因为这是Logback Appender，会导致无限递归
-            System.err.println("[TracingLogbackAppender] Formatting error: " + e.getMessage());
-            System.out.println(event.getFormattedMessage());
+            // 格式化失败的诊断进 Logback Status，而不是 stdout/stderr（issue #1432）：
+            // ① 这里是 Logback Appender，走 SLF4J（log.error 等）会再次回到本 appender，造成无限递归；
+            // ② stdout 是本 appender 的结构化日志出口（json-logs profile 下是容器 stdout 结构化日志的
+            //    唯一写出点），诊断或原文混进去会破坏下游按 JSON 采集的形状。
+            // 也不再兜底回显 event.getFormattedMessage()：事件以什么形状写出，由 logback 配置
+            // （logback-spring.xml 的挂载）与本 appender 的格式化契约决定，格式化失败时不应降级成裸行。
+            // 诊断可通过 StatusManager / StatusPrinter 查看。
+            if (getContext() != null && getContext().getStatusManager() != null) {
+                getContext().getStatusManager().add(new ErrorStatus(
+                        "[TracingLogbackAppender] Formatting error: " + e.getMessage(), this, e));
+            }
         }
     }
     
