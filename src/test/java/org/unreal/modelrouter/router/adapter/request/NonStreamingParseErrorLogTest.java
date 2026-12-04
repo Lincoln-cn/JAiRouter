@@ -13,8 +13,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.reactive.function.BodyInserter;
 import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.server.ResponseStatusException;
 import org.unreal.modelrouter.router.adapter.builder.RequestBuilder;
+import org.unreal.modelrouter.router.adapter.UpstreamResponseFormatException;
 import org.unreal.modelrouter.router.adapter.metrics.AdapterMetricsRecorder;
 import org.unreal.modelrouter.router.model.ModelRouterProperties.ModelInstance;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType;
@@ -56,7 +56,7 @@ class NonStreamingParseErrorLogTest {
         "用户私密提示词", "sk-live-abcdef123456", "模型补全内容"
     };
 
-    private static ResponseStatusException driveUnparseableResponse() {
+    private static UpstreamResponseFormatException driveUnparseableResponse() {
         final NonStreamingRequestProcessor processor = new NonStreamingRequestProcessor(
                 new ObjectMapper(),
                 mock(RequestBuilder.class),
@@ -89,7 +89,7 @@ class NonStreamingParseErrorLogTest {
         final ServerHttpRequest httpRequest = mock(ServerHttpRequest.class);
         when(httpRequest.getAttributes()).thenReturn(new HashMap<>(Map.of()));
 
-        return assertThrows(ResponseStatusException.class, () -> processor.processRequest(
+        return assertThrows(UpstreamResponseFormatException.class, () -> processor.processRequest(
                 Map.of("model", "gpt-4"),
                 null,
                 client,
@@ -113,9 +113,9 @@ class NonStreamingParseErrorLogTest {
         appender.start();
         logger.addAppender(appender);
         try {
-            final ResponseStatusException error = driveUnparseableResponse();
+            final UpstreamResponseFormatException error = driveUnparseableResponse();
 
-            assertEquals(500, error.getStatusCode().value(), "解析失败仍按 500 返回");
+            assertEquals("UPSTREAM_RESPONSE_INVALID", error.getErrorCode(), "解析失败按 502 独立语义返回");
 
             final ILoggingEvent event = appender.list.stream()
                     .filter(e -> e.getLevel() == Level.ERROR)

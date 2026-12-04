@@ -358,6 +358,7 @@ jairouter:
 ```
 
 - The cap applies to a **single upstream attempt**. Retries live one layer up (`BaseAdapter`) and restart the clock, so the worst case is roughly "retry count × this value".
+- One exception to the retry count: when the upstream returns 200 but the body is not valid JSON (error code `UPSTREAM_RESPONSE_INVALID`, see [Common Issues](../troubleshooting/common-issues.md)), the gateway retries **at most once** on a different instance, regardless of the per-service-type maximum retry count (issue #1435).
 - The default is `600` seconds rather than `60`: non-streaming generation of long text taking 3-5 minutes is a normal scenario.
 - On timeout the client receives `504` with "downstream service timed out, please retry later", which is distinct from the pool-acquire timeout (`502`) so operators can tell "slow upstream" from "local queueing" at a glance.
 - `0` or a negative value disables the guard (not recommended).

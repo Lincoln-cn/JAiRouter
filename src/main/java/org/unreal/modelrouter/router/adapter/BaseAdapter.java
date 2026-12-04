@@ -281,8 +281,17 @@ public abstract class BaseAdapter implements ServiceCapability {
                     AdapterMetricsRecorder metricsRecorder = resilienceSupport.getMetricsRecorder();
                     // #827/#1277：按失败阶段区分 —— 只有建连失败（请求未写出）才安全重试；
                     // 媒体类非幂等、chat/embeddings 读超时可能已被上游计费，细节判定在 RetryPolicy
-                    final boolean willRetry = retryPolicy.canRetry(retryCount, throwable, serviceType)
+                    final boolean retryableByPolicy = retryPolicy.canRetry(retryCount, throwable, serviceType)
                             && retryPolicy.isRetryableForService(throwable, serviceType);
+                    // issue #1435: 响应格式错误的重试只服务于「换实例」——换不到新实例（单实例池 /
+                    // 候选都已失败）时重试同实例只会拿到同样的非 JSON 正文，按不可重试处理
+                    ModelRouterProperties.ModelInstance preselectedNext = null;
+                    boolean willRetry = retryableByPolicy;
+                    if (retryableByPolicy && throwable instanceof UpstreamResponseFormatException) {
+                        failedKeys.add(instanceKey(selectedInstance));
+                        preselectedNext = tryReselectInstance(selectedInstance, serviceType, modelName, failedKeys);
+                        willRetry = (preselectedNext != selectedInstance);
+                    }
                     // issue #1286：熔断样本只记最终失败 —— 中间重试失败同样走本回调，
                     // 无条件记失败会把「1 个请求重试 N 次」放大成 N 个独立失败样本打穿阈值；
                     // 中间失败的留痕由 recordRetry 计数与日志承担，不进熔断样本
@@ -304,9 +313,11 @@ public abstract class BaseAdapter implements ServiceCapability {
                         }
                         long retryDelay = retryPolicy.calculateRetryDelay(retryCount);
                         // v2.9.6: 请求级故障转移 — 重选实例排除已失败实例
-                        failedKeys.add(instanceKey(selectedInstance));
-                        ModelRouterProperties.ModelInstance nextInstance =
-                                tryReselectInstance(selectedInstance, serviceType, modelName, failedKeys);
+                        ModelRouterProperties.ModelInstance nextInstance = preselectedNext;
+                        if (nextInstance == null) {
+                            failedKeys.add(instanceKey(selectedInstance));
+                            nextInstance = tryReselectInstance(selectedInstance, serviceType, modelName, failedKeys);
+                        }
                         // 使用新实例时需要获取新的 WebClient
                         WebClient nextClient = (nextInstance != selectedInstance)
                                 ? getWebClientForInstance(nextInstance) : client;

@@ -26,6 +26,8 @@ import org.unreal.modelrouter.common.exception.ClientFacingException;
 import org.unreal.modelrouter.common.exception.DownstreamServiceException;
 import org.unreal.modelrouter.common.exception.AuthorizationException;
 import org.unreal.modelrouter.common.exception.SanitizationException;
+import org.unreal.modelrouter.common.constants.ErrorCode;
+import org.unreal.modelrouter.router.adapter.UpstreamResponseFormatException;
 import org.unreal.modelrouter.common.exception.SecurityException;
 import org.unreal.modelrouter.common.exception.SecurityAuthenticationException;
 import org.unreal.modelrouter.monitor.monitoring.error.ErrorTracker;
@@ -131,6 +133,16 @@ public class ReactiveGlobalExceptionHandler implements ErrorWebExceptionHandler 
                                     : String.valueOf(downstreamError.getStatusCode().value()));
                     status = downstreamError.getStatusCode();
                     retryAfterSeconds = downstreamError.getRetryAfterSeconds();
+                } else if (ex instanceof UpstreamResponseFormatException formatError) {
+                    // #1435: 上游 200 + 响应体不可解析（WAF 拦截页 / 网关错误页）——
+                    // 502 + 独立错误码 UPSTREAM_RESPONSE_INVALID。上游正文不回显（#1352 口径），
+                    // 正文摘要只进抛点日志（NonStreamingRequestProcessor#logUnparseableResponseBody，#725）。
+                    // /v1/** 面由 serializeErrorBody 走 V1ErrorBodyMapper 渲染（502 → api_error），
+                    // 固定文案不含上游内容，两面都安全。
+                    logger.error("上游响应体不可解析: {}", formatError.getMessage(), formatError);
+                    errorResponse = RouterResponse.error("无法解析下游服务响应",
+                            ErrorCode.UPSTREAM_RESPONSE_INVALID.code());
+                    status = HttpStatus.BAD_GATEWAY;
                 } else if (ex instanceof org.springframework.core.io.buffer.DataBufferLimitException) {
                     // #700：出站响应体超过网关内存上限时，此前会落到「系统异常 500」，
                     // 让调用方误以为下游故障/可原样重试。这是网关侧的容量限制，回 502 + 可操作提示。
