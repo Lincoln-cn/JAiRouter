@@ -582,7 +582,7 @@ class ExtendedSecurityAuditServiceImplTest {
         @DisplayName("cleanupExpiredLogs - 成功清理")
         void testCleanupExpiredLogs_Success() {
             // Arrange
-            when(auditRepository.deleteLowRiskEventsBefore(any(), any())).thenReturn(100);
+            when(auditRepository.deleteEventsBefore(any(), any())).thenReturn(100);
 
             // Act
             var result = service.cleanupExpiredLogs(90);
