@@ -186,16 +186,23 @@ curl http://localhost:8080/actuator/health
 
 ### 2. Docker Compose 部署
 
-```
-# 下载配置文件
-wget https://raw.githubusercontent.com/Lincoln-cn/JAiRouter/master/docker-compose.yml
+Compose 直接使用官方镜像，不需要本地构建；同样要先提供启动门闩要求的两个变量。
 
-# 启动服务
-docker-compose up -d
+```bash
+# 下载配置文件
+curl -fsSLO https://raw.githubusercontent.com/Lincoln-cn/JAiRouter/master/docker-compose.yml
+
+# 生成两个密钥并启动（Compose 从当前 shell 读取同名变量）
+# 注意用 -base64 48：随机十六进制串（openssl rand -hex）会被启动门闩判为弱密钥
+export JWT_SECRET="$(openssl rand -base64 48)"
+export INITIAL_ADMIN_PASSWORD="ChangeMe-To-A-Strong-Password"
+docker compose up -d
 
 # 查看状态
-docker-compose ps
+docker compose ps
 ```
+
+容器就绪后 `http://localhost:8080/actuator/health` 应返回 200。
 
 ### 3. 中国用户快速部署
 

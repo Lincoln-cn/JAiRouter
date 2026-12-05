@@ -58,7 +58,8 @@ services:
     healthcheck:
       # 就绪探针：只问「能否接收流量」。不要用整体 /actuator/health ——
       # 它包含 db/redis 等依赖组件，依赖抖动会让容器变成 unhealthy。
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/actuator/health/readiness"]
+      # 镜像内只装了 curl（没有 wget），探针必须用 curl。
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health/readiness"]
       interval: 5s
       timeout: 3s
       retries: 20

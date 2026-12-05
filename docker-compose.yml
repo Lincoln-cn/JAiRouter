@@ -1,40 +1,49 @@
-version: '3.8'
+# 单机快速部署模板（Compose v2：`docker compose up -d`）。
+#
+# 前置条件：镜像默认以 prod profile 启动，启动门闩要求两个变量；
+# 缺失或仍为出厂默认值时容器会直接退出（Exited (1)）：
+#
+#   export JWT_SECRET="$(openssl rand -base64 48)"
+#   export INITIAL_ADMIN_PASSWORD="ChangeMe-To-A-Strong-Password"
+#   docker compose up -d
+#
+# 数据与日志使用命名卷：Docker 会自动沿用镜像内目录的属主，
+# 避免干净机器上「宿主机空目录归 root 所有、容器用户（uid 10010）写不进去」导致启动失败。
+#
+# 需要多副本共享状态或 Redis 持久化时，另行提供 Redis 并设置
+# REDIS_HOST / REDIS_PORT / REDIS_PASSWORD；本文件默认不启用 Redis。
 
 services:
   jairouter:
-    image: sodlinken/jairouter:alpine
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: sodlinken/jairouter:latest
     container_name: jairouter
     ports:
-      - "9900:8080"
+      - "8080:8080"
     environment:
       - SERVER_PORT=8080
       - SPRING_PROFILES_ACTIVE=prod
-      - REDIS_HOST=redis
-      - REDIS_PORT=6379
-      - REDIS_PASSWORD=${REDIS_PASSWORD:-}
       - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set (>=32 characters) - see README}
       - INITIAL_ADMIN_PASSWORD=${INITIAL_ADMIN_PASSWORD:?INITIAL_ADMIN_PASSWORD must be set (>=12 characters, not the factory default) - see README}
-      - JWT_EXPIRATION_MINUTES=${JWT_EXPIRATION_MINUTES:-15}
-      - JWT_REFRESH_EXPIRATION_DAYS=${JWT_REFRESH_EXPIRATION_DAYS:-30}
     volumes:
       - ./config:/app/config:ro
-      - ./logs:/app/logs
-      - ./config-store:/app/config-store
-      - ./data:/app/data
+      - jairouter-logs:/app/logs
+      - jairouter-config-store:/app/config-store
+      - jairouter-data:/app/data
     restart: unless-stopped
     networks:
       - jairouter-network
-    external_links:
-      - redis:redis
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/actuator/health"]
+      # 镜像内只装了 curl（没有 wget）；用 wget 会让容器恒为 unhealthy。
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 60s
+
+volumes:
+  jairouter-logs:
+  jairouter-config-store:
+  jairouter-data:
 
 networks:
   jairouter-network:
