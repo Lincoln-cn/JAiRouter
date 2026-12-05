@@ -6,12 +6,17 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
+import org.unreal.modelrouter.auth.security.config.properties.ApiKey;
 import org.unreal.modelrouter.auth.security.config.properties.SecurityProperties;
+import org.unreal.modelrouter.auth.security.util.ApiKeyFormat;
 import org.unreal.modelrouter.auth.security.util.SecretKeyValidator;
 import org.unreal.modelrouter.auth.security.util.SecretKeyValidator.ValidationResult;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
@@ -135,6 +140,9 @@ public class StartupSecretKeyChecker implements CommandLineRunner {
 
         // 检查管理员密码
         allPassed &= checkAdminPassword();
+
+        // #1459：配置里预置的 API Key 若为弱口令或公开示例值，生产环境同样不放行
+        allPassed &= checkConfiguredApiKeys(isProduction);
 
         // #674：已移除的兼容变量名不再生效，必须明确告知，否则运维会以为设置成功
         warnRemovedEnvNames();
@@ -343,5 +351,104 @@ public class StartupSecretKeyChecker implements CommandLineRunner {
             default:
                 return true;
         }
+    }
+
+    /** API Key 去掉 {@code sk-} 前缀后的最短主体长度（#1459） */
+    static final int MIN_API_KEY_BODY_LENGTH = 24;
+
+    /**
+     * 常见的弱口令 / 公开示例片段（#1459）。命中即视为「不适合出现在生产配置里」的值，
+     * 与 {@code SecretKeyValidator} 只在格式上判断弱密钥不同：这里看的是「它像不像
+     * 文档示例或测试凭据」。
+     */
+    static final List<String> WEAK_API_KEY_MARKERS = List.of(
+            "test", "demo", "example", "sample", "password", "changeme",
+            "secret", "123456", "default", "fake");
+
+    /**
+     * 判断一个配置里预置的 API Key 明文是否为弱口令 / 公开示例值（#1459）.
+     *
+     * <p>只用于「启动时提醒 / 拦截」，判据刻意保守：主体太短、命中常见示例片段、
+     * 或字符种类过少（≤2 种，典型如 {@code sk-aaaa…}）都算弱。够长且随机的值一律放行。</p>
+     *
+     * @param raw 配置里的 API Key 明文（可为 {@code null}）
+     * @return 是弱口令 / 示例值时返回 {@code true}
+     */
+    static boolean isWeakConfiguredApiKey(final String raw) {
+        if (raw == null || raw.isBlank()) {
+            return false;
+        }
+        String body = raw.trim();
+        if (body.startsWith(ApiKeyFormat.PREFIX)) {
+            body = body.substring(ApiKeyFormat.PREFIX.length());
+        }
+        if (body.length() < MIN_API_KEY_BODY_LENGTH) {
+            return true;
+        }
+        final String lower = body.toLowerCase(Locale.ROOT);
+        for (final String marker : WEAK_API_KEY_MARKERS) {
+            if (lower.contains(marker)) {
+                return true;
+            }
+        }
+        return lower.chars().distinct().count() <= 2;
+    }
+
+    /**
+     * 找出配置里所有弱口令 / 示例值的 API Key（#1459）.
+     *
+     * <p>只返回「位置 + keyId」用于日志，不返回明文：日志会进归档与工单，
+     * 打印密钥本身等于把它扩散出去。只有哈希、没有明文的条目无法判断，跳过。</p>
+     *
+     * @param keys 配置里的 API Key 列表（可为 {@code null}）
+     * @return 弱口令条目的位置描述；没有则为空列表
+     */
+    static List<String> weakConfiguredApiKeyLabels(final Collection<ApiKey> keys) {
+        if (keys == null || keys.isEmpty()) {
+            return List.of();
+        }
+        final List<String> labels = new ArrayList<>();
+        int index = 0;
+        for (final ApiKey key : keys) {
+            index++;
+            if (key == null || key.getKeyValue() == null || key.getKeyValue().isBlank()) {
+                continue;
+            }
+            if (!isWeakConfiguredApiKey(key.getKeyValue())) {
+                continue;
+            }
+            labels.add(key.getKeyId() == null || key.getKeyId().isBlank()
+                    ? "第 " + index + " 个"
+                    : "第 " + index + " 个（keyId=" + key.getKeyId() + "）");
+        }
+        return labels;
+    }
+
+    /**
+     * 检查配置里预置的 API Key 是否使用弱口令 / 公开示例值（#1459）.
+     *
+     * <p>生产环境命中即视为失败（随 {@link StartupSecurityGate} 一起 fail-fast）；
+     * 非生产环境只 warn：开发环境用示例 Key 是常态，但要让运维看到风险。</p>
+     *
+     * @param isProduction 是否为生产类环境（prod / production / staging）
+     * @return 通过返回 {@code true}
+     */
+    private boolean checkConfiguredApiKeys(final boolean isProduction) {
+        final SecurityProperties properties = securityProperties;
+        final List<ApiKey> keys = properties == null || properties.getApiKey() == null
+                ? null
+                : properties.getApiKey().getKeys();
+        final List<String> weak = weakConfiguredApiKeyLabels(keys);
+        if (weak.isEmpty()) {
+            log.info("✓ 配置中的 API Key 未发现弱口令或公开示例值（共 {} 个）", keys == null ? 0 : keys.size());
+            return true;
+        }
+        final String detail = String.join("、", weak);
+        if (isProduction) {
+            log.error("❌ 配置中的 API Key 使用了弱口令或公开示例值：{}（生产环境禁止，请改用控制台生成的随机 Key）", detail);
+            return false;
+        }
+        log.warn("⚠️  配置中的 API Key 使用了弱口令或公开示例值：{}（非生产环境放行，生产环境会拒绝启动）", detail);
+        return true;
     }
 }
