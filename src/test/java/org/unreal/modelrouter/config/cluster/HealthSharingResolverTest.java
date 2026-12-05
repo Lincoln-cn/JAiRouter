@@ -64,6 +64,17 @@ class HealthSharingResolverTest {
             assertFalse(HealthSharingResolver.resolve(
                     HealthSharingResolver.MODE_SHARED, 1, GRACE, false, 1, NOW - GRACE - 1, NOW));
         }
+
+        @Test
+        @DisplayName("#1460 本副本健康时，共享视图暂无健康副本也不能判死")
+        void locallyHealthyWithFreshZeroReplicaIsHealthy() {
+            assertTrue(HealthSharingResolver.resolve(
+                    HealthSharingResolver.MODE_SHARED, 1, GRACE, true, 0, NOW, NOW),
+                    "共享视图刚刷新、其他副本尚未上报时，本副本自己的探测结果必须被采信");
+            assertTrue(HealthSharingResolver.resolve(
+                    HealthSharingResolver.MODE_SHARED, 1, GRACE, true, 0, 0L, NOW),
+                    "共享视图为空时同样不能把健康的本副本判死");
+        }
     }
 
     @Nested

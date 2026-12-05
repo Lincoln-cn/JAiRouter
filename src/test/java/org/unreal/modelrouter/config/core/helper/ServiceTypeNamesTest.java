@@ -172,4 +172,33 @@ class ServiceTypeNamesTest {
             assertEquals("chatcompletion", ServiceTypeNames.normalize("chat-completion"));
         }
     }
+
+    @Nested
+    @DisplayName("配置键定位（#1458）")
+    class FindConfigKey {
+
+        @Test
+        @DisplayName("驼峰键 imgGen / imgEdit 能被定位到")
+        void camelCaseKeysAreFound() {
+            final java.util.Set<String> keys = java.util.Set.of("chat", "imgGen", "imgEdit");
+            assertEquals("imgGen", ServiceTypeNames.findConfigKey(keys, ServiceType.imgGen));
+            assertEquals("imgEdit", ServiceTypeNames.findConfigKey(keys, ServiceType.imgEdit));
+            assertEquals("chat", ServiceTypeNames.findConfigKey(keys, ServiceType.chat));
+        }
+
+        @Test
+        @DisplayName("连字符小写键也能被定位到")
+        void hyphenKeysAreFound() {
+            assertEquals("img-gen", ServiceTypeNames.findConfigKey(
+                    java.util.Set.of("img-gen"), ServiceType.imgGen));
+        }
+
+        @Test
+        @DisplayName("未配置的服务返回 null，不猜默认值")
+        void missingServiceReturnsNull() {
+            assertNull(ServiceTypeNames.findConfigKey(java.util.Set.of("chat"), ServiceType.tts));
+            assertNull(ServiceTypeNames.findConfigKey(null, ServiceType.tts));
+            assertNull(ServiceTypeNames.findConfigKey(java.util.Set.of("chat"), null));
+        }
+    }
 }

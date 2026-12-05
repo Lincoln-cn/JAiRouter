@@ -32,9 +32,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
 /**
@@ -109,8 +111,9 @@ class StreamingPiiCacheWriteTest {
 
         runStream();
 
-        verify(responseCacheService, never()).store(any(), any());
-        verify(semanticCacheService, never()).put(any(), any(), any());
+        // #1450 起写缓存切到 boundedElastic 异步执行，断言必须允许一个短暂窗口
+        verify(responseCacheService, after(300).never()).store(any(), any());
+        verify(semanticCacheService, after(300).never()).put(any(), any(), any());
     }
 
     @Test
@@ -121,7 +124,8 @@ class StreamingPiiCacheWriteTest {
         runStream();
 
         final ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
-        verify(responseCacheService).store(eq(CACHE_KEY), captor.capture());
+        // #1450 起写缓存切到 boundedElastic 异步执行
+        verify(responseCacheService, timeout(2000)).store(eq(CACHE_KEY), captor.capture());
         assertThat(captor.getValue()).isInstanceOf(CachedStreamingResponse.class);
         final CachedStreamingResponse cached = (CachedStreamingResponse) captor.getValue();
         assertThat(String.join("", cached.chunks())).contains(CLEAN_CHUNK);
