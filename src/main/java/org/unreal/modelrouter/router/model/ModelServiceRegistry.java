@@ -1184,6 +1184,9 @@ public class ModelServiceRegistry {
         if (rateLimit instanceof Map) {
             rateLimitManager.setRateLimiter(type, RateLimitConfig.fromMap((Map<String, Object>) rateLimit));
         }
+        // #1459：缓存键已包含算法/容量/速率签名，但维度与开关不进签名，这里整体失效一次兜底。
+        // 配置写入是低频运维动作，重建限流器的代价可接受。
+        rateLimitManager.invalidateClientDimensionLimiters();
     }
 
     private void initializeManagers() {
