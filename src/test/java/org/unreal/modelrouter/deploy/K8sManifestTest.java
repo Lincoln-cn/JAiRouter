@@ -239,6 +239,21 @@ class K8sManifestTest {
                 "migrate 与 base 必须同一 namespace，否则 Job 读不到 base 的 ConfigMap/Secret");
     }
 
+    @Test
+    @DisplayName("base 与 migrate 使用同一镜像版本，避免升级期间版本错位（#1465）")
+    void baseAndMigrateShareSameImageTag() throws IOException {
+        final String deploymentImage = String.valueOf(firstContainer("deployment.yaml").get("image"));
+        final Map<String, Object> job = findDocIn(MIGRATE, "migration-job.yaml", "Job");
+        final Map<String, Object> jobSpec = asMap(asMap(job.get("spec")).get("template"));
+        final Map<String, Object> jobPodSpec = asMap(jobSpec.get("spec"));
+        final String jobImage = String.valueOf(asMap(asList(jobPodSpec.get("containers")).get(0)).get("image"));
+
+        assertEquals(deploymentImage, jobImage,
+                "Deployment 与迁移 Job 必须同版本：版本错位时迁移脚本与运行时 schema 对不上");
+        assertTrue(!deploymentImage.endsWith(":latest"),
+                "K8s 清单要固定版本号而不是 latest，滚动升级才可追溯到具体镜像");
+    }
+
     // ---------- 辅助 ----------
 
     @SuppressWarnings("unchecked")
