@@ -430,10 +430,10 @@
     },
     "docs/en/deployment/index.md": {
       "FilePath": "docs/en/deployment/index.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-11-14T05:23:16.477253",
-      "ContentHash": "86b5c35e3801b97f",
-      "GitCommit": "4ac22aa7",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-05T09:35:27.885656",
+      "ContentHash": "82eed35045697f54",
+      "GitCommit": "ee9a568c",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1611,10 +1611,10 @@
     },
     "docs/zh/deployment/index.md": {
       "FilePath": "docs/zh/deployment/index.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-12-05T09:33:39.927904",
-      "ContentHash": "64b5a65e73f01e14",
-      "GitCommit": "24f65f05",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-05T09:35:28.802601",
+      "ContentHash": "33fd0068949d33d6",
+      "GitCommit": "ee9a568c",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -9951,7 +9951,23 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-05T09:33:39.927918",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/deployment/index.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-05T09:35:27.885666",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/deployment/index.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-05T09:35:28.802609",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-05T09:33:40.638990"
+  "last_updated": "2026-12-05T09:35:29.445996"
 }
