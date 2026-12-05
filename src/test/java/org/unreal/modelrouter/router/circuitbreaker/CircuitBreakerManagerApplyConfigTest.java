@@ -127,6 +127,23 @@ class CircuitBreakerManagerApplyConfigTest {
         assertNotSame(breaker, rebuilt, "timeout 变了仍需重建才能生效");
     }
 
+    @Test
+    @DisplayName("ACP-007: 全局阈值变化不会把打开中的熔断器清回 CLOSED（#1463）")
+    void openBreakerSurvivesGlobalApply() {
+        final CircuitBreakerManager manager = newManager();
+        manager.applyConfig(config(2, 60000L, 1));
+        final CircuitBreaker breaker = manager.getCircuitBreaker(INSTANCE, null);
+        breaker.onFailure();
+        breaker.onFailure();
+        assertEquals(CircuitBreaker.State.OPEN, breaker.getState(), "前置：两次失败后应打开（阈值 2）");
+
+        manager.applyConfig(config(4, 60000L, 1));
+
+        assertSame(breaker, manager.getCircuitBreaker(INSTANCE, null),
+                "打开中的熔断器不得被全局 applyConfig 重建（重建会静默解除熔断、清零失败计数）");
+        assertEquals(CircuitBreaker.State.OPEN, breaker.getState(), "状态必须仍是打开");
+    }
+
     // ==================== 链路层：refreshFromMergedConfig 接线 ====================
 
     @Test
