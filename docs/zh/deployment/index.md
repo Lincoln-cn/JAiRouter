@@ -176,7 +176,8 @@ graph TB
 docker pull sodlinken/jairouter:latest
 
 # 生成启动门闩要求的两个密钥（JWT_SECRET 至少 32 字符，管理员口令至少 12 字符）
-export JWT_SECRET="$(openssl rand -hex 32)"
+# 用 -base64 而不是 -hex：随机十六进制串会被启动门闩判为弱密钥
+export JWT_SECRET="$(openssl rand -base64 48)"
 export INITIAL_ADMIN_PASSWORD="ChangeMe-To-A-Strong-Password"
 
 # 启动容器（-e 不带值时从当前 shell 读取同名环境变量）

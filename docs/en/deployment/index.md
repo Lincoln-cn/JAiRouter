@@ -36,7 +36,8 @@ docker pull sodlinken/jairouter:latest
 
 # Generate the two secrets required by the startup gate
 # (JWT_SECRET needs at least 32 characters, the admin password at least 12)
-export JWT_SECRET="$(openssl rand -hex 32)"
+# Use -base64, not -hex: a random hex string is rejected as a weak key by the startup gate
+export JWT_SECRET="$(openssl rand -base64 48)"
 export INITIAL_ADMIN_PASSWORD="ChangeMe-To-A-Strong-Password"
 
 # Start the container (-e without a value reads the variable from the current shell)
