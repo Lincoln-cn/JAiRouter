@@ -34,7 +34,7 @@ spec:
         fsGroup: 10010
       containers:
         - name: jairouter
-          image: sodlinken/jairouter:3.9.2
+          image: sodlinken/jairouter:3.9.3
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
