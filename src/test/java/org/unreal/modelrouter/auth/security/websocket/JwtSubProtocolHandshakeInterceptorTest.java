@@ -10,7 +10,9 @@ import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.web.reactive.socket.WebSocketHandler;
 import org.unreal.modelrouter.auth.security.authentication.JwtTokenValidator;
 import org.unreal.modelrouter.auth.security.config.properties.SecurityProperties;
+import org.unreal.modelrouter.auth.security.config.properties.ApiKey;
 import org.unreal.modelrouter.auth.security.model.JwtAuthentication;
+import org.unreal.modelrouter.auth.security.service.ApiKeyService;
 import org.unreal.modelrouter.common.exception.AuthenticationException;
 import reactor.core.publisher.Mono;
 
@@ -38,6 +40,7 @@ class JwtSubProtocolHandshakeInterceptorTest {
 
     private JwtSubProtocolHandshakeInterceptor interceptor;
     private JwtTokenValidator jwtTokenValidator;
+    private ApiKeyService apiKeyService;
     private WebSocketHandler handler;
     private Map<String, Object> attributes;
 
@@ -58,7 +61,22 @@ class JwtSubProtocolHandshakeInterceptorTest {
         securityProperties.getJwt().setEnabled(true);
         securityProperties.getApiKey().setEnabled(true);
         securityProperties.getApiKey().setHeaderName("X-API-Key");
-        interceptor = new JwtSubProtocolHandshakeInterceptor(jwtTokenValidator, securityProperties);
+
+        apiKeyService = mock(ApiKeyService.class);
+        // 兜底 stub 先写（Mockito 后定义的 stub 优先匹配），再覆盖两个具名 Key
+        when(apiKeyService.validateApiKey(anyString())).thenReturn(Mono.empty());
+        // 路由监控读权限的 Key
+        when(apiKeyService.validateApiKey("sk-routing-read")).thenReturn(Mono.just(ApiKey.builder()
+                .keyId("key-routing")
+                .permissions(List.of("monitoring:routing:read"))
+                .build()));
+        // 只有熔断监控读权限的 Key
+        when(apiKeyService.validateApiKey("sk-cb-read")).thenReturn(Mono.just(ApiKey.builder()
+                .keyId("key-cb")
+                .permissions(List.of("cb:monitoring:read"))
+                .build()));
+
+        interceptor = new JwtSubProtocolHandshakeInterceptor(jwtTokenValidator, securityProperties, apiKeyService);
         handler = mock(WebSocketHandler.class);
         attributes = new HashMap<>();
     }
@@ -177,22 +195,53 @@ class JwtSubProtocolHandshakeInterceptorTest {
     }
 
     @Test
-    @DisplayName("兼容口：API Key query 凭据放行给外层 Security 链（#1292 只覆盖 JWT）")
-    void apiKeyQuery_passesToOuterSecurityChain() {
-        MockServerWebExchange exchange = wsGet("/ws/routing-monitor?api_key=sk-live-1");
+    @DisplayName("#1455：带路由读权限的 API Key（query 形态）→ true 并写入 attributes")
+    void routingReadApiKey_accepted() {
+        MockServerWebExchange exchange = wsGet("/ws/routing-monitor?api_key=sk-routing-read");
+
+        assertTrue(handshake(exchange));
+        assertEquals("key-routing", attributes.get(JwtSubProtocolHandshakeInterceptor.ATTR_USERNAME));
+    }
+
+    @Test
+    @DisplayName("#1455：带熔断读权限的 API Key（头形态）→ true")
+    void cbReadApiKey_accepted() {
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/ws/circuit-breaker-monitor")
+                        .header("X-API-Key", "sk-cb-read")
+                        .build());
 
         assertTrue(handshake(exchange));
     }
 
     @Test
-    @DisplayName("兼容口：API Key 头凭据放行给外层 Security 链")
-    void apiKeyHeader_passesToOuterSecurityChain() {
+    @DisplayName("#1455：只有路由读权限的 API Key 订阅熔断分支 → false 且 403")
+    void routingKeyOnCircuitBreakerBranch_forbidden() {
         MockServerWebExchange exchange = MockServerWebExchange.from(
-                MockServerHttpRequest.get("/ws/routing-monitor")
-                        .header("X-API-Key", "sk-live-2")
+                MockServerHttpRequest.get("/ws/circuit-breaker-monitor")
+                        .header("X-API-Key", "sk-routing-read")
                         .build());
 
-        assertTrue(handshake(exchange));
+        assertFalse(handshake(exchange));
+        assertEquals(HttpStatus.FORBIDDEN, exchange.getResponse().getStatusCode());
+    }
+
+    @Test
+    @DisplayName("#1455：无效 API Key → false 且 401")
+    void invalidApiKey_rejected401() {
+        MockServerWebExchange exchange = wsGet("/ws/routing-monitor?api_key=sk-unknown");
+
+        assertFalse(handshake(exchange));
+        assertEquals(HttpStatus.UNAUTHORIZED, exchange.getResponse().getStatusCode());
+    }
+
+    @Test
+    @DisplayName("#1455：未注册的订阅分支 → false 且 401（不保留其余放行口子）")
+    void unknownBranch_rejected401() {
+        MockServerWebExchange exchange = wsGet("/ws/unknown-monitor?api_key=sk-routing-read");
+
+        assertFalse(handshake(exchange));
+        assertEquals(HttpStatus.UNAUTHORIZED, exchange.getResponse().getStatusCode());
     }
 
     @Test
