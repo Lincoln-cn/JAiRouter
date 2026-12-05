@@ -36,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -128,6 +129,9 @@ class ModelServiceRegistryServiceCacheRefreshTest {
         services.put("chat", serviceConfig("chat-v1", true, true));
         services.put("embedding", serviceConfig("embedding-v1", true, false));
         when(configMergeService.getPersistedConfig()).thenReturn(persistedConfig);
+        // #1461 起 applyTargetedRuntimeEffects 以 LB 重初始化结果为准，未支持的策略会抛异常
+        lenient().when(loadBalancerManager.reinitializeLoadBalancer(any(), any())).thenReturn(true);
+
 
         registry = new ModelServiceRegistry(properties, serviceStateManager, rateLimitManager,
                 loadBalancerManager, circuitBreakerManager, fallbackManager, configMergeService,

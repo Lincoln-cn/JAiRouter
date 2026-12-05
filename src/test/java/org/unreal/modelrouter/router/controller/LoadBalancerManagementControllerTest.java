@@ -78,6 +78,8 @@ class LoadBalancerManagementControllerTest {
         globalConfig.setHashAlgorithm("md5");
         globalConfig.setVirtualNodes(150);
         lenient().when(properties.getLoadBalance()).thenReturn(globalConfig);
+        // #1461：reinitializeLoadBalancer 改为 boolean，失败会让 PUT 返回 500；未显式断言的用例统一视为成功
+        lenient().when(loadBalancerManager.reinitializeLoadBalancer(any(), any())).thenReturn(true);
     }
 
     // ==================== 获取所有负载均衡器状态测试 ====================
@@ -312,7 +314,6 @@ class LoadBalancerManagementControllerTest {
             request.hashAlgorithm = "sha256";
             request.virtualNodes = 200;
 
-            doNothing().when(loadBalancerManager).reinitializeLoadBalancer(any(), any());
             // issue #1366: PUT 现在要真持久化，需先有服务级配置对象（否则 400「服务配置不存在」）
             when(serviceConfigManager.getServiceConfiguration("chat"))
                     .thenReturn(new ServiceConfiguration(null, null, null, null, null, null, null));
@@ -438,6 +439,38 @@ class LoadBalancerManagementControllerTest {
             assertFalse(result.getBody().isSuccess());
             verify(loadBalancerManager, never()).reinitializeLoadBalancer(any(), any());
             verify(configVersionManager, never()).saveAsNewVersion(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("LB-1461-001: 不支持的负载均衡策略 ⇒ 400 且不落库（#1461）")
+        void testUpdate_unsupportedStrategyRejectedBeforePersisting() {
+            LoadBalancerManagementController.LoadBalanceConfigRequest request =
+                    new LoadBalancerManagementController.LoadBalanceConfigRequest();
+            request.type = "foobar";
+
+            ResponseEntity<RouterResponse<String>> result = controller.updateServiceConfig("chat", request);
+
+            assertEquals(HttpStatus.BAD_REQUEST, result.getStatusCode());
+            assertTrue(result.getBody().getMessage().contains("不支持的负载均衡策略"));
+            verify(serviceConfigManager, never()).updateServiceConfig(eq("chat"), any(ServiceConfiguration.class));
+            verify(loadBalancerManager, never()).reinitializeLoadBalancer(any(), any());
+        }
+
+        @Test
+        @DisplayName("LB-1461-002: 策略应用失败 ⇒ 500，不谎报成功（#1461）")
+        void testUpdate_strategyApplyFailureReturnsError() {
+            when(loadBalancerManager.reinitializeLoadBalancer(any(), any())).thenReturn(false);
+            when(serviceConfigManager.getServiceConfiguration("chat"))
+                    .thenReturn(new ServiceConfiguration(null, null, null, null, null, null, null));
+
+            LoadBalancerManagementController.LoadBalanceConfigRequest request =
+                    new LoadBalancerManagementController.LoadBalanceConfigRequest();
+            request.type = "round-robin";
+
+            ResponseEntity<RouterResponse<String>> result = controller.updateServiceConfig("chat", request);
+
+            assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, result.getStatusCode());
+            assertFalse(result.getBody().isSuccess());
         }
     }
 
