@@ -37,11 +37,14 @@ public class OpenAiResponseTransformerImpl implements OpenAiResponseTransformer 
     @Override
     public String transformStreamChunk(final String chunk) {
         try {
-            if (!chunk.startsWith("data: ")) {
+            // #1451：Spring 的 ServerSentEvent 序列化出的前缀是 "data:"（无尾随空格），
+            // 上游手写的流也可能是 "data: {...}" —— 两种都要认，否则带空格的判断会把
+            // "data:{...}" 原样返回，随后被外层再包一层前缀，客户端解析不到 choices。
+            if (!chunk.startsWith("data:")) {
                 return chunk;
             }
 
-            String jsonPart = chunk.substring(6).trim();
+            String jsonPart = chunk.substring(5).trim();
             if ("[DONE]".equals(jsonPart)) {
                 return "[DONE]";
             }

@@ -409,6 +409,13 @@ final class ResponseCacheResolver {
      * @return SSE 响应，序列化失败时返回 {@code null} 让调用方回退 JSON
      */
     ResponseEntity<?> replaySemanticAsStream(final Object value) {
+        // #1448：流式响应写进语义缓存时，值是 StreamingRequestProcessor 组装的
+        // CachedStreamingResponse（真实 chunk 列表 + usage 计数），必须按 chunk 回放；
+        // 此前把它整体 JSON 序列化成一帧，客户端收到的是「检索记录」而不是 SSE 事件，
+        // 既没有 choices 也没有正常的增量正文。
+        if (value instanceof CachedStreamingResponse cachedStreaming) {
+            return buildStreamingCacheResponse(cachedStreaming);
+        }
         final String json;
         try {
             json = objectMapper != null

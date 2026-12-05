@@ -34,7 +34,19 @@ public final class ChatDTO {
             @JsonProperty("stream_options")
             @com.fasterxml.jackson.annotation.JsonInclude(
                     com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
-            StreamOptions streamOptions
+            StreamOptions streamOptions,
+            // #1447: OpenAI 顶层的 tools 数组。此前只有 Options.tools，
+            // 而 OpenAI 面直接按本 record 反序列化、且 FAIL_ON_UNKNOWN_PROPERTIES=false，
+            // 顶层 tools 会被静默丢弃，导致走 claude 实例的请求永远不带工具定义。
+            @JsonProperty("tools")
+            @com.fasterxml.jackson.annotation.JsonInclude(
+                    com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            List<Map<String, Object>> topLevelTools,
+            // #1447: OpenAI 顶层的 tool_choice（"auto" / "required" / {type:"function",function:{name}}）
+            @JsonProperty("tool_choice")
+            @com.fasterxml.jackson.annotation.JsonInclude(
+                    com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            Object topLevelToolChoice
     ) {
         /**
          * #720：保持既有 12 参调用点不变（增加 stream_options 前的构造形状）。
@@ -54,6 +66,27 @@ public final class ChatDTO {
                        final Options options) {
             this(model, messages, stream, maxTokens, temperature, topP, topK,
                     frequencyPenalty, presencePenalty, stop, user, options, null);
+        }
+
+        /**
+         * #1447：保持既有 13 参调用点（增加顶层 tools / tool_choice 前的构造形状）不变.
+         */
+        @SuppressWarnings("checkstyle:ParameterNumber")
+        public Request(final String model,
+                       final List<Message> messages,
+                       final Boolean stream,
+                       final Integer maxTokens,
+                       final Double temperature,
+                       final Double topP,
+                       final Integer topK,
+                       final Double frequencyPenalty,
+                       final Double presencePenalty,
+                       final Object stop,
+                       final String user,
+                       final Options options,
+                       final StreamOptions streamOptions) {
+            this(model, messages, stream, maxTokens, temperature, topP, topK, frequencyPenalty,
+                    presencePenalty, stop, user, options, streamOptions, null, null);
         }
 
         /**
@@ -226,19 +259,30 @@ public final class ChatDTO {
         /**
          * OpenAI 顶层 {@code tools} 数组.
          *
-         * <p>仅 Anthropic 入口（{@code /v1/messages}）填充；其余入口为 {@code null}，
-         * 因此对既有面（{@code /api/v1/**}、原生 OpenAI 面）行为零影响。</p>
+         * <p>#1447：优先返回请求体顶层的 {@code tools}（OpenAI 面唯一的合法位置），
+         * 回落 {@code options.tools}（Anthropic 入口的翻译器把工具定义放在 options 里）。
+         * 两者都没有时返回 {@code null}。</p>
+         *
+         * @return 工具定义列表；未设置时返回 {@code null}
          */
         public List<Map<String, Object>> tools() {
+            if (topLevelTools != null && !topLevelTools.isEmpty()) {
+                return topLevelTools;
+            }
             return options != null ? options.tools : null;
         }
 
         /**
          * OpenAI 顶层 {@code tool_choice}（{@code "auto"} / {@code "required"} / 函数对象）.
          *
+         * <p>#1447：与 {@link #tools()} 一致，顶层优先、回落 {@code options.toolChoice}。</p>
+         *
          * @return 工具选择策略；未设置时返回 {@code null}（下游默认 auto）
          */
         public Object toolChoice() {
+            if (topLevelToolChoice != null) {
+                return topLevelToolChoice;
+            }
             return options != null ? options.toolChoice : null;
         }
 
