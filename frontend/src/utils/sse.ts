@@ -150,6 +150,8 @@ export function connectSSE() {
       sseStatus.value = 'connected'
       
       // 处理流数据
+      // #1468：一个 SSE 行可能被网络分片切断，必须跨 chunk 累积残行
+      let pending = ''
       function readStream() {
         reader!.read().then(({ done, value }) => {
           if (done) {
@@ -173,28 +175,38 @@ export function connectSSE() {
           const chunk = decoder.decode(value, { stream: true })
           
           // 处理SSE格式的数据
-          const lines = chunk.split('\n')
-          lines.forEach(line => {
-            if (line.startsWith('data: ')) {
-              try {
-                const data = JSON.parse(line.slice(6))
-                console.log('收到SSE消息:', data)
-                // 使用queueMicrotask将回调执行推迟到下一个微任务队列，确保在主线程中更新数据
-                queueMicrotask(() => {
-                  // 调用所有回调函数
-                  callbacks.forEach(callback => {
-                    try {
-                      callback(data)
-                    } catch (e) {
-                      console.error('SSE消息处理错误:', e)
-                    }
-                  })
-                })
-              } catch (e) {
-                console.error('解析SSE消息失败:', e)
-              }
+          // #1468：网关用 Spring 的 ServerSentEvent 序列化，前缀是 "data:"（无尾随空格），
+          // 此前按 "data: " 匹配导致一条都解析不到；这里兼容有无空格，并处理 CRLF。
+          pending += chunk
+          const lines = pending.split('\n')
+          pending = lines.pop() ?? ''
+          for (const rawLine of lines) {
+            const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
+            if (!line.startsWith('data:')) {
+              continue
             }
-          })
+            const payload = line.slice(5).trim()
+            if (!payload) {
+              continue
+            }
+            try {
+              const data = JSON.parse(payload)
+              console.log('收到SSE消息:', data)
+              // 使用queueMicrotask将回调执行推迟到下一个微任务队列，确保在主线程中更新数据
+              queueMicrotask(() => {
+                // 调用所有回调函数
+                callbacks.forEach(callback => {
+                  try {
+                    callback(data)
+                  } catch (e) {
+                    console.error('SSE消息处理错误:', e)
+                  }
+                })
+              })
+            } catch (e) {
+              console.error('解析SSE消息失败:', e)
+            }
+          }
           
           // 继续读取流
           readStream()
