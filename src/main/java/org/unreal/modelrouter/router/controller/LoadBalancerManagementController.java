@@ -262,9 +262,13 @@ public class LoadBalancerManagementController {
         try {
             ModelServiceRegistry.ServiceType type = ModelServiceRegistry.ServiceType.valueOf(serviceType.toLowerCase());
 
-            // #1461：先拦不受支持的策略，避免「持久化成功 + 运行时静默换成 random」
+            // #1461：先拦不受支持的策略，避免「持久化成功 + 运行时静默换成 random」。
+            // 直接返回 400（不走下面的 IAE 分支，避免把异常消息拼进客户端响应）。
             if (!LoadBalancerManager.isSupportedStrategy(request.type)) {
-                throw new IllegalArgumentException("不支持的负载均衡策略: " + request.type);
+                log.warn("不支持的负载均衡策略: serviceType={}, type={}", serviceType, request.type);
+                return ResponseEntity.status(ApiException.resolveStatus(ErrorCode.INVALID_REQUEST.code()))
+                        .body(RouterResponse.error("不支持的负载均衡策略: " + request.type,
+                                ErrorCode.INVALID_REQUEST.code()));
             }
 
             ModelRouterProperties.LoadBalanceConfig config = new ModelRouterProperties.LoadBalanceConfig();
@@ -312,7 +316,7 @@ public class LoadBalancerManagementController {
             // #1461：同一个 catch 现在也接住「不支持的负载均衡策略」，文案按原因如实给出
             log.warn("无效的服务类型或负载均衡策略: serviceType={}, reason={}", serviceType, e.getMessage());
             return ResponseEntity.status(ApiException.resolveStatus(ErrorCode.INVALID_REQUEST.code()))
-                    .body(RouterResponse.error("无效的服务类型或负载均衡策略: " + e.getMessage(),
+                    .body(RouterResponse.error("无效的服务类型或负载均衡策略: " + serviceType,
                             ErrorCode.INVALID_REQUEST.code()));
         } catch (ServiceConfigManager.NotFoundException e) {
             // issue #1366: 服务配置不存在时无法持久化（GET 缺失回落全局是读语义；写必须有持久化对象）

@@ -25,6 +25,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 /**
@@ -104,6 +105,8 @@ class ModelServiceRegistryCamelCaseServiceKeyTest {
         config.put("services", services);
         when(configMergeService.getPersistedConfig()).thenReturn(config);
 
+        // #1461 起 applyTargetedRuntimeEffects 以 LB 重初始化结果为准
+        lenient().when(loadBalancerManager.reinitializeLoadBalancer(any(), any())).thenReturn(true);
         registry = new ModelServiceRegistry(properties, serviceStateManager, rateLimitManager,
                 loadBalancerManager, circuitBreakerManager, fallbackManager, configMergeService,
                 serviceTypeResolver, configConverterHelper, webClientCacheManager, routingMonitorService);
