@@ -190,13 +190,18 @@ public class StartupSecretKeyChecker implements CommandLineRunner {
 
 
     /**
-     * 检查是否为生产环境
+     * 检查是否为生产类环境（prod / production / staging）.
+     *
+     * <p>#1452：staging 与 prod 用同一套启动门闩。它虽然叫「预发」，但对外可达、
+     * 且 {@code application-staging.yml} 不提供任何默认密钥 —— 空密钥不会让它拒绝启动，
+     * 而是让登录与受保护端点在运行时失败。相比之下，启动期给出明确原因更有用。</p>
      */
     private boolean isProductionEnvironment() {
         String[] activeProfiles = environment.getActiveProfiles();
         return Arrays.stream(activeProfiles)
                 .anyMatch(profile -> "prod".equalsIgnoreCase(profile)
-                        || "production".equalsIgnoreCase(profile));
+                        || "production".equalsIgnoreCase(profile)
+                        || "staging".equalsIgnoreCase(profile));
     }
 
     /**
