@@ -75,10 +75,12 @@ class DockerComposeDeployConfigTest {
     }
 
     @Test
-    @DisplayName("基线 docker-compose.yml 端口映射应为 9900:8080")
+    @DisplayName("基线 docker-compose.yml 端口映射应为 8080:8080（与文档快速开始一致）")
     void testBasePortMapping() throws Exception {
         List<String> ports = stringList(loadService(BASE, "jairouter"), "ports");
-        assertTrue(ports.contains("9900:8080"), "基线 compose 端口映射应为 9900:8080，当前: " + ports);
+        // #1446 起基线模板走「文档快速开始」口径：宿主与容器同为 8080；
+        // prod/dev 仍是 9900:8080（见 testProdPortMapping / testDevPortMapping）。
+        assertTrue(ports.contains("8080:8080"), "基线 compose 端口映射应为 8080:8080，当前: " + ports);
     }
 
     @Test
@@ -124,6 +126,21 @@ class DockerComposeDeployConfigTest {
     }
 
     @Test
+    @DisplayName("基线 compose 的命名卷必须在顶层 volumes 段声明")
+    void testBaseNamedVolumesAreDeclared() throws Exception {
+        Map<String, Object> compose;
+        try (InputStream in = Files.newInputStream(BASE)) {
+            compose = new Yaml().load(in);
+        }
+        assertNotNull(compose, BASE + " 应能被 YAML 解析");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> declared = (Map<String, Object>) compose.get("volumes");
+        assertNotNull(declared, "基线 compose 应包含顶层 volumes 段");
+        assertTrue(declared.containsKey("jairouter-data"),
+                "服务里用到的命名卷必须在顶层 volumes 段声明，当前: " + declared.keySet());
+    }
+
+    @Test
     @DisplayName("缺陷3: dev 数据卷应挂载 ./data:/app/data")
     void testDevDataVolume() throws Exception {
         List<String> volumes = stringList(loadService(DEV, "jairouter-dev"), "volumes");
@@ -134,10 +151,15 @@ class DockerComposeDeployConfigTest {
     }
 
     @Test
-    @DisplayName("基线 docker-compose.yml 数据卷应为 ./data:/app/data")
+    @DisplayName("基线 docker-compose.yml 数据卷应为命名卷 jairouter-data:/app/data")
     void testBaseDataVolume() throws Exception {
         List<String> volumes = stringList(loadService(BASE, "jairouter"), "volumes");
-        assertTrue(volumes.contains("./data:/app/data"), "基线 compose 数据卷应为 ./data:/app/data，当前: " + volumes);
+        // #1446：干净机器上 ./data 会被 Docker 以 root 创建，容器内 uid 10010 写不进去，
+        // 导致 H2 文件库初始化失败。改用命名卷后由 Docker 沿镜像目录属主。
+        assertTrue(volumes.contains("jairouter-data:/app/data"),
+                "基线 compose 的 H2 数据卷应为命名卷 jairouter-data:/app/data，当前: " + volumes);
+        assertFalse(volumes.contains("./data:/app/data"),
+                "不得把 ./data 作为 bind mount，当前: " + volumes);
     }
 
     @Test
