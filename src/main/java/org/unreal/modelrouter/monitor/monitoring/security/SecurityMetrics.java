@@ -3,6 +3,8 @@ package org.unreal.modelrouter.monitor.monitoring.security;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import jakarta.annotation.PostConstruct;
+import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -77,6 +79,52 @@ public class SecurityMetrics {
         //（认证尝试走 recordAuthenticationAttempt()，成功/失败/JWT 校验走带 tag 的分片计数器）。
         // 若在此处 increment，会让计数在启动后即为 1 的虚增值；守卫见 SecurityMetricsStartupCountTest。
         log.info("安全监控指标已初始化");
+
+        // issue #1430：把「带 tag 的零值序列」预先注册掉，让面板在无事件时读到 0 而不是 no data。
+        // 这只注册、不自增（见下方 preRegisterKnownZeroSeries 的 javadoc）。
+        preRegisterKnownZeroSeries();
+    }
+
+    /**
+     * 预注册已知的「带 tag 零值序列」（issue #1430）。
+     *
+     * <p>Micrometer 里同名不同 tag 是不同 meter：构造器登记的基础 meter（无 tag）不会承载
+     * {@link #recordSanitizationOperation} / {@link #recordSanitizationDuration} /
+     * {@link #recordSecurityViolation} 的真实计数，那三条记录方法写的是带 tag 的分片 meter。
+     * 分片 meter 只在第一次记账时才被创建，因此在没有事件发生的实例上，面板看到的是
+     * 「no data」而不是「0」。</p>
+     *
+     * <p>这里只做 <b>注册</b>（{@code register} 不 {@code increment}），值恒为 0，不代表发生过事件；
+     * 真实计数一旦发生就会写进同一个 meter。取值以调用点的字面量为准 —— 脱敏的 direction 只有
+     * {@code "response"}（{@code performSanitization} 唯一调用方是 {@code sanitizeResponse}），
+     * 安全违规的四个组合来自 {@code SecurityAlertService.triggerAlert} 的四个调用点；
+     * 新增告警类型或脱敏方向时同步本清单。</p>
+     */
+    @PostConstruct
+    void preRegisterKnownZeroSeries() {
+        for (final String contentType : List.of("application/json", "application/xml", "text/plain")) {
+            Counter.builder("jairouter.security.sanitization.operations")
+                    .tag("content_type", contentType)
+                    .tag("direction", "response")
+                    .register(meterRegistry);
+        }
+        Timer.builder("jairouter.security.sanitization.duration")
+                .tag("operation", "response")
+                .register(meterRegistry);
+
+        preRegisterViolationSeries("AUTH_FAILURE_SPIKE", "HIGH");
+        preRegisterViolationSeries("SUSPICIOUS_IP_ACTIVITY", "HIGH");
+        preRegisterViolationSeries("SANITIZATION_ANOMALY", "MEDIUM");
+        preRegisterViolationSeries("JWT_ANOMALY", "MEDIUM");
+
+        log.debug("已预注册脱敏与安全违规的零值序列（issue #1430）");
+    }
+
+    private void preRegisterViolationSeries(final String violationType, final String severity) {
+        Counter.builder("jairouter.security.violations")
+                .tag("violation_type", violationType)
+                .tag("severity", severity)
+                .register(meterRegistry);
     }
     
     // 认证指标记录方法
