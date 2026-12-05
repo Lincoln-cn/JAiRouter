@@ -5,7 +5,8 @@
 PROJECT_NAME := jairouter
 ARTIFACT_ID := model-router
 VERSION := $(shell mvn help:evaluate -Dexpression=project.version -q -DforceStdout 2>/dev/null || echo "1.0-SNAPSHOT")
-DOCKER_IMAGE := $(PROJECT_NAME)/$(ARTIFACT_ID)
+# 镜像名与 CI（docker-build-push.yml）推送的一致：sodlinken/jairouter
+DOCKER_IMAGE ?= sodlinken/jairouter
 # 应用对外端口：三个 compose 文件均为 9900:8080（本地 mvn spring-boot:run 为 8080，可用 make health-check APP_PORT=8080 覆盖）
 APP_PORT ?= 9900
 
@@ -110,11 +111,15 @@ docker-build-all: docker-build docker-build-optimized docker-build-distroless ##
 .PHONY: docker-run
 docker-run: ## 运行生产环境 Docker 容器
 	@echo "运行生产环境 Docker 容器..."
+	@test -n "$$JWT_SECRET" || (echo "错误：请先 export JWT_SECRET（例如 openssl rand -base64 48）"; exit 1)
+	@test -n "$$INITIAL_ADMIN_PASSWORD" || (echo "错误：请先 export INITIAL_ADMIN_PASSWORD"; exit 1)
 	@mkdir -p logs config config-store data
 	docker run -d \
 		--name $(PROJECT_NAME)-prod \
 		-p 9900:8080 \
 		-e SPRING_PROFILES_ACTIVE=prod \
+		-e JWT_SECRET \
+		-e INITIAL_ADMIN_PASSWORD \
 		-v $$(pwd)/config:/app/config:ro \
 		-v $$(pwd)/logs:/app/logs \
 		-v $$(pwd)/config-store:/app/config-store \
@@ -142,19 +147,19 @@ docker-run-dev: ## 运行开发环境 Docker 容器
 .PHONY: compose-up
 compose-up: ## 使用 Docker Compose 启动服务
 	@echo "使用 Docker Compose 启动服务..."
-	docker-compose up -d
+	docker compose up -d
 
 # Docker Compose 启动（包含监控）
 .PHONY: compose-up-monitoring
 compose-up-monitoring: ## 使用 Docker Compose 启动服务（包含监控）
 	@echo "使用 Docker Compose 启动服务（包含监控）..."
-	docker-compose --profile monitoring up -d
+	docker compose --profile monitoring up -d
 
 # Docker Compose 停止
 .PHONY: compose-down
 compose-down: ## 停止 Docker Compose 服务
 	@echo "停止 Docker Compose 服务..."
-	docker-compose down
+	docker compose down
 
 # Docker 停止容器
 .PHONY: docker-stop
@@ -270,7 +275,7 @@ monitoring-clean: ## 清理监控数据（危险操作）
 .PHONY: monitoring-lite
 monitoring-lite: ## 仅启动基础监控（Prometheus + Grafana）
 	@echo "启动基础监控..."
-	docker-compose -f docker-compose-monitoring.yml up -d prometheus grafana
+	docker compose -f docker-compose.monitoring.yml up -d prometheus grafana
 
 # 显示监控访问信息
 .PHONY: monitoring-info
