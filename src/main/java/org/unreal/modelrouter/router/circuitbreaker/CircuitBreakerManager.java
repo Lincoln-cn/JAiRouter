@@ -2,14 +2,20 @@ package org.unreal.modelrouter.router.circuitbreaker;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.config.event.CircuitBreakerStateChangeEvent;
 import org.unreal.modelrouter.router.adapter.metrics.UpstreamFormatAnomalyDetector;
 import org.unreal.modelrouter.router.circuitbreaker.monitor.CircuitBreakerMonitorService;
 import org.unreal.modelrouter.router.model.ModelRouterProperties;
 
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -49,6 +55,28 @@ public class CircuitBreakerManager {
     /** issue #1436: 上游响应格式错误的软摘除检测器（可选，未注入时该能力不生效）。 */
     @Autowired(required = false)
     private UpstreamFormatAnomalyDetector formatAnomalyDetector;
+
+    /** 跨副本熔断打开视图（#1462）：默认关闭，开关见 {@code circuit-breaker.shared-state.enabled}。 */
+    private final SharedCircuitBreakerStateView sharedStateView = new SharedCircuitBreakerStateView();
+
+    /** 本副本最近一次发布到共享存储的打开时刻（键 → 解除时刻），用于过期清理。 */
+    private final Map<String, Long> publishedOpenUntil = new ConcurrentHashMap<>();
+
+    private static final String SHARED_OPEN_KEY = "jairouter:circuit-breaker:open";
+
+    /** 共享存储读写的阻塞上限，避免 Redis 抖动拖住调度线程（与 {@link AdaptiveThresholdManager} 同量级）。 */
+    private static final Duration SHARED_SYNC_TIMEOUT = Duration.ofSeconds(2);
+
+    /** 共享状态对账周期：一个副本打开熔断后，其他副本最多在一个周期后跟上。 */
+    private static final long SHARED_RECONCILE_INTERVAL_MS = 5000L;
+
+    @Autowired(required = false)
+    private ObjectProvider<ReactiveStringRedisTemplate> redisProvider;
+
+    private volatile boolean sharedStateEnabled = false;
+
+    /** 共享状态最近一次降级告警的时刻，避免 Redis 抖动时每轮都刷 warn。 */
+    private volatile long sharedStateDegradedWarnedAt = 0L;
 
     public CircuitBreakerManager() {
         // 默认构造函数
@@ -94,10 +122,14 @@ public class CircuitBreakerManager {
             if (config.getSuccessThreshold() != null) {
                 this.successThreshold = config.getSuccessThreshold();
             }
+            if (config.getSharedState() != null) {
+                this.sharedStateEnabled = Boolean.TRUE.equals(config.getSharedState().getEnabled());
+            }
         }
 
-        logger.info("CircuitBreakerManager initialized with failureThreshold: {}, timeout: {}, successThreshold: {}",
-                this.failureThreshold, this.timeout, this.successThreshold);
+        logger.info("CircuitBreakerManager initialized with failureThreshold: {}, timeout: {}, successThreshold: {}, "
+                        + "sharedStateEnabled: {}",
+                this.failureThreshold, this.timeout, this.successThreshold, this.sharedStateEnabled);
     }
 
     /**
@@ -250,6 +282,11 @@ public class CircuitBreakerManager {
             CircuitBreaker.State previousState = cb.getState();
             cb.onSuccess();
             CircuitBreaker.State currentState = cb.getState();
+            if (sharedStateEnabled && currentState == CircuitBreaker.State.CLOSED
+                    && previousState != CircuitBreaker.State.CLOSED) {
+                // #1462：本副本已恢复，立即停止对外发布打开信号（其他副本下一轮对账跟上）
+                sharedStateView.clearLocal(resolveKey(instanceId, instanceUrl));
+            }
             logger.debug("Recorded success for instance: {}", instanceUrl != null ? instanceUrl : instanceId);
 
             // 记录到自适应阈值管理器
@@ -323,6 +360,12 @@ public class CircuitBreakerManager {
             CircuitBreaker.State previousState = cb.getState();
             cb.onFailure(reason, exceptionClass);
             CircuitBreaker.State currentState = cb.getState();
+            if (sharedStateEnabled && currentState == CircuitBreaker.State.OPEN
+                    && previousState != CircuitBreaker.State.OPEN) {
+                // #1462：本副本把实例打开了，把解除时刻广播出去，其他副本下一轮对账跟上
+                sharedStateView.markLocalOpen(resolveKey(instanceId, instanceUrl),
+                        System.currentTimeMillis() + this.timeout);
+            }
             logger.debug("记录调用失败: instance={}, previousState={}, currentState={}",
                 instanceUrl != null ? instanceUrl : instanceId, previousState, currentState);
 
@@ -412,6 +455,13 @@ public class CircuitBreakerManager {
             }
             CircuitBreaker cb = getCircuitBreaker(instanceId, instanceUrl);
             boolean canExecute = cb.canExecute();
+            if (canExecute && sharedStateEnabled
+                    && sharedStateView.isOpen(resolveKey(instanceId, instanceUrl), System.currentTimeMillis())) {
+                // #1462：本副本自己还没打开，但集群里已有副本报告该实例不可用
+                logger.debug("实例被其他副本的熔断信号阻止: instance={}",
+                        instanceUrl != null ? instanceUrl : instanceId);
+                canExecute = false;
+            }
             if (!canExecute) {
                 logger.debug("实例被熔断器阻止: instance={}, state={}",
                         instanceUrl != null ? instanceUrl : instanceId, cb.getState());
@@ -437,7 +487,13 @@ public class CircuitBreakerManager {
     public CircuitBreaker.State getState(final String instanceId, final String instanceUrl) {
         try {
             CircuitBreaker cb = getCircuitBreaker(instanceId, instanceUrl);
-            return cb.getState();
+            CircuitBreaker.State state = cb.getState();
+            // #1462：其他副本已打开而本副本尚未打开时，展示上也要一致，避免「我这里看是好的」
+            if (state == CircuitBreaker.State.CLOSED && sharedStateEnabled
+                    && sharedStateView.isOpen(resolveKey(instanceId, instanceUrl), System.currentTimeMillis())) {
+                return CircuitBreaker.State.OPEN;
+            }
+            return state;
         } catch (Exception e) {
             logger.warn("Error getting circuit breaker state for instance: {}",
                     instanceUrl != null ? instanceUrl : instanceId, e);
@@ -451,8 +507,15 @@ public class CircuitBreakerManager {
      */
     public Map<String, CircuitBreaker.State> getAllCircuitBreakerStates() {
         Map<String, CircuitBreaker.State> states = new ConcurrentHashMap<>();
+        final long now = System.currentTimeMillis();
         circuitBreakers.forEach((key, circuitBreaker) -> {
-            states.put(key, circuitBreaker.getState());
+            CircuitBreaker.State state = circuitBreaker.getState();
+            // #1462：把其他副本的打开信号也投影进视图
+            if (state == CircuitBreaker.State.CLOSED && sharedStateEnabled
+                    && sharedStateView.isOpen(key, now)) {
+                state = CircuitBreaker.State.OPEN;
+            }
+            states.put(key, state);
         });
         return states;
     }
@@ -503,6 +566,7 @@ public class CircuitBreakerManager {
         CircuitBreaker removed = circuitBreakers.remove(key);
         // issue #1383: 自适应阈值与熔断器同生命周期，实例 ID 复用时不得把旧阈值带到新实例
         adaptiveFailureThresholds.remove(key);
+        clearSharedOpenState(key);
         if (removed != null) {
             CircuitBreaker.State previous = removed.getState();
             logger.info("Removed circuit breaker for instance: key={}, id={}, url={}, previousState={}",
@@ -547,6 +611,18 @@ public class CircuitBreakerManager {
     public void clearAllCircuitBreakers() {
         circuitBreakers.clear();
         adaptiveFailureThresholds.clear();
+        sharedStateView.clearAll();
+        publishedOpenUntil.clear();
+        if (sharedStateEnabled) {
+            final ReactiveStringRedisTemplate redis = redisTemplate();
+            if (redis != null) {
+                try {
+                    redis.delete(SHARED_OPEN_KEY).block(SHARED_SYNC_TIMEOUT);
+                } catch (RuntimeException e) {
+                    warnSharedDegraded("清空共享熔断条目：" + e.getClass().getSimpleName());
+                }
+            }
+        }
         logger.info("Cleared all circuit breakers");
     }
 
@@ -560,5 +636,125 @@ public class CircuitBreakerManager {
 
     public ModelRouterProperties.CircuitBreakerConfig getDefaultCircuitBreakerConfig() {
         return new ModelRouterProperties.CircuitBreakerConfig();
+    }
+
+    // ---------------------------------------------------------------------------
+    // 跨副本熔断状态共享（#1462）
+    // ---------------------------------------------------------------------------
+
+    /**
+     * 与其他副本对账「谁把谁打开了」。
+     *
+     * <p>两件事：把本副本因失败打开的熔断（连同解除时刻）写进共享 hash；
+     * 再把共享 hash 里的全量快照读回，作为 {@link #canExecute} 的第二道否决。
+     * 周期刻意短于最小 {@code timeout}（5s 对 60s 默认值），保证「一个副本打开、其他副本
+     * 最多晚一个周期跟上」，而不会在被打开的实例恢复前就把信号丢掉。</p>
+     *
+     * <p><b>fail-open</b>：Redis 缺失、异常或数据非法时保持本地判定不变，只告警一次
+     * （60s 内不重复刷），恢复后自动重新收敛。</p>
+     */
+    @Scheduled(fixedDelay = SHARED_RECONCILE_INTERVAL_MS, initialDelay = 15000)
+    void reconcileSharedOpenStates() {
+        if (!sharedStateEnabled) {
+            return;
+        }
+        final ReactiveStringRedisTemplate redis = redisTemplate();
+        if (redis == null) {
+            return;
+        }
+        final long now = System.currentTimeMillis();
+        try {
+            publishLocalOpen(redis, now);
+            dropExpiredPublishedEntries(redis, now);
+            adoptRemoteSnapshot(redis, now);
+        } catch (RuntimeException e) {
+            warnSharedDegraded("对账共享熔断状态：" + e.getClass().getSimpleName());
+        }
+    }
+
+    private void publishLocalOpen(final ReactiveStringRedisTemplate redis, final long now) {
+        final Map<String, Long> publishable = sharedStateView.collectPublishable(now);
+        if (publishable.isEmpty()) {
+            return;
+        }
+        final Map<String, String> payload = new HashMap<>();
+        publishable.forEach((key, until) -> payload.put(key, String.valueOf(until)));
+        redis.opsForHash().putAll(SHARED_OPEN_KEY, payload).block(SHARED_SYNC_TIMEOUT);
+        publishedOpenUntil.putAll(publishable);
+    }
+
+    private void dropExpiredPublishedEntries(final ReactiveStringRedisTemplate redis, final long now) {
+        final List<String> expired = publishedOpenUntil.entrySet().stream()
+                .filter(entry -> entry.getValue() == null || entry.getValue() <= now)
+                .map(Map.Entry::getKey)
+                .toList();
+        if (expired.isEmpty()) {
+            return;
+        }
+        redis.opsForHash().remove(SHARED_OPEN_KEY, expired.toArray()).block(SHARED_SYNC_TIMEOUT);
+        expired.forEach(publishedOpenUntil::remove);
+    }
+
+    private void adoptRemoteSnapshot(final ReactiveStringRedisTemplate redis, final long now) {
+        final List<Map.Entry<Object, Object>> raw = redis.opsForHash()
+                .entries(SHARED_OPEN_KEY)
+                .collectList()
+                .blockOptional(SHARED_SYNC_TIMEOUT)
+                .orElse(List.of());
+        final Map<String, Long> snapshot = new HashMap<>();
+        for (final Map.Entry<Object, Object> item : raw) {
+            if (item.getKey() == null || item.getValue() == null) {
+                continue;
+            }
+            try {
+                snapshot.put(String.valueOf(item.getKey()).trim(),
+                        Long.parseLong(String.valueOf(item.getValue()).trim()));
+            } catch (NumberFormatException e) {
+                logger.debug("共享熔断条目值非法，忽略: key={}, value={}", item.getKey(), item.getValue());
+            }
+        }
+        sharedStateView.updateRemote(snapshot, now);
+    }
+
+    /**
+     * 用一份远端快照重置共享打开视图（包可见，供测试与对账路径复用）。
+     *
+     * @param snapshot 熔断器键 → 解除时刻（epoch 毫秒）
+     * @param now 当前时刻，用于过滤已过期条目
+     */
+    void applySharedRemoteSnapshot(final Map<String, Long> snapshot, final long now) {
+        sharedStateView.updateRemote(snapshot, now);
+    }
+
+    /** 本副本的该熔断器被重置：立刻停止发布并从共享 hash 删除，避免其他副本继续按旧信号否决。 */
+    private void clearSharedOpenState(final String breakerKey) {
+        sharedStateView.clearLocal(breakerKey);
+        publishedOpenUntil.remove(breakerKey);
+        if (!sharedStateEnabled) {
+            return;
+        }
+        final ReactiveStringRedisTemplate redis = redisTemplate();
+        if (redis == null) {
+            return;
+        }
+        try {
+            redis.opsForHash().remove(SHARED_OPEN_KEY, breakerKey).block(SHARED_SYNC_TIMEOUT);
+        } catch (RuntimeException e) {
+            warnSharedDegraded("删除共享熔断条目：" + e.getClass().getSimpleName());
+        }
+    }
+
+    private ReactiveStringRedisTemplate redisTemplate() {
+        final ObjectProvider<ReactiveStringRedisTemplate> provider = redisProvider;
+        return provider == null ? null : provider.getIfAvailable();
+    }
+
+    private void warnSharedDegraded(final String reason) {
+        final long now = System.currentTimeMillis();
+        if (now - sharedStateDegradedWarnedAt < 60_000L) {
+            return;
+        }
+        sharedStateDegradedWarnedAt = now;
+        logger.warn("熔断状态共享降级（{}）：本轮按本地状态判定，恢复 Redis 后会自动重新收敛。", reason);
     }
 }
