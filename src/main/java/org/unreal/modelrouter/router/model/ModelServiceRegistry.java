@@ -1184,6 +1184,13 @@ public class ModelServiceRegistry {
         if (rateLimit instanceof Map) {
             rateLimitManager.setRateLimiter(type, RateLimitConfig.fromMap((Map<String, Object>) rateLimit));
         }
+        // #1457：单服务精确刷新此前只更新服务级限流器，实例级桶停在旧配置。
+        // 这里按最新配置的实例列表逐项应用，并清掉已删除/已关闭实例的旧桶。
+        final ModelRouterProperties.ServiceConfig serviceConfig =
+                configConverterHelper.convertMapToServiceConfig(serviceConfigMap);
+        if (serviceConfig != null) {
+            rateLimitManager.applyInstanceRateLimits(type, serviceConfig.getInstances());
+        }
     }
 
     private void initializeManagers() {

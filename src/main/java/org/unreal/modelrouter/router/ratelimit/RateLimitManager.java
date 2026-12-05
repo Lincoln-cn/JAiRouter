@@ -621,6 +621,43 @@ public class RateLimitManager {
     }
 
     /**
+     * 应用单个服务的实例级限流配置（#1457）。
+     *
+     * <p>全量重载走 {@link #initializeRateLimiters()}，但控制台保存走的是
+     * 「按服务精确刷新」路径：此前该路径只更新服务级限流器，实例级桶停在旧配置，
+     * 或在新实例上根本不创建。这里把配置里的实例逐项应用，并清掉已删除/已关闭的实例桶。</p>
+     *
+     * @param type      服务类型
+     * @param instances 该服务当前的实例列表（可为 null，表示配置里已无实例）
+     * @return 实际启用限流的实例数
+     */
+    public int applyInstanceRateLimits(final ModelServiceRegistry.ServiceType type,
+                                       final List<ModelRouterProperties.ModelInstance> instances) {
+        final String prefix = type.name() + ":";
+        final Set<String> activeKeys = new HashSet<>();
+        int applied = 0;
+        if (instances != null) {
+            for (final ModelRouterProperties.ModelInstance instance : instances) {
+                if (instance == null) {
+                    continue;
+                }
+                final ModelRouterProperties.RateLimitConfig cfg = instance.getRateLimit();
+                if (cfg != null && Boolean.TRUE.equals(cfg.getEnabled())) {
+                    setInstanceRateLimiter(type, instance, cfg);
+                    activeKeys.add(generateInstanceKey(type, instance));
+                    applied++;
+                } else {
+                    removeInstanceRateLimiter(type, instance);
+                }
+            }
+        }
+        if (instanceLimiters.keySet().removeIf(k -> k.startsWith(prefix) && !activeKeys.contains(k))) {
+            LOGGER.info("Stale instance limiters cleared for service: {}", type);
+        }
+        return applied;
+    }
+
+    /**
      * 移除服务级限流器
      * @param type 服务类型
      */
