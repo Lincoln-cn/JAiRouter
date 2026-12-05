@@ -61,14 +61,15 @@ public class JpaStoreManager implements StoreManager {
      * 里按单行查询而抛 {@code NonUniqueResultException}，进程起不来。
      * 加锁把「查 + 写」串起来，READ COMMITTED 下后到者能看到前者已提交的行、走更新分支。</p>
      *
-     * <p>只覆盖单 JVM；跨副本并发仍由数据库的
-     * {@code uk_config_data_key_version} 唯一约束兜底（冲突时报错而不是写坏数据）。</p>
+     * <p>{@code saveConfig} 与 {@code saveConfigVersion} 的提交点都落在锁内（走 REQUIRES_NEW
+     * 模板，见 #1377 / #1453）。锁只覆盖单 JVM；跨副本并发仍由数据库的
+     * {@code uk_config_data_key_version} 唯一约束兜底，撞上时在提交点抛出让
+     * {@link #saveConfig} 的重试循环捕获（对方通常已提交，重查一次就转更新分支）。</p>
      */
     private final java.util.concurrent.ConcurrentHashMap<String, Object> saveLocks =
             new java.util.concurrent.ConcurrentHashMap<>();
 
     @Override
-    @Transactional
     public void saveConfig(final String key, final Map<String, Object> config) {
         // ⚠️ 这里**不得**对空表早退（曾经如此，是个缺陷）：
         // saveConfig 的契约是「把这张表原样落库」—— BaseStoreManager / MemoryStoreManager
@@ -99,7 +100,11 @@ public class JpaStoreManager implements StoreManager {
             DataIntegrityViolationException conflict = null;
             for (int attempt = 1; attempt <= MAX_SAVE_ATTEMPTS; attempt++) {
                 try {
-                    upsertOnce(key, configValue);
+                    // #1453：写入必须走 REQUIRES_NEW 模板 —— 之前用 @Transactional(REQUIRED) 时
+                    // upsertOnce 里的 INSERT 到代理层提交才 flush，唯一约束冲突发生在方法返回之后，
+                    // 下面的 catch 永远捕不到（MAX_SAVE_ATTEMPTS 是死代码），冲突直接抛给调用方。
+                    // 现在提交点落在 executeWithoutResult 之内，重试才有意义。
+                    transactionTemplate.executeWithoutResult(status -> upsertOnce(key, configValue));
                     return;
                 } catch (DataIntegrityViolationException e) {
                     conflict = e;
