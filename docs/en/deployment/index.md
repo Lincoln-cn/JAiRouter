@@ -26,18 +26,30 @@ JAiRouter supports multiple deployment strategies:
 
 The fastest way to deploy JAiRouter:
 
+The image starts with the `prod` profile, and the startup gate requires `JWT_SECRET` and
+`INITIAL_ADMIN_PASSWORD`. If either is missing (or still the factory default), the container exits
+immediately with `Exited (1)` and the log shows the reason reported by `StartupSecurityGate`.
+
 ```bash
 # Pull the latest image
 docker pull sodlinken/jairouter:latest
 
-# Run with basic configuration
+# Generate the two secrets required by the startup gate
+# (JWT_SECRET needs at least 32 characters, the admin password at least 12)
+export JWT_SECRET="$(openssl rand -hex 32)"
+export INITIAL_ADMIN_PASSWORD="ChangeMe-To-A-Strong-Password"
+
+# Start the container (-e without a value reads the variable from the current shell)
 docker run -d \
   --name jairouter \
   -p 8080:8080 \
-  -v ./config:/app/config \
-  -v ./logs:/app/logs \
+  -e JWT_SECRET \
+  -e INITIAL_ADMIN_PASSWORD \
   sodlinken/jairouter:latest
 ```
+
+To mount custom configuration and logs, create the host directories first and make `logs` writable
+by the container user (uid 10010): `mkdir -p config logs && sudo chown 10010:10010 logs`.
 
 ### Standalone JAR
 
