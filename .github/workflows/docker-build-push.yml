@@ -20,7 +20,7 @@ env:
   PROJECT_NAME: model-router
 
 permissions:
-  contents: read
+  contents: write  # #1466：上传 Release 附件需要写权限
   actions: write
 
 jobs:
@@ -73,6 +73,17 @@ jobs:
             echo "::error::frontend missing at BOOT-INF/classes/static/admin/index.html — did the build skip the frontend (frontend.build.skip=true)?"
             exit 1
           fi
+
+      # 把构建产物挂到 Release 上（#1466）：文档与 README 里的 releases/download 直链
+      # 指向 model-router-<version>.jar，没有附件时这些链接一律 404。
+      - name: Upload JAR to Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.release.tag_name }}
+          files: |
+            target/model-router-*.jar
+          fail_on_unmatched_files: true
 
       # Extract metadata (tags, labels) for Docker
       - name: Extract Docker metadata
