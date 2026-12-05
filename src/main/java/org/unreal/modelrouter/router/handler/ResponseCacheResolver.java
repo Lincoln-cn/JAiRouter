@@ -204,9 +204,9 @@ final class ResponseCacheResolver {
             httpRequest.getAttributes().put(ServiceRequestHandler.SEMANTIC_TENANT_SCOPE_ATTRIBUTE,
                     SemanticCacheScope.tenant(callerId, userKey, modelName));
 
-            // L3 公共池必须通过准入判定
+            // L3 公共池必须通过准入判定（租户白名单 + 敏感内容，见 #1464）
             if (admissionPolicy != null
-                    && admissionPolicy.canEnterPublic(body, SemanticCacheService.normalize(text))) {
+                    && admissionPolicy.canEnterPublic(body, SemanticCacheService.normalize(text), callerId)) {
                 httpRequest.getAttributes().put(ServiceRequestHandler.SEMANTIC_PUBLIC_SCOPE_ATTRIBUTE,
                         SemanticCacheScope.publicScope(modelName));
             }
