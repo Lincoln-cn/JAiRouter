@@ -2,12 +2,18 @@ package org.unreal.modelrouter.auth.security.model;
 
 import lombok.Getter;
 import lombok.Setter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.unreal.modelrouter.common.constants.ServiceTypeConstants;
 
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -17,6 +23,8 @@ import java.util.stream.Collectors;
 @Getter
 @Setter
 public final class ApiKeyAuthentication implements Authentication {
+
+    private static final Logger log = LoggerFactory.getLogger(ApiKeyAuthentication.class);
     
     private final String principal;
     private final String credentials;
@@ -61,15 +69,38 @@ public final class ApiKeyAuthentication implements Authentication {
 
     /**
      * 构造函数 - 用于已认证的请求
+     *
+     * <p>#1454：permissions 来自 API Key 记录，必须只认合法服务类型。此前直接把每个值
+     * 拼成 {@code ROLE_<大写>}，库里出现 {@code ADMIN} 就会得到 {@code ROLE_ADMIN}、
+     * 直接获得管理面权限；这里按 {@link ServiceTypeConstants} 的白名单过滤并写 warn。</p>
      */
     public ApiKeyAuthentication(final String keyId, final String apiKey, final List<String> permissions) {
         this.principal = keyId;
         this.credentials = apiKey;
-        this.authorities = permissions != null
-                ? permissions.stream()
-                    .map(permission -> new SimpleGrantedAuthority("ROLE_" + permission.toUpperCase()))
-                    .collect(Collectors.toList())
-                : List.of();
+        this.authorities = toServiceAuthorities(permissions);
+    }
+
+    /**
+     * 把 permissions 转成服务类型 authorities（{@code ROLE_CHAT} 等）。
+     */
+    private static List<GrantedAuthority> toServiceAuthorities(final List<String> permissions) {
+        if (permissions == null || permissions.isEmpty()) {
+            return List.of();
+        }
+        final Set<String> serviceTypes = new LinkedHashSet<>();
+        for (String permission : permissions) {
+            if (permission == null || permission.isBlank()) {
+                continue;
+            }
+            if (!ServiceTypeConstants.isValidServiceType(permission)) {
+                log.warn("API Key 权限值不是合法的服务类型，已忽略: {}", permission);
+                continue;
+            }
+            serviceTypes.add(ServiceTypeConstants.toServiceType(permission).getValue());
+        }
+        return serviceTypes.stream()
+                .map(serviceType -> new SimpleGrantedAuthority("ROLE_" + serviceType.toUpperCase(Locale.ROOT)))
+                .collect(Collectors.toList());
     }
     
     @Override
