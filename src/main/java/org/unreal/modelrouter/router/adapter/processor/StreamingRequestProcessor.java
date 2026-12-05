@@ -735,13 +735,15 @@ public class StreamingRequestProcessor {
                 .retrieve()
                 .onStatus(HttpStatusCode::is5xxServerError, clientResponse -> {
                     logger.error("流式请求5xx错误: instance={}, status={}", instanceName, clientResponse.statusCode());
-                    return Mono.error(new ResponseStatusException(
-                            clientResponse.statusCode(), "下游服务错误"));
+                    return clientResponse.releaseBody()
+                            .then(Mono.error(new ResponseStatusException(
+                                    clientResponse.statusCode(), "下游服务错误")));
                 })
                 .onStatus(HttpStatusCode::is4xxClientError, clientResponse -> {
                     logger.error("流式请求4xx错误: instance={}, status={}", instanceName, clientResponse.statusCode());
-                    return Mono.error(new ResponseStatusException(
-                            clientResponse.statusCode(), "请求错误"));
+                    return clientResponse.releaseBody()
+                            .then(Mono.error(new ResponseStatusException(
+                                    clientResponse.statusCode(), "请求错误")));
                 })
                 .toEntityFlux(String.class)
                 .map(entity -> {
@@ -1504,7 +1506,12 @@ public class StreamingRequestProcessor {
         if (cacheKey == null || cachedResponse == null || responseCacheService == null) {
             return;
         }
-        responseCacheService.store(cacheKey, cachedResponse);
+        // #1450：本方法在 doOnComplete 里被调用，而流式链路的 onComplete 可能跑在 Netty IO 线程上；
+        // Redis / 本地缓存的写操作不能压在事件循环里（同方法内语义缓存与调用历史都已切到 boundedElastic）。
+        Mono.fromRunnable(() -> responseCacheService.store(cacheKey, cachedResponse))
+                .subscribeOn(Schedulers.boundedElastic())
+                .subscribe(null, error -> logger.debug(
+                        "流式响应写入缓存失败（忽略）: key={}, error={}", cacheKey, error.getMessage()));
     }
 
     // ==================== v2.9.2: 记录治理辅助方法 ====================

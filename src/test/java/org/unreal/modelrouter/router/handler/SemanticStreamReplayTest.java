@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.codec.ServerSentEvent;
 import org.unreal.modelrouter.router.cache.SemanticCacheService;
 import org.unreal.modelrouter.router.cache.SemanticAdmissionPolicy;
+import org.unreal.modelrouter.router.cache.CachedStreamingResponse;
 
 import reactor.core.publisher.Flux;
 import tools.jackson.databind.ObjectMapper;
@@ -67,5 +68,27 @@ class SemanticStreamReplayTest {
         final ResponseCacheResolver resolver = resolver(broken);
 
         assertThat(resolver.replaySemanticAsStream(Map.of("id", "x"))).isNull();
+    }
+
+    @Test
+    @DisplayName("#1448 命中值是流式缓存记录时按 chunk 回放，而不是把整条记录序列化成一帧")
+    @SuppressWarnings("unchecked")
+    void streamingCacheValueIsReplayedAsChunks() {
+        final ResponseCacheResolver resolver = resolver(objectMapper);
+        final CachedStreamingResponse cached = new CachedStreamingResponse(
+                List.of("{\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}", "[DONE]"),
+                "qwen3:4b", 7L, 3L, 10L, "stop", true);
+
+        final ResponseEntity<?> response = resolver.replaySemanticAsStream(cached);
+
+        assertThat(response).isNotNull();
+        assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.TEXT_EVENT_STREAM);
+        final List<ServerSentEvent<String>> events =
+                ((Flux<ServerSentEvent<String>>) response.getBody()).collectList().block();
+        assertThat(events).isNotNull();
+        final List<String> payloads = events.stream().map(ServerSentEvent::data).toList();
+        assertThat(payloads).anySatisfy(d -> assertThat(d).contains("\"content\":\"hi\""));
+        assertThat(payloads).contains("[DONE]");
+        assertThat(payloads).noneSatisfy(d -> assertThat(d).contains("\"chunks\""));
     }
 }
