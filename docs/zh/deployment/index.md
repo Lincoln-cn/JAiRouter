@@ -169,15 +169,23 @@ graph TB
 
 ### 1. Docker 快速部署
 
+镜像默认以 `prod` profile 启动，启动门闩要求 `JWT_SECRET` 与 `INITIAL_ADMIN_PASSWORD`；两者缺失或仍为出厂默认值时，容器会直接退出（`Exited (1)`），日志中会给出 `StartupSecurityGate` 的拒绝原因。
+
 ```
 # 拉取镜像
 docker pull sodlinken/jairouter:latest
 
-# 启动容器
+# 生成启动门闩要求的两个密钥（JWT_SECRET 至少 32 字符，管理员口令至少 12 字符）
+# 用 -base64 而不是 -hex：随机十六进制串会被启动门闩判为弱密钥
+export JWT_SECRET="$(openssl rand -base64 48)"
+export INITIAL_ADMIN_PASSWORD="ChangeMe-To-A-Strong-Password"
+
+# 启动容器（-e 不带值时从当前 shell 读取同名环境变量）
 docker run -d \
   --name jairouter \
   -p 8080:8080 \
-  -v $(pwd)/config:/app/config:ro \
+  -e JWT_SECRET \
+  -e INITIAL_ADMIN_PASSWORD \
   sodlinken/jairouter:latest
 
 # 验证部署
@@ -210,10 +218,12 @@ docker compose ps
 # 使用中国优化镜像
 docker pull registry.cn-hangzhou.aliyuncs.com/sodlinken/jairouter:latest
 
-# 启动容器
+# 启动容器（复用上面导出的 JWT_SECRET 与 INITIAL_ADMIN_PASSWORD）
 docker run -d \
   --name jairouter \
   -p 8080:8080 \
+  -e JWT_SECRET \
+  -e INITIAL_ADMIN_PASSWORD \
   registry.cn-hangzhou.aliyuncs.com/sodlinken/jairouter:latest
 ```
 
