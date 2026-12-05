@@ -146,6 +146,13 @@ public class ApiKeyService {
                     : ApiKey.generateApiKey("sk-", 32);
             String kh = ApiKeyHashUtil.hashApiKey(kv);
             List<String> validatedPermissions = validatePermissions(req.getPermissions());
+            // #1456：调用方明确传了权限、但一个都没被识别时，不能退回「未指定」分支去放大成全部服务类型。
+            // 此前 ["ADMIN"] 这类输入会被当成「没传 permissions」，静默授予全部服务。
+            final boolean requestedPermissionsNonEmpty = req.getPermissions() != null && !req.getPermissions().isEmpty();
+            if (requestedPermissionsNonEmpty && (validatedPermissions == null || validatedPermissions.isEmpty())) {
+                throw new IllegalArgumentException("permissions 中没有可识别的服务类型：" + req.getPermissions()
+                    + "；可选值：chat, embedding, rerank, tts, stt, imgGen, imgEdit");
+            }
             // 空权限的 Key 建得出来却调不通任何服务：ServiceRequestHandler#hasServicePermission
             // 只认 ROLE_<SERVICE>，而 authorities 由这里的 permissions 展开（实测
             // /v1/chat/completions 返回 403 Caller does not have permission for service: chat）。
@@ -207,7 +214,15 @@ public class ApiKeyService {
             if (req.getDescription() != null) ak.setDescription(req.getDescription());
             if (req.getEnabled() != null) ak.setEnabled(req.getEnabled());
             if (req.getExpiresAt() != null) ak.setExpiresAt(req.getExpiresAt());
-            if (req.getPermissions() != null) ak.setPermissions(validatePermissions(req.getPermissions()));
+            if (req.getPermissions() != null) {
+                List<String> updatedPermissions = validatePermissions(req.getPermissions());
+                if (!req.getPermissions().isEmpty()
+                        && (updatedPermissions == null || updatedPermissions.isEmpty())) {
+                    throw new IllegalArgumentException("permissions 中没有可识别的服务类型：" + req.getPermissions()
+                        + "；可选值：chat, embedding, rerank, tts, stt, imgGen, imgEdit");
+                }
+                ak.setPermissions(updatedPermissions);
+            }
             if (req.getAllowedIpAddresses() != null) ak.setAllowedIpAddresses(req.getAllowedIpAddresses());
             if (req.getHourlyRequestLimit() != null) ak.setHourlyRequestLimit(req.getHourlyRequestLimit());
             if (req.getHourlyTokenLimit() != null) ak.setHourlyTokenLimit(req.getHourlyTokenLimit());
