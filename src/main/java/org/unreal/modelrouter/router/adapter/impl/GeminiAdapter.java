@@ -253,6 +253,18 @@ public class GeminiAdapter extends BaseAdapter {
         if (response instanceof String responseStr) {
             return transformGeminiResponseToOpenAi(responseStr);
         }
+        // #1444: 非流式链路里上游响应体已被解析成 Map/JsonNode 再交给本方法
+        // （NonStreamingRequestProcessor 先 readValue(bodyStr, Object.class)），
+        // 若只匹配 String，Gemini 协议体永远转换不了，客户端拿到的是原生 candidates 结构。
+        if (response instanceof Map<?, ?> || response instanceof JsonNode) {
+            try {
+                final String converted = transformGeminiResponseToOpenAi(
+                        objectMapper.writeValueAsString(response));
+                return objectMapper.readValue(converted, Object.class);
+            } catch (Exception e) {
+                log.warn("Failed to transform parsed Gemini response to OpenAI format: {}", e.getMessage());
+            }
+        }
         return response;
     }
 
