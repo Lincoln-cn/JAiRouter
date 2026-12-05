@@ -41,8 +41,8 @@ class JwtAuthenticatingWebSocketServiceTest {
         SecurityProperties securityProperties = new SecurityProperties();
         securityProperties.getJwt().setEnabled(true);
         securityProperties.getApiKey().setEnabled(false);
-        JwtSubProtocolHandshakeInterceptor interceptor =
-                new JwtSubProtocolHandshakeInterceptor(jwtTokenValidator, securityProperties);
+        JwtSubProtocolHandshakeInterceptor interceptor = new JwtSubProtocolHandshakeInterceptor(
+                jwtTokenValidator, securityProperties, mock(org.unreal.modelrouter.auth.security.service.ApiKeyService.class));
         delegate = mock(WebSocketService.class);
         when(delegate.handleRequest(any(), any())).thenReturn(Mono.empty());
         service = new JwtAuthenticatingWebSocketService(delegate, interceptor);
