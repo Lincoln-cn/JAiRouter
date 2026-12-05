@@ -261,7 +261,7 @@ public class GeminiAdapter extends BaseAdapter {
                 final String converted = transformGeminiResponseToOpenAi(
                         objectMapper.writeValueAsString(response));
                 return objectMapper.readValue(converted, Object.class);
-            } catch (Exception e) {
+            } catch (tools.jackson.core.JacksonException e) {
                 log.warn("Failed to transform parsed Gemini response to OpenAI format: {}", e.getMessage());
             }
         }
