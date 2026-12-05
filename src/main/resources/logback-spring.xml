@@ -231,8 +231,9 @@
             <appender-ref ref="ASYNC_STRUCTURED"/>
         </logger>
         
-        <!-- 其他组件只记录警告和错误 -->
+        <!-- 其他组件只记录警告和错误；CONSOLE 让启动门闩的 fail-fast 明细进 docker logs（#1473） -->
         <logger name="org.unreal.modelrouter" level="WARN" additivity="false">
+            <appender-ref ref="CONSOLE"/>
             <appender-ref ref="ASYNC_FILE"/>
             <appender-ref ref="ASYNC_ERROR"/>
             <appender-ref ref="ASYNC_STRUCTURED"/>
