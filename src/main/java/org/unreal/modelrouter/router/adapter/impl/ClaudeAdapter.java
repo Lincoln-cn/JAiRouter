@@ -175,6 +175,51 @@ public class ClaudeAdapter extends BaseAdapter {
                 claudeRequest.put("top_k", request.topK());
             }
 
+            // #1447：OpenAI 的 tools 是 [{type:"function", function:{name, description, parameters}}]，
+            // Claude 要的是 [{name, description, input_schema}]；tool_choice 的
+            // "auto" / "required" / {type:"function", function:{name}} 分别对应
+            // {"type":"auto"} / {"type":"any"} / {"type":"tool","name":...}。
+            // 不映射的话，走 claude 实例的请求永远不带工具定义，上游不会产生 tool_use。
+            if (request.tools() != null && !request.tools().isEmpty()) {
+                final ArrayNode claudeTools = objectMapper.createArrayNode();
+                for (Object toolObj : request.tools()) {
+                    final JsonNode toolNode = objectMapper.valueToTree(toolObj);
+                    final JsonNode function = toolNode.path("function");
+                    if (!function.has("name")) {
+                        continue;
+                    }
+                    final ObjectNode claudeTool = objectMapper.createObjectNode();
+                    claudeTool.put("name", function.get("name").asText());
+                    if (function.has("description")) {
+                        claudeTool.put("description", function.get("description").asText());
+                    }
+                    claudeTool.set("input_schema", function.has("parameters")
+                            ? function.get("parameters")
+                            : objectMapper.createObjectNode().put("type", "object"));
+                    claudeTools.add(claudeTool);
+                }
+                if (!claudeTools.isEmpty()) {
+                    claudeRequest.set("tools", claudeTools);
+                    final Object toolChoice = request.toolChoice();
+                    if (toolChoice != null) {
+                        final JsonNode choiceNode = objectMapper.valueToTree(toolChoice);
+                        if (choiceNode.isTextual()) {
+                            final String choiceText = choiceNode.asText();
+                            if ("auto".equals(choiceText)) {
+                                claudeRequest.set("tool_choice", objectMapper.createObjectNode().put("type", "auto"));
+                            } else if ("required".equals(choiceText)) {
+                                claudeRequest.set("tool_choice", objectMapper.createObjectNode().put("type", "any"));
+                            }
+                        } else if (choiceNode.isObject() && choiceNode.path("function").has("name")) {
+                            final ObjectNode claudeChoice = objectMapper.createObjectNode();
+                            claudeChoice.put("type", "tool");
+                            claudeChoice.put("name", choiceNode.path("function").get("name").asText());
+                            claudeRequest.set("tool_choice", claudeChoice);
+                        }
+                    }
+                }
+            }
+
             return claudeRequest;
         } catch (Exception e) {
             log.warn("Failed to transform request to Claude format: {}", e.getMessage());
@@ -252,13 +297,28 @@ public class ClaudeAdapter extends BaseAdapter {
             message.put("role", claudeResponse.has("role") ? claudeResponse.get("role").asText() : "assistant");
 
             if (claudeResponse.has("content") && claudeResponse.get("content").isArray()) {
-                StringBuilder contentBuilder = new StringBuilder();
+                final StringBuilder contentBuilder = new StringBuilder();
+                // #1447：Claude 的 tool_use 内容块要转成 OpenAI 的 tool_calls，
+                // 否则客户端拿到的是空 content + 一个根本不会触发的 finish_reason。
+                final ArrayNode toolCalls = objectMapper.createArrayNode();
                 for (JsonNode contentBlock : claudeResponse.get("content")) {
-                    if (contentBlock.has("text")) {
+                    if ("tool_use".equals(contentBlock.path("type").asText())) {
+                        final ObjectNode call = objectMapper.createObjectNode();
+                        call.put("id", contentBlock.path("id").asText());
+                        call.put("type", "function");
+                        final ObjectNode function = call.putObject("function");
+                        function.put("name", contentBlock.path("name").asText());
+                        function.put("arguments", contentBlock.has("input")
+                                ? contentBlock.get("input").toString() : "{}");
+                        toolCalls.add(call);
+                    } else if (contentBlock.has("text")) {
                         contentBuilder.append(contentBlock.get("text").asText());
                     }
                 }
                 message.put("content", contentBuilder.toString());
+                if (!toolCalls.isEmpty()) {
+                    message.set("tool_calls", toolCalls);
+                }
             }
 
             choice.set("message", message);
@@ -298,6 +358,7 @@ public class ClaudeAdapter extends BaseAdapter {
             case "end_turn" -> "stop";
             case "max_tokens" -> "length";
             case "stop_sequence" -> "stop";
+            case "tool_use" -> "tool_calls";
             default -> "stop";
         };
     }
@@ -323,8 +384,26 @@ public class ClaudeAdapter extends BaseAdapter {
             final String type = event.path("type").asText("");
             return switch (type) {
                 case "message_start" -> buildOpenAiChunk(null, "assistant", null);
+                case "content_block_start" -> {
+                    // #1447：工具调用的开始块要下发 OpenAI 的 tool_calls 首帧（id + name），
+                    // 否则后续 input_json_delta 没有可挂载的目标，客户端只看到空正文。
+                    final JsonNode block = event.path("content_block");
+                    if (!"tool_use".equals(block.path("type").asText(""))) {
+                        yield null;
+                    }
+                    yield buildToolCallStartChunk(block.path("id").asText(""),
+                            block.path("name").asText(""), event.path("index").asInt(0));
+                }
                 case "content_block_delta" -> {
-                    final String text = event.path("delta").path("text").asText(null);
+                    final JsonNode delta = event.path("delta");
+                    if ("input_json_delta".equals(delta.path("type").asText(""))) {
+                        // #1447：空参数片段没有内容可下发，与文本空帧一样丢弃（既有 "content-free events" 约定）
+                        final String partialJson = delta.path("partial_json").asText("");
+                        yield partialJson.isEmpty()
+                                ? null
+                                : buildToolCallArgumentsChunk(partialJson, event.path("index").asInt(0));
+                    }
+                    final String text = delta.path("text").asText(null);
                     yield (text == null || text.isEmpty()) ? null : buildOpenAiChunk(text, null, null);
                 }
                 case "message_delta" -> {
@@ -335,7 +414,7 @@ public class ClaudeAdapter extends BaseAdapter {
                 }
                 // 终止标记交给处理器：它会在补 usage 帧后统一重发 [DONE]（#720 的既有约定）
                 case "message_stop" -> "[DONE]";
-                case "ping", "content_block_start", "content_block_stop" -> null;
+                case "ping", "content_block_stop" -> null;
                 default -> chunk;
             };
         } catch (tools.jackson.core.JacksonException e) {
@@ -352,6 +431,47 @@ public class ClaudeAdapter extends BaseAdapter {
      * @param finishReason 结束原因，{@code null} 表示流未结束
      * @return OpenAI {@code chat.completion.chunk} 的 JSON
      */
+    /**
+     * #1447：OpenAI 流式工具调用的首帧 —— {@code delta.tool_calls[0]} 携带 id / name，
+     * arguments 先给空串，随后由 {@code input_json_delta} 逐段补齐。
+     */
+    private String buildToolCallStartChunk(final String id, final String name, final int index) {
+        final ObjectNode chunk = objectMapper.createObjectNode();
+        chunk.put("id", "chatcmpl-proxy");
+        chunk.put("object", "chat.completion.chunk");
+        chunk.put("created", System.currentTimeMillis() / 1000L);
+        chunk.put("model", "");
+        final ObjectNode choice = chunk.putArray("choices").addObject();
+        choice.put("index", 0);
+        choice.putNull("finish_reason");
+        final ObjectNode call = choice.putObject("delta").putArray("tool_calls").addObject();
+        call.put("index", index);
+        call.put("id", id);
+        call.put("type", "function");
+        final ObjectNode function = call.putObject("function");
+        function.put("name", name);
+        function.put("arguments", "");
+        return objectMapper.writeValueAsString(chunk);
+    }
+
+    /**
+     * #1447：工具调用参数的增量帧 —— OpenAI 约定按 {@code function.arguments} 拼接 JSON 片段。
+     */
+    private String buildToolCallArgumentsChunk(final String partialJson, final int index) {
+        final ObjectNode chunk = objectMapper.createObjectNode();
+        chunk.put("id", "chatcmpl-proxy");
+        chunk.put("object", "chat.completion.chunk");
+        chunk.put("created", System.currentTimeMillis() / 1000L);
+        chunk.put("model", "");
+        final ObjectNode choice = chunk.putArray("choices").addObject();
+        choice.put("index", 0);
+        choice.putNull("finish_reason");
+        final ObjectNode call = choice.putObject("delta").putArray("tool_calls").addObject();
+        call.put("index", index);
+        call.putObject("function").put("arguments", partialJson);
+        return objectMapper.writeValueAsString(chunk);
+    }
+
     private String buildOpenAiChunk(final String content, final String role, final String finishReason) {
         final ObjectNode chunk = objectMapper.createObjectNode();
         chunk.put("id", "chatcmpl-proxy");

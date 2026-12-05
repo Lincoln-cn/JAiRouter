@@ -43,8 +43,10 @@ public final class HealthSharingResolver {
         }
         final boolean fresh = lastReportedAt > 0 && now - lastReportedAt <= Math.max(0L, graceMillis);
         if (MODE_SHARED.equals(mode)) {
-            // 没有可用的共享上报时退回本地判断，避免「共享视图为空 ⇒ 全部判不健康」
-            return fresh ? healthyReplicas > 0 : localHealthy;
+            // #1460：shared 的语义是「任一健康副本即可」，本副本自己探测健康时必须放行。
+            // 旧实现只看共享视图，共享副本还没上报/上报失败时会把自己判成不健康，
+            // 与「乐观语义」及 local 模式的兜底方向相反。
+            return localHealthy || (fresh && healthyReplicas > 0);
         }
         // quorum（含未识别的取值）：本地健康直接放行；本地不健康时看共享视图是否达到容忍值
         if (localHealthy) {
