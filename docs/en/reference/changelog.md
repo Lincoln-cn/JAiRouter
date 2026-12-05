@@ -1,8 +1,8 @@
 # Changelog
 
 <!-- 版本信息 -->
-> **Document Version**: 3.9.2
-> **Last Updated**: 2026-11-29
+> **Document Version**: 3.9.3
+> **Last Updated**: 2026-12-05
 > **Git Commit**: -
 > **Author**: Lincoln
 <!-- /版本信息 -->
@@ -20,6 +20,69 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 - **Patch Version**: Backward-compatible bug fixes
 
 ## Version History
+
+### [3.9.3] - 2026-12-05 - Five-domain audit fixes
+
+#### Protocol and upstream error semantics
+
+- When an upstream returns 200 with a body that is not valid JSON (an HTML error page or an intercepting gateway page), the gateway now fails fast with **502 + `UPSTREAM_RESPONSE_INVALID`** instead of treating it as an instance fault and retrying. The failure is not counted toward instance circuit breaking, so a wrong configuration can no longer escalate into a fleet-wide 503. An instance that keeps producing such bodies is suspended for 300 seconds by a new global comparison (`jairouter.router.upstream-format-detection.*`): it is suspended only when clearly ahead of the runner-up, and a close spread only raises an alert
+- Reversible sanitization no longer touches the database on the event loop: streaming responses prefetch the mapping once before the stream opens and do in-memory replacement per chunk (#1347)
+- The `/admin/**` static fallback now validates dot segments and stays inside the `static/admin` subtree (#1348)
+- Generic exception fallbacks use fixed wording and no longer echo internal exception details to clients (#1352)
+- Token usage is persisted under the real service type and accepts case variations (#1369)
+
+#### Billing, usage and quota
+
+- Cache hits replay a usage frame for OpenAI-compatible clients (`stream_options.include_usage`), so cached responses carry token statistics (#1385)
+- The `estimated` flag is threaded end to end (DTO, entity, migration V24), letting the frontend distinguish estimates from upstream values (#1386)
+- Cancellation and failure settle by what was actually delivered to the client: streaming settles the forwarded chunks on error or cancel, and a zero-output request is rolled back (#1387)
+- Quota week windows use ISO weeks (`WeekFields.of(Locale.CHINA)` started on Sunday and misattributed year-boundary weeks) (#1389)
+- Tool calls and images are estimated with real token accounting instead of character counts (#1390)
+
+#### Configuration writes and versions
+
+- Circuit breaker, load balancer and rate limit PUTs are really persisted and broadcast (#1363, #1366)
+- Instance-level and service-level writes assign a version and validate thresholds (#1364, #1365)
+- Config version writes are serialized per key with an independent transaction, keeping `is_latest` at exactly one row and resolving version inversions by "higher wins" (#1377)
+- Monitoring switches gained the `jairouter.` prefix (#1378)
+- Config write paths are atomic: a failure leaves no half-written state and validation is unified (#1373-#1376)
+
+#### Rate limiting and circuit breaking
+
+- The global rate limit is wired into the main request path (it previously only covered admin endpoints) (#1368)
+- Circuit breaker thresholds follow config hot reload, adaptive evaluation is exclusive across replicas (#1362, #1367), and thresholds converge through shared storage (#1409)
+- Six hygiene issues in rate limiting and circuit breaking: soft failure counting, single warning per invalid field, executor shutdown, multiple subscriptions, cache reset on reset, and the sliding window clock (#1379-#1384)
+
+#### Audit and observability
+
+- Account and permission management operations write security audit events (#1370)
+- JWT cleanup timing, audit and alert failures upgraded to warn, filter authentication failures and missing tokens audited, PII failure audit, IP blacklist block audit (#1391-#1396)
+- Reactor context propagation is completed, so `trace_id` in asynchronous audit records is no longer empty (#1392)
+- Dashboard read points match registered names, and active API keys, in-flight requests and 5-minute active principals are now recorded (#1371, #1404)
+- Removed base counters that were never incremented; known tag combinations for sanitization and security violations are pre-registered at startup as zero-valued series (#1405, #1407, #1430)
+- Diagnostic output no longer writes directly to stdout/stderr (#1432); unreferenced private methods removed (#1431)
+- Four audit gaps: retention-level keys are case-insensitive (#1428), cleanup method names match their real scope (#1429), a hard-coded storage estimate no longer triggers emergency cleanup (#1346), and per-risk-level cleanup no longer reuses a single retention period (#1345)
+
+#### Call history and cache
+
+- Summary columns no longer store plaintext bodies: METADATA_ONLY leaves them empty and FULL records a placeholder (#1397); SUMMARY sanitizes before truncating (#1414)
+- Semantic cache hits compare sampling parameters, so a different `max_tokens` no longer reuses the same entry (#1350); legacy keys no longer match (#1372)
+
+#### Other
+
+- IP blacklist feeds request interception (disabled by default) (#1342)
+- Config writes record before and after values (#1343)
+- Config writes can carry a change reason through a request header (#1433)
+
+#### Upgrade notes
+
+- **Upstream format errors changed semantics**: clients now receive 502 with error code `UPSTREAM_RESPONSE_INVALID` (previously 500 after up to 3 retries), and retries happen at most once. To disable suspension of persistently misbehaving instances, set `jairouter.router.upstream-format-detection.enabled=false`; the fast-fail and 502 semantics stay in effect
+- New migrations **V24** (`token_usage.estimated`) and **V25** (audit event type constraint relaxed for `IP_BLACKLIST_BLOCKED`)
+- Zero-valued series for sanitization and security violations are pre-registered at startup; when adding an alert type, update `SecurityMetrics#preRegisterKnownZeroSeries` accordingly
+
+#### Full details
+
+See the [changelog](https://github.com/Lincoln-cn/JAiRouter/blob/master/docs/en/reference/changelog.md) for the itemized list.
 
 ### [3.9.2] - 2026-11-29 - Dead code and stale documentation cleanup
 

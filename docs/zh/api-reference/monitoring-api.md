@@ -295,11 +295,11 @@ GET /actuator/info
 {
   "app": {
     "name": "JAiRouter",
-    "version": "3.9.2",
+    "version": "3.9.3",
     "description": "AI 模型服务路由器和负载均衡器"
   },
   "build": {
-    "version": "3.9.2",
+    "version": "3.9.3",
     "artifact": "model-router",
     "name": "model-router",
     "group": "org.unreal",
@@ -320,7 +320,7 @@ GET /actuator/info
 ```
 
 > ⚠️ `build` / `git` 段需要 pom 里启用 `build-info` 目标（当前 `pom.xml` 未配置），
-> 默认的 `/actuator/info` 不会返回这两段；上面是示意输出。当前工程版本为 3.9.2。
+> 默认的 `/actuator/info` 不会返回这两段；上面是示意输出。当前工程版本为 3.9.3。
 
 ### 环境信息
 
@@ -490,7 +490,7 @@ GET /api/monitoring/errors/stats
 GET /api/monitoring/cache/stats
 ```
 
-> **注意**: 以上端点为 JAiRouter（当前版本 3.9.2）实际提供的自定义监控端点，逐条对应
+> **注意**: 以上端点为 JAiRouter（当前版本 3.9.3）实际提供的自定义监控端点，逐条对应
 > `MonitoringController.java:65,226,240,268,309,390,426`。更多端点请参考 [管理 API](management-api.md) 文档。
 
 ## 监控集成
