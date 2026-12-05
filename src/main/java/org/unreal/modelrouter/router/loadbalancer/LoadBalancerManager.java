@@ -12,6 +12,7 @@ import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -21,6 +22,10 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class LoadBalancerManager {
     private static final Logger logger = LoggerFactory.getLogger(LoadBalancerManager.class);
+
+    /** 受支持的策略名，与 {@code ComponentFactory.createLoadBalancer} 的 switch 分支保持一致（#1461）。 */
+    private static final Set<String> SUPPORTED_STRATEGIES = Set.of(
+            "random", "weighted", "round-robin", "least-connections", "ip-hash", "consistent-hash", "latency");
 
     /**
      * 服务类型 → 负载均衡器。
@@ -224,44 +229,40 @@ public class LoadBalancerManager {
     }
 
     /**
-     * LoadBalancerManager需要添加的方法
-     * 用于支持动态配置更新时重新初始化负载均衡器
-     */
-
-    /**
-     * 重新初始化指定服务的负载均衡器
+     * 重新初始化指定服务的负载均衡器（#1461）。
+     *
+     * <p>先在旁边建好新实例、成功后再替换，失败时保留原策略；不受支持的策略名直接拒绝，
+     * 不再静默回落到 random（{@code ComponentFactory.createLoadBalancer} 对未知类型的兜底
+     * 仍保留给只读路径，例如 {@link #getLoadBalancerByStrategy(String)}）。</p>
+     *
      * @param serviceType 服务类型
      * @param loadBalanceConfig 新的负载均衡配置
+     * @return 是否成功替换；{@code false} 表示配置不受支持或创建失败，运行时仍用旧策略
      */
-    public void reinitializeLoadBalancer(final ModelServiceRegistry.ServiceType serviceType,
-                                         final ModelRouterProperties.LoadBalanceConfig loadBalanceConfig) {
+    public boolean reinitializeLoadBalancer(final ModelServiceRegistry.ServiceType serviceType,
+                                            final ModelRouterProperties.LoadBalanceConfig loadBalanceConfig) {
+        if (loadBalanceConfig == null || !isSupportedStrategy(loadBalanceConfig.getType())) {
+            logger.warn("服务 {} 的负载均衡策略不受支持: {}，保留原策略",
+                    serviceType, loadBalanceConfig == null ? null : loadBalanceConfig.getType());
+            return false;
+        }
         try {
-            // 移除旧的负载均衡器
-            loadBalancers.remove(serviceType);
-
-            // 创建新的负载均衡器
-            LoadBalancer newLoadBalancer = componentFactory.createLoadBalancer(loadBalanceConfig);
+            final LoadBalancer newLoadBalancer = componentFactory.createLoadBalancer(loadBalanceConfig);
             loadBalancers.put(serviceType, newLoadBalancer);
-
             logger.info("服务 {} 的负载均衡器已重新初始化，类型: {}",
                     serviceType, loadBalanceConfig.getType());
+            return true;
         } catch (Exception e) {
-            logger.warn("重新初始化服务 {} 的负载均衡器失败: {}", serviceType, e.getMessage());
-            // 如果失败，创建默认负载均衡器
-            LoadBalancer defaultLoadBalancer = createDefaultLoadBalancer();
-            loadBalancers.put(serviceType, defaultLoadBalancer);
+            logger.warn("重新初始化服务 {} 的负载均衡器失败，保留原策略: {}", serviceType, e.getMessage());
+            return false;
         }
     }
 
     /**
-     * 创建默认负载均衡器
-     * @return 默认负载均衡器
+     * 判断策略名是否受支持（与 {@code ComponentFactory.createLoadBalancer} 的分支保持一致）。
      */
-    private LoadBalancer createDefaultLoadBalancer() {
-        // 返回随机负载均衡器作为默认值
-        ModelRouterProperties.LoadBalanceConfig defaultConfig = new ModelRouterProperties.LoadBalanceConfig();
-        defaultConfig.setType("random");
-        return componentFactory.createLoadBalancer(defaultConfig);
+    public static boolean isSupportedStrategy(final String strategy) {
+        return strategy != null && SUPPORTED_STRATEGIES.contains(strategy.trim().toLowerCase());
     }
 
     /**

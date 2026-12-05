@@ -476,8 +476,11 @@ public class ModelServiceRegistry {
                 continue;
             }
             try {
-                if (!runtimeConfig.getInstances().isEmpty()) {
-                    loadBalancerManager.reinitializeLoadBalancer(type, runtimeConfig.getLoadBalanceConfig());
+                if (!runtimeConfig.getInstances().isEmpty()
+                        && !loadBalancerManager.reinitializeLoadBalancer(
+                                type, runtimeConfig.getLoadBalanceConfig())) {
+                    // #1461：策略不受支持或创建失败时不再落到 random，保持旧策略并按 #819 回滚
+                    throw new IllegalStateException("负载均衡策略不受支持或创建失败");
                 }
                 applyPersistedRateLimit(type, entry.getValue());
             } catch (RuntimeException e) {
@@ -1212,8 +1215,11 @@ public class ModelServiceRegistry {
         try {
             for (Map.Entry<String, ServiceRuntimeConfig> entry : serviceConfigCache.entrySet()) {
                 ServiceType serviceType = serviceTypeResolver.parseServiceType(entry.getKey());
-                if (serviceType != null && !entry.getValue().getInstances().isEmpty()) {
-                    loadBalancerManager.reinitializeLoadBalancer(serviceType, entry.getValue().getLoadBalanceConfig());
+                if (serviceType != null && !entry.getValue().getInstances().isEmpty()
+                        && !loadBalancerManager.reinitializeLoadBalancer(
+                                serviceType, entry.getValue().getLoadBalanceConfig())) {
+                    // #1461：不受支持的策略不替换运行时实例，保留启动时的策略
+                    LOGGER.warn("服务 {} 的负载均衡策略无法应用，沿用当前策略", entry.getKey());
                 }
             }
             LOGGER.debug("负载均衡器重新初始化完成");
