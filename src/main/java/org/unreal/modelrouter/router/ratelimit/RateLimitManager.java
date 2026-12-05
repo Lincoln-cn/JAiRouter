@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.config.core.helper.ConfigConverterHelper;
+import org.unreal.modelrouter.config.core.helper.ServiceTypeNames;
 import org.unreal.modelrouter.config.core.helper.ServiceTypeResolver;
 import org.unreal.modelrouter.router.factory.ComponentFactory;
 import org.unreal.modelrouter.router.loadbalancer.AffinityContextHolder;
@@ -555,19 +556,15 @@ public class RateLimitManager {
             return null;
         }
 
-        String serviceName = serviceType.name().toLowerCase();
-        // #1263：先走一次直接查找（配置键通常就是小写服务名），只有大小写与预期不符时才
-        // 退回遍历比较 —— 这段在每请求的选路路径上。
-        ModelRouterProperties.ServiceConfig direct = properties.getServices().get(serviceName);
+        // #1458：配置键可能是驼峰（services.yml 的 imgGen）也可能是连字符小写（img-gen）。
+        // 先按枚举名精确取（覆盖 imgGen），再交给统一的别名解析兜底，避免读取侧与写入侧判定不一致。
+        ModelRouterProperties.ServiceConfig direct = properties.getServices().get(serviceType.name());
         if (direct != null) {
             return direct;
         }
-        for (Map.Entry<String, ModelRouterProperties.ServiceConfig> entry : properties.getServices().entrySet()) {
-            if (entry.getKey().equalsIgnoreCase(serviceName)) {
-                return entry.getValue();
-            }
-        }
-        return null;
+        final String configuredKey = ServiceTypeNames.findConfigKey(
+                properties.getServices().keySet(), serviceType);
+        return configuredKey == null ? null : properties.getServices().get(configuredKey);
     }
 
     /* ===================== 动态管理 ===================== */
