@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.config.core.helper.ConfigConverterHelper;
+import org.unreal.modelrouter.config.core.helper.ServiceTypeNames;
 import org.unreal.modelrouter.config.core.helper.ServiceTypeResolver;
 import org.unreal.modelrouter.router.factory.ComponentFactory;
 import org.unreal.modelrouter.router.model.ModelRouterProperties;
@@ -104,8 +105,13 @@ public class LoadBalancerManager {
             return null;
         }
 
-        String serviceKey = serviceTypeResolver.getServiceConfigKey(serviceType);
-        ModelRouterProperties.ServiceConfig serviceConfig = properties.getServices().get(serviceKey);
+        // #1458：配置键可能是驼峰（services.yml 的 imgGen / imgEdit），标准键直接取不到，
+        // 会让服务级 load-balance 配置被静默忽略、回落到聚合默认策略。
+        final String configuredKey = ServiceTypeNames.findConfigKey(
+                properties.getServices().keySet(), serviceType);
+        final ModelRouterProperties.ServiceConfig serviceConfig = configuredKey == null
+                ? null
+                : properties.getServices().get(configuredKey);
 
         return serviceConfig != null ? serviceConfig.getLoadBalance() : null;
     }

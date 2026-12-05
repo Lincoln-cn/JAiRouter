@@ -80,7 +80,19 @@ public final class ClientIpRateLimiterCache {
     public RateLimiter get(final ServiceType serviceType, final RateLimitKeyDimension dimension,
                            final String keyValue,
                            final java.util.function.Function<String, RateLimiter> loader) {
-        final String key = generateKey(serviceType, dimension, keyValue);
+        return get(serviceType, dimension, keyValue, null, loader);
+    }
+
+    /**
+     * 获取限流器（带限流参数签名，见 {@link #get(ServiceType, RateLimitKeyDimension, String, String, java.util.function.Function)}）。
+     *
+     * @param configSignature 当前生效的限流参数签名（算法/容量/速率）#1459：
+     *                    控制台改限流参数后键随之变化，旧限流器不再被复用，新参数立即生效
+     */
+    public RateLimiter get(final ServiceType serviceType, final RateLimitKeyDimension dimension,
+                           final String keyValue, final String configSignature,
+                           final java.util.function.Function<String, RateLimiter> loader) {
+        final String key = generateKey(serviceType, dimension, keyValue, configSignature);
         final RateLimiter existing = cache.getIfPresent(key);
 
         if (existing != null) {
@@ -137,7 +149,6 @@ public final class ClientIpRateLimiterCache {
         cache.invalidateAll();
         LOGGER.info("ClientIpRateLimiterCache cleared");
     }
-
     /**
      * 获取缓存大小
      */
@@ -167,9 +178,25 @@ public final class ClientIpRateLimiterCache {
      */
     private String generateKey(final ServiceType serviceType, final RateLimitKeyDimension dimension,
                                final String keyValue) {
+        return generateKey(serviceType, dimension, keyValue, null);
+    }
+
+    /**
+     * 生成缓存键（含限流参数签名）。
+     *
+     * <p>#1459：签名参与键，控制台修改限流参数后新键未命中 → 用新参数重建限流器，
+     * 不必等 Caffeine 的 {@code expireAfterAccess}（默认 30 分钟）自然过期。
+     * 旧签名对应的限流器会按访问过期被淘汰。</p>
+     */
+    private String generateKey(final ServiceType serviceType, final RateLimitKeyDimension dimension,
+                               final String keyValue, final String configSignature) {
         final RateLimitKeyDimension dim =
                 dimension != null ? dimension : RateLimitKeyDimension.CLIENT_IP;
-        return serviceType.name() + ":" + dim.configValue() + ":" + keyValue;
+        final String base = serviceType.name() + ":" + dim.configValue() + ":" + keyValue;
+        if (configSignature == null || configSignature.isBlank()) {
+            return base;
+        }
+        return base + ":" + configSignature;
     }
 
     /**

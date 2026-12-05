@@ -16,6 +16,7 @@ import org.unreal.modelrouter.router.circuitbreaker.CircuitBreaker;
 import org.unreal.modelrouter.router.circuitbreaker.CircuitBreakerManager;
 import org.unreal.modelrouter.config.core.ConfigMergeService;
 import org.unreal.modelrouter.config.core.helper.ConfigConverterHelper;
+import org.unreal.modelrouter.config.core.helper.ServiceTypeNames;
 import org.unreal.modelrouter.config.core.helper.ServiceTypeResolver;
 import org.unreal.modelrouter.router.fallback.FallbackManager;
 import org.unreal.modelrouter.router.loadbalancer.LoadBalancer;
@@ -1079,8 +1080,13 @@ public class ModelServiceRegistry {
             return null;
         }
         if (originalProperties != null && originalProperties.getServices() != null) {
-            ModelRouterProperties.ServiceConfig svcConfig =
-                    originalProperties.getServices().get(serviceKey);
+            // #1458：配置里可能写成 imgGen 这类驼峰键，标准键（img-gen）直接取不到，
+            // 该服务的 sticky.enabled / affinity-key-scope 会被静默忽略。
+            final String configuredKey = ServiceTypeNames.findConfigKey(
+                    originalProperties.getServices().keySet(), serviceType);
+            final ModelRouterProperties.ServiceConfig svcConfig = configuredKey == null
+                    ? null
+                    : originalProperties.getServices().get(configuredKey);
             if (svcConfig != null && svcConfig.getSticky() != null) {
                 if (!Boolean.TRUE.equals(svcConfig.getSticky().getEnabled())) {
                     return null;
@@ -1187,6 +1193,9 @@ public class ModelServiceRegistry {
         if (rateLimit instanceof Map) {
             rateLimitManager.setRateLimiter(type, RateLimitConfig.fromMap((Map<String, Object>) rateLimit));
         }
+        // #1459：缓存键已包含算法/容量/速率签名，但维度与开关不进签名，这里整体失效一次兜底。
+        // 配置写入是低频运维动作，重建限流器的代价可接受。
+        rateLimitManager.invalidateClientDimensionLimiters();
     }
 
     private void initializeManagers() {
