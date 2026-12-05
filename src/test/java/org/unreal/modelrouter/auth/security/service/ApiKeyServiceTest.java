@@ -269,6 +269,22 @@ class ApiKeyServiceTest {
                     })
                     .verifyComplete();
         }
+
+        @Test
+        @DisplayName("创建API Key - permissions 全部无法识别时拒绝创建，不放大成全部服务类型（#1456）")
+        void createApiKey_WithOnlyUnknownPermissions_Rejects() {
+            ApiKeyCreateRequest request = new ApiKeyCreateRequest();
+            request.setPermissions(List.of("bogus", "readonly"));
+
+            StepVerifier.create(apiKeyService.createApiKey(request))
+                    .expectErrorSatisfies(error -> {
+                        assertInstanceOf(IllegalArgumentException.class, error);
+                        assertTrue(error.getMessage().contains("没有可识别的服务类型"), error.getMessage());
+                    })
+                    .verify();
+
+            verify(apiKeyPersistenceService, never()).upsertSingleApiKey(any(Map.class), any());
+        }
     }
 
     @Nested
@@ -288,6 +304,23 @@ class ApiKeyServiceTest {
                     .verifyComplete();
 
             verify(apiKeyPersistenceService).upsertSingleApiKey(any(Map.class), any());
+        }
+
+        @Test
+        @DisplayName("更新API Key - permissions 全部无法识别时拒绝更新，权限保持不变（#1456）")
+        void updateApiKey_WithOnlyUnknownPermissions_Rejects() {
+            ApiKeyUpdateRequest request = new ApiKeyUpdateRequest();
+            request.setPermissions(List.of("bogus"));
+
+            StepVerifier.create(apiKeyService.updateApiKey("test-key-id", request))
+                    .expectErrorSatisfies(error -> {
+                        assertInstanceOf(IllegalArgumentException.class, error);
+                        assertTrue(error.getMessage().contains("没有可识别的服务类型"), error.getMessage());
+                    })
+                    .verify();
+
+            assertEquals(List.of("chat", "embedding"), testApiKey.getPermissions(),
+                    "校验失败时不得把已有权限清空");
         }
 
         @Test
