@@ -166,6 +166,13 @@ public class SecretKeyValidator {
                     + "（例如 openssl rand -base64 48）", weakPattern, share));
         }
 
+        // #1472：`openssl rand -hex 32` 产出的 64 字符十六进制串是 256 bit 密钥，
+        // 但它全小写、只含字母数字，会被下面「大小写单一的纯字母数字串」规则误判为 VERY_WEAK。
+        // 字符种类足够且没有短周期时按 STRONG 放行。
+        if (isRandomHexSecret(secret)) {
+            return ValidationResult.success(StrengthLevel.STRONG);
+        }
+
         // 检查密钥长度（Base64 解码后）
         int keyLength;
         try {
@@ -315,7 +322,8 @@ public class SecretKeyValidator {
 
         // 检查连续字符
         if (secret.matches("^[a-zA-Z0-9]{1,}$")
-        && (secret.equals(secret.toLowerCase()) || secret.equals(secret.toUpperCase()))) {
+        && (secret.equals(secret.toLowerCase()) || secret.equals(secret.toUpperCase()))
+        && !isRandomHexSecret(secret)) {
             return "大小写单一的纯字母数字串";
         }
 
@@ -388,6 +396,51 @@ public class SecretKeyValidator {
             return true;
         }
 
+        return false;
+    }
+
+    /**
+     * 是否为「随机十六进制」形态的强密钥（#1472）。
+     *
+     * <p>{@code openssl rand -hex 32} 产出 64 字符十六进制串（32 字节 = 256 bit），
+     * 但它全小写、只含字母数字，会被「大小写单一的纯字母数字串」规则误判为 VERY_WEAK。
+     * 这里按「长度 ≥ 64、只含十六进制字符、字符种类 ≥ 8、没有小于 32 的重复周期」识别，
+     * 排除 {@code "aaaa…"}、{@code "0123456789abcdef" × 4} 这类人工构造串。</p>
+     */
+    private static boolean isRandomHexSecret(final String secret) {
+        if (secret.length() < 64 || !secret.matches("^[0-9a-fA-F]+$")) {
+            return false;
+        }
+        final java.util.Set<Character> distinct = new java.util.HashSet<>();
+        for (int i = 0; i < secret.length(); i++) {
+            distinct.add(secret.charAt(i));
+        }
+        if (distinct.size() < 8) {
+            return false;
+        }
+        return !hasShortPeriod(secret);
+    }
+
+    /**
+     * 是否存在小于 32 的重复周期（人工构造的循环串）。
+     */
+    private static boolean hasShortPeriod(final String secret) {
+        final int length = secret.length();
+        for (int period = 1; period <= Math.min(31, length / 2); period++) {
+            if (length % period != 0) {
+                continue;
+            }
+            boolean repeated = true;
+            for (int i = period; i < length; i++) {
+                if (secret.charAt(i) != secret.charAt(i - period)) {
+                    repeated = false;
+                    break;
+                }
+            }
+            if (repeated) {
+                return true;
+            }
+        }
         return false;
     }
 
