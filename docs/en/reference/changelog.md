@@ -36,7 +36,7 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 - Cache hits replay a usage frame for OpenAI-compatible clients (`stream_options.include_usage`), so cached responses carry token statistics (#1385)
 - The `estimated` flag is threaded end to end (DTO, entity, migration V24), letting the frontend distinguish estimates from upstream values (#1386)
 - Cancellation and failure settle by what was actually delivered to the client: streaming settles the forwarded chunks on error or cancel, and a zero-output request is rolled back (#1387)
-- Quota week windows use ISO weeks (`WeekFields.of(Locale.CHINA)` started on Sunday and misattributed year-boundary weeks) (#1389)
+- Quota week windows use ISO weeks (`WeekFields.of(Locale.CHINA)` started on Sunday, so year-boundary weeks were assigned to the wrong week) (#1389)
 - Tool calls and images are estimated with real token accounting instead of character counts (#1390)
 
 #### Configuration writes and versions
