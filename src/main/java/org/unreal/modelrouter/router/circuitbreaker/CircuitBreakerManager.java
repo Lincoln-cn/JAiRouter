@@ -145,6 +145,10 @@ public class CircuitBreakerManager {
      *
      * <p><b>实例级覆盖（#653）不受影响</b>：带 {@code adaptiveFailureThresholds} 覆盖的
      * 熔断器不参与重建，其阈值仍取覆盖值（{@code resolveFailureThreshold} 在重建时刻写入）。
+     * <p><b>只重建已关闭的熔断器（#1463）</b>：处于打开/半开状态的实例保留原对象与失败计数——
+     * 它们的 {@code timeout}/{@code successThreshold} 仍是旧全局值，等其自然恢复后按需重建即可。
+     * 重建打开中的实例等于把「正在生效的熔断」静默解除，代价远大于「参数暂时滞后」。</p>
+     *
      * <b>取舍说明（「半新半旧」）</b>：这些熔断器的 {@code timeout}/{@code successThreshold}
      * 仍是上一次重建时的全局值，不跟随本次更新——因为要换上新值只能连状态一起重建，
      * 而重建会清零自适应调整积累的失败计数，代价大于收益。若后续认定这一取舍不可接受，
@@ -183,15 +187,28 @@ public class CircuitBreakerManager {
         }
 
         final int before = circuitBreakers.size();
-        circuitBreakers.keySet().removeIf(key -> !adaptiveFailureThresholds.containsKey(key));
+        // #1463：只重建「已关闭」的熔断器。处于打开/半开状态的实例保留原对象，
+        // 否则一次全局阈值调整就会把正在熔断中的实例清回 CLOSED、失败计数归零。
+        final int[] preservedNonClosed = {0};
+        circuitBreakers.entrySet().removeIf(entry -> {
+            if (adaptiveFailureThresholds.containsKey(entry.getKey())) {
+                return false;
+            }
+            if (entry.getValue().getState() != CircuitBreaker.State.CLOSED) {
+                preservedNonClosed[0]++;
+                return false;
+            }
+            return true;
+        });
         final int rebuilt = before - circuitBreakers.size();
 
         logger.info("全局熔断配置已更新（#1362）：failureThreshold {} -> {}，timeout {} -> {}，"
-                        + "successThreshold {} -> {}；重建熔断器 {} 个，实例级覆盖 {} 个未受影响",
+                        + "successThreshold {} -> {}；重建熔断器 {} 个，实例级覆盖 {} 个未受影响，"
+                        + "打开/半开状态 {} 个保留未重建",
                 oldFailureThreshold, this.failureThreshold,
                 oldTimeout, this.timeout,
                 oldSuccessThreshold, this.successThreshold,
-                rebuilt, adaptiveFailureThresholds.size());
+                rebuilt, adaptiveFailureThresholds.size(), preservedNonClosed[0]);
     }
 
     /**
