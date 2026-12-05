@@ -2,10 +2,10 @@
   "versions": {
     "README-ZH.md": {
       "FilePath": "README-ZH.md",
-      "Version": "1.0.39",
-      "LastModified": "2026-11-29T06:23:18.046628",
-      "ContentHash": "0c0de42c9b4a9f97",
-      "GitCommit": "be236721",
+      "Version": "1.0.40",
+      "LastModified": "2026-12-05T02:27:06.478996",
+      "ContentHash": "12b40fe261d0ca2e",
+      "GitCommit": "cd099d43",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -17,10 +17,10 @@
     },
     "README.md": {
       "FilePath": "README.md",
-      "Version": "1.0.41",
-      "LastModified": "2026-11-29T06:23:18.049428",
-      "ContentHash": "d00498886367ac33",
-      "GitCommit": "be236721",
+      "Version": "1.0.42",
+      "LastModified": "2026-12-05T02:27:06.481562",
+      "ContentHash": "07186f49b095458a",
+      "GitCommit": "cd099d43",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -72,10 +72,10 @@
     },
     "docs/en/api-reference/monitoring-api.md": {
       "FilePath": "docs/en/api-reference/monitoring-api.md",
-      "Version": "1.0.9",
-      "LastModified": "2026-12-02T11:59:46.200248",
-      "ContentHash": "b19ea8f47e0b8546",
-      "GitCommit": "5a7ba9d3",
+      "Version": "1.0.10",
+      "LastModified": "2026-12-05T02:27:06.497226",
+      "ContentHash": "d7aa0595fa66d703",
+      "GitCommit": "cd099d43",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -861,10 +861,10 @@
     },
     "docs/en/reference/changelog.md": {
       "FilePath": "docs/en/reference/changelog.md",
-      "Version": "1.0.36",
-      "LastModified": "2026-11-29T06:23:18.719585",
-      "ContentHash": "6e5c59067b5b6771",
-      "GitCommit": "be236721",
+      "Version": "1.0.37",
+      "LastModified": "2026-12-05T02:27:07.054620",
+      "ContentHash": "6a4222cd235af6d2",
+      "GitCommit": "cd099d43",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -916,10 +916,10 @@
     },
     "docs/en/reference/roadmap.md": {
       "FilePath": "docs/en/reference/roadmap.md",
-      "Version": "1.0.34",
-      "LastModified": "2026-11-29T06:23:18.778321",
-      "ContentHash": "96cf6343cb584c58",
-      "GitCommit": "be236721",
+      "Version": "1.0.35",
+      "LastModified": "2026-12-05T02:27:07.110603",
+      "ContentHash": "68a7f8af63aede35",
+      "GitCommit": "cd099d43",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1254,10 +1254,10 @@
     },
     "docs/zh/api-reference/monitoring-api.md": {
       "FilePath": "docs/zh/api-reference/monitoring-api.md",
-      "Version": "1.0.9",
-      "LastModified": "2026-12-02T11:59:47.082131",
-      "ContentHash": "12e370f0d52d56aa",
-      "GitCommit": "5a7ba9d3",
+      "Version": "1.0.10",
+      "LastModified": "2026-12-05T02:27:07.308017",
+      "ContentHash": "c6dabbaf77e4a69a",
+      "GitCommit": "cd099d43",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2048,10 +2048,10 @@
     },
     "docs/zh/reference/changelog.md": {
       "FilePath": "docs/zh/reference/changelog.md",
-      "Version": "1.0.36",
-      "LastModified": "2026-11-29T06:23:19.696355",
-      "ContentHash": "53a205643312dfdd",
-      "GitCommit": "be236721",
+      "Version": "1.0.37",
+      "LastModified": "2026-12-05T02:27:07.886758",
+      "ContentHash": "643aba732d6e8fa0",
+      "GitCommit": "cd099d43",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -2104,10 +2104,10 @@
     },
     "docs/zh/reference/roadmap.md": {
       "FilePath": "docs/zh/reference/roadmap.md",
-      "Version": "1.0.34",
-      "LastModified": "2026-11-29T06:23:19.753747",
-      "ContentHash": "b8be3d41d422846e",
-      "GitCommit": "be236721",
+      "Version": "1.0.35",
+      "LastModified": "2026-12-05T02:27:07.943738",
+      "ContentHash": "099ee9463af7a26c",
+      "GitCommit": "cd099d43",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -9879,7 +9879,71 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-04T17:29:25.279837",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "README-ZH.md",
+      "OldVersion": "1.0.39",
+      "NewVersion": "1.0.40",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-05T02:27:06.479008",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "README.md",
+      "OldVersion": "1.0.41",
+      "NewVersion": "1.0.42",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-05T02:27:06.481568",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/api-reference/monitoring-api.md",
+      "OldVersion": "1.0.9",
+      "NewVersion": "1.0.10",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-05T02:27:06.497236",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/changelog.md",
+      "OldVersion": "1.0.36",
+      "NewVersion": "1.0.37",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-05T02:27:07.054634",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/roadmap.md",
+      "OldVersion": "1.0.34",
+      "NewVersion": "1.0.35",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-05T02:27:07.110615",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/api-reference/monitoring-api.md",
+      "OldVersion": "1.0.9",
+      "NewVersion": "1.0.10",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-05T02:27:07.308038",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/changelog.md",
+      "OldVersion": "1.0.36",
+      "NewVersion": "1.0.37",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-05T02:27:07.886770",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/roadmap.md",
+      "OldVersion": "1.0.34",
+      "NewVersion": "1.0.35",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-05T02:27:07.943748",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-04T17:29:25.318255"
+  "last_updated": "2026-12-05T02:27:08.126996"
 }
