@@ -142,6 +142,47 @@ class SecretKeyValidatorTest {
     }
 
     @Test
+    @DisplayName("验证 JWT 密钥 - #1472：64 位随机十六进制串按 STRONG 放行")
+    void testValidateJwtSecret_RandomHex64_IsStrong() {
+        ValidationResult result = SecretKeyValidator.validateJwtSecret(
+            "3f9a2c8e5b1d7a4c6e0f9b3d8a2c5e7f1b4d6a9c0e3f5a7b2d8c4e6f0a1b3d5c");
+        assertEquals(StrengthLevel.STRONG, result.getStrengthLevel(),
+            "openssl rand -hex 32 产出的 64 字符十六进制串是 256 bit 密钥，不得判为 VERY_WEAK");
+        assertTrue(result.isPassed());
+    }
+
+    @Test
+    @DisplayName("验证 JWT 密钥 - #1472：64 位全大写十六进制串同样按 STRONG 放行")
+    void testValidateJwtSecret_RandomHex64UpperCase_IsStrong() {
+        ValidationResult result = SecretKeyValidator.validateJwtSecret(
+            "3F9A2C8E5B1D7A4C6E0F9B3D8A2C5E7F1B4D6A9C0E3F5A7B2D8C4E6F0A1B3D5C");
+        assertEquals(StrengthLevel.STRONG, result.getStrengthLevel());
+        assertTrue(result.isPassed());
+    }
+
+    @Test
+    @DisplayName("验证 JWT 密钥 - #1472：低多样性的六十四位串仍判弱")
+    void testValidateJwtSecret_LowDiversityHex_StillWeak() {
+        ValidationResult result = SecretKeyValidator.validateJwtSecret("a".repeat(64));
+        assertFalse(result.isPassed(), "只有一种字符的串不是随机密钥");
+        assertEquals(StrengthLevel.VERY_WEAK, result.getStrengthLevel());
+    }
+
+    @Test
+    @DisplayName("验证 JWT 密钥 - #1472：短十六进制串不获得豁免")
+    void testValidateJwtSecret_ShortHex_StillWeak() {
+        ValidationResult result = SecretKeyValidator.validateJwtSecret("3f9a2c8e5b1d7a4c6e0f9b3d8a2c5e7f");
+        assertFalse(result.isPassed(), "32 字符十六进制串只有 128 bit，长度不足");
+    }
+
+    @Test
+    @DisplayName("验证 JWT 密钥 - #1472：重复周期的六十四位串仍判弱")
+    void testValidateJwtSecret_RepeatedPeriod_StillWeak() {
+        ValidationResult result = SecretKeyValidator.validateJwtSecret("3f9a2c8e5b1d7a4c".repeat(4));
+        assertFalse(result.isPassed(), "由 16 字符周期重复得到的串不是随机密钥");
+    }
+
+    @Test
     @DisplayName("验证密码 - 空密码")
     void testValidatePassword_Empty() {
         ValidationResult result = SecretKeyValidator.validatePassword(null);
