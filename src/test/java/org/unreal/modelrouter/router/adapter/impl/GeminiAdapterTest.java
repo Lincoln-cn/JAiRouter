@@ -22,6 +22,7 @@ import org.unreal.modelrouter.router.adapter.transformer.ResponseTransformer;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -76,7 +77,11 @@ class GeminiAdapterTest {
         if (result instanceof JsonNode) {
             return (JsonNode) result;
         }
-        return objectMapper.readTree(result.toString());
+        if (result instanceof String text) {
+            return objectMapper.readTree(text);
+        }
+        // #1444: 适配器对已解析响应返回 Map，Map.toString() 不是 JSON
+        return objectMapper.readTree(objectMapper.writeValueAsString(result));
     }
 
     /**
@@ -310,6 +315,37 @@ class GeminiAdapterTest {
             assertEquals(10, openAiResponse.get("usage").get("prompt_tokens").asInt());
             assertEquals(15, openAiResponse.get("usage").get("completion_tokens").asInt());
             assertEquals(25, openAiResponse.get("usage").get("total_tokens").asInt());
+        }
+
+        @Test
+        @DisplayName("#1444: 已解析为 Map 的 Gemini 响应同样转换为 OpenAI 格式")
+        void shouldTransformParsedGeminiResponseMap() throws Exception {
+            Map<String, Object> parsed = new LinkedHashMap<>();
+            parsed.put("candidates", List.of(Map.of(
+                    "content", Map.of("parts", List.of(Map.of("text", "Hello!")), "role", "model"),
+                    "finishReason", "STOP")));
+            parsed.put("usageMetadata", Map.of(
+                    "promptTokenCount", 10, "candidatesTokenCount", 15, "totalTokenCount", 25));
+
+            Object result = adapter.transformResponsePublic(parsed, "chat");
+
+            JsonNode openAiResponse = toJsonNode(result);
+            assertEquals("chat.completion", openAiResponse.get("object").asText());
+            assertEquals("Hello!", openAiResponse.get("choices").get(0).get("message").get("content").asText());
+            assertEquals("stop", openAiResponse.get("choices").get(0).get("finish_reason").asText());
+            assertEquals(25, openAiResponse.get("usage").get("total_tokens").asInt());
+        }
+
+        @Test
+        @DisplayName("#1444: 非 Gemini 形状的 Map 原样返回")
+        void shouldKeepNonGeminiMapUnchanged() throws Exception {
+            Map<String, Object> openAiShape = Map.of("id", "chatcmpl-x", "object", "chat.completion");
+
+            Object result = adapter.transformResponsePublic(openAiShape, "chat");
+
+            JsonNode json = toJsonNode(result);
+            assertEquals("chatcmpl-x", json.get("id").asText());
+            assertFalse(json.has("candidates"));
         }
 
         @Test

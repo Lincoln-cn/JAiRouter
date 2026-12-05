@@ -187,6 +187,19 @@ public class ClaudeAdapter extends BaseAdapter {
         if (response instanceof String responseStr) {
             return transformClaudeResponseToOpenAi(responseStr);
         }
+        // #1444: 非流式链路里上游响应体已被解析成 Map/JsonNode 再交给本方法
+        // （NonStreamingRequestProcessor 先 readValue(bodyStr, Object.class)），
+        // 若只匹配 String，Claude 协议体永远转换不了 —— /v1 面把上游原始体返回给客户端，
+        // /v1/messages 面则拿到空 content 与全 0 usage。
+        if (response instanceof Map<?, ?> || response instanceof JsonNode) {
+            try {
+                final String converted = transformClaudeResponseToOpenAi(
+                        objectMapper.writeValueAsString(response));
+                return objectMapper.readValue(converted, Object.class);
+            } catch (tools.jackson.core.JacksonException e) {
+                log.warn("Failed to transform parsed Claude response to OpenAI format: {}", e.getMessage());
+            }
+        }
         return response;
     }
 

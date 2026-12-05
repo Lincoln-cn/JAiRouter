@@ -22,6 +22,7 @@ import org.unreal.modelrouter.router.adapter.transformer.ResponseTransformer;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -76,7 +77,11 @@ class ClaudeAdapterTest {
         if (result instanceof JsonNode) {
             return (JsonNode) result;
         }
-        return objectMapper.readTree(result.toString());
+        if (result instanceof String text) {
+            return objectMapper.readTree(text);
+        }
+        // #1444: 适配器对已解析响应返回 Map，Map.toString() 不是 JSON
+        return objectMapper.readTree(objectMapper.writeValueAsString(result));
     }
 
     /**
@@ -289,6 +294,40 @@ class ClaudeAdapterTest {
             assertEquals("assistant", json.get("choices").get(0).get("message").get("role").asText());
             assertEquals("Hello! How can I help you?", json.get("choices").get(0).get("message").get("content").asText());
             assertEquals("stop", json.get("choices").get(0).get("finish_reason").asText());
+        }
+
+        @Test
+        @DisplayName("#1444: 已解析为 Map 的 Claude 响应同样转换为 OpenAI 格式")
+        void shouldTransformParsedClaudeResponseMap() throws Exception {
+            Map<String, Object> parsed = new LinkedHashMap<>();
+            parsed.put("id", "msg_01XFDUDYJgAACjnvnFvZwEge");
+            parsed.put("type", "message");
+            parsed.put("role", "assistant");
+            parsed.put("model", "claude-3-sonnet-20240229");
+            parsed.put("content", List.of(Map.of("type", "text", "text", "Hello!")));
+            parsed.put("stop_reason", "end_turn");
+            parsed.put("usage", Map.of("input_tokens", 5, "output_tokens", 3));
+
+            Object result = adapter.transformResponsePublic(parsed, "claude");
+
+            JsonNode json = toJsonNode(result);
+            assertEquals("chat.completion", json.get("object").asText());
+            assertEquals("Hello!", json.get("choices").get(0).get("message").get("content").asText());
+            assertEquals("stop", json.get("choices").get(0).get("finish_reason").asText());
+            assertEquals(8, json.get("usage").get("total_tokens").asInt());
+        }
+
+        @Test
+        @DisplayName("#1444: 非 Claude 形状的 Map 原样返回")
+        void shouldKeepNonClaudeMapUnchanged() throws Exception {
+            Map<String, Object> openAiShape = Map.of("id", "chatcmpl-x", "object", "chat.completion");
+
+            Object result = adapter.transformResponsePublic(openAiShape, "claude");
+
+            JsonNode json = toJsonNode(result);
+            assertEquals("chatcmpl-x", json.get("id").asText());
+            assertEquals("chat.completion", json.get("object").asText());
+            assertFalse(json.has("choices"));
         }
 
         @Test
