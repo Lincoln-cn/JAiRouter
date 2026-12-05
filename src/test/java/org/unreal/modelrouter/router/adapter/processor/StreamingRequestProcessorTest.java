@@ -599,7 +599,8 @@ class StreamingRequestProcessorTest {
 
             processor.cacheStreamingResponse("cache-key", response);
 
-            verify(responseCacheService).store("cache-key", response);
+            // #1450 起写缓存切到 boundedElastic 异步执行
+            verify(responseCacheService, timeout(2000)).store("cache-key", response);
         }
 
         @Test

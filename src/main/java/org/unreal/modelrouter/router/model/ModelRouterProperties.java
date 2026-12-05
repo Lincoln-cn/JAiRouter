@@ -429,6 +429,7 @@ public final class ModelRouterProperties {
         private Integer failureThreshold = 5;   // 失败阈值
         private Long timeout = 60000L;          // 超时时间(毫秒)
         private Integer successThreshold = 2;   // 成功阈值
+        private SharedState sharedState = new SharedState();  // 跨副本熔断状态共享（#1462）
 
         public Boolean getEnabled() {
             return enabled;
@@ -460,6 +461,34 @@ public final class ModelRouterProperties {
 
         public void setSuccessThreshold(final Integer successThreshold) {
             this.successThreshold = successThreshold;
+        }
+
+        public SharedState getSharedState() {
+            return sharedState;
+        }
+
+        public void setSharedState(final SharedState sharedState) {
+            this.sharedState = sharedState;
+        }
+
+        /**
+         * 熔断状态的跨副本共享开关（#1462）.
+         *
+         * <p>默认关闭：状态共享需要所有副本指向同一个 Redis，且各副本的
+         * {@code circuit-breaker.timeout} 应保持一致；单副本部署没有收益。</p>
+         */
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        public static final class SharedState {
+            /** 是否把本副本打开的熔断广播给集群，并采纳其他副本的打开信号。 */
+            private Boolean enabled = false;
+
+            public Boolean getEnabled() {
+                return enabled;
+            }
+
+            public void setEnabled(final Boolean enabled) {
+                this.enabled = enabled;
+            }
         }
     }
     

@@ -1,5 +1,6 @@
 package org.unreal.modelrouter.config.core.helper;
 
+import java.util.Collection;
 import java.util.Locale;
 
 import org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType;
@@ -84,6 +85,36 @@ public final class ServiceTypeNames {
      */
     public static boolean isValid(final String serviceKey) {
         return resolve(serviceKey) != null;
+    }
+
+    /**
+     * 在配置键集合里找出某个服务类型对应的**实际**配置键（#1458）.
+     *
+     * <p>配置文件里既有连字符小写（{@code img-gen}）、也有历史上的驼峰写法
+     * （{@code services.yml} 的 {@code imgGen} / {@code imgEdit}）。读取侧若直接拿
+     * {@link ServiceTypeResolver#getServiceConfigKey} 拼出来的标准键去取，驼峰写法的服务
+     * 永远取不到值。这里先找枚举名精确匹配的键，再退回 {@link #resolve(String)} 匹配，
+     * 使读取侧与写入侧用的是同一套判定。</p>
+     *
+     * @param serviceKeys 配置里的服务键集合，可为 {@code null}
+     * @param type        服务类型，可为 {@code null}
+     * @return 命中的原始配置键；未命中时返回 {@code null}
+     */
+    public static String findConfigKey(final Collection<String> serviceKeys, final ServiceType type) {
+        if (serviceKeys == null || serviceKeys.isEmpty() || type == null) {
+            return null;
+        }
+        for (String key : serviceKeys) {
+            if (type.name().equals(key)) {
+                return key;
+            }
+        }
+        for (String key : serviceKeys) {
+            if (type == resolve(key)) {
+                return key;
+            }
+        }
+        return null;
     }
 
     private static ServiceType resolveAlias(final String normalized) {

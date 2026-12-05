@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.config.core.helper.ConfigConverterHelper;
+import org.unreal.modelrouter.config.core.helper.ServiceTypeNames;
 import org.unreal.modelrouter.config.core.helper.ServiceTypeResolver;
 import org.unreal.modelrouter.router.factory.ComponentFactory;
 import org.unreal.modelrouter.router.loadbalancer.AffinityContextHolder;
@@ -458,8 +459,34 @@ public class RateLimitManager {
 
         final ModelRouterProperties.RateLimitConfig config = effectiveConfig;
         RateLimiter limiter = clientIpRateLimiterCache.get(serviceType, dimension, resolution.key(),
+                clientDimensionSignature(config),
                 cacheKey -> createClientDimensionLimiter(config, cacheKey));
         return limiter == null || limiter.tryAcquire(context);
+    }
+
+    /**
+     * 客户端维度限流器缓存的参数签名（#1459）。
+     *
+     * <p>缓存键带签名后，控制台修改限流算法/容量/速率会让后续请求命中新键并重建限流器，
+     * 不必等 Caffeine 的 {@code expireAfterAccess}（默认 30 分钟）自然过期。</p>
+     */
+    private static String clientDimensionSignature(final ModelRouterProperties.RateLimitConfig config) {
+        if (config == null) {
+            return "";
+        }
+        return String.valueOf(config.getAlgorithm()) + "|"
+                + String.valueOf(config.getCapacity()) + "|"
+                + String.valueOf(config.getRate());
+    }
+
+    /**
+     * 让客户端维度限流器缓存整体失效（#1459）。
+     *
+     * <p>配置刷新后调用，保证维度切换（client-ip ↔ api-key ↔ tenant）等不体现在签名里的
+     * 变化也能立即生效。缓存本身有 30 分钟访问过期兜底，所以这里是「更及时」而非「必须」。</p>
+     */
+    public void invalidateClientDimensionLimiters() {
+        clientIpRateLimiterCache.invalidateAll();
     }
 
     /**
@@ -555,19 +582,15 @@ public class RateLimitManager {
             return null;
         }
 
-        String serviceName = serviceType.name().toLowerCase();
-        // #1263：先走一次直接查找（配置键通常就是小写服务名），只有大小写与预期不符时才
-        // 退回遍历比较 —— 这段在每请求的选路路径上。
-        ModelRouterProperties.ServiceConfig direct = properties.getServices().get(serviceName);
+        // #1458：配置键可能是驼峰（services.yml 的 imgGen）也可能是连字符小写（img-gen）。
+        // 先按枚举名精确取（覆盖 imgGen），再交给统一的别名解析兜底，避免读取侧与写入侧判定不一致。
+        ModelRouterProperties.ServiceConfig direct = properties.getServices().get(serviceType.name());
         if (direct != null) {
             return direct;
         }
-        for (Map.Entry<String, ModelRouterProperties.ServiceConfig> entry : properties.getServices().entrySet()) {
-            if (entry.getKey().equalsIgnoreCase(serviceName)) {
-                return entry.getValue();
-            }
-        }
-        return null;
+        final String configuredKey = ServiceTypeNames.findConfigKey(
+                properties.getServices().keySet(), serviceType);
+        return configuredKey == null ? null : properties.getServices().get(configuredKey);
     }
 
     /* ===================== 动态管理 ===================== */
