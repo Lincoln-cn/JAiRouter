@@ -92,8 +92,14 @@ public final class ApiKeyAuthentication implements Authentication {
             if (permission == null || permission.isBlank()) {
                 continue;
             }
+            // #1454：库中权限值不再任意映射成 ROLE_<值>，只接受合法服务类型与 admin。
+            // admin 是既有受支持口径（ServiceRequestHandler#hasServicePermission 认 ROLE_ADMIN）。
+            if ("admin".equalsIgnoreCase(permission.trim())) {
+                serviceTypes.add("admin");
+                continue;
+            }
             if (!ServiceTypeConstants.isValidServiceType(permission)) {
-                log.warn("API Key 权限值不是合法的服务类型，已忽略: {}", permission);
+                log.warn("API Key 权限值既不是服务类型也不是 admin，已忽略: {}", permission);
                 continue;
             }
             serviceTypes.add(ServiceTypeConstants.toServiceType(permission).getValue());

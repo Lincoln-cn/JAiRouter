@@ -31,16 +31,22 @@ class ApiKeyAuthenticationTest {
     }
 
     @Test
-    @DisplayName("库中出现 ADMIN 不会产生 ROLE_ADMIN")
-    void adminPermissionDoesNotEscalate() {
-        List<String> authorities = authoritiesOf(List.of("ADMIN"));
-        assertTrue(authorities.isEmpty(), "非法权限值必须被丢弃，实际: " + authorities);
+    @DisplayName("未登记的权限值不会产生任何 authority")
+    void unknownPermissionDoesNotEscalate() {
+        List<String> authorities = authoritiesOf(List.of("superuser"));
+        assertTrue(authorities.isEmpty(), "未登记权限值必须被丢弃，实际: " + authorities);
     }
 
     @Test
-    @DisplayName("混合输入只保留合法服务类型")
+    @DisplayName("admin 仍按既有口径映射为 ROLE_ADMIN")
+    void adminPermissionMapsToRoleAdmin() {
+        assertEquals(List.of("ROLE_ADMIN"), authoritiesOf(List.of("admin")));
+    }
+
+    @Test
+    @DisplayName("混合输入保留服务类型与 admin")
     void mixedInputKeepsOnlyServiceTypes() {
-        assertEquals(List.of("ROLE_CHAT"), authoritiesOf(List.of("chat", "admin", "  ")));
+        assertEquals(List.of("ROLE_CHAT", "ROLE_ADMIN"), authoritiesOf(List.of("chat", "admin", "  ")));
     }
 
     @Test
