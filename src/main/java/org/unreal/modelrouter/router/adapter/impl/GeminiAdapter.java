@@ -314,8 +314,8 @@ public class GeminiAdapter extends BaseAdapter {
             openAiResponse.put("object", "chat.completion");
             openAiResponse.put("created", System.currentTimeMillis() / 1000);
 
-            // 提取模型名称（Gemini 响应中可能没有 model 字段）
-            openAiResponse.put("model", "gemini");
+            // #1597：Gemini 原生响应用 modelVersion 表达模型名，拿不到时才回落到协议名
+            openAiResponse.put("model", resolveModelVersion(geminiResponse));
 
             // 转换 choices
             ArrayNode choices = objectMapper.createArrayNode();
@@ -429,6 +429,11 @@ public class GeminiAdapter extends BaseAdapter {
      * @param finishReason 结束原因，{@code null} 表示流未结束
      * @return OpenAI {@code chat.completion.chunk} 的 JSON
      */
+    private String resolveModelVersion(final JsonNode response) {
+        final JsonNode version = response.path("modelVersion");
+        return version.isTextual() && !version.asText().isBlank() ? version.asText() : "gemini";
+    }
+
     private String buildOpenAiChunk(final String content, final String finishReason) {
         final ObjectNode chunk = objectMapper.createObjectNode();
         chunk.put("id", "chatcmpl-proxy");
