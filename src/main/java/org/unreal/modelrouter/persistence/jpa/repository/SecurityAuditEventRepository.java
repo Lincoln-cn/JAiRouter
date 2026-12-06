@@ -31,7 +31,6 @@ public interface SecurityAuditEventRepository extends JpaRepository<SecurityAudi
 
     List<SecurityAuditEventEntity> findByEventType(AuditEventType eventType);
 
-    List<SecurityAuditEventEntity> findByUserId(String userId);
 
     List<SecurityAuditEventEntity> findByResourceId(String resourceId);
 

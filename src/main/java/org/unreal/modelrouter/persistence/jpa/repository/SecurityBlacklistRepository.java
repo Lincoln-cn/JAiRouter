@@ -31,7 +31,6 @@ public interface SecurityBlacklistRepository extends JpaRepository<SecurityBlack
     List<SecurityBlacklistEntity> findByBlacklistTypeAndStatus(
             BlacklistType blacklistType, BlacklistStatus status);
 
-    List<SecurityBlacklistEntity> findByUserId(String userId);
 
     List<SecurityBlacklistEntity> findByStatus(BlacklistStatus status);
 
