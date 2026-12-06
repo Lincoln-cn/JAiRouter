@@ -32,8 +32,6 @@ interface LoginResponseData {
   token: string
   tokenType: string
   expiresIn: number
-  message: string
-  timestamp: string
 }
 
 /** 菜单 audience（与 menu.ts 的 Audience 同名同义）。 */
