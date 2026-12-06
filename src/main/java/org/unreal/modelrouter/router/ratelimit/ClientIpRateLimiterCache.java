@@ -143,6 +143,23 @@ public final class ClientIpRateLimiterCache {
     }
 
     /**
+     * 只失效指定服务类型的限流器（#1594）。
+     *
+     * <p>配置刷新按服务触发；整体清空会让其余服务的现存限流器一起被重建，
+     * 丢掉它们本轮窗口已累计的配额消耗。</p>
+     *
+     * @param serviceType 服务类型
+     */
+    public void invalidateByServiceType(final ServiceType serviceType) {
+        if (serviceType == null) {
+            invalidateAll();
+            return;
+        }
+        final String prefix = serviceType.name() + ":";
+        cache.asMap().keySet().removeIf(key -> key.startsWith(prefix));
+    }
+
+    /**
      * 清空缓存
      */
     public void invalidateAll() {

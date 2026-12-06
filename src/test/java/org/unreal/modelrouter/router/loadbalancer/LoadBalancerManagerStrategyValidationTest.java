@@ -78,6 +78,15 @@ class LoadBalancerManagerStrategyValidationTest {
         assertThat(manager.getLoadBalancer(ModelServiceRegistry.ServiceType.chat)).isNotSameAs(before);
     }
 
+    @Test
+    @DisplayName("带前后空白的策略名被判为受支持并归一后创建（#1593）")
+    void whitespacePaddedStrategyIsNormalized() {
+        final boolean applied = manager.reinitializeLoadBalancer(
+                ModelServiceRegistry.ServiceType.chat, config("  Round-Robin  "));
+
+        assertThat(applied).isTrue();
+    }
+
     private static ModelRouterProperties.LoadBalanceConfig config(final String type) {
         final ModelRouterProperties.LoadBalanceConfig config = new ModelRouterProperties.LoadBalanceConfig();
         config.setType(type);

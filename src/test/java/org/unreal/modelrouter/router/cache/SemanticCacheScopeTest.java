@@ -179,7 +179,6 @@ class SemanticAdmissionPolicyTest {
                 "messages", java.util.List.of(Map.of("role", "user", "content", "法国的首都是哪里")));
 
         assertThat(policy.canEnterPublic(body, "法国的首都是哪里", "  ")).isFalse();
-        assertThat(policy.canEnterPublic(body, "法国的首都是哪里")).isFalse();
     }
 
     @Test

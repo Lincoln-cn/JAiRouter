@@ -241,9 +241,16 @@ public class LoadBalancerManager {
      */
     public boolean reinitializeLoadBalancer(final ModelServiceRegistry.ServiceType serviceType,
                                             final ModelRouterProperties.LoadBalanceConfig loadBalanceConfig) {
-        if (loadBalanceConfig == null || !isSupportedStrategy(loadBalanceConfig.getType())) {
-            logger.warn("服务 {} 的负载均衡策略不受支持: {}，保留原策略",
-                    serviceType, loadBalanceConfig == null ? null : loadBalanceConfig.getType());
+        if (loadBalanceConfig == null) {
+            logger.warn("服务 {} 的负载均衡策略不受支持: null，保留原策略", serviceType);
+            return false;
+        }
+        // #1593：判定函数会 trim+小写，创建分支的 switch 不会 —— 先归一，避免「校验通过但落到默认策略」
+        final String normalizedType = loadBalanceConfig.getType() == null
+                ? null : loadBalanceConfig.getType().trim().toLowerCase();
+        loadBalanceConfig.setType(normalizedType);
+        if (!isSupportedStrategy(normalizedType)) {
+            logger.warn("服务 {} 的负载均衡策略不受支持: {}，保留原策略", serviceType, normalizedType);
             return false;
         }
         try {
