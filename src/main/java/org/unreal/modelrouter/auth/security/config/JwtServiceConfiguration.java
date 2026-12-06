@@ -92,48 +92,4 @@ public class JwtServiceConfiguration {
         return new JwtBlacklistServiceImpl(storeManager);
     }
     
-    /**
-     * JWT服务健康检查器
-     */
-    @Bean
-    @ConditionalOnProperty(name = "jairouter.security.jwt.persistence.enabled", havingValue = "true")
-    public JwtServiceHealthChecker jwtServiceHealthChecker(
-            final JwtPersistenceService persistenceService,
-            final JwtBlacklistService blacklistService) {
-        
-        return new JwtServiceHealthChecker(persistenceService, blacklistService);
-    }
-    
-    /**
-     * JWT服务健康检查器实现
-     */
-    public static class JwtServiceHealthChecker {
-        private final JwtPersistenceService persistenceService;
-        private final JwtBlacklistService blacklistService;
-        
-        public JwtServiceHealthChecker(
-                final JwtPersistenceService persistenceService,
-                final JwtBlacklistService blacklistService) {
-            this.persistenceService = persistenceService;
-            this.blacklistService = blacklistService;
-        }
-        
-        /**
-         * 检查JWT服务是否健康
-         */
-        public boolean isHealthy() {
-            try {
-                // 检查持久化服务健康状态
-                boolean persistenceHealthy = persistenceService != null;
-                
-                // 检查黑名单服务健康状态
-                boolean blacklistHealthy = blacklistService != null;
-                
-                return persistenceHealthy && blacklistHealthy;
-            } catch (Exception e) {
-                log.error("JWT service health check failed: {}", e.getMessage(), e);
-                return false;
-            }
-        }
-    }
 }

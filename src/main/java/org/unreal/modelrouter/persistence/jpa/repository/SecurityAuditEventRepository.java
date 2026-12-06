@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import org.unreal.modelrouter.common.dto.AuditEventType;
 import org.unreal.modelrouter.persistence.jpa.entity.SecurityAuditEventEntity;
 import org.unreal.modelrouter.persistence.jpa.entity.SecurityAuditEventEntity.RiskLevel;
@@ -143,10 +144,12 @@ public interface SecurityAuditEventRepository extends JpaRepository<SecurityAudi
 
     // ========== 清理过期日志 ==========
 
+    @Transactional
     @Modifying
     @Query("DELETE FROM SecurityAuditEventEntity e WHERE e.timestamp < :cutoffTime")
     int deleteByTimestampBefore(@Param("cutoffTime") LocalDateTime cutoffTime);
 
+    @Transactional
     @Modifying
     @Query("DELETE FROM SecurityAuditEventEntity e WHERE e.timestamp < :cutoff AND e.riskLevel IN :riskLevels")
     int deleteEventsBefore(
