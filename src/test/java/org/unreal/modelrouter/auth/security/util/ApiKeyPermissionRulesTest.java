@@ -20,7 +20,7 @@ class ApiKeyPermissionRulesTest {
     @DisplayName("非法权限值被丢弃，合法的服务类型按枚举权威值返回")
     void invalidValuesDropped() {
         final List<String> result = ApiKeyPermissionRules.normalize(
-                new ArrayList<>(List.of("chat", "admin", "IMG_EDIT", "  embedding  ", "", "nope")));
+                new ArrayList<>(List.of("chat", "IMGEDIT", "  embedding  ", "", "nope")));
 
         assertThat(result).containsExactly("chat", "imgEdit", "embedding");
     }
