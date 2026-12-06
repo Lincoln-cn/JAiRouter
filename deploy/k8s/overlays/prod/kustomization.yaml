@@ -42,3 +42,14 @@ patches:
         value:
           name: JAIROUTER_REPLICAS
           value: "3"
+  # #1527：生产就绪探针聚合 db/redis 依赖。默认关闭时依赖故障 Pod 仍 Ready，
+  # 流量会继续打到坏实例；打开后依赖故障期间滚动发布会卡住，属「宁可摘流也不带病接流量」的取舍。
+  - target:
+      kind: Deployment
+      name: jairouter
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: JAIROUTER_HEALTH_READINESS_INCLUDE_DEPENDENCIES
+          value: "true"
