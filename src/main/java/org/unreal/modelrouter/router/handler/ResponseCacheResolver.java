@@ -149,14 +149,17 @@ final class ResponseCacheResolver {
                     final ServerHttpRequest httpRequest,
                     final String callerId,
                     final ServiceEndpoint endpoint) {
-        if (responseCacheService == null || !responseCacheService.isEnabled()) {
-            return;
-        }
         if (exchange == null || httpRequest == null) {
             return;
         }
         Object requestDto = exchange.getAttribute(ServiceRequestHandler.REQUEST_DTO_ATTRIBUTE);
         if (requestDto == null) {
+            return;
+        }
+        // #1575：语义缓存与响应缓存是两套独立能力。此前响应缓存关闭时这里直接 return，
+        // 语义比对文本与作用域属性都不会写入 ⇒ 只开语义缓存时永远零命中。
+        rememberSemanticText(httpRequest, requestDto, callerId);
+        if (responseCacheService == null || !responseCacheService.isEnabled()) {
             return;
         }
         // 租户键: callerId 缺省回退 clientIp（复用 AffinityKeyResolver 语义，防跨租户泄漏）
@@ -167,7 +170,6 @@ final class ResponseCacheResolver {
         String cacheKey = responseCacheService.buildKey(tenantKey, endpoint.getServiceType(), requestDto);
         if (cacheKey != null) {
             httpRequest.getAttributes().put(ServiceRequestHandler.CACHE_KEY_ATTRIBUTE, cacheKey);
-            rememberSemanticText(httpRequest, requestDto, callerId);
         }
     }
 
@@ -232,10 +234,12 @@ final class ResponseCacheResolver {
             return null;
         }
         Object cacheKey = httpRequest.getAttributes().get(ServiceRequestHandler.CACHE_KEY_ATTRIBUTE);
-        if (!(cacheKey instanceof String key) || key.isBlank()) {
-            return null;
-        }
         String serviceName = serviceType != null ? serviceType.name() : "unknown";
+        if (!(cacheKey instanceof String key) || key.isBlank()) {
+            // #1575：精确缓存未启用（或流式请求被 skipStreaming 跳过）时，精确键为空，
+            // 但语义缓存与精确缓存是两套独立开关 —— 仍按语义文本尝试命中。
+            return readSemantic(httpRequest, serviceName, modelName, exchange);
+        }
         Optional<Object> cached = responseCacheService.lookup(key, serviceName, modelName);
         if (cached.isEmpty()) {
             return readSemantic(httpRequest, serviceName, modelName, exchange);

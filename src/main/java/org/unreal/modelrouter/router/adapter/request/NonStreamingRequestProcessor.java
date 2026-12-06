@@ -181,6 +181,9 @@ public class NonStreamingRequestProcessor {
         // v2.8.9: 池路由后,下游请求 model 改写为实际实例模型名(auto-model/池名不再透传上游)
         String requestedModel = tokenUsageExtractor.extractRequestModel(request);
         tokenUsageExtractor.rewriteModelField(transformedRequest, requestedModel, instanceName);
+        // #1574 / #1576：写侧语义缓存作用域与读侧同源（ResponseCacheResolver.prepareKey 写入的
+        // attribute），L3 公共池可用时优先写公共池；属性缺失时回落租户作用域。
+        final String semanticWriteScope = resolveSemanticWriteScope(httpRequest, capturedKeyId, requestedModel);
         long requestStartTime = System.currentTimeMillis();
 
         // v2.9.2: 记录治理 - 序列化转换后的请求体用于调用历史捕获
@@ -256,7 +259,8 @@ public class NonStreamingRequestProcessor {
             result = processJsonResponse(requestSpec, transformedRequest, instanceName,
                     adapterType, serviceType, requestStartTime, path, transformResponseFn, multipartHandler,
                     capturedKeyId, responseCacheKey, requestedModel, capturedRequestBody, selectedInstance,
-                    quotaReservation, isNativeResponse(httpRequest), callTraceId, ruleSkipsCache);
+                    quotaReservation, isNativeResponse(httpRequest), callTraceId, ruleSkipsCache,
+                    semanticWriteScope);
         }
         // #719：失败结算交给 BaseAdapter 在「确定不再重试」时统一执行；这里只在取消时立刻回滚
         // （取消不会重试，且不结算会让预留一直挂着）。
@@ -384,7 +388,8 @@ public class NonStreamingRequestProcessor {
             final QuotaReservation quotaReservation,
             final boolean nativeResponse,
             final String callTraceId,
-            final boolean ruleSkipsCache) {
+            final boolean ruleSkipsCache,
+            final String semanticWriteScope) {
         final String piiScopeId = java.util.UUID.randomUUID().toString();
 
         // 支持multipart请求（如STT）；可逆脱敏（#987）的 tokenizeNow 内部有同步 JPA 写。
@@ -507,8 +512,7 @@ public class NonStreamingRequestProcessor {
                         // issue #1287: 含可逆脱敏内容的响应不写缓存（fail-safe，精确缓存与语义缓存都跳过）
                         if (!ruleSkipsCache && !piiSensitiveContent) {
                             cacheSuccessfulResponse(responseCacheKey, transformedData,
-                                    SemanticCacheScope.tenant(capturedKeyId, null, requestedModel),
-                                    capturedRequestBody);
+                                    semanticWriteScope, capturedRequestBody);
                         } else if (piiSensitiveContent) {
                             logger.warn("响应携带可逆脱敏占位符（或还原不完整），跳过写缓存（精确缓存与语义缓存）: key={}",
                                     responseCacheKey);
@@ -637,6 +641,34 @@ public class NonStreamingRequestProcessor {
     static String summarizeBodyForLog(final Object body) {
         // #1303: 口径抽到公共出口 ResponseBodyLogSummary（同一摘要格式），此处保留签名供 #725 既有测试调用
         return ResponseBodyLogSummary.summarizeForLog(body);
+    }
+
+    /**
+     * 计算写侧语义缓存作用域（#1574 / #1576）.
+     *
+     * <p>读侧在 {@code ResponseCacheResolver.prepareKey} 里把租户/公共作用域写进请求 attribute，
+     * 写侧必须与之同源，否则 L2 的 user 段恒为空、L3 公共池永远只有流式请求能写入。
+     * 属性缺失时回落到租户作用域，保持单副本行为不变。</p>
+     *
+     * @param httpRequest HTTP 请求（属性来源）
+     * @param capturedKeyId 调用主体标识
+     * @param requestedModel 请求模型名
+     * @return 语义缓存写入作用域
+     */
+    static String resolveSemanticWriteScope(final ServerHttpRequest httpRequest,
+                                                    final String capturedKeyId,
+                                                    final String requestedModel) {
+        final Object publicScope = httpRequest.getAttributes()
+                .get(ServiceRequestHandler.SEMANTIC_PUBLIC_SCOPE_ATTRIBUTE);
+        if (publicScope instanceof String publicScopeValue && !publicScopeValue.isBlank()) {
+            return publicScopeValue;
+        }
+        final Object tenantScope = httpRequest.getAttributes()
+                .get(ServiceRequestHandler.SEMANTIC_TENANT_SCOPE_ATTRIBUTE);
+        if (tenantScope instanceof String tenantScopeValue && !tenantScopeValue.isBlank()) {
+            return tenantScopeValue;
+        }
+        return SemanticCacheScope.tenant(capturedKeyId, null, requestedModel);
     }
 
     private String extractResponseCacheKey(final ServerHttpRequest httpRequest) {        if (httpRequest == null) {
