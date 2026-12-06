@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import org.unreal.modelrouter.persistence.jpa.entity.UiPageViewEntity;
 
 import java.time.LocalDateTime;
@@ -43,6 +44,7 @@ public interface UiPageViewRepository extends JpaRepository<UiPageViewEntity, Lo
      * @param cutoff 截止时间
      * @return 删除行数
      */
+    @Transactional
     @Modifying
     @Query("DELETE FROM UiPageViewEntity v WHERE v.viewedAt < :cutoff")
     int deleteOlderThan(@Param("cutoff") LocalDateTime cutoff);

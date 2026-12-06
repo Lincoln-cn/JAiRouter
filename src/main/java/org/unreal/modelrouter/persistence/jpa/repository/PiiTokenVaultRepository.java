@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import org.unreal.modelrouter.persistence.jpa.entity.PiiTokenVaultEntity;
 
 import java.time.LocalDateTime;
@@ -30,6 +31,7 @@ public interface PiiTokenVaultRepository extends JpaRepository<PiiTokenVaultEnti
      * <p>用批量删除而不是「先查再逐条删」：这张表在高流量下增长很快，
      * 逐条删会把一次清理变成 N 次往返。</p>
      */
+    @Transactional
     @Modifying
     @Query("DELETE FROM PiiTokenVaultEntity e WHERE e.expiresAt < :cutoff")
     int deleteByExpiresAtBefore(@Param("cutoff") LocalDateTime cutoff);
