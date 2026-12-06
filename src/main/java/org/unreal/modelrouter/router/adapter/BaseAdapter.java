@@ -496,7 +496,7 @@ public abstract class BaseAdapter implements ServiceCapability {
         // transformStreamChunk 从来不参与调用链，OpenAI 入站 + Anthropic/Gemini 上游时正文整段丢失。
         return processor.processStreamingRequest(transformedRequest, finalAuth, client,
                 finalPath, selectedInstance, serviceType, adapterType,
-                this::transformStreamChunk, httpRequest);
+                createStreamTransform(), httpRequest);
     }
 
     // ==================== 抽象方法 ====================
@@ -612,6 +612,18 @@ public abstract class BaseAdapter implements ServiceCapability {
 
     protected String transformStreamChunk(final String chunk) {
         return requestSupport.getResponseTransformer().transformStreamChunk(chunk);
+    }
+
+    /**
+     * 为单次流式请求创建一个分块转换器。
+     *
+     * <p>默认实现沿用无状态方法引用；需要跨帧状态的适配器（例如记录「某个工具块是否收到过参数增量」）
+     * 可以覆盖本方法，为每个请求返回独立实例，避免把状态放进单例适配器。</p>
+     *
+     * @return 该请求专用的分块转换函数
+     */
+    protected Function<String, String> createStreamTransform() {
+        return this::transformStreamChunk;
     }
 
     protected long calculateRequestSize(final Object request) {

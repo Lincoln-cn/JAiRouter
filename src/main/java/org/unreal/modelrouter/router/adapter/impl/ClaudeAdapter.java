@@ -17,6 +17,7 @@ import org.unreal.modelrouter.common.dto.ChatDTO;
 import org.unreal.modelrouter.common.dto.EmbeddingDTO;
 
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * Anthropic Claude 适配器
@@ -376,50 +377,97 @@ public class ClaudeAdapter extends BaseAdapter {
      */
     @Override
     protected String transformStreamChunk(final String chunk) {
-        if (chunk == null || chunk.isBlank()) {
-            return chunk;
-        }
-        try {
-            final JsonNode event = objectMapper.readTree(chunk);
-            final String type = event.path("type").asText("");
-            return switch (type) {
-                case "message_start" -> buildOpenAiChunk(null, "assistant", null);
-                case "content_block_start" -> {
-                    // #1447：工具调用的开始块要下发 OpenAI 的 tool_calls 首帧（id + name），
-                    // 否则后续 input_json_delta 没有可挂载的目标，客户端只看到空正文。
-                    final JsonNode block = event.path("content_block");
-                    if (!"tool_use".equals(block.path("type").asText(""))) {
-                        yield null;
-                    }
-                    yield buildToolCallStartChunk(block.path("id").asText(""),
-                            block.path("name").asText(""), event.path("index").asInt(0));
-                }
-                case "content_block_delta" -> {
-                    final JsonNode delta = event.path("delta");
-                    if ("input_json_delta".equals(delta.path("type").asText(""))) {
-                        // #1447：空参数片段没有内容可下发，与文本空帧一样丢弃（既有 "content-free events" 约定）
-                        final String partialJson = delta.path("partial_json").asText("");
-                        yield partialJson.isEmpty()
+        // 单帧场景没有跨帧状态，新建一个即可（既有单测按帧调用本方法）。
+        return new StreamingState().transform(chunk);
+    }
+
+    @Override
+    protected Function<String, String> createStreamTransform() {
+        final StreamingState state = new StreamingState();
+        return state::transform;
+    }
+
+    /**
+     * 单个流式请求的转换状态。
+     *
+     * <p>#1568：Anthropic 对「无参数工具」通常不发送任何 {@code input_json_delta}，
+     * 若首帧给的 {@code arguments} 是空串，客户端收到后 {@code json.loads("")} 会失败。
+     * 因此需要记住哪些工具块真的收到过参数增量，在 {@code content_block_stop} 时
+     * 为「零增量」的工具块补一个合法的空对象。状态必须按请求隔离，不能放到单例适配器上。</p>
+     */
+    private final class StreamingState {
+
+        /** 已下发首帧、尚未收到 stop 的工具块索引。 */
+        private final java.util.Set<Integer> openToolBlocks = new java.util.HashSet<>();
+
+        /** 真的收到过参数增量的工具块索引。 */
+        private final java.util.Set<Integer> toolBlocksWithDelta = new java.util.HashSet<>();
+
+        String transform(final String chunk) {
+            if (chunk == null || chunk.isBlank()) {
+                return chunk;
+            }
+            try {
+                final JsonNode event = objectMapper.readTree(chunk);
+                final String type = event.path("type").asText("");
+                return switch (type) {
+                    case "message_start" -> buildOpenAiChunk(null, "assistant", null);
+                    case "content_block_start" -> handleBlockStart(event);
+                    case "content_block_delta" -> handleBlockDelta(event);
+                    case "message_delta" -> {
+                        final String stopReason = event.path("delta").path("stop_reason").asText(null);
+                        yield (stopReason == null || stopReason.isEmpty())
                                 ? null
-                                : buildToolCallArgumentsChunk(partialJson, event.path("index").asInt(0));
+                                : buildOpenAiChunk(null, null, mapClaudeStopReason(stopReason));
                     }
-                    final String text = delta.path("text").asText(null);
-                    yield (text == null || text.isEmpty()) ? null : buildOpenAiChunk(text, null, null);
+                    case "content_block_stop" -> handleBlockStop(event);
+                    // 终止标记交给处理器：它会在补 usage 帧后统一重发 [DONE]（#720 的既有约定）
+                    case "message_stop" -> "[DONE]";
+                    case "ping" -> null;
+                    default -> chunk;
+                };
+            } catch (tools.jackson.core.JacksonException e) {
+                log.debug("Failed to transform Claude stream chunk: {}", e.getMessage());
+                return chunk;
+            }
+        }
+
+        private String handleBlockStart(final JsonNode event) {
+            final JsonNode block = event.path("content_block");
+            if (!"tool_use".equals(block.path("type").asText(""))) {
+                return null;
+            }
+            final int index = event.path("index").asInt(0);
+            openToolBlocks.add(index);
+            return buildToolCallStartChunk(block.path("id").asText(""),
+                    block.path("name").asText(""), index);
+        }
+
+        private String handleBlockDelta(final JsonNode event) {
+            final JsonNode delta = event.path("delta");
+            final int index = event.path("index").asInt(0);
+            if ("input_json_delta".equals(delta.path("type").asText(""))) {
+                // #1447：空参数片段没有内容可下发，与文本空帧一样丢弃（既有 "content-free events" 约定）
+                final String partialJson = delta.path("partial_json").asText("");
+                if (partialJson.isEmpty()) {
+                    return null;
                 }
-                case "message_delta" -> {
-                    final String stopReason = event.path("delta").path("stop_reason").asText(null);
-                    yield (stopReason == null || stopReason.isEmpty())
-                            ? null
-                            : buildOpenAiChunk(null, null, mapClaudeStopReason(stopReason));
-                }
-                // 终止标记交给处理器：它会在补 usage 帧后统一重发 [DONE]（#720 的既有约定）
-                case "message_stop" -> "[DONE]";
-                case "ping", "content_block_stop" -> null;
-                default -> chunk;
-            };
-        } catch (tools.jackson.core.JacksonException e) {
-            log.debug("Failed to transform Claude stream chunk: {}", e.getMessage());
-            return chunk;
+                toolBlocksWithDelta.add(index);
+                return buildToolCallArgumentsChunk(partialJson, index);
+            }
+            final String text = delta.path("text").asText(null);
+            return (text == null || text.isEmpty()) ? null : buildOpenAiChunk(text, null, null);
+        }
+
+        private String handleBlockStop(final JsonNode event) {
+            final int index = event.path("index").asInt(0);
+            final boolean wasToolBlock = openToolBlocks.remove(index);
+            final boolean hadDelta = toolBlocksWithDelta.remove(index);
+            if (wasToolBlock && !hadDelta) {
+                // #1568：零增量的工具块补一个合法的空对象，避免客户端解析空串失败。
+                return buildToolCallArgumentsChunk("{}", index);
+            }
+            return null;
         }
     }
 
