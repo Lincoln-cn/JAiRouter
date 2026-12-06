@@ -35,8 +35,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("数据库迁移的锁面约定（#1504）")
 class MigrationLockGuardTest {
 
-    /** 现有历史迁移的最大版本号；≤ 该版本的文件已发布、不再修改（改动会让 Flyway checksum 失配）。 */
-    private static final int BASELINE_MAX_VERSION = 26;
+    /** 结构迁移的最大版本号；V26 起是数据/索引迁移，不再受「新增约束必须 NOT VALID」约束（#1603）。 */
+    private static final int BASELINE_MAX_VERSION = 25;
 
     private static final Path POSTGRES_DIR = Path.of("src/main/resources/db/migration/postgres");
 

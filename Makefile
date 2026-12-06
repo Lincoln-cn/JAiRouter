@@ -7,7 +7,9 @@ ARTIFACT_ID := model-router
 VERSION := $(shell mvn help:evaluate -Dexpression=project.version -q -DforceStdout 2>/dev/null || echo "1.0-SNAPSHOT")
 # 镜像名与 CI（docker-build-push.yml）推送的一致：sodlinken/jairouter
 DOCKER_IMAGE ?= sodlinken/jairouter
-# 应用对外端口：三个 compose 文件均为 9900:8080（本地 mvn spring-boot:run 为 8080，可用 make health-check APP_PORT=8080 覆盖）
+# 应用对外端口：docker-compose.prod.yml 与 docker-compose.monitoring.yml 用 9900:8080，
+# 根 docker-compose.yml（单机快速部署模板）用 8080:8080；本地 mvn spring-boot:run 为 8080，
+# 可用 make health-check APP_PORT=8080 覆盖
 APP_PORT ?= 9900
 
 # 默认目标
