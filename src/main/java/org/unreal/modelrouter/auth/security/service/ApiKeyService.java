@@ -26,6 +26,7 @@ import org.unreal.modelrouter.auth.security.model.UsageStatistics;
 import org.unreal.modelrouter.auth.security.quota.QuotaLimits;
 import org.unreal.modelrouter.auth.security.util.ApiKeyFormat;
 import org.unreal.modelrouter.auth.security.util.ApiKeyHashUtil;
+import org.unreal.modelrouter.auth.security.util.ApiKeyPermissionRules;
 import org.unreal.modelrouter.common.constants.ServiceTypeConstants;
 import org.unreal.modelrouter.common.dto.AuditEventType;
 import org.unreal.modelrouter.persistence.store.StoreManager;
@@ -160,7 +161,7 @@ public class ApiKeyService {
             // 默认全服务类型不额外放大攻击面。YAML 内置 Key 仍走 #813 的旧权限归一化，不在此默认放行。
             final boolean defaultedPermissions = validatedPermissions == null || validatedPermissions.isEmpty();
             if (defaultedPermissions) {
-                validatedPermissions = convertLegacyPermissionsToAllServiceTypes();
+                validatedPermissions = new ArrayList<>(ServiceTypeConstants.getServiceTypeList());
             }
             ApiKey ak = ApiKey.builder().keyId(kid).keyHash(kh).keyPrefix("sk-").description(req.getDescription())
                 .permissions(validatedPermissions).enabled(req.getEnabled() != null ? req.getEnabled() : true)
@@ -566,57 +567,7 @@ public class ApiKeyService {
      * @return 验证后的权限列表（已过滤无效值）
      */
     public List<String> validatePermissions(final List<String> permissions) {
-        if (permissions == null || permissions.isEmpty()) {
-            return permissions;
-        }
-
-        List<String> validPermissions = new ArrayList<>();
-        for (String permission : permissions) {
-            if (permission == null || permission.trim().isEmpty()) {
-                continue;
-            }
-
-            String trimmedPermission = permission.trim();
-
-            // 检查是否是有效的服务类型。比较不区分大小写（ServiceType.isValid 用 equalsIgnoreCase），
-            // 但**存库一律用枚举的权威值**：imgGen / imgEdit 是驼峰，早期这里 toLowerCase 会把它们
-            // 存成 imggen / imgedit，前端按 `apiKeys.permissions.imgGen` 查 i18n 查不到，
-            // 页面上就直接显示原始小写串（"图像生成" 变成 "imggen"）。
-            if (ServiceTypeConstants.isValidServiceType(trimmedPermission)) {
-                validPermissions.add(ServiceTypeConstants.toServiceType(trimmedPermission).getValue());
-            } else if (isLegacyPermission(trimmedPermission.toLowerCase())) {
-                // 处理旧权限格式，转换为全部服务类型权限
-                log.warn("检测到旧权限格式 '{}'，将自动转换为全部服务类型权限。"
-                    + "请更新 API Key 权限配置为服务类型（chat, embedding, rerank, tts, stt, imgGen, imgEdit）",
-                    permission);
-                return convertLegacyPermissionsToAllServiceTypes();
-            } else {
-                log.warn("忽略无效的权限值: {}", permission);
-            }
-        }
-
-        return validPermissions;
-    }
-
-    /**
-     * 检查是否是旧权限格式（READ, WRITE, DELETE, ADMIN）.
-     *
-     * @param permission 权限值
-     * @return 是否是旧权限格式
-     */
-    private boolean isLegacyPermission(final String permission) {
-        return "read".equals(permission)
-            || "write".equals(permission)
-            || "delete".equals(permission)
-            || "admin".equals(permission);
-    }
-
-    /**
-     * 将旧权限格式转换为全部服务类型权限.
-     *
-     * @return 全部服务类型权限列表
-     */
-    private List<String> convertLegacyPermissionsToAllServiceTypes() {
-        return new ArrayList<>(ServiceTypeConstants.getServiceTypeList());
+        // #1586：与批量导入共用同一份规则，避免两条路径的过滤口径漂移。
+        return ApiKeyPermissionRules.normalize(permissions);
     }
 }

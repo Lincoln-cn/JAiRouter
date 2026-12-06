@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.unreal.modelrouter.auth.security.audit.ExtendedSecurityAuditService;
 import org.unreal.modelrouter.auth.security.config.properties.ApiKey;
+import org.unreal.modelrouter.auth.security.util.ApiKeyPermissionRules;
 import org.unreal.modelrouter.auth.security.dto.ApiKeyBatchExportVO;
 import org.unreal.modelrouter.auth.security.dto.ApiKeyBatchImportRequest;
 import org.unreal.modelrouter.auth.security.dto.ApiKeyBatchImportResult;
@@ -383,7 +384,8 @@ public class ApiKeyBatchService {
                 .keyValue(null)
                 .keyPrefix("sk-")
                 .description(item.getDescription())
-                .permissions(item.getPermissions())
+                // #1586：与单条创建共用同一份权限归一化规则，非法值丢弃并告警
+                .permissions(ApiKeyPermissionRules.normalize(item.getPermissions()))
                 .enabled(item.getEnabled() != null ? item.getEnabled() : true)
                 .expiresAt(expiresAt)
                 .createdAt(LocalDateTime.now())
