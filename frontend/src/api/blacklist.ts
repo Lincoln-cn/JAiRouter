@@ -80,7 +80,7 @@ export function getBlacklistPage(params: {
         url: '/security/blacklist/list',
         method: 'get',
         params
-    })
+    }).then((response) => response.data as RouterResponse<PagedResult<BlacklistEntry>>)
 }
 
 /**
@@ -90,7 +90,7 @@ export function getBlacklistStats(): Promise<RouterResponse<BlacklistStats>> {
     return request({
         url: '/security/blacklist/stats',
         method: 'get'
-    })
+    }).then((response) => response.data as RouterResponse<BlacklistStats>)
 }
 
 /**
@@ -101,7 +101,7 @@ export function addToBlacklist(data: AddBlacklistRequest): Promise<RouterRespons
         url: '/security/blacklist/add',
         method: 'post',
         data
-    })
+    }).then((response) => response.data as RouterResponse<BlacklistEntry>)
 }
 
 /**
@@ -111,7 +111,7 @@ export function removeFromBlacklist(id: number): Promise<RouterResponse<boolean>
     return request({
         url: `/security/blacklist/${id}`,
         method: 'delete'
-    })
+    }).then((response) => response.data as RouterResponse<boolean>)
 }
 
 /**
@@ -121,5 +121,5 @@ export function cleanupExpiredBlacklist(): Promise<RouterResponse<number>> {
     return request({
         url: '/security/blacklist/cleanup',
         method: 'post'
-    })
+    }).then((response) => response.data as RouterResponse<number>)
 }
