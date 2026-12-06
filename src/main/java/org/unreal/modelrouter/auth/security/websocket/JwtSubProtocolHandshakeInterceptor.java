@@ -61,6 +61,11 @@ public class JwtSubProtocolHandshakeInterceptor {
     /** 握手 attributes 键：权限码列表（无前缀）。 */
     public static final String ATTR_PERMISSIONS = "jairrouter.ws.auth.permissions";
 
+    /**
+     * ADMIN 角色 authority：与 {@code PermissionAuthorizationManager} 的 ADMIN 直通语义保持一致。
+     */
+    private static final String ADMIN_ROLE_AUTHORITY = "ROLE_ADMIN";
+
     private final JwtTokenValidator jwtTokenValidator;
     private final SecurityProperties securityProperties;
     private final ApiKeyService apiKeyService;
@@ -203,6 +208,26 @@ public class JwtSubProtocolHandshakeInterceptor {
                                       final Map<String, Object> attributes) {
         return jwtTokenValidator.validateToken(token)
                 .flatMap(authentication -> {
+                    final String path = exchange.getRequest().getPath().value();
+                    final List<String> required = requiredPermissions(path);
+                    if (required.isEmpty()) {
+                        log.warn("WebSocket 握手被拒绝：未知订阅分支 {}", path);
+                        return reject(exchange);
+                    }
+                    // #1572：JWT 分支此前只校验令牌有效性，不比对手握分支所需权限，
+                    // 与 API Key 分支（authorizeApiKey）和 REST 面的 URL 权限矩阵不一致。
+                    final List<String> authorities = authentication.getAuthorities().stream()
+                            .map(org.springframework.security.core.GrantedAuthority::getAuthority)
+                            .toList();
+                    final boolean admin = authorities.contains(ADMIN_ROLE_AUTHORITY);
+                    final List<String> permissions = authorities.stream()
+                            .filter(authority -> !authority.startsWith("ROLE_"))
+                            .toList();
+                    if (!admin && !hasAnyPermission(permissions, required)) {
+                        log.warn("WebSocket 握手被拒绝：{} 缺少分支 {} 所需权限 {}",
+                                authentication.getName(), path, required);
+                        return reject(exchange, HttpStatus.FORBIDDEN);
+                    }
                     populateAttributes(authentication, attributes);
                     return Mono.just(true);
                 })

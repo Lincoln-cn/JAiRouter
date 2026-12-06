@@ -54,6 +54,16 @@ class JwtSubProtocolHandshakeInterceptorTest {
                 .thenReturn(Mono.just(new JwtAuthentication("admin", "good-token", List.of("ADMIN"))));
         when(jwtTokenValidator.validateToken("forged-token"))
                 .thenReturn(Mono.error(new AuthenticationException("JWT令牌验证失败", "JWT_INVALID")));
+        when(jwtTokenValidator.validateToken("perm-routing"))
+                .thenReturn(Mono.just(new JwtAuthentication("operator", "perm-routing",
+                        List.of(), List.of("monitoring:routing:read"))));
+        when(jwtTokenValidator.validateToken("perm-cb"))
+                .thenReturn(Mono.just(new JwtAuthentication("operator", "perm-cb",
+                        List.of(), List.of("cb:monitoring:read"))));
+        when(jwtTokenValidator.validateToken("no-perm"))
+                .thenReturn(Mono.just(new JwtAuthentication("operator", "no-perm", List.of(), List.of())));
+        when(jwtTokenValidator.validateToken("admin-no-perm"))
+                .thenReturn(Mono.just(new JwtAuthentication("admin", "admin-no-perm", List.of("ADMIN"), List.of())));
         when(jwtTokenValidator.validateToken("expired-token"))
                 .thenReturn(Mono.error(new AuthenticationException("JWT令牌已过期", "JWT_EXPIRED")));
 
@@ -251,5 +261,44 @@ class JwtSubProtocolHandshakeInterceptorTest {
 
         assertFalse(handshake(exchange));
         assertNull(attributes.get(JwtSubProtocolHandshakeInterceptor.ATTR_USERNAME));
+    }
+    @Test
+    @DisplayName("#1572：带路由读权限码的 JWT 订阅路由分支 → true")
+    void jwtWithRoutingPermission_accepted() {
+        MockServerWebExchange exchange = wsGetWithSubProtocols("/ws/routing-monitor",
+                "jairrouter.v1", "bearer.perm-routing");
+
+        assertTrue(handshake(exchange));
+        assertEquals(List.of("monitoring:routing:read"),
+                attributes.get(JwtSubProtocolHandshakeInterceptor.ATTR_PERMISSIONS));
+    }
+
+    @Test
+    @DisplayName("#1572：只有熔断读权限的 JWT 订阅路由分支 → false 且 403")
+    void jwtWithoutMatchingPermission_rejected() {
+        MockServerWebExchange exchange = wsGetWithSubProtocols("/ws/routing-monitor",
+                "jairrouter.v1", "bearer.perm-cb");
+
+        assertFalse(handshake(exchange));
+        assertEquals(403, exchange.getResponse().getStatusCode().value());
+    }
+
+    @Test
+    @DisplayName("#1572：无任何读权限的 JWT → false 且 403")
+    void jwtWithoutPermissions_rejected() {
+        MockServerWebExchange exchange = wsGetWithSubProtocols("/ws/circuit-breaker-monitor",
+                "jairrouter.v1", "bearer.no-perm");
+
+        assertFalse(handshake(exchange));
+        assertEquals(403, exchange.getResponse().getStatusCode().value());
+    }
+
+    @Test
+    @DisplayName("#1572：ADMIN 角色订阅任意分支 → true（与 REST 面 ADMIN 直通一致）")
+    void adminRole_stillAccepted() {
+        MockServerWebExchange exchange = wsGetWithSubProtocols("/ws/circuit-breaker-monitor",
+                "jairrouter.v1", "bearer.admin-no-perm");
+
+        assertTrue(handshake(exchange));
     }
 }
