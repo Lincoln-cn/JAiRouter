@@ -1,6 +1,7 @@
 package org.unreal.modelrouter.auth.security.config;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,7 +30,11 @@ public class JwtServiceConfiguration {
      */
     @Bean
     @Primary
-    @ConditionalOnProperty(name = "jairouter.security.jwt.persistence.redis.enabled", havingValue = "true")
+    // #1502：Redis 实现同样必须先满足「持久化总开关」。此前只看 redis.enabled，
+    // 于是 persistence.enabled=false 也能装配出持久化服务，与控制台/文档的语义相反。
+    @ConditionalOnExpression(
+            "'${jairouter.security.jwt.persistence.enabled:false}' == 'true'"
+                    + " and '${jairouter.security.jwt.persistence.redis.enabled:false}' == 'true'")
     public JwtPersistenceService redisJwtPersistenceService(
             final ReactiveRedisTemplate<String, String> redisTemplate,
             final StoreManager storeManager) {
@@ -44,9 +49,11 @@ public class JwtServiceConfiguration {
      */
     @Bean
     @Primary
-    @ConditionalOnProperty(
-            name = "jairouter.security.jwt.persistence.redis.enabled",
-            havingValue = "false", matchIfMissing = true)
+    // #1502：这里手工 new 会绕过 JwtTokenPersistenceServiceImpl 类上的 @ConditionalOnProperty，
+    // 所以「持久化总开关」必须在本方法上再判一次，否则 persistence.enabled=false 时照样启用持久化。
+    @ConditionalOnExpression(
+            "'${jairouter.security.jwt.persistence.enabled:false}' == 'true'"
+                    + " and '${jairouter.security.jwt.persistence.redis.enabled:false}' != 'true'")
     public JwtPersistenceService storeManagerJwtPersistenceService(
             final StoreManager storeManager,
             final JwtTokenIndexManager indexManager) {

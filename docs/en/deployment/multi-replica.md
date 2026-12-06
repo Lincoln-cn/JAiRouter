@@ -48,6 +48,16 @@ A multi-replica deployment must enable all seven items below and point them at a
 | `jairouter.ratelimit.distributed.enabled` | `false` | `true` | End-user rate-limit counting stays per replica; allowed volume ≈ configured value × replicas |
 | `jairouter.semantic-cache.redis.enabled` | `false` | `true` | Semantic-cache entries stay per replica; hit rate is diluted to about 1/N of a single replica |
 
+> **Where these two JWT switches live under the production profile (#1502 / #1503)**:
+> `application-prod.yml` declares `jairouter.security.jwt.persistence.enabled` and
+> `...persistence.redis.enabled` as placeholders `${JWT_PERSISTENCE_ENABLED:false}` /
+> `${JWT_PERSISTENCE_REDIS_ENABLED:false}`. The Kubernetes manifests flip them with environment
+> variables of the same names (`jairouter-config` in `deploy/k8s/base/configmap.yaml`). Do not put them
+> only in the mounted `application.yml`: that file is pulled in through `spring.config.import`, so it ranks
+> below the profile-specific document and gets overridden by `application-prod.yml` — it looks configured
+> but does nothing. Note also that `persistence.enabled` is the master switch: with it off, setting
+> `redis.enabled=true` still assembles no persistence service.
+
 Enabling distributed quota also requires `jairouter.quota.enabled=true` (the feature's master switch).
 End-user rate limiting has its own switch, `jairouter.ratelimit.end-user.enabled` (off by default); the
 row above only decides whether **its** counting is shared across replicas. Per-API-key minute limiting has
