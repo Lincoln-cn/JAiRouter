@@ -111,11 +111,10 @@ A permission code has the format `module:resource:action`:
 | security | `security:loginguard:manage` | Change thresholds (persisted + hot-applied) and release login locks (added by `#1176`) |
 | system | `system:sla:manage` | SLA access management (create accounts, issue one-time tokens, revoke credentials) |
 | ai | `ai:playground:use` | AI playground usage |
-| actuator | `actuator:admin:manage` | Actuator infrastructure management |
 
 Notes:
 
-- 76 codes in total: the config module contributes 15 resources × read/write = 30 codes, callhistory is split into `read` + `full-content`, the monitoring `config` resource gains `read` (#1173, the read code for the monitoring config page and emergency impact preview, paired with `config:write`), and the remaining modules are shown above.
+- 78 codes in total: the config module contributes 15 resources × read/write = 30 codes, callhistory is split into `read` + `full-content`, the monitoring `config` resource gains `read` (#1173, the read code for the monitoring config page and emergency impact preview, paired with `config:write`), and the remaining modules are shown above.
 - The order above is the order used by the full list (`GET /api/security/permissions`) and the permission tree in the permission management UI.
 - Since `#567`, the 8 resources that previously had only a write/manage code also carry a `:read` code (`lb:config:read`, `tracing:config:read`, `security:apikeys:read`, `security:jwttokens:read`, `security:blacklist:read`, `security:sanitization:read`, `system:accounts:read`, `system:permissions:read`), each bound to a GET rule. Apart from codes defined by resource semantics rather than a method split (such as `callhistory:full-content` and `ai:playground:use`), the catalogue now splits by method: `:read` for read surfaces, `:write` / `:manage` for write and management surfaces.
 - `callhistory:read` and `callhistory:full-content` are enforced in two layers: the URL rule on `/api/call-history/**` requires `callhistory:read`, while `ApiCallHistoryController` decides per caller whether bodies are decrypted — without `callhistory:full-content`, both list and detail responses keep only the summary columns (the encrypted fields are stripped), so the detail page opens but shows no body.
@@ -133,11 +132,11 @@ The system ships 6 built-in role templates (seeded automatically at startup by `
 | USER | 33 | Dashboard + config read + full lb/cb/rl + monitoring read (incl. exceptions:read) + tracing dashboard/search + AI playground | Read-oriented; only write code is `lb:config:write`; no call history view (`callhistory:read`) |
 | VIEWER | 31 | All `:read` codes except the 11 new codes paired with write/manage surfaces and `callhistory:read` | Pure read-only role; no `callhistory:read`, no `callhistory:full-content`, no `ai:playground:use` or other non-`:read` codes, and none of the 10 new `security:*:read` / `system:*:read` codes (`#567` / `#1174` grant a read code only to roles that already hold its write/manage counterpart, so read-only roles are never widened) |
 | SLA_READONLY | 35 | Read-only inspection surface | Read-only role for SLA tooling (`#1174`): dashboard, the 15 config read codes, lb/cb/rl monitoring, `callhistory:read` (summaries only), monitoring read, tracing dashboard/search/config read, `security:audit:read`; **no** `callhistory:full-content`, no `security:*:manage`, no `system:*:manage` |
-| SLA_OPERATOR | 53 | Read-only inspection plus configuration writes | Everything in SLA_READONLY plus the 15 `config:*:write` codes, `lb:config:write`, `tracing:config:manage` and `monitoring:config:write`; **no** account/permission management, no audit writes, no `security:*:manage`, no `actuator:admin:manage`, no `callhistory:full-content`, no `system:sla:manage` |
+| SLA_OPERATOR | 53 | Read-only inspection plus configuration writes | Everything in SLA_READONLY plus the 15 `config:*:write` codes, `lb:config:write`, `tracing:config:manage` and `monitoring:config:write`; **no** account/permission management, no audit writes, no `security:*:manage`, no `callhistory:full-content`, no `system:sla:manage` |
 
 ### Role Differences
 
-- **OPERATOR vs ADMIN**: OPERATOR targets day-to-day operations and holds every read/write permission, but excludes system management (`system:*`), security management `manage` codes (`security:apikeys:manage` / `security:jwttokens:manage` / `security:blacklist:manage` / `security:sanitization:manage`) and infrastructure management (`actuator:admin:manage`); `security:audit:read` / `security:audit:write` are kept for OPERATOR.
+- **OPERATOR vs ADMIN**: OPERATOR targets day-to-day operations and holds every read/write permission, but excludes system management (`system:*`), security management `manage` codes (`security:apikeys:manage` / `security:jwttokens:manage` / `security:blacklist:manage` / `security:sanitization:manage`) and infrastructure management (`/actuator/**` is guarded by `ROLE_ADMIN` only, no dedicated permission code, see #1510); `security:audit:read` / `security:audit:write` are kept for OPERATOR.
 - **USER vs OPERATOR**: USER targets regular viewers — config **read-only** + full lb/cb/rl (including the only write code, `lb:config:write`) + monitoring read + tracing dashboard/search + AI playground; it has no `manage` codes, no account management, and no call history view (`callhistory:read`).
 - **VIEWER vs USER**: VIEWER is the narrowest pure read-only role of the three and keeps only the `:read` codes (minus the 10 codes paired with write/manage surfaces and `callhistory:read`); it drops USER's only write code `lb:config:write` as well as `ai:playground:use`.
 - Call history is authorized by **two codes** (`callhistory:read` + `callhistory:full-content`): OPERATOR inherits `callhistory:read` through the "all `:read` codes" rule and can browse records and summaries; `callhistory:full-content` is **granted to ADMIN only** by default, and a caller holding it gets the body decrypted (plus a `FULL_CONTENT_ACCESS` audit entry) when opening a FULL-level record. USER and VIEWER hold neither code. Granting the body to another role requires ticking the code in the permission management UI — that is a **plaintext-visible** grant and should go through review.
@@ -333,14 +332,14 @@ curl http://localhost:8080/api/auth/permissions \
      -H "X-Jairouter-Token: {token}"
 ```
 
-ADMIN receives the full 76 codes; other roles receive the codes from their JWT `permissions` claim.
+ADMIN receives the full 78 codes; other roles receive the codes from their JWT `permissions` claim.
 
 ## Permission Management UI
 
 The "Access & Identity → Permission Management" page (route `/system/permissions`, requires `system:permissions:manage`) provides graphical permission configuration:
 
 1. **Role dropdown**: select ADMIN / OPERATOR / USER / VIEWER; the role's current permission codes are loaded and reflected in the tree.
-2. **Permission code tree**: 76 codes grouped by module as a checkable tree (leaf nodes are permission codes; parent nodes toggle automatically).
+2. **Permission code tree**: 78 codes grouped by module as a checkable tree (leaf nodes are permission codes; parent nodes toggle automatically).
 3. **Save permissions**: clicking "Save" calls `PUT /api/security/permissions/roles/{roleName}` to replace the role's permissions wholesale.
 4. **Effect notice**: after saving, the UI reminds you that "permission changes take effect only after re-login" — permissions are embedded in the JWT; the server-side role-permission cache expires in about 5 minutes (it only affects tokens issued by later logins).
 

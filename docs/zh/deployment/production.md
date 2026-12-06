@@ -1439,6 +1439,37 @@ java -jar model-router.jar --jairouter.migration.repair-on-start=true
 >
 > **不要**直接删 `flyway_schema_history` 里的记录来"重置"——那会让所有迁移重跑，在已有数据的库上会因建表冲突失败。
 
+升级到 3.9.x 时还有一类历史库会卡在迁移阶段：**表结构是用 `ddl-auto=update` 反复建出来的**（列已存在，但 `flyway_schema_history` 里没有 `V6` 的记录）。`V6__jwt_account_soft_delete.sql` 是唯一不带 `IF NOT EXISTS` 的加列脚本，在这种库上会失败：
+
+```text
+Migration V6__jwt_account_soft_delete.sql failed
+  Column "DELETED" already exists
+```
+
+处置（确认 `jwt_accounts.deleted` 列已存在后）：
+
+```bash
+# 1. 取 V6 的校验和（pending 的迁移在 info 里也显示 checksum）
+flyway -url=jdbc:postgresql://<host>:5432/jairouter -user=<user> -password=<pass> info
+
+# 2. 清掉失败记录（如果上次启动已留下 success=false 的行）
+flyway -url=jdbc:postgresql://<host>:5432/jairouter -user=<user> -password=<pass> repair
+```
+
+```sql
+-- 3. 把 V6 记为已应用（checksum 用上一步 info 里 V6 行给出的值）
+INSERT INTO flyway_schema_history
+  (installed_rank, version, description, type, script, checksum, installed_by, installed_on, execution_time, success)
+VALUES
+  ((SELECT COALESCE(MAX(installed_rank), 0) + 1 FROM flyway_schema_history),
+   '6', 'jwt account soft delete', 'SQL', 'V6__jwt_account_soft_delete.sql',
+   <checksum>, 'manual', CURRENT_TIMESTAMP, 0, TRUE);
+```
+
+重新启动后从 V7 继续。3.9.3 起的迁移脚本一律带 `IF NOT EXISTS`，并有 `MigrationIdempotencyGuardTest` 守住新增脚本。
+
+> 不要用 `baseline-version=6` 跳过它——那只对空库生效，而且会把 V6 之后必要的结构变更一并跳过。
+
 ### Redis 设置 {#redis-setup}
 
 在生产环境中使用 Redis 作为缓存和会话存储：
