@@ -175,8 +175,10 @@ public class StartupSecretKeyChecker implements CommandLineRunner {
         }
 
         // R4-P1：生产 fail-fast — 检查失败不得带着默认密钥/弱配置继续启动
+        // #1529：逃生舱与环境值走同一个取值来源（系统属性/命令行参数也生效），
+        // 否则「按提示设置了 -DJAIRouter_SKIP_AUTH_WARNING=true」仍会被判失败。
         StartupSecurityGate.enforce(isProduction, allPassed,
-                System.getenv(StartupSecurityGate.SKIP_ENV));
+                resolveConfiguredValue(environment, StartupSecurityGate.SKIP_ENV, null));
     }
 
 
@@ -278,8 +280,13 @@ public class StartupSecretKeyChecker implements CommandLineRunner {
         if (jwtSecret == null || jwtSecret.isEmpty()) {
             // #664：基础配置已不再回落到公开默认密钥，缺环境变量时用 ${random.uuid} 随机生成
             // ⇒ 这里的提示必须如实说明「本次启动用的是一个一次性密钥」，而不是「默认配置」。
-            log.warn("⚠️  未设置 JWT_SECRET 环境变量：本次启动使用随机生成的一次性 JWT 密钥"
-                    + "（重启后旧令牌全部失效；仅限非生产）");
+            if (isProductionEnvironment()) {
+                // #1518：生产档不会回落到随机密钥（jwt.yml 的 ${random.uuid} 被 profile 覆盖成空串）
+                log.warn("⚠️  未设置 JWT_SECRET 环境变量：生产环境将拒绝启动（启动门闩）");
+            } else {
+                log.warn("⚠️  未设置 JWT_SECRET 环境变量：本次启动使用配置里的随机一次性 JWT 密钥"
+                        + "（重启后旧令牌全部失效；仅限非生产）");
+            }
             log.warn("   生产环境必须设置 JWT_SECRET 环境变量！");
             // R4-P1：生产缺密钥 → 失败
             return StartupSecurityGate.jwtSecretOk(isProductionEnvironment(), null);
