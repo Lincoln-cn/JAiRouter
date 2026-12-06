@@ -20,6 +20,7 @@ import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.lenient;
@@ -67,7 +68,7 @@ class JwtAuthControllerIntegrationTest {
         jwtConfig.setExpirationMinutes(60);
         lenient().when(securityProperties.getJwt()).thenReturn(jwtConfig);
         // issue #697：登录链先过一次失败频控，未锁定 = 空完成
-        lenient().when(loginBruteForceGuard.checkNotLocked(anyString(), anyString()))
+        lenient().when(loginBruteForceGuard.checkNotLocked(anyString(), anyString(), anyBoolean()))
                 .thenReturn(Mono.empty());
         // issue #1278：刷新端点改为匿名可达、凭请求体令牌自证，不再有 Authentication 属主比对
     }

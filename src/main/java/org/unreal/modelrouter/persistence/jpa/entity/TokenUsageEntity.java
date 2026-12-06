@@ -33,7 +33,9 @@ import java.time.LocalDateTime;
     @Index(name = "idx_token_usage_service_type", columnList = "service_type"),
     @Index(name = "idx_token_usage_occurred_at", columnList = "occurred_at"),
     @Index(name = "idx_token_usage_api_key", columnList = "api_key_id"),
-    @Index(name = "idx_token_usage_trace_id", columnList = "trace_id")
+    @Index(name = "idx_token_usage_trace_id", columnList = "trace_id"),
+    // 与 h2/V27 的用户维度聚合索引保持一致（#1535）；实体与基线脚本必须逐项相等，见 H2BaselineMatchesEntityModelTest
+    @Index(name = "idx_token_usage_user_time", columnList = "user_id, occurred_at")
 })
 public class TokenUsageEntity {
 

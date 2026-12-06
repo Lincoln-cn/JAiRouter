@@ -20,6 +20,7 @@ import org.unreal.modelrouter.common.dto.LoginResponse;
 import org.unreal.modelrouter.common.dto.TokenRefreshRequest;
 import org.unreal.modelrouter.auth.security.config.properties.SecurityProperties;
 import org.unreal.modelrouter.auth.security.ratelimit.LoginBruteForceGuard;
+import org.unreal.modelrouter.auth.security.ratelimit.LoginIpTrustDiagnostics;
 import org.unreal.modelrouter.auth.security.service.AccountManager;
 import org.unreal.modelrouter.auth.security.service.JwtTokenRefreshService;
 import org.unreal.modelrouter.auth.security.service.JwtPersistenceService;
@@ -27,6 +28,7 @@ import reactor.core.publisher.Mono;
 
 import java.time.LocalDateTime;
 import org.unreal.modelrouter.common.exception.ApiException;
+import org.unreal.modelrouter.common.util.ClientIpResolver;
 import org.unreal.modelrouter.common.exception.ClientErrors;
 import org.unreal.modelrouter.common.exception.SecurityException;
 
@@ -47,6 +49,13 @@ public class JwtAuthController {
     private final SecurityProperties securityProperties;
     private final LoginBruteForceGuard loginBruteForceGuard;
 
+    /**
+     * 登录 IP 信任诊断（#1526 方案 B）：只告警、不参与判定，因此声明为非必需依赖——
+     * 手动构造本控制器的测试与旧装配不会注入它。
+     */
+    @Autowired(required = false)
+    private LoginIpTrustDiagnostics loginIpTrustDiagnostics;
+
     @Autowired(required = false)
     private JwtPersistenceService jwtPersistenceService;
 
@@ -66,11 +75,15 @@ public class JwtAuthController {
 
         log.info("收到用户登录请求: username={}", request.getUsername());
 
-        String clientIp = getClientIpAddress(exchange);
+        final ClientIpResolver.ResolvedClientIp resolved = ClientIpResolver.resolveWithTrust(exchange);
+        if (loginIpTrustDiagnostics != null) {
+            loginIpTrustDiagnostics.onLoginRequest(resolved);
+        }
+        String clientIp = resolved.ip();
         String userAgent = exchange != null ? exchange.getRequest().getHeaders().getFirst("User-Agent") : null;
 
         // issue #697：先查锁定态；accountManager 的调用放进 defer，锁定期间不会碰凭据校验
-        return loginBruteForceGuard.checkNotLocked(request.getUsername(), clientIp)
+        return loginBruteForceGuard.checkNotLocked(request.getUsername(), clientIp, resolved.isolatable())
                 .then(Mono.defer(() -> accountManager.authenticateAndGenerateToken(
                         request.getUsername(), request.getPassword(),
                         securityProperties, clientIp, userAgent)))
@@ -103,7 +116,7 @@ public class JwtAuthController {
                         // 锁定态原样返回 429，且不计入失败次数（否则锁定会被自己的拒绝无限延长）
                         return Mono.error(apiEx);
                     }
-                    loginBruteForceGuard.recordFailure(request.getUsername(), clientIp);
+                    loginBruteForceGuard.recordFailure(request.getUsername(), clientIp, resolved.isolatable());
                     // #1197：登录接口未认证可达，异常原文只进日志（避免账号枚举 / 连接串外泄）
                     log.warn("用户登录失败: {}", ex.getMessage(), ex);
                     return Mono.error(ClientErrors.api(ex, ErrorCode.LOGIN_FAILED, "登录失败"));

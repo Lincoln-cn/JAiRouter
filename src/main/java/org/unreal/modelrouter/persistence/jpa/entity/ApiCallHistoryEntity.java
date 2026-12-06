@@ -36,7 +36,9 @@ import java.time.LocalDateTime;
     @Index(name = "idx_call_history_api_key", columnList = "api_key_id"),
     @Index(name = "idx_call_history_service_type", columnList = "service_type"),
     @Index(name = "idx_call_history_status", columnList = "http_status_code"),
-    @Index(name = "idx_call_history_date", columnList = "request_date, request_hour")
+    @Index(name = "idx_call_history_date", columnList = "request_date, request_hour"),
+    // 与 h2/V27 的用户维度聚合索引保持一致（#1535）；实体与基线脚本必须逐项相等，见 H2BaselineMatchesEntityModelTest
+    @Index(name = "idx_api_call_history_user_time", columnList = "user_id, created_at")
 })
 public class ApiCallHistoryEntity {
 
