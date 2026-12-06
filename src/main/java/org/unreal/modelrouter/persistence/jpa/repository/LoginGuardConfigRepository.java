@@ -15,5 +15,5 @@ public interface LoginGuardConfigRepository extends JpaRepository<LoginGuardConf
     /**
      * 单行表取唯一一行（issue #1534：避免 findAll 再在内存里 findFirst）。
      */
-    java.util.Optional<LoginGuardConfigEntity> findTopByOrderByIdAsc();
+    java.util.Optional<LoginGuardConfigEntity> findTopByOrderByConfigIdAsc();
 }
