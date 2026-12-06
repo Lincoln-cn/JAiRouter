@@ -712,7 +712,8 @@
         "docs/en/monitoring/performance.md",
         "docs/en/monitoring/setup.md",
         "docs/en/monitoring/troubleshooting.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-07"
     },
     "docs/en/monitoring/dashboards.md": {
       "FilePath": "docs/en/monitoring/dashboards.md",
@@ -986,7 +987,8 @@
         "docs/en/security/api-key-management.md",
         "docs/en/security/jwt-authentication.md",
         "docs/en/security/troubleshooting.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-07"
     },
     "docs/en/security/index.md": {
       "FilePath": "docs/en/security/index.md",
@@ -1894,7 +1896,8 @@
         "docs/zh/monitoring/performance.md",
         "docs/zh/monitoring/setup.md",
         "docs/zh/monitoring/troubleshooting.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-07"
     },
     "docs/zh/monitoring/dashboards.md": {
       "FilePath": "docs/zh/monitoring/dashboards.md",
@@ -2173,7 +2176,8 @@
         "docs/zh/security/api-key-management.md",
         "docs/zh/security/jwt-authentication.md",
         "docs/zh/security/troubleshooting.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-07"
     },
     "docs/zh/security/index.md": {
       "FilePath": "docs/zh/security/index.md",
