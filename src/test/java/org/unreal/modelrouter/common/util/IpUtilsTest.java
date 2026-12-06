@@ -82,4 +82,26 @@ class IpUtilsTest {
         String result = IpUtils.normalizeIp("192.168.1.100:8080");
         assertEquals("192.168.1.100:8080", result);
     }
+    @Test
+    @DisplayName("#1587：运营商级 NAT 与保留网段视为不可用于隔离")
+    void isPrivateOrLoopbackCoversSharedRanges() {
+        assertTrue(IpUtils.isPrivateOrLoopback("100.64.0.1"));
+        assertTrue(IpUtils.isPrivateOrLoopback("100.127.255.254"));
+        assertTrue(IpUtils.isPrivateOrLoopback("198.18.0.1"));
+        assertTrue(IpUtils.isPrivateOrLoopback("198.19.255.255"));
+        assertFalse(IpUtils.isPrivateOrLoopback("100.63.255.255"));
+        assertFalse(IpUtils.isPrivateOrLoopback("100.128.0.1"));
+        assertFalse(IpUtils.isPrivateOrLoopback("198.20.0.1"));
+        assertFalse(IpUtils.isPrivateOrLoopback("203.0.113.9"));
+    }
+
+    @Test
+    @DisplayName("#1587：IPv6 链路本地与唯一本地按网段判定")
+    void isPrivateOrLoopbackCoversIpv6Ranges() {
+        assertTrue(IpUtils.isPrivateOrLoopback("fe80::1"));
+        assertTrue(IpUtils.isPrivateOrLoopback("febf::1"));
+        assertTrue(IpUtils.isPrivateOrLoopback("fc00::1"));
+        assertTrue(IpUtils.isPrivateOrLoopback("fd00::1"));
+        assertFalse(IpUtils.isPrivateOrLoopback("2001:db8::1"));
+    }
 }

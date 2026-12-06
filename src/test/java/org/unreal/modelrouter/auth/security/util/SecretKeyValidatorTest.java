@@ -361,4 +361,21 @@ class SecretKeyValidatorTest {
         assertEquals(StrengthLevel.WEAK, failure.getStrengthLevel());
         assertEquals("测试失败原因", failure.getMessage());
     }
+    @Test
+    @DisplayName("#1588：大小写混合的短周期重复串判为弱密钥")
+    void mixedCaseRepeatingSecretIsRejected() {
+        ValidationResult result = SecretKeyValidator.validateJwtSecret("F0e1D2c3b4a59687".repeat(4));
+
+        assertFalse(result.isPassed(), "循环串不论大小写都应由人工构造，不能当成随机密钥");
+        assertTrue(result.getMessage().contains("周期"));
+    }
+
+    @Test
+    @DisplayName("#1588：真正的随机十六进制串仍通过")
+    void randomHexStillAccepted() {
+        ValidationResult result = SecretKeyValidator.validateJwtSecret(
+                "9f2c4a7e1b6d8035c4e9a1f7b2d8604e3a5c7b9d1e4f6802a3c5b7d9e1f4680a");
+
+        assertTrue(result.isPassed());
+    }
 }
