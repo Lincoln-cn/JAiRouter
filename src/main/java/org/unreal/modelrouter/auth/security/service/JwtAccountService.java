@@ -40,10 +40,9 @@ public class JwtAccountService {
      * 获取所有账户
      */
     public List<JwtAccountDTO> getAllAccounts() {
-        return jwtAccountRepository.findAll()
+        // issue #789：软删除的行等于「已不存在」；#1534：条件下推到查询，不再拉全表
+        return jwtAccountRepository.findByDeletedFalse()
                 .stream()
-                // issue #789：软删除的行等于「已不存在」，不能出现在账户列表里
-                .filter(account -> !account.isDeletedAccount())
                 .map(this::convertToDTO)
                 .collect(Collectors.toList());
     }
