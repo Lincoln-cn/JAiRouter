@@ -50,10 +50,6 @@ public interface ApiCallHistoryRepository extends JpaRepository<ApiCallHistoryEn
      */
     List<ApiCallHistoryEntity> findByApiKeyId(String apiKeyId);
 
-    /**
-     * 根据用户 ID 查找
-     */
-    List<ApiCallHistoryEntity> findByUserId(String userId);
 
     // ========== 时间范围查询 ==========
 

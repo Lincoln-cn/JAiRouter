@@ -45,10 +45,6 @@ public interface TokenUsageRepository extends JpaRepository<TokenUsageEntity, Lo
      */
     List<TokenUsageEntity> findByApiKeyId(String apiKeyId);
 
-    /**
-     * 根据用户 ID 查找
-     */
-    List<TokenUsageEntity> findByUserId(String userId);
 
     // ========== 时间范围查询 ==========
 

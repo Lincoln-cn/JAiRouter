@@ -18,7 +18,6 @@ public interface ConfigAuditLogRepository extends JpaRepository<ConfigAuditLogEn
 
     List<ConfigAuditLogEntity> findByServiceType(String serviceType);
 
-    List<ConfigAuditLogEntity> findByUserId(String userId);
 
     List<ConfigAuditLogEntity> findByTimestampBetween(Instant start, Instant end);
 
