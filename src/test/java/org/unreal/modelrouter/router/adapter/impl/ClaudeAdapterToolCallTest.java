@@ -18,6 +18,7 @@ import org.unreal.modelrouter.router.adapter.transformer.OpenAiResponseTransform
 import org.unreal.modelrouter.router.adapter.transformer.ResponseTransformer;
 
 import java.util.List;
+import java.util.function.Function;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -210,5 +211,33 @@ class ClaudeAdapterToolCallTest {
                 """;
 
         assertThat(adapter.transformStreamChunk(event)).isNull();
+    }
+    @Test
+    @DisplayName("流式：无参数增量的工具块在 stop 时补合法的空对象（#1568）")
+    void streamToolBlockWithoutArgumentDeltaGetsEmptyObject() {
+        final Function<String, String> transform = adapter.createStreamTransform();
+        final String start = "{\"type\":\"content_block_start\",\"index\":1,"
+                + "\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_1\","
+                + "\"name\":\"get_time\",\"input\":{}}}";
+        final String stop = "{\"type\":\"content_block_stop\",\"index\":1}";
+
+        assertThat(transform.apply(start)).contains("\"arguments\":\"\"");
+        assertThat(transform.apply(stop)).isNotNull().contains("\"arguments\":\"{}\"");
+    }
+
+    @Test
+    @DisplayName("流式：有参数增量的工具块不在 stop 时补空对象（#1568）")
+    void streamToolBlockWithArgumentDeltaDoesNotEmitEmptyObject() {
+        final Function<String, String> transform = adapter.createStreamTransform();
+        transform.apply("{\"type\":\"content_block_start\",\"index\":1,"
+                + "\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_1\","
+                + "\"name\":\"add\",\"input\":{}}}");
+
+        final String delta = transform.apply("{\"type\":\"content_block_delta\",\"index\":1,"
+                + "\"delta\":{\"type\":\"input_json_delta\","
+                + "\"partial_json\":\"{\\\"a\\\":\"}}");
+        assertThat(delta).contains("\"arguments\":\"{\\\"a\\\":\"");
+
+        assertThat(transform.apply("{\"type\":\"content_block_stop\",\"index\":1}")).isNull();
     }
 }
