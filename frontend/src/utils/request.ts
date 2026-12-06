@@ -62,6 +62,11 @@ request.interceptors.response.use(
       if (!isPlaygroundApiRequest) {
         // Handle unauthorized access for platform management requests
         localStorage.removeItem('admin_token')
+        // 同时清掉 Pinia 里的登录态：只删 localStorage 的话，跳转到登录页后守卫读 store
+        // 仍认为已登录，可以回退进页面并继续拿到 401（issue #1498）。
+        import('@/stores/user').then(({ useUserStore }) => {
+          useUserStore().clearToken()
+        })
         // 使用router进行跳转，确保使用正确的base path
         import('@/router').then(({ default: router }) => {
           router.push({ name: 'login' })
