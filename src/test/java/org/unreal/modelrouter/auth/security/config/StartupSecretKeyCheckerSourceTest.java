@@ -108,4 +108,22 @@ class StartupSecretKeyCheckerSourceTest {
                     "解析方法应被真实调用，而不是只留一个未被使用的辅助方法");
         }
     }
+
+    @Nested
+    @DisplayName("逃生舱值的读取来源（#1529）")
+    class SkipFlagSource {
+
+        @Test
+        @DisplayName("enforce 的逃生舱值经 Environment 解析，不再只读 System.getenv")
+        void skipFlagUsesResolvedEnvironmentValue() throws IOException {
+            final String source = Files.readString(
+                    Path.of("src/main/java/org/unreal/modelrouter/auth/security/config/StartupSecretKeyChecker.java"),
+                    StandardCharsets.UTF_8);
+            assertTrue(source.contains("resolveConfiguredValue(environment, StartupSecurityGate.SKIP_ENV"),
+                    "逃生舱应经 resolveConfiguredValue 读取，-D/-- 参数才能生效（#1529）");
+            assertFalse(source.contains("System.getenv(StartupSecurityGate.SKIP_ENV)"),
+                    "不应再只读 System.getenv（#1529）");
+        }
+    }
+
 }

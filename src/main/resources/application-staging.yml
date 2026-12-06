@@ -27,8 +27,8 @@ jairouter:
     jwt:
       enabled: true
       # 只认 JWT_SECRET（#674）：STAGING_JWT_SECRET 兼容别名已移除。
-      # 缺变量时绑定为空串（长度校验在运行期做，见 #821），进程仍能起来；
-      # staging 不在启动门闩判定范围内，JWT 签发/校验会在使用时报 WeakKeyException。
+      # 缺变量时绑定为空串（长度校验在运行期做，见 #821）。
+      # #1452：staging 与 prod 走同一套启动门闩，空密钥会让进程直接拒绝启动。
       secret: "${JWT_SECRET:}"
       issuer: "jairouter-staging"
 
