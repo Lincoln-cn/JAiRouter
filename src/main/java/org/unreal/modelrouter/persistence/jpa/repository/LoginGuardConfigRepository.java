@@ -11,4 +11,9 @@ import org.unreal.modelrouter.persistence.jpa.entity.LoginGuardConfigEntity;
  */
 @Repository
 public interface LoginGuardConfigRepository extends JpaRepository<LoginGuardConfigEntity, String> {
+
+    /**
+     * 单行表取唯一一行（issue #1534：避免 findAll 再在内存里 findFirst）。
+     */
+    java.util.Optional<LoginGuardConfigEntity> findTopByOrderByConfigIdAsc();
 }

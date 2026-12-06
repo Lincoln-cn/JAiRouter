@@ -59,7 +59,7 @@ public class LoginGuardConfigService {
     public void seedIfEmpty() {
         try {
             final LoginGuardSettings current = guard.settings();
-            final LoginGuardConfigEntity existing = repository.findAll().stream().findFirst().orElse(null);
+            final LoginGuardConfigEntity existing = repository.findTopByOrderByConfigIdAsc().orElse(null);
             if (existing == null) {
                 final LoginGuardConfigEntity seeded = LoginGuardConfigEntity.builder()
                         .configId(LoginGuardConfigEntity.DEFAULT_ID)
@@ -98,7 +98,7 @@ public class LoginGuardConfigService {
     public ConfigView current() {
         ensureLoaded();
         final LoginGuardSettings settings = guard.settings();
-        final LoginGuardConfigEntity entity = repository.findAll().stream().findFirst().orElse(null);
+        final LoginGuardConfigEntity entity = repository.findTopByOrderByConfigIdAsc().orElse(null);
         return new ConfigView(settings.maxFailuresPerPrincipal(), settings.maxFailuresPerIp(),
                 settings.windowMinutes(), settings.lockMinutes(),
                 entity == null ? null : entity.getUpdatedAt(),
@@ -115,7 +115,7 @@ public class LoginGuardConfigService {
     @Transactional
     public ConfigView update(final LoginGuardSettings settings, final String operator) {
         final LoginGuardSettings before = guard.settings();
-        final LoginGuardConfigEntity entity = repository.findAll().stream().findFirst()
+        final LoginGuardConfigEntity entity = repository.findTopByOrderByConfigIdAsc()
                 .orElseGet(() -> LoginGuardConfigEntity.builder()
                         .configId(LoginGuardConfigEntity.DEFAULT_ID)
                         .build());
@@ -187,7 +187,7 @@ public class LoginGuardConfigService {
     private void ensureLoaded() {
         if (loaded.compareAndSet(false, true)) {
             try {
-                repository.findAll().stream().findFirst()
+                repository.findTopByOrderByConfigIdAsc()
                         .ifPresent(entity -> guard.applySettings(fromEntity(entity)));
             } catch (RuntimeException ex) {
                 loaded.set(false);

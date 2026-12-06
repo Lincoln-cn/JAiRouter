@@ -151,7 +151,7 @@ public class HealthStatusSseController {
      * v1.7.1: 从数据库获取健康状态
      * key 格式为 serviceType:instanceId (UUID)
      */
-    private Map<String, Object> generateHealthStatusData() {
+    Map<String, Object> generateHealthStatusData() {
         snapshotComputations.incrementAndGet();
         Map<String, Object> data = new HashMap<>();
         data.put("timestamp", LocalDateTime.now().toString());
@@ -161,15 +161,19 @@ public class HealthStatusSseController {
 
         if (serviceInstanceRepository != null && serviceConfigRepository != null) {
             try {
-                // 一次拉取服务类型映射，避免每个实例 findById 造成 N+1 阻塞
+                // issue #1534：先取实例快照，再按需批量取服务类型，不再整表扫 service_config
+                List<ServiceInstanceEntity> allInstances = serviceInstanceRepository.findAll();
                 Map<Long, String> serviceTypeByConfigId = new HashMap<>();
-                serviceConfigRepository.findAll()
+                serviceConfigRepository.findAllById(allInstances.stream()
+                                .map(ServiceInstanceEntity::getServiceConfigId)
+                                .filter(java.util.Objects::nonNull)
+                                .distinct()
+                                .toList())
                         .forEach(config -> {
                             if (config.getId() != null && config.getServiceType() != null) {
                                 serviceTypeByConfigId.put(config.getId(), config.getServiceType());
                             }
                         });
-                List<ServiceInstanceEntity> allInstances = serviceInstanceRepository.findAll();
                 for (ServiceInstanceEntity entity : allInstances) {
                     String serviceType = serviceTypeByConfigId.get(entity.getServiceConfigId());
                     if (serviceType != null) {

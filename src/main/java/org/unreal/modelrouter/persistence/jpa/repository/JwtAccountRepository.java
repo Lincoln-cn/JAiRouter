@@ -14,6 +14,11 @@ import java.util.Optional;
 public interface JwtAccountRepository extends JpaRepository<JwtAccountEntity, Long> {
 
     /**
+     * 未软删除的账户（issue #1534：列表页不应先拉全表再在内存里过滤）。
+     */
+    java.util.List<JwtAccountEntity> findByDeletedFalse();
+
+    /**
      * 根据用户名查找
      */
     Optional<JwtAccountEntity> findByUsername(String username);

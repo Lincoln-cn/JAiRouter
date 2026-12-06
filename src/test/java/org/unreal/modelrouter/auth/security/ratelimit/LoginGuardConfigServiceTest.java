@@ -1,5 +1,7 @@
 package org.unreal.modelrouter.auth.security.ratelimit;
 
+import java.util.Optional;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -69,7 +71,7 @@ class LoginGuardConfigServiceTest {
     @Test
     @DisplayName("表空时把当前默认值落库，updatedBy 记为 system")
     void seedsWhenTableEmpty() {
-        when(repository.findAll()).thenReturn(List.of());
+        when(repository.findTopByOrderByConfigIdAsc()).thenReturn(Optional.empty());
 
         service.seedIfEmpty();
 
@@ -88,7 +90,7 @@ class LoginGuardConfigServiceTest {
     @Test
     @DisplayName("表里已有行时以库为准：guard 的生效参数被数据库值覆盖")
     void databaseWinsOverYamlDefaults() {
-        when(repository.findAll()).thenReturn(List.of(entity(20, 100, 5, 5)));
+        when(repository.findTopByOrderByConfigIdAsc()).thenReturn(Optional.of(entity(20, 100, 5, 5)));
 
         service.seedIfEmpty();
 
@@ -102,7 +104,7 @@ class LoginGuardConfigServiceTest {
     @Test
     @DisplayName("current() 返回生效值与最后修改人")
     void currentReturnsEffectiveValues() {
-        when(repository.findAll()).thenReturn(List.of(entity(20, 100, 5, 5)));
+        when(repository.findTopByOrderByConfigIdAsc()).thenReturn(Optional.of(entity(20, 100, 5, 5)));
 
         final LoginGuardConfigService.ConfigView view = service.current();
 
@@ -113,7 +115,7 @@ class LoginGuardConfigServiceTest {
     @Test
     @DisplayName("update() 写库 + 立即热改 + 写 LOGIN_GUARD_CONFIG_CHANGED 审计")
     void updatePersistsHotAppliesAndAudits() {
-        when(repository.findAll()).thenReturn(List.of(entity(PRINCIPAL, PER_IP, WINDOW, LOCK)));
+        when(repository.findTopByOrderByConfigIdAsc()).thenReturn(Optional.of(entity(PRINCIPAL, PER_IP, WINDOW, LOCK)));
 
         service.update(new LoginGuardSettings(3, 10, 2, 1), "operator");
 
@@ -132,7 +134,7 @@ class LoginGuardConfigServiceTest {
     @Test
     @DisplayName("update() 在表空时新建默认行为 config_id=default")
     void updateCreatesRowWhenMissing() {
-        when(repository.findAll()).thenReturn(List.of());
+        when(repository.findTopByOrderByConfigIdAsc()).thenReturn(Optional.empty());
 
         service.update(new LoginGuardSettings(4, 40, 10, 10), "operator");
 
@@ -175,7 +177,7 @@ class LoginGuardConfigServiceTest {
     @Test
     @DisplayName("加载失败不阻断启动：保持 YAML 默认值，后续请求会重试")
     void loadFailureKeepsYamlDefaults() {
-        when(repository.findAll()).thenThrow(new IllegalStateException("db down"));
+        when(repository.findTopByOrderByConfigIdAsc()).thenThrow(new IllegalStateException("db down"));
 
         service.seedIfEmpty();
 

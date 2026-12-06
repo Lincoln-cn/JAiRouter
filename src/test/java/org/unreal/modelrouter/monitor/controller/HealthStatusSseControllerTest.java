@@ -1,5 +1,13 @@
 package org.unreal.modelrouter.monitor.controller;
 
+import java.util.List;
+import java.util.Map;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import org.unreal.modelrouter.persistence.jpa.entity.ServiceConfigEntity;
+import org.unreal.modelrouter.persistence.jpa.entity.ServiceInstanceEntity;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -92,6 +100,33 @@ class HealthStatusSseControllerTest {
                 controller.notifyHealthStatusChange();
                 controller.notifyHealthStatusChange();
             });
+        }
+    }
+
+    @Nested
+    @DisplayName("#1534 快照查询面")
+    class SnapshotQueryTests {
+
+        @Test
+        @DisplayName("#1534: 只按实例的服务配置 ID 批量取类型，不再整表扫 service_config")
+        void snapshotDoesNotScanServiceConfigTable() {
+            ServiceInstanceEntity instance = mock(ServiceInstanceEntity.class);
+            when(instance.getServiceConfigId()).thenReturn(10L);
+            when(instance.getInstanceId()).thenReturn("inst-1");
+            when(instance.getInstanceName()).thenReturn("inst-1");
+            when(instance.getHealthStatus()).thenReturn("HEALTHY");
+            when(serviceInstanceRepository.findAll()).thenReturn(List.of(instance));
+
+            ServiceConfigEntity config = mock(ServiceConfigEntity.class);
+            when(config.getId()).thenReturn(10L);
+            when(config.getServiceType()).thenReturn("chat");
+            when(serviceConfigRepository.findAllById(any())).thenReturn(List.of(config));
+
+            Map<String, Object> data = controller.generateHealthStatusData();
+
+            assertTrue(data.containsKey("instanceHealth"));
+            verify(serviceConfigRepository).findAllById(any());
+            verify(serviceConfigRepository, never()).findAll();
         }
     }
 }

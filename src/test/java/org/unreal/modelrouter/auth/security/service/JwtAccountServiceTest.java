@@ -91,7 +91,7 @@ class JwtAccountServiceTest {
         @DisplayName("JWT-ACC-001: 获取所有账户成功")
         void testGetAllAccounts_Success() throws JacksonException {
             // Given
-            when(jwtAccountRepository.findAll()).thenReturn(List.of(testEntity));
+            when(jwtAccountRepository.findByDeletedFalse()).thenReturn(List.of(testEntity));
 
             // When
             List<JwtAccountDTO> result = jwtAccountService.getAllAccounts();
@@ -100,14 +100,14 @@ class JwtAccountServiceTest {
             assertNotNull(result);
             assertEquals(1, result.size());
             assertEquals("testuser", result.get(0).getUsername());
-            verify(jwtAccountRepository).findAll();
+            verify(jwtAccountRepository).findByDeletedFalse();
         }
 
         @Test
         @DisplayName("JWT-ACC-002: 空账户列表返回空列表")
         void testGetAllAccounts_EmptyList() {
             // Given
-            when(jwtAccountRepository.findAll()).thenReturn(List.of());
+            when(jwtAccountRepository.findByDeletedFalse()).thenReturn(List.of());
 
             // When
             List<JwtAccountDTO> result = jwtAccountService.getAllAccounts();
@@ -422,7 +422,7 @@ class JwtAccountServiceTest {
         @DisplayName("JWT-ACC-019: 正确解析JSON角色")
         void testRoleParsing_ValidJson() {
             // Given
-            when(jwtAccountRepository.findAll()).thenReturn(List.of(testEntity));
+            when(jwtAccountRepository.findByDeletedFalse()).thenReturn(List.of(testEntity));
 
             // When
             List<JwtAccountDTO> result = jwtAccountService.getAllAccounts();
@@ -441,7 +441,7 @@ class JwtAccountServiceTest {
         void testRoleParsing_NullRoles() {
             // Given
             testEntity.setRoles(null);
-            when(jwtAccountRepository.findAll()).thenReturn(List.of(testEntity));
+            when(jwtAccountRepository.findByDeletedFalse()).thenReturn(List.of(testEntity));
 
             // When
             List<JwtAccountDTO> result = jwtAccountService.getAllAccounts();
@@ -472,7 +472,8 @@ class JwtAccountServiceTest {
                     .enabled(false)
                     .deleted(Boolean.TRUE)
                     .build();
-            when(jwtAccountRepository.findAll()).thenReturn(List.of(testEntity, deleted));
+            // issue #1534：过滤条件下推到查询（findByDeletedFalse），返回集合里本就不会含已删除行
+            when(jwtAccountRepository.findByDeletedFalse()).thenReturn(List.of(testEntity));
 
             // When
             List<JwtAccountDTO> result = jwtAccountService.getAllAccounts();
