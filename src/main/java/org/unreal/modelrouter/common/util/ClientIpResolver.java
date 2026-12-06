@@ -149,8 +149,9 @@ public final class ClientIpResolver {
      *   <li>直连对端可信且从转发头拿到了非代理跳 ⇒ 可隔离；</li>
      *   <li>直连对端可信但转发头里没有可采信跳 ⇒ 拿到的是代理地址，不可隔离；</li>
      *   <li>直连对端不可信且请求不带转发头 ⇒ 就是直连客户端，可隔离；</li>
-     *   <li>直连对端不可信但请求带转发头 ⇒ 对端是私网/环回地址时视为「未配置信任的代理」，不可隔离；
-     *       对端是公网地址时视为「直连客户端伪造转发头」，按对端地址隔离。</li>
+     *   <li>直连对端不可信但请求带转发头 ⇒ 无法判断转发头是代理写的还是客户端自己加的（#1573），
+     *       一律按不可隔离处理；否则客户端只要在请求里带一个 {@code X-Forwarded-For} 就能让
+     *       「按 IP 锁定」失效。</li>
      * </ul>
      *
      * @param exchange 请求交换对象，可为 null
@@ -190,7 +191,9 @@ public final class ClientIpResolver {
         } else if (!forwardedHeadersPresent) {
             isolatable = true;
         } else {
-            isolatable = !IpUtils.isPrivateOrLoopback(peer);
+            // 请求带转发头、但对端不在信任列表：转发头可能是代理写的，也可能是客户端伪造的，
+            // 两种情况下取到的都是共享地址，无法区分客户端（#1573）。
+            isolatable = false;
         }
         return new ResolvedClientIp(ip, isolatable, peer, peerTrusted, forwardedHeadersPresent);
     }

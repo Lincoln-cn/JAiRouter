@@ -66,13 +66,14 @@ class ClientIpResolverTrustTest {
     }
 
     @Test
-    @DisplayName("公网对端 + 伪造转发头：按对端地址隔离（伪造头不改变键）")
-    void untrustedPublicPeerWithForgedHeadersStaysIsolatable() {
+    @DisplayName("公网对端 + 转发头且未配置信任：判定为不可隔离（#1573）")
+    void untrustedPublicPeerWithForwardedHeadersIsNotIsolatable() {
         final ClientIpResolver.ResolvedClientIp resolved =
                 ClientIpResolver.resolveWithTrust(request(PUBLIC_PEER, CLIENT).build());
 
-        assertEquals(PUBLIC_PEER, resolved.ip());
-        assertTrue(resolved.isolatable(), "直连公网客户端伪造转发头时，用对端地址仍可区分不同客户端");
+        assertEquals(PUBLIC_PEER, resolved.ip(), "对端不可信时必须忽略转发头");
+        assertFalse(resolved.isolatable(),
+                "转发头无法判断是谁写的 ⇒ 客户端只要带上它就能跳过 IP 维度锁定，因此一律按不可隔离处理");
     }
 
     @Test
