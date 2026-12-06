@@ -193,36 +193,8 @@ public final class RequestLogBuilder {
             return Mono.just(headers);
         }
 
-        Map<String, String> sanitizedHeaders = new HashMap<>();
-
-        for (Map.Entry<String, String> entry : headers.entrySet()) {
-            String key = entry.getKey();
-            String value = entry.getValue();
-
-            if (isSensitiveHeader(key)) {
-                sanitizedHeaders.put(key, "[REDACTED]");
-            } else {
-                sanitizedHeaders.put(key, value);
-            }
-        }
-
-        return Mono.just(sanitizedHeaders);
-    }
-
-    /**
-     * 检查是否为敏感头部
-     */
-    private boolean isSensitiveHeader(final String headerName) {
-        if (headerName == null) {
-            return false;
-        }
-
-        String lowerName = headerName.toLowerCase();
-        return lowerName.contains("authorization")
-               || lowerName.contains("token")
-               || lowerName.contains("key")
-               || lowerName.contains("secret")
-               || lowerName.contains("password");
+        // 头名/取值规则见 HeaderRedactor：Sec-WebSocket-Protocol 里的 bearer.<jwt> 也在此打码（#1509）
+        return Mono.just(HeaderRedactor.redact(headers));
     }
 
     /**
