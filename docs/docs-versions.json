@@ -488,10 +488,10 @@
     },
     "docs/en/deployment/production.md": {
       "FilePath": "docs/en/deployment/production.md",
-      "Version": "1.0.10",
-      "LastModified": "2026-12-06T09:53:36.781803",
-      "ContentHash": "468f9ead27cccdd9",
-      "GitCommit": "31c6e658",
+      "Version": "1.0.11",
+      "LastModified": "2026-12-06T16:38:07.615562",
+      "ContentHash": "afc45d6898f99ddf",
+      "GitCommit": "c0c3b10c",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -611,10 +611,10 @@
     },
     "docs/en/getting-started/installation.md": {
       "FilePath": "docs/en/getting-started/installation.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-12-06T05:21:53.002379",
-      "ContentHash": "cc75c5340cb6f957",
-      "GitCommit": "fd16781b",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-06T16:38:07.819246",
+      "ContentHash": "4073a8d84ebf423d",
+      "GitCommit": "b1d5bfca",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -974,10 +974,10 @@
     },
     "docs/en/security/data-sanitization.md": {
       "FilePath": "docs/en/security/data-sanitization.md",
-      "Version": "1.0.7",
-      "LastModified": "2026-11-05T18:57:58.330345",
-      "ContentHash": "a1db48c8fea5a60f",
-      "GitCommit": "038181b9",
+      "Version": "1.0.8",
+      "LastModified": "2026-12-06T16:38:08.111816",
+      "ContentHash": "cde747d6faf4bb97",
+      "GitCommit": "bc04dee4",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -987,8 +987,7 @@
         "docs/en/security/api-key-management.md",
         "docs/en/security/jwt-authentication.md",
         "docs/en/security/troubleshooting.md"
-      ],
-      "ReviewedAt": "2026-12-07"
+      ]
     },
     "docs/en/security/index.md": {
       "FilePath": "docs/en/security/index.md",
@@ -1671,10 +1670,10 @@
     },
     "docs/zh/deployment/production.md": {
       "FilePath": "docs/zh/deployment/production.md",
-      "Version": "1.0.10",
-      "LastModified": "2026-12-06T09:53:37.576539",
-      "ContentHash": "83ffb130aa754950",
-      "GitCommit": "31c6e658",
+      "Version": "1.0.11",
+      "LastModified": "2026-12-06T16:38:08.667695",
+      "ContentHash": "c9cce8d69804f60c",
+      "GitCommit": "c0c3b10c",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1794,10 +1793,10 @@
     },
     "docs/zh/getting-started/installation.md": {
       "FilePath": "docs/zh/getting-started/installation.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-12-06T05:21:53.833435",
-      "ContentHash": "93a8bfd893b75459",
-      "GitCommit": "fd16781b",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-06T16:38:08.863775",
+      "ContentHash": "497334d2906b156e",
+      "GitCommit": "b1d5bfca",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2163,10 +2162,10 @@
     },
     "docs/zh/security/data-sanitization.md": {
       "FilePath": "docs/zh/security/data-sanitization.md",
-      "Version": "1.0.9",
-      "LastModified": "2026-11-05T18:57:59.103260",
-      "ContentHash": "ea1cff97eea7ce07",
-      "GitCommit": "038181b9",
+      "Version": "1.0.10",
+      "LastModified": "2026-12-06T16:38:09.157529",
+      "ContentHash": "285227cba2e04e1d",
+      "GitCommit": "bc04dee4",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2176,8 +2175,7 @@
         "docs/zh/security/api-key-management.md",
         "docs/zh/security/jwt-authentication.md",
         "docs/zh/security/troubleshooting.md"
-      ],
-      "ReviewedAt": "2026-12-07"
+      ]
     },
     "docs/zh/security/index.md": {
       "FilePath": "docs/zh/security/index.md",
@@ -10089,7 +10087,55 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-06T09:53:37.576549",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/deployment/production.md",
+      "OldVersion": "1.0.10",
+      "NewVersion": "1.0.11",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-06T16:38:07.615575",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/getting-started/installation.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-06T16:38:07.819258",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/security/data-sanitization.md",
+      "OldVersion": "1.0.7",
+      "NewVersion": "1.0.8",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-06T16:38:08.111827",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/deployment/production.md",
+      "OldVersion": "1.0.10",
+      "NewVersion": "1.0.11",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-06T16:38:08.667708",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/getting-started/installation.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-06T16:38:08.863791",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/security/data-sanitization.md",
+      "OldVersion": "1.0.9",
+      "NewVersion": "1.0.10",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-06T16:38:09.157541",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-06T09:53:38.269509"
+  "last_updated": "2026-12-06T16:38:09.372376"
 }
