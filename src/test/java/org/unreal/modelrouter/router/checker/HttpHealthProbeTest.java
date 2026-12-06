@@ -10,7 +10,9 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -80,7 +82,47 @@ class HttpHealthProbeTest {
         assertTrue(result.detail().contains("受保护地址"), result.detail());
     }
 
+        @Test
+    @DisplayName("HTTP-1595: http 探活按已解析地址直连，并保留原始 Host 头")
+    void resolveTargetConnectsToResolvedAddress() throws Exception {
+        final java.net.URI target = HttpHealthProbe.join("http://localhost:8080", "/v1/models?x=1");
+        final HttpHealthProbe.FinalTarget resolved = HttpHealthProbe.resolveTarget(target);
+
+        assertFalse(resolved.requestUri().getHost().equalsIgnoreCase("localhost"),
+                "http 场景应把 host 换成已校验的 IP 字面量，避免连接阶段重新解析");
+        assertTrue(resolved.requestUri().getHost().contains(".")
+                        || resolved.requestUri().getHost().contains(":"),
+                "连接目标应是 IP 字面量: " + resolved.requestUri().getHost());
+        assertEquals("/v1/models", resolved.requestUri().getPath());
+        assertEquals("x=1", resolved.requestUri().getQuery());
+        assertEquals(8080, resolved.requestUri().getPort());
+        assertEquals("localhost:8080", resolved.hostHeader(), "原始 authority 必须保留到 Host 头");
+        assertNull(resolved.blocked());
+    }
+
     @Test
+    @DisplayName("HTTP-1595: https 探活保持原 URI（证书校验绑定主机名）")
+    void resolveTargetKeepsHttpsUri() {
+        final java.net.URI target = HttpHealthProbe.join("https://example.com", "/health");
+        final HttpHealthProbe.FinalTarget resolved = HttpHealthProbe.resolveTarget(target);
+
+        assertEquals(target, resolved.requestUri());
+        assertNull(resolved.hostHeader());
+        assertNull(resolved.blocked());
+    }
+
+    @Test
+    @DisplayName("HTTP-1595: 直连判定只对 http 生效")
+    void shouldConnectDirectlyOnlyForHttp() {
+        assertTrue(HttpHealthProbe.shouldConnectDirectly(
+                java.net.URI.create("http://example.com/"), 1));
+        assertFalse(HttpHealthProbe.shouldConnectDirectly(
+                java.net.URI.create("https://example.com/"), 1));
+        assertFalse(HttpHealthProbe.shouldConnectDirectly(
+                java.net.URI.create("http://example.com/"), 0));
+    }
+
+@Test
     @DisplayName("HTTP-004: join 处理斜杠拼接")
     void joinNormalizesSlashes() {
         assertTrue(HttpHealthProbe.join("http://host:8080", "/v1/x").toString().endsWith("/v1/x"));
