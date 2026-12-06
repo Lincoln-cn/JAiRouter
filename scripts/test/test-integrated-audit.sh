@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# exit on first failure（#1528）
+set -e
+
 # 测试集成审计功能脚本
 # 验证JWT令牌和API Key操作的审计记录
 

@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# exit on first failure（#1528）
+set -e
+
 # 测试实例管理请求头配置功能的API脚本
 
 BASE_URL="http://localhost:8080/api"

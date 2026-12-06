@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# exit on first failure（#1528）
+set -e
+
 # 测试审计日志功能脚本
 # 用于验证审计日志管理页面的数据显示
 

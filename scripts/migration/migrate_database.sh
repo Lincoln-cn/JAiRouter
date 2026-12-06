@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# exit on first failure（#1528）
+set -e
+
 echo "=== 数据库迁移：添加限流器和熔断器字段 ==="
 echo ""
 
