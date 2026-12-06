@@ -1,4 +1,7 @@
 #!/bin/bash
+
+# exit on first failure（#1528）
+set -e
 #
 # ⚠ 历史一次性脚本（仅存档，不保证仍适用）：写于 JWT 安全修复验证那次，断言的是当时的错误体形状。
 # 口令已从写死的 admin123 改为 $DEV_ADMIN_PASSWORD（dev 默认是 INITIAL_ADMIN_PASSWORD 或

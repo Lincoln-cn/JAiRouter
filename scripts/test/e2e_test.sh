@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# exit on first failure（#1528）
+set -e
+
 echo "=== 端到端测试：限流器和熔断器配置接口 ==="
 echo ""
 

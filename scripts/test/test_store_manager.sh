@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# exit on first failure（#1528）
+set -e
+
 # 测试 StoreManager 是否正常工作
 
 BASE_URL="http://172.16.30.6:8080"
