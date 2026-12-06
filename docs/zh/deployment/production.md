@@ -521,6 +521,13 @@ logging:
 
 ## 监控和告警
 
+### 抓取面、就绪探针与登录频控的部署口径
+
+- **Prometheus 抓取面**：`/actuator/prometheus` 列在 `AnonymousEndpointPaths` 里，未认证即可拉取（#1525）。指标标签不含 baseUrl、租户与 API Key，属信息暴露而非凭据泄漏；生产环境请用网络 ACL 或反向代理的抓取令牌限制来源。
+- **就绪探针**：`jairouter.health.readiness.include-dependencies` 默认 `false`，DB / Redis 故障时副本仍然 Ready，流量会继续打到坏实例（#1527）。`deploy/k8s/overlays/prod` 已显式打开该开关；打开后依赖故障期间滚动发布会卡住，属「宁可摘流也不带病接流量」的取舍。
+- **登录频控**：`LoginBruteForceGuard` 的计数在单实例内存里（账号 5 次 / IP 30 次，15 分钟窗口），多副本部署时真实阈值被放大 N 倍（#1526）。前置代理场景还必须配置 `jairouter.security.client-ip.trusted-proxies`，否则所有请求同源，攻击者失败 30 次即可让全站登录进入锁定。
+
+
 ### 1. Prometheus 配置
 
 创建 `monitoring/prometheus.yml`：
@@ -1431,6 +1438,37 @@ java -jar model-router.jar --jairouter.migration.repair-on-start=true
 > `repair` 只重算 `flyway_schema_history` 里的校验和，不重跑迁移、不改业务数据。但不要把它固化进启动脚本——它会掩盖「迁移文件被误改」这类问题，修完一次就应移除。
 >
 > **不要**直接删 `flyway_schema_history` 里的记录来"重置"——那会让所有迁移重跑，在已有数据的库上会因建表冲突失败。
+
+升级到 3.9.x 时还有一类历史库会卡在迁移阶段：**表结构是用 `ddl-auto=update` 反复建出来的**（列已存在，但 `flyway_schema_history` 里没有 `V6` 的记录）。`V6__jwt_account_soft_delete.sql` 是唯一不带 `IF NOT EXISTS` 的加列脚本，在这种库上会失败：
+
+```text
+Migration V6__jwt_account_soft_delete.sql failed
+  Column "DELETED" already exists
+```
+
+处置（确认 `jwt_accounts.deleted` 列已存在后）：
+
+```bash
+# 1. 取 V6 的校验和（pending 的迁移在 info 里也显示 checksum）
+flyway -url=jdbc:postgresql://<host>:5432/jairouter -user=<user> -password=<pass> info
+
+# 2. 清掉失败记录（如果上次启动已留下 success=false 的行）
+flyway -url=jdbc:postgresql://<host>:5432/jairouter -user=<user> -password=<pass> repair
+```
+
+```sql
+-- 3. 把 V6 记为已应用（checksum 用上一步 info 里 V6 行给出的值）
+INSERT INTO flyway_schema_history
+  (installed_rank, version, description, type, script, checksum, installed_by, installed_on, execution_time, success)
+VALUES
+  ((SELECT COALESCE(MAX(installed_rank), 0) + 1 FROM flyway_schema_history),
+   '6', 'jwt account soft delete', 'SQL', 'V6__jwt_account_soft_delete.sql',
+   <checksum>, 'manual', CURRENT_TIMESTAMP, 0, TRUE);
+```
+
+重新启动后从 V7 继续。3.9.3 起的迁移脚本一律带 `IF NOT EXISTS`，并有 `MigrationIdempotencyGuardTest` 守住新增脚本。
+
+> 不要用 `baseline-version=6` 跳过它——那只对空库生效，而且会把 V6 之后必要的结构变更一并跳过。
 
 ### Redis 设置 {#redis-setup}
 
