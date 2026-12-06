@@ -2,13 +2,26 @@ package org.unreal.modelrouter.router.circuitbreaker;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.data.redis.core.ReactiveHashOperations;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.unreal.modelrouter.router.model.ModelRouterProperties;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.NonBlocking;
 
+import java.lang.reflect.Field;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
 /**
  * 熔断管理器采纳其他副本打开信号的行为（#1462）.
@@ -84,5 +97,80 @@ class CircuitBreakerManagerSharedStateTest {
         manager.applySharedRemoteSnapshot(Map.of(), now + 1L);
 
         assertTrue(manager.canExecute("inst-1", null));
+    }
+
+    @Test
+    @DisplayName("#1577：就地重置后共享打开信号一并清除，状态立即恢复 CLOSED")
+    void resetInPlaceClearsSharedSignal() {
+        final CircuitBreakerManager manager = managerWithSharedState(true);
+        final long now = System.currentTimeMillis();
+        // 先让本地熔断器存在（canExecute 会按需创建），再注入远端打开信号
+        assertTrue(manager.canExecute("inst-1", null));
+        manager.applySharedRemoteSnapshot(Map.of("inst-1", now + 60_000), now);
+        assertFalse(manager.canExecute("inst-1", null), "共享视图打开时本副本应否决");
+
+        manager.resetCircuitBreakerInPlace("inst-1");
+
+        assertTrue(manager.canExecute("inst-1", null),
+                "管理端重置后必须立即恢复，不能等共享信号自然过期（#1577）");
+        assertEquals(CircuitBreaker.State.CLOSED, manager.getState("inst-1", null));
+    }
+
+    @Test
+    @DisplayName("#1578：在 Reactor 线程重置时，共享条目删除真正执行而不是被 block 拒绝")
+    void sharedDeleteRunsOnReactorThread() throws Exception {
+        final CircuitBreakerManager manager = managerWithSharedState(true);
+        @SuppressWarnings("unchecked")
+        final ReactiveStringRedisTemplate redis = Mockito.mock(ReactiveStringRedisTemplate.class);
+        @SuppressWarnings("unchecked")
+        final ReactiveHashOperations<String, Object, Object> hash = Mockito.mock(ReactiveHashOperations.class);
+        final AtomicBoolean removed = new AtomicBoolean(false);
+        Mockito.when(redis.opsForHash()).thenReturn(hash);
+        // 模拟一次慢删除：若实现仍在调用线程上 block()，调用方会被拖住（NIO event loop 被占用）。
+        Mockito.when(hash.remove(anyString(), any(Object[].class)))
+                .thenAnswer(invocation -> Mono.delay(java.time.Duration.ofMillis(600))
+                        .then(Mono.fromRunnable(() -> removed.set(true))));
+        @SuppressWarnings("unchecked")
+        final ObjectProvider<ReactiveStringRedisTemplate> provider = Mockito.mock(ObjectProvider.class);
+        Mockito.when(provider.getIfAvailable()).thenReturn(redis);
+        final Field field = CircuitBreakerManager.class.getDeclaredField("redisProvider");
+        field.setAccessible(true);
+        field.set(manager, provider);
+
+        assertTrue(manager.canExecute("inst-1", null));
+
+        final AtomicReference<Throwable> error = new AtomicReference<>();
+        // 用实现了 reactor.core.scheduler.NonBlocking 的线程复现 Netty event loop 现场。
+        // 注意：当前 Reactor 版本下 block() 在 NonBlocking 线程并不会抛异常（实测 Mono.empty().block()
+        // 正常返回），真正的危害是它把事件循环线程阻塞到 Redis 往返完成（最长 SHARED_SYNC_TIMEOUT）。
+        // 因此断言的是「调用不被阻塞」而不是「不抛异常」。
+        final AtomicLong elapsedMillis = new AtomicLong();
+        final Thread nonBlockingThread = new NonBlockingThread(() -> {
+            final long startNanos = System.nanoTime();
+            try {
+                manager.resetCircuitBreaker("inst-1", null);
+            } catch (Throwable t) {
+                error.set(t);
+            } finally {
+                elapsedMillis.set((System.nanoTime() - startNanos) / 1_000_000L);
+            }
+        });
+        nonBlockingThread.start();
+        nonBlockingThread.join(5_000L);
+
+        assertNull(error.get(), "重置路径不应向调用方抛异常（#1578）");
+        assertTrue(elapsedMillis.get() < 400L,
+                "重置不得在调用线程上等待 Redis 往返（实测耗时 " + elapsedMillis.get() + "ms，#1578）");
+        for (int i = 0; i < 100 && !removed.get(); i++) {
+            Thread.sleep(20L);
+        }
+        assertTrue(removed.get(), "Redis 条目的删除必须真正被订阅执行（#1578）");
+    }
+
+    /** 带 reactor NonBlocking 标记的线程，用于复现 Netty event loop 上调用 block() 的现场。 */
+    private static final class NonBlockingThread extends Thread implements NonBlocking {
+        NonBlockingThread(final Runnable target) {
+            super(target, "test-nonblocking");
+        }
     }
 }

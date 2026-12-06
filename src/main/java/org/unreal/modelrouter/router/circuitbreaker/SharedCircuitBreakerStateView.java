@@ -56,6 +56,13 @@ final class SharedCircuitBreakerStateView {
         return result;
     }
 
+    /** 管理端重置某个熔断器时清掉远端视图里的对应条目（#1577：重置后应立即恢复，而不是等对账）。 */
+    void clearRemote(final String breakerKey) {
+        if (breakerKey != null) {
+            remoteOpenUntil.remove(breakerKey);
+        }
+    }
+
     /** 用一次远端快照替换远端视图；值缺失或已过期的条目直接丢弃。 */
     void updateRemote(final Map<String, Long> remoteSnapshot, final long now) {
         remoteOpenUntil.clear();

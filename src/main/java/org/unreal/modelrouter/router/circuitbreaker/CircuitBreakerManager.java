@@ -2,6 +2,7 @@ package org.unreal.modelrouter.router.circuitbreaker;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import reactor.core.scheduler.Schedulers;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -617,6 +618,9 @@ public class CircuitBreakerManager {
         if (breaker instanceof LockFreeCircuitBreaker lockFreeCircuitBreaker) {
             lockFreeCircuitBreaker.reset();
         }
+        // #1577：就地重置同样要清共享打开状态。此前只重置本地状态机，共享视图与 Redis 条目残留，
+        // 之后 canExecute/getState 仍投影为 OPEN（最长一个 timeout），管理端「重置」看起来无效。
+        clearSharedOpenState(instanceId);
         logger.info("Reset circuit breaker in place: id={}, previousState={}, currentState={}",
                 instanceId, previous, breaker.getState());
         return previous;
@@ -746,6 +750,9 @@ public class CircuitBreakerManager {
     /** 本副本的该熔断器被重置：立刻停止发布并从共享 hash 删除，避免其他副本继续按旧信号否决。 */
     private void clearSharedOpenState(final String breakerKey) {
         sharedStateView.clearLocal(breakerKey);
+        // #1577：重置是「运维明确要求立刻恢复」，远端视图里的旧条目也要就地清掉，
+        // 否则 canExecute/getState 仍投影为 OPEN，直到下一轮对账或过期。
+        sharedStateView.clearRemote(breakerKey);
         publishedOpenUntil.remove(breakerKey);
         if (!sharedStateEnabled) {
             return;
@@ -754,11 +761,12 @@ public class CircuitBreakerManager {
         if (redis == null) {
             return;
         }
-        try {
-            redis.opsForHash().remove(SHARED_OPEN_KEY, breakerKey).block(SHARED_SYNC_TIMEOUT);
-        } catch (RuntimeException e) {
-            warnSharedDegraded("删除共享熔断条目：" + e.getClass().getSimpleName());
-        }
+        // #1578：该路径由同步控制器（实例更新/删除、管理端重置）在 Reactor NIO 线程上调用，
+        // 原先的 .block() 会抛 IllegalStateException 被吞成降级告警、Redis 条目不被删除。
+        // 改为在 boundedElastic 上异步删除，失败只做限频告警（降级不阻断主流程）。
+        redis.opsForHash().remove(SHARED_OPEN_KEY, breakerKey)
+                .subscribeOn(Schedulers.boundedElastic())
+                .subscribe(null, e -> warnSharedDegraded("删除共享熔断条目：" + e.getClass().getSimpleName()));
     }
 
     private ReactiveStringRedisTemplate redisTemplate() {
