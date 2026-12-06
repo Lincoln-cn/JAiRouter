@@ -81,6 +81,24 @@ public class JwtConfig {
     private String issuer = "jairouter";
 
     /**
+     * 期望的受众（aud，issue #1521）。
+     *
+     * <p>签发端写入该值；校验端据此识别「给别的系统签的令牌」。单受众网关下，
+     * 一枚密钥被多个系统共用时，只有 aud 才能区分凭据归属。</p>
+     */
+    @NotBlank
+    @Size(min = 1, max = 100)
+    private String audience = "model-router";
+
+    /**
+     * 是否要求令牌必须携带 aud（issue #1521）。
+     *
+     * <p>默认 {@code false}：升级前签发的令牌没有 aud，强制要求会让存量用户全部掉线。
+     * 置 {@code true} 后，缺 aud 的令牌也一律拒绝 —— 适合「升级完成后统一收紧」的部署。</p>
+     */
+    private boolean requireAudience = false;
+
+    /**
      * 是否启用令牌黑名单
      */
     private boolean blacklistEnabled = true;

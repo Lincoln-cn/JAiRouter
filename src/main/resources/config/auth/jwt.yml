@@ -40,6 +40,8 @@ jairouter:
       
       # JWT 发行者
       issuer: "jairouter"
+      # issue #1521：签发端写入受众，校验端拒绝 aud 不匹配的令牌
+      audience: "model-router"
       
       # 黑名单功能
       blacklist-enabled: true
