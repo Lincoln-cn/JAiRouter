@@ -1486,6 +1486,37 @@ java -jar model-router.jar --jairouter.migration.repair-on-start=true
 >
 > **Do not** delete rows from `flyway_schema_history` to "reset" — every migration would re-run and fail on create-table conflicts against existing data.
 
+Upgrading to 3.9.x can also stall on a different kind of legacy database: **one whose schema was built by repeated `ddl-auto=update` runs** (the column exists, but `flyway_schema_history` has no `V6` row). `V6__jwt_account_soft_delete.sql` is the only add-column script without `IF NOT EXISTS`, so it fails there:
+
+```text
+Migration V6__jwt_account_soft_delete.sql failed
+  Column "DELETED" already exists
+```
+
+After confirming `jwt_accounts.deleted` exists:
+
+```bash
+# 1. Read the V6 checksum (flyway info also lists checksums of pending migrations)
+flyway -url=jdbc:postgresql://<host>:5432/jairouter -user=<user> -password=<pass> info
+
+# 2. Clear the failed row if a previous start left one with success=false
+flyway -url=jdbc:postgresql://<host>:5432/jairouter -user=<user> -password=<pass> repair
+```
+
+```sql
+-- 3. Record V6 as applied (checksum from the V6 row reported by info)
+INSERT INTO flyway_schema_history
+  (installed_rank, version, description, type, script, checksum, installed_by, installed_on, execution_time, success)
+VALUES
+  ((SELECT COALESCE(MAX(installed_rank), 0) + 1 FROM flyway_schema_history),
+   '6', 'jwt account soft delete', 'SQL', 'V6__jwt_account_soft_delete.sql',
+   <checksum>, 'manual', CURRENT_TIMESTAMP, 0, TRUE);
+```
+
+The next start continues from V7. Every migration script from 3.9.3 on uses `IF NOT EXISTS`, and `MigrationIdempotencyGuardTest` guards new scripts.
+
+> Do not use `baseline-version=6` to skip it — that only applies to empty databases and would also skip necessary structural changes after V6.
+
 ### Redis Setup {#redis-setup}
 
 Using Redis as cache and session storage in production:
