@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+
+# exit on first failure（#1528）
+set -e
 # =============================================================================
 #  branch-cleanup.sh —— 清理已合并分支 + 梳理「合并得不干净」的分支
 #  （与 scripts/test/branch-cleanup.ps1 同一套判据；本仓惯例 .ps1/.sh 双份）

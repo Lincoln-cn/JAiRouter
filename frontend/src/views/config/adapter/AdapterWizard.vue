@@ -174,6 +174,7 @@
 </template>
 
 <script setup lang="ts">
+import { notifyFailure } from '@/utils/notifyFailure'
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
@@ -383,7 +384,7 @@ onMounted(async () => {
       templates.value = res.data.data || []
     }
   } catch (e) {
-    console.error('获取模板失败:', e)
+    notifyFailure('获取模板失败:', e)
   }
   try {
     const res = await getParentAdapterList()
@@ -391,7 +392,7 @@ onMounted(async () => {
       parentAdapters.value = res.data.data || []
     }
   } catch (e) {
-    console.error('获取父 adapter 失败:', e)
+    notifyFailure('获取父 adapter 失败:', e)
   }
 })
 </script>

@@ -51,12 +51,14 @@ playgroundRequest.interceptors.response.use(
     response.duration = duration
     response.timestamp = new Date().toISOString()
     
-    console.log('Playground响应:', {
-      status: response.status,
-      statusText: response.statusText,
-      duration: `${duration}ms`,
-      url: response.config.url
-    })
+    if (import.meta.env.DEV) {
+      console.log('Playground响应:', {
+        status: response.status,
+        statusText: response.statusText,
+        duration: `${duration}ms`,
+        url: response.config.url
+      })
+    }
     
     return response
   },
@@ -188,6 +190,44 @@ export interface PlaygroundRequestConfig {
 }
 
 /**
+ * 前端配置键到请求体字段的映射（#1505）。
+ *
+ * 测试场的配置对象是 camelCase（`maxTokens`、`topN`、`responseFormat`…），而后端
+ * DTO 用 `@JsonProperty` 声明的是 snake_case（`max_tokens`、`top_n`、`response_format`…），
+ * 两端又都关闭了「未知字段报错」，所以 camelCase 键会被 Jackson 静默丢弃——界面上改了
+ * 参数、实际下发的是默认值。这里统一做一次键名映射，未登记的键原样透传（用户自定义
+ * 字段、以及本来就正确的键不受影响）。
+ */
+const REQUEST_BODY_FIELDS: Record<string, string> = {
+  maxTokens: 'max_tokens',
+  topP: 'top_p',
+  topK: 'top_k',
+  frequencyPenalty: 'frequency_penalty',
+  presencePenalty: 'presence_penalty',
+  encodingFormat: 'encoding_format',
+  topN: 'top_n',
+  returnDocuments: 'return_documents',
+  responseFormat: 'response_format',
+  inputFidelity: 'input_fidelity',
+  outputCompression: 'output_compression',
+  outputFormat: 'output_format',
+  partialImages: 'partial_images'
+}
+
+/**
+ * 把测试场配置对象转成请求体：登记过的键改名，其余原样保留；`undefined` 不进请求体。
+ */
+export const toApiBody = (config: Record<string, unknown>): Record<string, unknown> => {
+  const body: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(config)) {
+    if (value === undefined) continue
+    const mappedKey = REQUEST_BODY_FIELDS[key]
+    body[mappedKey ?? key] = value
+  }
+  return body
+}
+
+/**
  * 根据服务类型和配置发送请求
  * @param serviceType 服务类型
  * @param config 请求配置（调用方的具体配置类型，见 PlaygroundRequestConfig）
@@ -225,8 +265,9 @@ export const sendServiceRequest = async <T extends PlaygroundRequestConfig>(
     Object.assign(headers, config.customHeaders)
   }
   
-  // 构建请求体，排除非API字段
-  const { authorization, customHeaders, ...apiBody } = config
+  // 构建请求体，排除非API字段，并把 camelCase 配置键映射成后端 DTO 的 snake_case（#1505）
+  const { authorization, customHeaders, ...restConfig } = config
+  const apiBody = toApiBody(restConfig as Record<string, unknown>)
   
   // 构建请求配置
   const request: PlaygroundRequest = {

@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# exit on first failure（#1528）
+set -e
+
 # Tracing 功能测试脚本
 
 BASE_URL="http://localhost:8081"

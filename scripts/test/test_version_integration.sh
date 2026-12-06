@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# exit on first failure（#1528）
+set -e
+
 # 配置版本管理集成测试
 # 使用 Spring Boot Test 方式验证业务逻辑
 

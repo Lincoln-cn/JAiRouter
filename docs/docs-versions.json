@@ -478,20 +478,20 @@
     },
     "docs/en/deployment/multi-replica.md": {
       "FilePath": "docs/en/deployment/multi-replica.md",
-      "Version": "1.0.11",
-      "LastModified": "2026-11-29T07:48:37.236062",
-      "ContentHash": "21365b54eab28609",
-      "GitCommit": "a73a4779",
+      "Version": "1.0.12",
+      "LastModified": "2026-12-06T04:19:30.409811",
+      "ContentHash": "8a648cd60746a016",
+      "GitCommit": "cfcf9111",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
     },
     "docs/en/deployment/production.md": {
       "FilePath": "docs/en/deployment/production.md",
-      "Version": "1.0.6",
-      "LastModified": "2026-11-14T07:16:21.709436",
-      "ContentHash": "1afc57d749e4c53e",
-      "GitCommit": "1f18a094",
+      "Version": "1.0.7",
+      "LastModified": "2026-12-06T04:19:30.412283",
+      "ContentHash": "b10c68c199baf0ca",
+      "GitCommit": "7bb37e49",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1658,10 +1658,10 @@
     },
     "docs/zh/deployment/multi-replica.md": {
       "FilePath": "docs/zh/deployment/multi-replica.md",
-      "Version": "1.0.11",
-      "LastModified": "2026-11-29T07:48:38.047129",
-      "ContentHash": "5cda97abc51673d6",
-      "GitCommit": "a73a4779",
+      "Version": "1.0.12",
+      "LastModified": "2026-12-06T04:19:31.361693",
+      "ContentHash": "5a749a73903c5415",
+      "GitCommit": "cfcf9111",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1670,10 +1670,10 @@
     },
     "docs/zh/deployment/production.md": {
       "FilePath": "docs/zh/deployment/production.md",
-      "Version": "1.0.6",
-      "LastModified": "2026-11-14T07:16:22.540924",
-      "ContentHash": "a84aec59bece3204",
-      "GitCommit": "1f18a094",
+      "Version": "1.0.7",
+      "LastModified": "2026-12-06T04:19:31.364318",
+      "ContentHash": "07b1a69782d1a95b",
+      "GitCommit": "7bb37e49",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -9967,7 +9967,39 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-05T09:35:28.802609",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/deployment/multi-replica.md",
+      "OldVersion": "1.0.11",
+      "NewVersion": "1.0.12",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-06T04:19:30.409821",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/deployment/production.md",
+      "OldVersion": "1.0.6",
+      "NewVersion": "1.0.7",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-06T04:19:30.412288",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/deployment/multi-replica.md",
+      "OldVersion": "1.0.11",
+      "NewVersion": "1.0.12",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-06T04:19:31.361702",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/deployment/production.md",
+      "OldVersion": "1.0.6",
+      "NewVersion": "1.0.7",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-06T04:19:31.364322",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-05T10:11:56.178009"
+  "last_updated": "2026-12-06T04:19:32.012474"
 }

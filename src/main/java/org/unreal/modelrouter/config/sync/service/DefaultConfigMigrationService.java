@@ -102,6 +102,18 @@ public class DefaultConfigMigrationService implements ConfigMigrationService {
                 } else {
                     entity = new ServiceConfigEntity();
                     entity.setServiceType(serviceType);
+                    // config_key / version / is_latest 都是非空语义字段：漏写会让唯一读取口径
+                    // （findFirstByServiceTypeAndIsLatestTrue）永远查不到这一行，导入等于没发生（#1506）。
+                    entity.setConfigKey(serviceType);
+                    entity.setVersion(1);
+                    entity.setIsLatest(Boolean.TRUE);
+                }
+
+                if (entity.getVersion() == null) {
+                    entity.setVersion(1);
+                }
+                if (entity.getIsLatest() == null) {
+                    entity.setIsLatest(Boolean.TRUE);
                 }
 
                 if (configData instanceof Map) {

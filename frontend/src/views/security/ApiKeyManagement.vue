@@ -113,6 +113,7 @@
 </template>
 
 <script setup lang="ts">
+import { notifyFailure } from '@/utils/notifyFailure'
 import { onMounted, ref, reactive, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -309,7 +310,7 @@ const fetchQuotaOverview = async () => {
     listData.items = apiKeys.value
   } catch (error) {
     // 配额数据获取失败不影响列表显示
-    console.error('获取配额概览失败:', error)
+    notifyFailure('获取配额概览失败:', error)
   }
 }
 

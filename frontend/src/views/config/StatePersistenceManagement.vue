@@ -248,6 +248,7 @@
 </template>
 
 <script setup lang="ts">
+import { notifyFailure } from '@/utils/notifyFailure'
 import { ref, onMounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
@@ -389,7 +390,7 @@ const loadTiers = async () => {
       tierHealth.value = data
     }
   } catch (error: unknown) {
-    console.error('Failed to load tiers:', error)
+    notifyFailure('Failed to load tiers:', error)
   }
 }
 

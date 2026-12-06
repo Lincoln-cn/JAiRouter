@@ -110,6 +110,7 @@
 </template>
 
 <script setup lang="ts">
+import { notifyFailure } from '@/utils/notifyFailure'
 import { computed, ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
@@ -251,7 +252,7 @@ const loadHistoryStats = async () => {
       historyStats.value = response.data.data
     }
   } catch (error) {
-    console.error('Failed to load history stats:', error)
+    notifyFailure('Failed to load history stats:', error)
   }
 }
 

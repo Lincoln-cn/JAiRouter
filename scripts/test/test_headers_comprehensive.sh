@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# exit on first failure（#1528）
+set -e
+
 # 综合测试脚本 - 测试headers配置的各种场景
 
 BASE_URL="http://localhost:8080/api"

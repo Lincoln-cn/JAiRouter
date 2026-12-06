@@ -1127,6 +1127,24 @@ groups:
           description: "JAiRouter 实例 {{ $labels.instance }} 认证失败速率超过 20 次/分钟"
 ```
 
+## 数据库迁移与锁窗口
+
+应用启动时 Flyway 会自动执行 `src/main/resources/db/migration/{h2,postgres}` 下的迁移，生产环境无法跳过这一步。
+
+PostgreSQL 的 `ALTER TABLE ... ADD CONSTRAINT` 与 `ALTER COLUMN ... SET NOT NULL` 会取 ACCESS EXCLUSIVE 锁并对全表做校验：表越大，升级期间写入阻塞越久。现有历史迁移里已经包含这类语句（例如 `V7`、`V8`、`V15`–`V25` 的约束与非空调整），升级大表之前请：
+
+1. **在业务低峰执行，并先做备份**（见下一节「备份和恢复」）；
+2. 为迁移连接设置 `lock_timeout`，让拿不到锁的语句快速失败，而不是排队等待、把后续写入一起卡住：
+
+   ```sql
+   SET lock_timeout = '5s';
+   ```
+
+   部署侧也可以用 `PGOPTIONS='-c lock_timeout=5s'` 启动应用；
+3. 若升级窗口过长，可以先加约束但不校验历史数据：`ALTER TABLE ... ADD CONSTRAINT ... NOT VALID;`（只约束新写入），随后在低峰执行 `ALTER TABLE ... VALIDATE CONSTRAINT ...;` 完成校验——两步都不阻塞在线写入。
+
+新增迁移请使用上面的两段式写法，`MigrationLockGuardTest` 会对版本号大于 26 的迁移做静态校验。
+
 ## 备份和恢复
 
 ### 1. 配置备份

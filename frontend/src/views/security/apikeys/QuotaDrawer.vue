@@ -115,6 +115,7 @@
  * - 抽屉内第一个 `.el-select` 是预设选择器、≥3 个 `.el-input-number`
  * - 按钮文案「保存配额 / 重置计数」
  */
+import { notifyFailure } from '@/utils/notifyFailure'
 import { reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -181,7 +182,7 @@ const openQuotaDrawer = async (row: ApiKeyVO) => {
       quotaAlertThreshold: detail.quotaAlertThreshold ?? 0.8
     }
   } catch (error) {
-    console.error('获取配额详情失败:', error)
+    notifyFailure('获取配额详情失败:', error)
   } finally {
     quotaDrawerLoading.value = false
   }

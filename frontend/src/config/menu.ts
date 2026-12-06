@@ -296,7 +296,9 @@ export const menuGroups: MenuGroup[] = [
         title: 'menu.apiKeys',
         object: 'apikey',
         permission: ['security:apikeys:read', 'security:apikeys:manage'],
-        audience: ['admin', 'maintainer'],
+        // #1512：后端 ApiKeyManagementController 全部端点要求 hasRole('ADMIN')，
+        // 菜单不再对 maintainer 可见（否则点进去必然 403）
+        audience: ['admin'],
         tabs: [
           { key: 'security-api-keys', labelKey: 'menu.apiKeys', to: '/security/api-keys' },
         ],

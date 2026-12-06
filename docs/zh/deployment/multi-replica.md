@@ -42,6 +42,14 @@
 | `jairouter.ratelimit.distributed.enabled` | `false` | `true` | 终端用户限流计数每副本一份，放行量约为配置值 × 副本数 |
 | `jairouter.semantic-cache.redis.enabled` | `false` | `true` | 语义缓存条目各副本独立，命中率约摊薄为单副本的 1/N |
 
+> **生产 profile 里这两个 JWT 开关的位置（#1502 / #1503）**：`application-prod.yml` 中
+> `jairouter.security.jwt.persistence.enabled` 与 `...persistence.redis.enabled` 是占位符
+> `${JWT_PERSISTENCE_ENABLED:false}` / `${JWT_PERSISTENCE_REDIS_ENABLED:false}`。Kubernetes 清单
+> 用同名环境变量打开它们（`deploy/k8s/base/configmap.yaml` 的 `jairouter-config`）。不要只把它们写进
+> 挂载的 `application.yml`：那是 `spring.config.import` 导入的外部文件，优先级低于 profile 档，
+> 会被 `application-prod.yml` 覆盖 —— 看起来配了、实际不生效。另外 `persistence.enabled` 是总开关，
+> 关着的时候 `redis.enabled=true` 也不会装配持久化服务。
+
 开启配额分布式计数时还需 `jairouter.quota.enabled=true`（配额功能本身的总开关）；终端用户限流另由 `jairouter.ratelimit.end-user.enabled` 控制（默认关），上表那条只决定它的计数是否跨副本共享。API Key 每分钟限流由 `jairouter.ratelimit.api-key.enabled` 控制（**默认开**，v3.8.6 起接替已删除的认证链本机限流器），它的计数是否跨副本共享同样取决于上表的 `jairouter.ratelimit.distributed.enabled`。
 
 Redis 连接信息统一由 `REDIS_HOST`、`REDIS_PORT`、`REDIS_PASSWORD`（以及 `REDIS_DATABASE`）环境变量，

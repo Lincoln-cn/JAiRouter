@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -141,4 +142,53 @@ class DefaultConfigMigrationServiceTest {
         assertTrue(result.success());
         verify(serviceConfigRepository).save(any(ServiceConfigEntity.class));
     }
+    @Test
+    @DisplayName("#1506 导入新服务配置时补齐 config_key / version / is_latest")
+    void testImportNewServiceConfigFillsNonNullFields() {
+        when(serviceConfigRepository.findFirstByServiceTypeAndIsLatestTrue("chat"))
+            .thenReturn(Optional.empty());
+        when(serviceConfigRepository.save(any(ServiceConfigEntity.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Map<String, Object> backupData = new HashMap<>();
+        backupData.put("chat", Map.of("adapter", "ollama"));
+
+        var result = migrationService.importConfig(backupData, "prod").block();
+
+        assertNotNull(result);
+        assertTrue(result.success(), "单个服务导入应成功");
+        ArgumentCaptor<ServiceConfigEntity> captor = ArgumentCaptor.forClass(ServiceConfigEntity.class);
+        verify(serviceConfigRepository).save(captor.capture());
+        ServiceConfigEntity saved = captor.getValue();
+        assertEquals("chat", saved.getConfigKey(), "config_key 非空才能落库");
+        assertEquals(1, saved.getVersion(), "版本号不能留 NULL");
+        assertEquals(Boolean.TRUE, saved.getIsLatest(), "新建行必须是最新版本，否则读取方查不到");
+    }
+
+    @Test
+    @DisplayName("#1506 导入命中历史空字段行时补齐 version / is_latest")
+    void testImportBackfillsLegacyNullFields() {
+        ServiceConfigEntity legacy = new ServiceConfigEntity();
+        legacy.setId(9L);
+        legacy.setServiceType("chat");
+        legacy.setConfigKey("chat");
+        legacy.setVersion(null);
+        legacy.setIsLatest(null);
+        when(serviceConfigRepository.findFirstByServiceTypeAndIsLatestTrue("chat"))
+            .thenReturn(Optional.of(legacy));
+        when(serviceConfigRepository.save(any(ServiceConfigEntity.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Map<String, Object> backupData = new HashMap<>();
+        backupData.put("chat", Map.of("adapter", "gpustack"));
+
+        var result = migrationService.importConfig(backupData, "prod").block();
+
+        assertNotNull(result);
+        assertTrue(result.success());
+        assertEquals(Integer.valueOf(1), legacy.getVersion());
+        assertEquals(Boolean.TRUE, legacy.getIsLatest());
+        assertEquals("gpustack", legacy.getAdapter());
+    }
+
 }

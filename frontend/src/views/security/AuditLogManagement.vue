@@ -332,6 +332,7 @@
 </template>
 
 <script setup lang="ts">
+import { notifyFailure } from '@/utils/notifyFailure'
 import { computed, ref, reactive, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getErrorMessage } from '@/utils/error'
@@ -357,6 +358,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import ConfirmAction from '@/components/ConfirmAction.vue'
 import DetailDrawer from '@/components/DetailDrawer.vue'
 import { formatDateTime as formatDateTimeBase } from '@/utils/format'
+import { buildAuditQuery } from '@/utils/auditQuery'
 
 const { t } = useI18n()
 
@@ -666,16 +668,7 @@ const handleCurrentChange = async (val: number) => {
 }
 
 // 构建查询参数
-const buildQuery = () => ({
-  startTime: searchForm.startTime || undefined,
-  endTime: searchForm.endTime || undefined,
-  userId: searchForm.userId || undefined,
-  ipAddress: searchForm.clientIp || undefined,
-  success: searchForm.success,
-  eventType: searchForm.eventType || undefined,
-  page: pagination.currentPage - 1,
-  size: pagination.pageSize
-})
+const buildQuery = () => buildAuditQuery(searchForm, pagination)
 
 // 加载审计日志
 const loadAuditLogs = async () => {
@@ -706,7 +699,7 @@ const loadStatistics = async () => {
     updateEventTypeChart(report.operationsByType)
     updateTrendChart(report.operationsByType)
   } catch (error) {
-    console.error('加载统计数据失败:', error)
+    notifyFailure('加载统计数据失败:', error)
   }
 }
 

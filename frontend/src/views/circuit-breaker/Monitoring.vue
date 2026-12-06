@@ -480,6 +480,7 @@
 </template>
 
 <script setup lang="ts">
+import { notifyFailure } from '@/utils/notifyFailure'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -744,7 +745,7 @@ const loadStatus = async () => {
     configForm.value.sampleRate = Math.round(monitorStatus.value.sampleRate * 100)
     configForm.value.historySize = monitorStatus.value.historySize
   } catch (error) {
-    console.error('Failed to load monitor status:', error)
+    notifyFailure('Failed to load monitor status:', error)
   }
 }
 
@@ -777,7 +778,7 @@ const loadHistory = async () => {
     allEvents.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
     events.value = allEvents
   } catch (error) {
-    console.error('Failed to load history:', error)
+    notifyFailure('Failed to load history:', error)
   } finally {
     loadingEvents.value = false
   }

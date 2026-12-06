@@ -299,6 +299,7 @@
 </template>
 
 <script setup lang="ts">
+import { notifyFailure } from '@/utils/notifyFailure'
 import { ref, reactive, computed, nextTick, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
@@ -626,7 +627,7 @@ const fetchParentAdapters = async () => {
       parentAdapters.value = res.data.data || []
     }
   } catch (e) {
-    console.error('获取父adapter列表失败:', e)
+    notifyFailure('获取父adapter列表失败:', e)
   }
 }
 

@@ -390,6 +390,7 @@
 </template>
 
 <script setup lang="ts">
+import { notifyFailure } from '@/utils/notifyFailure'
 import { ref, reactive, onMounted, onBeforeUnmount, nextTick, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -594,7 +595,7 @@ const loadOverviewData = async () => {
       }
     }
   } catch (error) {
-    console.error('加载概览数据失败:', error)
+    notifyFailure('加载概览数据失败:', error)
   }
 }
 
@@ -619,7 +620,7 @@ const loadTracingStatus = async () => {
       tracingEnabled.value = data.enabled !== false
     }
   } catch (error) {
-    console.error('加载追踪状态失败:', error)
+    notifyFailure('加载追踪状态失败:', error)
   }
 }
 

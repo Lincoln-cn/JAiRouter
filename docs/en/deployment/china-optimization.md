@@ -1154,12 +1154,8 @@ logging:
     retention-days: 180  # Retain logs for 180 days as required
     tamper-evident: true  # Enable tamper-evident logging
     
-  # Monitoring and alerting
-  monitoring:
-    enabled: true
-    alert-thresholds:
-      error-rate: 0.01  # Alert on 1% error rate
-      security-violations: 1  # Alert on any security violations
+  # 监控与告警的开关键不在 security 树里：告警总开关是 jairouter.monitoring.alerts.enabled，
+  # 阈值见 jairouter.monitoring.alerts.alert-thresholds（历史上这里曾写出一个不存在的 monitoring.alert-thresholds 段，见 #1516）
 ```
 
 ### 4. Log Monitoring and Alerting
