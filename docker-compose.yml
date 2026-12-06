@@ -16,6 +16,8 @@
 services:
   jairouter:
     image: sodlinken/jairouter:latest
+    # latest 是浮动 tag：显式 always，避免节点上残留旧镜像（#1600）
+    pull_policy: always
     container_name: jairouter
     ports:
       - "8080:8080"
