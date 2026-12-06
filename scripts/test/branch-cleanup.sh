@@ -204,8 +204,8 @@ classify() {
 
     diff_all="$(git_ diff "$mb..$branch" -- "$f")"
     # 行长阈值 3：自检实测「>8」会把 F-branch 这类短行整条滤掉，导致零存活信号丢失
-    added="$(printf '%s\n' "$diff_all" | grep '^+' | grep -v '^+++' | cut -c2- | awk 'length($0)>=3' | sort -u)"
-    removed="$(printf '%s\n' "$diff_all" | grep '^-' | grep -v '^---' | cut -c2- | awk 'length($0)>=3' | sort -u)"
+    added="$(printf '%s\n' "$diff_all" | grep '^+' | grep -v '^+++' | cut -c2- | awk 'length($0)>=3' | sort -u || true)"
+    removed="$(printf '%s\n' "$diff_all" | grep '^-' | grep -v '^---' | cut -c2- | awk 'length($0)>=3' | sort -u || true)"
     local n_add n_del
     n_add="$(printf '%s\n' "$added" | grep -c . || true)"
     n_del="$(printf '%s\n' "$removed" | grep -c . || true)"
