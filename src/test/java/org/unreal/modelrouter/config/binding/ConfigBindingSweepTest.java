@@ -96,6 +96,9 @@ class ConfigBindingSweepTest {
             Pattern.compile("@ConditionalOnProperty\\s*\\(([^)]*)\\)", Pattern.DOTALL);
     private static final Pattern RE_ANN_PREFIX = Pattern.compile("prefix\\s*=\\s*\"([^\"]+)\"");
     private static final Pattern RE_ANN_NAME = Pattern.compile("name\\s*=\\s*\"([^\"]+)\"");
+    /** {@code name = {"a", "b"}} 的数组形式（#1502 起出现，单值正则抓不到）。 */
+    private static final Pattern RE_ANN_NAME_ARRAY = Pattern.compile("name\\s*=\\s*\\{([^}]*)\\}");
+    private static final Pattern RE_STRING_LITERAL = Pattern.compile("\"([^\"]+)\"");
 
     // ------------------------------------------------------------------ 真实数据用例
 
@@ -553,9 +556,21 @@ class ConfigBindingSweepTest {
         while (ann.find()) {
             String body = ann.group(1);
             Matcher prefix = RE_ANN_PREFIX.matcher(body);
+            // 有 prefix 时 name 支持简写；没有 prefix 时 name 就是完整键（本项目数组写法均如此）。
+            String prefixValue = prefix.find() ? prefix.group(1) + "." : "";
+            Matcher nameArray = RE_ANN_NAME_ARRAY.matcher(body);
+            if (nameArray.find()) {
+                Matcher literal = RE_STRING_LITERAL.matcher(nameArray.group(1));
+                while (literal.find()) {
+                    String value = literal.group(1);
+                    String key = value.contains(".") ? value : prefixValue + value;
+                    consumers.computeIfAbsent(key, k -> new ArrayList<>()).add(where);
+                }
+                continue;
+            }
             Matcher name = RE_ANN_NAME.matcher(body);
-            if (prefix.find() && name.find()) {
-                String key = prefix.group(1) + "." + name.group(1);
+            if (name.find()) {
+                String key = prefixValue + name.group(1);
                 consumers.computeIfAbsent(key, k -> new ArrayList<>()).add(where);
             }
         }
@@ -645,5 +660,20 @@ class ConfigBindingSweepTest {
             }
         }
         return environment;
+    }
+
+    /**
+     * #1502 起 {@code persistence.enabled} 被写进 {@code name = {…}} 数组，单值正则不再命中，
+     * 两个键因此从消费方名单里消失 —— 本用例锁住数组形式，防止再次漏检。
+     */
+    @Test
+    @DisplayName("数组形式的 name 也会被识别为消费方")
+    void conditionalOnPropertyNameArrayIsParsed() {
+        Map<String, List<String>> consumers = new LinkedHashMap<>();
+        addConditionalOnPropertyConsumers(consumers,
+                "@ConditionalOnProperty(name = {\"jairouter.a.b\", \"jairouter.a.c\"}, havingValue = \"true\")",
+                "Test.java");
+        assertTrue(consumers.containsKey("jairouter.a.b"), "数组首个元素没被识别：" + consumers);
+        assertTrue(consumers.containsKey("jairouter.a.c"), "数组第二个元素没被识别：" + consumers);
     }
 }
