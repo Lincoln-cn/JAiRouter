@@ -858,6 +858,10 @@ GRAFANA_ADMIN_PASSWORD=your-grafana-password
 > **生产只认 `JWT_SECRET`**：`application-prod.yml` 里 `jairouter.security.jwt.secret` 的写法是
 > `${JWT_SECRET:}`，启动门闩（`StartupSecretKeyChecker`）读的也是同一个环境变量。旧变量名
 > `PROD_JWT_SECRET` 已移除（#674）——它原本只参与配置绑定、从不参与门闩判定，是两套读法分叉的来源。
+> **预置 API Key 的弱值同样会被拒绝**：`jairouter.security.api-key.keys` 里预置的 Key 若命中示例值或弱口令，
+> 生产类环境（prod / production / staging）会拒绝启动。存量部署升级前请换成控制台生成的随机 Key；
+> 确实需要临时放行时设置 `JAIRouter_ALLOW_WEAK_CONFIGURED_API_KEYS=true`——它只放行这一项检查，
+> JWT 密钥与管理员口令仍按门闩判定，放行后应尽快更换（#1570）。
 > 仍设置旧名字时启动日志会给出一条 warn。
 
 #### 容器安全

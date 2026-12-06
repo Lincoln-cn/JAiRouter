@@ -1019,6 +1019,11 @@ GRAFANA_ADMIN_PASSWORD=your-grafana-password
 > **Production reads only `JWT_SECRET`**: `application-prod.yml` resolves `jairouter.security.jwt.secret`
 > from `${JWT_SECRET:}`, and the startup gate (`StartupSecretKeyChecker`) reads the same environment
 > variable. The legacy `PROD_JWT_SECRET` name was removed (#674) — it only ever took part in config binding,
+> **Preconfigured API keys are checked too**: a key under `jairouter.security.api-key.keys` that matches a
+> sample value or a weak secret makes production-like profiles (prod / production / staging) refuse to start.
+> Rotate such keys to console-generated random values before upgrading. To allow them temporarily, set
+> `JAIRouter_ALLOW_WEAK_CONFIGURED_API_KEYS=true` — only this check is waived, the JWT secret and admin
+> password remain gated — and rotate them as soon as possible (#1570).
 > never in the gate check, which is exactly how the two readings diverged. Setting it still logs a warning.
 
 #### Input Validation

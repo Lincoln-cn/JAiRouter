@@ -42,6 +42,36 @@ class StartupSecretKeyCheckerApiKeyTest {
     }
 
     @Nested
+    @DisplayName("生产环境处置（#1570）")
+    class ProductionHandling {
+
+        @Test
+        @DisplayName("默认拒绝：生产环境命中弱 Key 时 checkConfiguredApiKeys 返回 false")
+        void rejectedByDefault() {
+            System.clearProperty("JAIRouter_ALLOW_WEAK_CONFIGURED_API_KEYS");
+            assertThat(check(List.of(key("k1", "sk-test-api-key-12345678")), true)).isFalse();
+        }
+
+        @Test
+        @DisplayName("显式放行：设置逃生开关后返回 true")
+        void allowedWhenOptedIn() {
+            System.setProperty("JAIRouter_ALLOW_WEAK_CONFIGURED_API_KEYS", "true");
+            try {
+                assertThat(check(List.of(key("k1", "sk-test-api-key-12345678")), true)).isTrue();
+            } finally {
+                System.clearProperty("JAIRouter_ALLOW_WEAK_CONFIGURED_API_KEYS");
+            }
+        }
+
+        @Test
+        @DisplayName("非生产环境始终放行")
+        void nonProductionAlwaysAllowed() {
+            System.clearProperty("JAIRouter_ALLOW_WEAK_CONFIGURED_API_KEYS");
+            assertThat(check(List.of(key("k1", "sk-test-api-key-12345678")), false)).isTrue();
+        }
+    }
+
+    @Nested
     @DisplayName("单值判定")
     class SingleValue {
 
