@@ -3,6 +3,7 @@ package org.unreal.modelrouter.router.checker;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.URI;
+import java.net.UnknownHostException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -98,7 +99,7 @@ public class HttpHealthProbe {
                 }
             }
             return null;
-        } catch (Exception e) {
+        } catch (UnknownHostException e) {
             // 解析失败交给后续连接阶段报错，避免在这里把「DNS 抖动」误判为攻击
             return null;
         }
