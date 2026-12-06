@@ -544,15 +544,7 @@ server:
 
 ### 脱敏指标
 
-```
-jairouter:
-  security:
-    monitoring:
-      metrics:
-        sanitization:
-          enabled: true
-          histogram-buckets: [0.01, 0.05, 0.1, 0.5, 1.0, 2.0, 5.0]
-```
+脱敏指标由代码内置输出（`SecurityMetrics`），没有配置开关，抓取 `/actuator/prometheus` 即可看到。
 
 ### 审计日志
 

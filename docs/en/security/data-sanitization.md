@@ -494,15 +494,7 @@ jairouter:
 
 ### Sanitization Metrics
 
-```yaml
-jairouter:
-  security:
-    monitoring:
-      metrics:
-        sanitization:
-          enabled: true
-          histogram-buckets: [0.01, 0.05, 0.1, 0.5, 1.0, 2.0, 5.0]
-```
+These metrics are emitted by the built-in `SecurityMetrics` bean; there is no configuration switch. Scrape `/actuator/prometheus` to read them.
 
 ### Audit Logs
 
