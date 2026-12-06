@@ -43,11 +43,13 @@ public class ServiceConfigEntity {
     @Column(name = "load_balance_type")
     private String loadBalanceType; // random, round-robin, least-connections, ip-hash
 
+    /** 版本号。默认 1：新建行若留 NULL，按 is_latest 查询的读取方会看不到这一行（#1506）。 */
     @Column(name = "version")
-    private Integer version;
+    private Integer version = 1;
 
+    /** 是否为最新版本。默认 false，发布新版本时由写入方显式置 true（#1506）。 */
     @Column(name = "is_latest")
-    private Boolean isLatest;
+    private Boolean isLatest = Boolean.FALSE;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
