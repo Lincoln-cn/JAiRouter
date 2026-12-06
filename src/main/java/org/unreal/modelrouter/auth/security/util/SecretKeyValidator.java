@@ -320,6 +320,12 @@ public class SecretKeyValidator {
             return pattern;
         }
 
+        // #1588：短周期重复串不论字符集与大小写都由人工构造，判弱。
+        // 此前周期检测只挂在「全十六进制长串」的豁免分支里，大小写混合的循环串会漏过。
+        if (hasShortPeriod(secret)) {
+            return "由短周期子串重复构成";
+        }
+
         // 检查连续字符
         if (secret.matches("^[a-zA-Z0-9]{1,}$")
         && (secret.equals(secret.toLowerCase()) || secret.equals(secret.toUpperCase()))

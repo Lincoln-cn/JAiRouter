@@ -189,13 +189,59 @@ public final class IpUtils {
             return false;
         }
         if (value.indexOf(':') >= 0) {
-            return "::1".equals(value) || value.startsWith("fe80:") || value.startsWith("fc") || value.startsWith("fd");
+            return isIpv6Private(value);
         }
         return value.startsWith("10.")
                 || value.startsWith("127.")
                 || value.startsWith("169.254.")
                 || value.startsWith("192.168.")
-                || isIn172PrivateRange(value);
+                || isIn172PrivateRange(value)
+                // 共享/保留网段同样无法区分客户端（#1587）：
+                // 100.64.0.0/10 是运营商级 NAT，198.18.0.0/15 是基准测试保留网段。
+                || isInIpv4Range(value, 100, 64, 127)
+                || isInIpv4Range(value, 198, 18, 19);
+    }
+
+    /**
+     * 判断 IPv4 的首两段是否落在 {@code first.secondFrom..secondTo} 区间内（#1587）。
+     */
+    private static boolean isInIpv4Range(final String ip,
+                                         final int first,
+                                         final int secondFrom,
+                                         final int secondTo) {
+        final String[] parts = ip.split("\\.");
+        if (parts.length != 4) {
+            return false;
+        }
+        try {
+            return Integer.parseInt(parts[0]) == first
+                    && Integer.parseInt(parts[1]) >= secondFrom
+                    && Integer.parseInt(parts[1]) <= secondTo;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    /**
+     * IPv6 的环回、链路本地（{@code fe80::/10}）与唯一本地（{@code fc00::/7}）地址（#1587）。
+     *
+     * <p>此前只判 {@code fe80:} 与 {@code fc}/{@code fd} 字符串前缀，漏掉 {@code fe81-febf}
+     * 与 {@code ::} 这类无法区分客户端的地址。</p>
+     */
+    private static boolean isIpv6Private(final String value) {
+        if ("::".equals(value) || "0:0:0:0:0:0:0:0".equals(value)) {
+            return true;
+        }
+        final String firstSegment = value.split(":")[0];
+        if (firstSegment.isEmpty()) {
+            return false;
+        }
+        try {
+            final int prefix = Integer.parseInt(firstSegment, 16);
+            return (prefix & 0xffc0) == 0xfe80 || (prefix & 0xfe00) == 0xfc00;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     private static boolean isIn172PrivateRange(final String ip) {
