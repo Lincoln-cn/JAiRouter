@@ -129,7 +129,8 @@ class RolePermissionSeederTest {
             assertFalse(codes.contains(PermissionCodes.SECURITY_APIKEYS_MANAGE));
             assertFalse(codes.contains(PermissionCodes.SECURITY_JWTTOKENS_MANAGE));
             assertFalse(codes.contains(PermissionCodes.SECURITY_BLACKLIST_MANAGE));
-            assertFalse(codes.contains(PermissionCodes.ACTUATOR_ADMIN_MANAGE));
+            assertFalse(codes.stream().anyMatch(c -> c.startsWith("actuator:")),
+                    "#1510：/actuator/** 只认 ROLE_ADMIN，不进权限码分配");
             assertTrue(codes.contains(PermissionCodes.CALLHISTORY_READ),
                     "调用历史双码：operator（运维）应能看记录元数据与摘要");
             assertFalse(codes.contains(PermissionCodes.CALLHISTORY_FULL_CONTENT),
@@ -552,7 +553,7 @@ class RolePermissionSeederTest {
 
     /**
      * 若 {@code code} 形如 {@code x:write} / {@code x:manage} 且存在配对的 {@code x:read}，返回该 read 码；
-     * 否则返回 {@code null}（例：{@code actuator:admin:manage} 没有配对 read 码）。
+     * 否则返回 {@code null}（例：{@code callhistory:full-content} 没有配对 read 码）。
      */
     private static String pairedReadCodeOf(final String code) {
         String suffix;

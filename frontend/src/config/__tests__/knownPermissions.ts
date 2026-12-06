@@ -92,5 +92,4 @@ export const KNOWN_PERMISSION_CODES: readonly string[] = [
   'system:permissions:read',
   'system:permissions:manage',
   'ai:playground:use',
-  'actuator:admin:manage'
 ]
