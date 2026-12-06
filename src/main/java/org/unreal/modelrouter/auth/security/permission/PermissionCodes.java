@@ -240,9 +240,6 @@ public final class PermissionCodes {
 
     // ==================== actuator（基础设施） ====================
 
-    /** Actuator 管理 */
-    public static final String ACTUATOR_ADMIN_MANAGE = "actuator:admin:manage";
-
     /**
      * 全量权限码（ADMIN 角色超集）。
      * 按开发计划2026 L1132 逐条枚举，ADMIN 短路时返回本列表。
@@ -286,7 +283,6 @@ public final class PermissionCodes {
             SECURITY_LOGINGUARD_READ, SECURITY_LOGINGUARD_MANAGE,
             SYSTEM_ACCOUNTS_READ, SYSTEM_ACCOUNTS_MANAGE, SYSTEM_PERMISSIONS_READ, SYSTEM_PERMISSIONS_MANAGE,
             SYSTEM_SLA_READ, SYSTEM_SLA_MANAGE,
-            AI_PLAYGROUND_USE,
-            ACTUATOR_ADMIN_MANAGE
+            AI_PLAYGROUND_USE
     );
 }

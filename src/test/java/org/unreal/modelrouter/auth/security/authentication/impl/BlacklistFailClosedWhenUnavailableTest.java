@@ -184,4 +184,29 @@ class BlacklistFailClosedWhenUnavailableTest {
                 .verify();
         }
     }
+
+    @Test
+    @DisplayName("#1513: 黑名单查询同步抛异常时同样遵循 failClosed")
+    void syncErrorHonoursFailClosed() {
+        jwtConfig.setBlacklistFailClosedWhenUnavailable(true);
+        DefaultJwtTokenValidator validator =
+                new DefaultJwtTokenValidator(securityProperties, new ThrowingRedisTemplate());
+
+        StepVerifier.create(validator.isTokenBlacklisted(newToken()))
+            .expectNext(true)
+            .verifyComplete();
+    }
+
+    /** 同步抛异常（不是返回 Mono.error）的 Redis 模板：用于覆盖最外层 catch 兜底。 */
+    static final class ThrowingRedisTemplate extends ReactiveStringRedisTemplate {
+        ThrowingRedisTemplate() {
+            super(new LettuceConnectionFactory());
+        }
+
+        @Override
+        public Mono<Boolean> hasKey(final String key) {
+            throw new IllegalStateException("boom");
+        }
+    }
+
 }

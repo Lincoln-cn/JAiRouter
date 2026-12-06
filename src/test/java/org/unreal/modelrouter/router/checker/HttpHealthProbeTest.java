@@ -72,6 +72,15 @@ class HttpHealthProbeTest {
     }
 
     @Test
+    @DisplayName("HTTP-1519: 云元数据地址被拒绝，不发起真实请求")
+    void probeRejectsMetadataAddress() {
+        final HttpHealthProbe probe = new HttpHealthProbe(1_000);
+        final HttpHealthProbe.Result result = probe.probe("http://169.254.169.254", "/latest/meta-data/", 1_000);
+        assertFalse(result.healthy(), result.detail());
+        assertTrue(result.detail().contains("受保护地址"), result.detail());
+    }
+
+    @Test
     @DisplayName("HTTP-004: join 处理斜杠拼接")
     void joinNormalizesSlashes() {
         assertTrue(HttpHealthProbe.join("http://host:8080", "/v1/x").toString().endsWith("/v1/x"));

@@ -118,7 +118,6 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     ]
   },
   { module: 'permissions.groups.ai', codes: ['ai:playground:use'] },
-  { module: 'permissions.groups.infrastructure', codes: ['actuator:admin:manage'] }
 ]
 
 /** 全部权限码集合（叶子节点 key，用于 el-tree 勾选收集/校验） */

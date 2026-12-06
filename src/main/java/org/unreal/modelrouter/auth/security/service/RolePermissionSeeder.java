@@ -446,7 +446,7 @@ public class RolePermissionSeeder implements ApplicationRunner {
      *
      * <p>用途 = 升级后回归（{@code sla verify --allow-writes}）与场景编排需要改配置再恢复。
      * <b>不含</b>：用户/权限管理、审计写、{@code security:*:manage}（密钥/令牌/黑名单/脱敏）、
-     * {@code actuator:admin:manage}、{@code callhistory:full-content}、{@code system:sla:manage}
+     * {@code callhistory:full-content}、{@code system:sla:manage}、{@code ai:playground:use}
      * —— 这些都是「能改别人的凭据或看到正文」的能力，不该随巡检账号一起发出去。
      */
     private static List<String> slaOperatorCodes() {

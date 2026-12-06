@@ -454,8 +454,11 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
                 });
 
         } catch (Exception e) {
-            log.error("检查JWT令牌黑名单状态时发生严重错误: {}", e.getMessage(), e);
-            return Mono.just(false); // 出错时默认不在黑名单中，但记录错误
+            // #1513：这里的兜底同样要走 failClosed —— 否则黑名单存储异常时
+            // 无论配置如何都把令牌当作「不在黑名单」放行，failClosed 形同虚设。
+            boolean failClosed = isBlacklistFailClosedWhenUnavailable();
+            log.error("检查JWT令牌黑名单状态时发生严重错误: {}（failClosed={}）", e.getMessage(), failClosed, e);
+            return Mono.just(failClosed);
         }
     }
 

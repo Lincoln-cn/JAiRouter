@@ -1,5 +1,9 @@
 package org.unreal.modelrouter.monitor.service;
 
+import org.mockito.ArgumentCaptor;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.unreal.modelrouter.monitor.dto.ExceptionQueryRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -28,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -130,5 +135,27 @@ class ExceptionDataScopeTest {
 
         // 不受限走库内聚合（mock 未配置，返回 0），这里只断言没有走进内存分支
         assertEquals(0L, stats.getTotalCount());
+    }
+
+    @Test
+    @DisplayName("分页参数越界被夹取（#1517）：负页码按 0、超大 size 夹到 100、非法排序字段回落 occurredAt")
+    void pagingParametersClamped() {
+        when(exceptionEventRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(row("alice", "key-a"))));
+
+        ExceptionQueryRequest request = new ExceptionQueryRequest();
+        request.setPage(-3);
+        request.setSize(1000);
+        request.setSortBy("evil");
+        service.queryExceptionEvents(request, null);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(exceptionEventRepository).findAll(any(Specification.class), captor.capture());
+        Pageable pageable = captor.getValue();
+        assertEquals(0, pageable.getPageNumber(), "负页码应夹到 0");
+        assertEquals(100, pageable.getPageSize(), "size 应夹到上限 100");
+        assertEquals(List.of("occurredAt"),
+                pageable.getSort().get().map(Sort.Order::getProperty).toList(),
+                "非白名单排序字段应回落 occurredAt");
     }
 }

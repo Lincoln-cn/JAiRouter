@@ -176,9 +176,9 @@ describe('menu.ts 权限码白名单（#567）', () => {
     return codes
   }
 
-  it('白名单自身 = 79 个互不重复的权限码', () => {
-    expect(KNOWN_PERMISSION_CODES).toHaveLength(79)
-    expect(new Set(KNOWN_PERMISSION_CODES).size).toBe(79)
+  it('白名单自身 = 78 个互不重复的权限码', () => {
+    expect(KNOWN_PERMISSION_CODES).toHaveLength(78)
+    expect(new Set(KNOWN_PERMISSION_CODES).size).toBe(78)
   })
 
   it('menu.ts 里出现的权限码全部在白名单内', () => {
