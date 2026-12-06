@@ -858,6 +858,10 @@ GRAFANA_ADMIN_PASSWORD=your-grafana-password
 > **生产只认 `JWT_SECRET`**：`application-prod.yml` 里 `jairouter.security.jwt.secret` 的写法是
 > `${JWT_SECRET:}`，启动门闩（`StartupSecretKeyChecker`）读的也是同一个环境变量。旧变量名
 > `PROD_JWT_SECRET` 已移除（#674）——它原本只参与配置绑定、从不参与门闩判定，是两套读法分叉的来源。
+> **预置 API Key 的弱值同样会被拒绝**：`jairouter.security.api-key.keys` 里预置的 Key 若命中示例值或弱口令，
+> 生产类环境（prod / production / staging）会拒绝启动。存量部署升级前请换成控制台生成的随机 Key；
+> 确实需要临时放行时设置 `JAIRouter_ALLOW_WEAK_CONFIGURED_API_KEYS=true`——它只放行这一项检查，
+> JWT 密钥与管理员口令仍按门闩判定，放行后应尽快更换（#1570）。
 > 仍设置旧名字时启动日志会给出一条 warn。
 
 #### 容器安全
@@ -1303,21 +1307,6 @@ sysctl -p
 ```
 
 ### 3. 容器优化
-### 4. 数据库连接池容量口径
-
-`maximum-pool-size` 默认 10（`config/config-service/core.yml`）。管理端 `/api/**` 的阻塞读取会被 `AdminBlockingOffloadFilter` 卸载到 `boundedElastic`（默认 10 × CPU 线程），但 JDBC 连接是硬上限：并发管理请求超过连接数时，多出的线程会在 `connection-timeout`（30 秒）上排队失败。
-
-容量公式：
-
-```
-maximum-pool-size ≈ 并发管理请求数 + 定时任务并发数 + 2（备用）
-```
-
-- 单副本 10 个连接适用于「管理端并发 < 8」的场景；批量导入、清空历史等操作会占满池。
-- 多副本部署时每个副本各自成池，要把数据库端 `max_connections` 按副本数放大（`副本数 × maximum-pool-size + 其他客户端`）。
-- 观测 `hikaricp_connections_pending`（等待连接的线程数）与 `hikaricp_connections_timeout_total`：前者长期大于 0、后者持续增长说明连接不足，应扩池或把只读分析查询迁到独立数据源，而不是调大 `connection-timeout` 掩盖排队。
-
-
 ```yaml
 # docker-compose.prod.yml 性能优化
 services:
@@ -1343,6 +1332,20 @@ services:
           cpus: '2.0'
           memory: 2G
 ```
+
+### 4. 数据库连接池容量口径
+
+`maximum-pool-size` 默认 10（`config/config-service/core.yml`）。管理端 `/api/**` 的阻塞读取会被 `AdminBlockingOffloadFilter` 卸载到 `boundedElastic`（默认 10 × CPU 线程），但 JDBC 连接是硬上限：并发管理请求超过连接数时，多出的线程会在 `connection-timeout`（30 秒）上排队失败。
+
+容量公式：
+
+```
+maximum-pool-size ≈ 并发管理请求数 + 定时任务并发数 + 2（备用）
+```
+
+- 单副本 10 个连接适用于「管理端并发 < 8」的场景；批量导入、清空历史等操作会占满池。
+- 多副本部署时每个副本各自成池，要把数据库端 `max_connections` 按副本数放大（`副本数 × maximum-pool-size + 其他客户端`）。
+- 观测 `hikaricp_connections_pending`（等待连接的线程数）与 `hikaricp_connections_timeout_total`：前者长期大于 0、后者持续增长说明连接不足，应扩池或把只读分析查询迁到独立数据源，而不是调大 `connection-timeout` 掩盖排队。
 
 ## 运维管理
 

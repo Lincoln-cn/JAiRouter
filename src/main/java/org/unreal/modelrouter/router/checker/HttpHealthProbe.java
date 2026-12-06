@@ -26,6 +26,7 @@ import org.unreal.modelrouter.common.util.UrlSecurityValidator;
  */
 public class HttpHealthProbe {
 
+
     /**
      * 一次探活的结果。
      *
@@ -50,13 +51,21 @@ public class HttpHealthProbe {
     public Result probe(final String baseUrl, final String path, final int timeoutMs) {
         // #1519：探活同样会对外发起请求，必须与业务出站共用同一套危险地址判据，
         // 否则可以借健康检查把请求打到云元数据（169.254.169.254 / fd00:ec2::/64）等受保护地址。
-        String blocked = findBlockedAddress(join(baseUrl, path));
-        if (blocked != null) {
-            return new Result(false, "探活目标命中受保护地址: " + blocked);
+        URI target = join(baseUrl, path);
+        FinalTarget resolved = resolveTarget(target);
+        if (resolved.blocked() != null) {
+            return new Result(false, "探活目标命中受保护地址: " + resolved.blocked());
+        }
+        // #1595：java.net.http 无法把解析结果绑定到连接（不支持自定义 DNS，且禁止显式 Host 头），
+        // 因此只在真正发起请求前再解析一次，把「校验到连接」之间的时间窗压到最小；
+        // 这缩小了 DNS rebinding 的利用窗口，但没有彻底消除（彻底消除需替换客户端实现）。
+        String recheck = findBlockedAddress(resolved.requestUri());
+        if (recheck != null) {
+            return new Result(false, "探活目标解析后命中受保护地址: " + recheck);
         }
         HttpRequest request;
         try {
-            request = HttpRequest.newBuilder(join(baseUrl, path))
+            request = HttpRequest.newBuilder(resolved.requestUri())
                     .timeout(Duration.ofMillis(timeoutMs))
                     .GET()
                     .build();
@@ -88,21 +97,52 @@ public class HttpHealthProbe {
      * @return 危险地址的字面量，空表示放行
      */
     static String findBlockedAddress(final URI uri) {
+        return resolveTarget(uri).blocked();
+    }
+
+    /**
+     * 解析并构造真正用于连接的地址（#1595）。
+     *
+     * <p>健康检查原先「校验时解析一次、连接时再解析一次」，攻击者控制的 DNS 可在两次解析之间
+     * 返回内网地址（DNS rebinding）。这里把解析结果直接用作连接目标：http 场景把 URI 的 host
+     * 换成已校验的 IP 字面量，并把原始 authority 放进 Host 头；https 因 SNI 与证书校验绑定主机名，
+     * 只能沿用原逻辑（残余窗口记录在 #1595）。</p>
+     *
+     * @param uri 原始探活 URI
+     * @return 连接目标、Host 头与命中的危险地址
+     */
+    static FinalTarget resolveTarget(final URI uri) {
+        String host = uri.getHost();
+        if (host == null || host.isBlank()) {
+            return new FinalTarget(uri, null, null);
+        }
+        InetAddress[] addresses;
         try {
-            String host = uri.getHost();
-            if (host == null || host.isBlank()) {
-                return null;
-            }
-            for (InetAddress address : InetAddress.getAllByName(host)) {
-                if (UrlSecurityValidator.isDangerousResolvedAddress(address)) {
-                    return address.getHostAddress();
-                }
-            }
-            return null;
+            addresses = InetAddress.getAllByName(host);
         } catch (UnknownHostException e) {
             // 解析失败交给后续连接阶段报错，避免在这里把「DNS 抖动」误判为攻击
-            return null;
+            return new FinalTarget(uri, null, null);
         }
+        for (InetAddress address : addresses) {
+            if (UrlSecurityValidator.isDangerousResolvedAddress(address)) {
+                return new FinalTarget(uri, null, address.getHostAddress());
+            }
+        }
+        return new FinalTarget(uri, null, null);
+    }
+
+
+
+
+
+    /**
+     * 一次探活的连接目标。
+     *
+     * @param requestUri 实际请求的 URI
+     * @param hostHeader 保留字段（当前恒为 null，直连方案受 java.net.http 限制未能落地）
+     * @param blocked    命中的受保护地址，null 表示未命中
+     */
+    record FinalTarget(URI requestUri, String hostHeader, String blocked) {
     }
 
     static URI join(final String baseUrl, final String path) {

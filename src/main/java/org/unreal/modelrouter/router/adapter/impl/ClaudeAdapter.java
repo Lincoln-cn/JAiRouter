@@ -199,11 +199,17 @@ public class ClaudeAdapter extends BaseAdapter {
                             : objectMapper.createObjectNode().put("type", "object"));
                     claudeTools.add(claudeTool);
                 }
-                if (!claudeTools.isEmpty()) {
+                final Object toolChoice = request.toolChoice();
+                final JsonNode toolChoiceNode = toolChoice == null ? null : objectMapper.valueToTree(toolChoice);
+                // #1579：tool_choice=none 表示禁止调用工具。Anthropic 没有等价取值，
+                // 正确做法是整段不下发 tools/tool_choice，让模型无从发起调用。
+                final boolean toolsForbidden = toolChoiceNode != null
+                        && toolChoiceNode.isTextual()
+                        && "none".equalsIgnoreCase(toolChoiceNode.asText());
+                if (!claudeTools.isEmpty() && !toolsForbidden) {
                     claudeRequest.set("tools", claudeTools);
-                    final Object toolChoice = request.toolChoice();
                     if (toolChoice != null) {
-                        final JsonNode choiceNode = objectMapper.valueToTree(toolChoice);
+                        final JsonNode choiceNode = toolChoiceNode;
                         if (choiceNode.isTextual()) {
                             final String choiceText = choiceNode.asText();
                             if ("auto".equals(choiceText)) {
@@ -403,6 +409,12 @@ public class ClaudeAdapter extends BaseAdapter {
         /** 真的收到过参数增量的工具块索引。 */
         private final java.util.Set<Integer> toolBlocksWithDelta = new java.util.HashSet<>();
 
+        /**
+         * OpenAI 的 {@code tool_calls[].index} 是「本次响应内的第几个调用」（从 0 递增），
+         * 与 Anthropic 的 content_block 索引（文本块也占号）不是一回事（#1580）。
+         */
+        private final java.util.Map<Integer, Integer> toolCallIndexByBlock = new java.util.HashMap<>();
+
         String transform(final String chunk) {
             if (chunk == null || chunk.isBlank()) {
                 return chunk;
@@ -438,9 +450,11 @@ public class ClaudeAdapter extends BaseAdapter {
                 return null;
             }
             final int index = event.path("index").asInt(0);
+            final int toolCallIndex = toolCallIndexByBlock.size();
+            toolCallIndexByBlock.put(index, toolCallIndex);
             openToolBlocks.add(index);
             return buildToolCallStartChunk(block.path("id").asText(""),
-                    block.path("name").asText(""), index);
+                    block.path("name").asText(""), toolCallIndex);
         }
 
         private String handleBlockDelta(final JsonNode event) {
@@ -453,7 +467,7 @@ public class ClaudeAdapter extends BaseAdapter {
                     return null;
                 }
                 toolBlocksWithDelta.add(index);
-                return buildToolCallArgumentsChunk(partialJson, index);
+                return buildToolCallArgumentsChunk(partialJson, toolCallIndex(index));
             }
             final String text = delta.path("text").asText(null);
             return (text == null || text.isEmpty()) ? null : buildOpenAiChunk(text, null, null);
@@ -463,11 +477,19 @@ public class ClaudeAdapter extends BaseAdapter {
             final int index = event.path("index").asInt(0);
             final boolean wasToolBlock = openToolBlocks.remove(index);
             final boolean hadDelta = toolBlocksWithDelta.remove(index);
+            final int toolCallIndex = toolCallIndex(index);
+            toolCallIndexByBlock.remove(index);
             if (wasToolBlock && !hadDelta) {
                 // #1568：零增量的工具块补一个合法的空对象，避免客户端解析空串失败。
-                return buildToolCallArgumentsChunk("{}", index);
+                return buildToolCallArgumentsChunk("{}", toolCallIndex);
             }
             return null;
+        }
+
+        /** 工具块 → OpenAI 调用序号；未登记时退回块索引（理论上不会发生）。 */
+        private int toolCallIndex(final int blockIndex) {
+            final Integer mapped = toolCallIndexByBlock.get(blockIndex);
+            return mapped == null ? blockIndex : mapped;
         }
     }
 

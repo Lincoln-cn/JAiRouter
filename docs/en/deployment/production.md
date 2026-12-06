@@ -1019,6 +1019,11 @@ GRAFANA_ADMIN_PASSWORD=your-grafana-password
 > **Production reads only `JWT_SECRET`**: `application-prod.yml` resolves `jairouter.security.jwt.secret`
 > from `${JWT_SECRET:}`, and the startup gate (`StartupSecretKeyChecker`) reads the same environment
 > variable. The legacy `PROD_JWT_SECRET` name was removed (#674) — it only ever took part in config binding,
+> **API keys in the config are checked too**: a key under `jairouter.security.api-key.keys` that matches a
+> sample value or a weak secret makes production-like profiles (prod / production / staging) refuse to start.
+> Rotate such keys to console-generated random values before upgrading. To allow them temporarily, set
+> `JAIRouter_ALLOW_WEAK_CONFIGURED_API_KEYS=true` — only this check is waived, the JWT secret and admin
+> password remain gated — and rotate them as soon as possible (#1570).
 > never in the gate check, which is exactly how the two readings diverged. Setting it still logs a warning.
 
 #### Input Validation
@@ -1356,21 +1361,6 @@ sysctl -p
 ```
 
 ### 3. Container Optimization
-### 4. Database Connection Pool Sizing
-
-`maximum-pool-size` defaults to 10 (`config/config-service/core.yml`). Blocking reads under `/api/**` are offloaded to `boundedElastic` (default 10 × CPU), but JDBC connections are the hard limit: requests beyond the pool size queue and fail after `connection-timeout` (30 s).
-
-Sizing formula:
-
-```
-maximum-pool-size ≈ concurrent admin requests + scheduled job concurrency + 2 (headroom)
-```
-
-- 10 connections per replica suits "admin concurrency < 8"; bulk imports and history purges can saturate the pool.
-- With multiple replicas each replica owns its pool: size the database's `max_connections` as `replicas × maximum-pool-size + other clients`.
-- Watch `hikaricp_connections_pending` and `hikaricp_connections_timeout_total`. A permanently positive pending gauge and a growing timeout counter mean the pool is too small — grow the pool or move read-only analytics to a separate datasource instead of raising `connection-timeout`.
-
-
 ```yaml
 # docker-compose.prod.yml performance optimization
 services:
@@ -1396,6 +1386,20 @@ services:
           cpus: '2.0'
           memory: 2G
 ```
+
+### 4. Database Connection Pool Sizing
+
+`maximum-pool-size` defaults to 10 (`config/config-service/core.yml`). Blocking reads under `/api/**` are offloaded to `boundedElastic` (default 10 × CPU), but JDBC connections are the hard limit: requests beyond the pool size queue and fail after `connection-timeout` (30 s).
+
+Sizing formula:
+
+```
+maximum-pool-size ≈ concurrent admin requests + scheduled job concurrency + 2 (headroom)
+```
+
+- 10 connections per replica suits "admin concurrency < 8"; bulk imports and history purges can saturate the pool.
+- With multiple replicas each replica owns its pool: size the database's `max_connections` as `replicas × maximum-pool-size + other clients`.
+- Watch `hikaricp_connections_pending` and `hikaricp_connections_timeout_total`. A permanently positive pending gauge and a growing timeout counter mean the pool is too small — grow the pool or move read-only analytics to a separate datasource instead of raising `connection-timeout`.
 
 ## Operations Management
 

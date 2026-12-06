@@ -10,7 +10,10 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -78,6 +81,28 @@ class HttpHealthProbeTest {
         final HttpHealthProbe.Result result = probe.probe("http://169.254.169.254", "/latest/meta-data/", 1_000);
         assertFalse(result.healthy(), result.detail());
         assertTrue(result.detail().contains("受保护地址"), result.detail());
+    }
+
+    @Test
+    @DisplayName("HTTP-1595: 解析结果命中受保护地址时直接拒绝")
+    void resolveTargetBlocksDangerousAddress() {
+        final java.net.URI target = java.net.URI.create("http://169.254.169.254/latest/meta-data");
+        final HttpHealthProbe.FinalTarget resolved = HttpHealthProbe.resolveTarget(target);
+
+        assertNotNull(resolved.blocked(), "云元数据地址必须被判为受保护地址");
+        assertEquals(target, resolved.requestUri());
+        assertNull(resolved.hostHeader());
+    }
+
+    @Test
+    @DisplayName("HTTP-1595: 正常地址保留原 URI，交由连接阶段处理")
+    void resolveTargetKeepsUriForConnectableHost() {
+        final java.net.URI target = HttpHealthProbe.join("http://localhost:8080", "/v1/models?x=1");
+        final HttpHealthProbe.FinalTarget resolved = HttpHealthProbe.resolveTarget(target);
+
+        assertNull(resolved.blocked());
+        assertEquals(target, resolved.requestUri());
+        assertNull(resolved.hostHeader());
     }
 
     @Test

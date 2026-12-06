@@ -86,21 +86,6 @@ public class SemanticAdmissionPolicy {
     }
 
     /**
-     * 能否进入 L3（公共）—— 不带租户身份的旧入口.
-     *
-     * <p>保留此重载只为兼容既有调用方；不提供租户身份时按最严处理（拒绝），
-     * 因为公共池的写入必须先过白名单（#1464）。新代码请用
-     * {@link #canEnterPublic(Map, String, String)}。</p>
-     *
-     * @param body           请求体
-     * @param normalizedText 归一化后的请求文本
-     * @return true 表示可以
-     */
-    public boolean canEnterPublic(final Map<String, Object> body, final String normalizedText) {
-        return canEnterPublic(body, normalizedText, null);
-    }
-
-    /**
      * 能否进入 L3（公共）.
      *
      * @param body           请求体

@@ -35,7 +35,8 @@ spec:
       containers:
         - name: jairouter
           image: sodlinken/jairouter:3.9.3
-          imagePullPolicy: IfNotPresent
+          # 同名 tag 重推后 IfNotPresent 会让节点继续用旧镜像，统一改为 Always（#1601）
+          imagePullPolicy: Always
           ports:
             - name: http
               containerPort: 8080

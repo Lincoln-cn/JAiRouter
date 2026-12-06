@@ -32,6 +32,13 @@ import java.util.regex.Pattern;
 @ConditionalOnProperty(name = "jairouter.security.startup-check.enabled", havingValue = "true", matchIfMissing = true)
 public class StartupSecretKeyChecker implements CommandLineRunner {
 
+    /**
+     * 生产类环境下显式允许「配置预置的弱 API Key」继续启动的逃生开关（#1570）。
+     *
+     * <p>只放行本项检查；JWT 密钥与管理员口令仍然按 {@link StartupSecurityGate} 判定。</p>
+     */
+    private static final String ALLOW_WEAK_API_KEYS_ENV = "JAIRouter_ALLOW_WEAK_CONFIGURED_API_KEYS";
+
 
     /**
      * 已移除的兼容变量名（#674）。这些名字在配置绑定里从来就不生效或已不再绑定，
@@ -437,6 +444,21 @@ public class StartupSecretKeyChecker implements CommandLineRunner {
     }
 
     /**
+     * 生产类环境是否显式允许预置弱 API Key 继续启动（#1570）。
+     *
+     * <p>只放行本项检查，不影响 JWT 密钥与管理员口令的门闩；默认（未设置）为拒绝。</p>
+     *
+     * @return 显式设置 {@code JAIRouter_ALLOW_WEAK_CONFIGURED_API_KEYS=true} 时返回 {@code true}
+     */
+    static boolean allowWeakConfiguredApiKeys() {
+        final String value = System.getenv(ALLOW_WEAK_API_KEYS_ENV);
+        final String resolved = value != null && !value.isBlank()
+                ? value
+                : System.getProperty(ALLOW_WEAK_API_KEYS_ENV);
+        return "true".equalsIgnoreCase(resolved == null ? null : resolved.trim());
+    }
+
+    /**
      * 检查配置里预置的 API Key 是否使用弱口令 / 公开示例值（#1459）.
      *
      * <p>生产环境命中即视为失败（随 {@link StartupSecurityGate} 一起 fail-fast）；
@@ -445,7 +467,7 @@ public class StartupSecretKeyChecker implements CommandLineRunner {
      * @param isProduction 是否为生产类环境（prod / production / staging）
      * @return 通过返回 {@code true}
      */
-    private boolean checkConfiguredApiKeys(final boolean isProduction) {
+    boolean checkConfiguredApiKeys(final boolean isProduction) {
         final SecurityProperties properties = securityProperties;
         final List<ApiKey> keys = properties == null || properties.getApiKey() == null
                 ? null
@@ -457,6 +479,14 @@ public class StartupSecretKeyChecker implements CommandLineRunner {
         }
         final String detail = String.join("、", weak);
         if (isProduction) {
+            if (allowWeakConfiguredApiKeys()) {
+                // #1570：存量部署可能预置了示例 Key，升级即 fail-fast 会直接挡住启动。
+                // 提供只作用于本项检查的逃生开关，默认仍然拒绝。
+                log.error("⚠️ 配置中的 API Key 使用了弱口令或公开示例值：{}"
+                        + "（已由 {} 放行；仅应在受控网络内临时使用，请尽快改用控制台生成的随机 Key）",
+                        detail, ALLOW_WEAK_API_KEYS_ENV);
+                return true;
+            }
             log.error("❌ 配置中的 API Key 使用了弱口令或公开示例值：{}（生产环境禁止，请改用控制台生成的随机 Key）", detail);
             return false;
         }

@@ -196,7 +196,7 @@ class StreamingRequestSafetyTest {
 
         // 全部块都写入缓存
         final ArgumentCaptor<Object> cacheCaptor = ArgumentCaptor.forClass(Object.class);
-        verify(responseCacheService).store(eq("cache-key-safety"), cacheCaptor.capture());
+        verify(responseCacheService, timeout(3000)).store(eq("cache-key-safety"), cacheCaptor.capture());
         final CachedStreamingResponse cached = (CachedStreamingResponse) cacheCaptor.getValue();
         assertEquals(chunks.length, cached.chunks().size(), "上界之下应缓存全部块（含终止标记）");
         assertTrue(cached.complete(), "#721 之后写缓存的流必须带 complete 标记");

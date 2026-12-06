@@ -240,4 +240,40 @@ class ClaudeAdapterToolCallTest {
 
         assertThat(transform.apply("{\"type\":\"content_block_stop\",\"index\":1}")).isNull();
     }
+
+    // ------------------------------------------------------------------
+    // #1579：tool_choice=none 时不得下发 tools，否则上游仍可发起工具调用
+    // ------------------------------------------------------------------
+
+    @Test
+    @DisplayName("tool_choice=none 时请求体不带 tools 与 tool_choice")
+    void toolChoiceNoneOmitsToolsCompletely() throws Exception {
+        final JsonNode json = toJsonNode(adapter.transformRequest(requestWithTools("none"), "claude"));
+
+        assertThat(json.has("tools")).isFalse();
+        assertThat(json.has("tool_choice")).isFalse();
+    }
+
+    // ------------------------------------------------------------------
+    // #1580：tool_calls[].index 是调用序号，不是 Anthropic 的块索引
+    // ------------------------------------------------------------------
+
+    @Test
+    @DisplayName("文本块占 index 0 时，首个工具调用的 index 仍为 0")
+    void toolCallIndexIsOrdinalNotBlockIndex() throws Exception {
+        final Function<String, String> transform = adapter.createStreamTransform();
+        final String textStart = "{\"type\":\"content_block_start\",\"index\":0,"
+                + "\"content_block\":{\"type\":\"text\",\"text\":\"\"}}";
+        final String toolStart = "{\"type\":\"content_block_start\",\"index\":1,"
+                + "\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_1\","
+                + "\"name\":\"get_weather\",\"input\":{}}}";
+
+        assertThat(transform.apply(textStart)).isNull();
+        final String start = transform.apply(toolStart);
+        final JsonNode toolCall = toJsonNode(start).path("choices").get(0)
+                .path("delta").path("tool_calls").get(0);
+
+        assertThat(toolCall.path("index").asInt(-1))
+                .isEqualTo(0);
+    }
 }

@@ -233,8 +233,9 @@ class K8sManifestTest {
         for (Object item : resources) {
             names.add(String.valueOf(item));
         }
-        assertEquals(List.of("migration-job.yaml"), names,
-                "migrate 目录应只含迁移 Job：混进 Deployment 就又回到「谁先谁后看运气」");
+        // #1602：Job 引用了 serviceaccountName，kustomization 必须把它一起带上（只允许这一个额外项）
+        assertEquals(List.of("migration-job.yaml", "../base/serviceaccount.yaml"), names,
+                "migrate 目录应只有迁移 Job 与它引用的 ServiceAccount：混进 Deployment 就又回到「谁先谁后看运气」");
         assertEquals("jairouter", kustomization("migrate").get("namespace"),
                 "migrate 与 base 必须同一 namespace，否则 Job 读不到 base 的 ConfigMap/Secret");
     }

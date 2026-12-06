@@ -272,6 +272,22 @@ class GeminiAdapterTest {
     @DisplayName("响应转换测试")
     class TransformResponseTests {
         @Test
+        @DisplayName("响应里的 modelVersion 映射为 OpenAI 的 model（#1597）")
+        void mapsModelVersionToModelField() throws Exception {
+            String geminiResponse = """
+                    {
+                      "candidates": [{"content": {"parts": [{"text": "hi"}], "role": "model"}, "finishReason": "STOP"}],
+                      "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1, "totalTokenCount": 2},
+                      "modelVersion": "gemini-1.5-pro-001"
+                    }
+                    """;
+
+            Object result = adapter.transformResponsePublic(geminiResponse, "chat");
+
+            assertEquals("gemini-1.5-pro-001", toJsonNode(result).path("model").asText());
+        }
+
+        @Test
         @DisplayName("应正确转换 Gemini 响应为 OpenAI 格式")
         void shouldTransformGeminiResponseToOpenAi() throws Exception {
             String geminiResponse = """

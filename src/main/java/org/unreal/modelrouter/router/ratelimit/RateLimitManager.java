@@ -485,8 +485,8 @@ public class RateLimitManager {
      * <p>配置刷新后调用，保证维度切换（client-ip ↔ api-key ↔ tenant）等不体现在签名里的
      * 变化也能立即生效。缓存本身有 30 分钟访问过期兜底，所以这里是「更及时」而非「必须」。</p>
      */
-    public void invalidateClientDimensionLimiters() {
-        clientIpRateLimiterCache.invalidateAll();
+    public void invalidateClientDimensionLimiters(final ModelServiceRegistry.ServiceType serviceType) {
+        clientIpRateLimiterCache.invalidateByServiceType(serviceType);
     }
 
     /**

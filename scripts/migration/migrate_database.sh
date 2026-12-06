@@ -99,8 +99,8 @@ JAVAEOF
     
     # 编译并运行 Java 迁移程序
     cd /tmp
-    javac H2Migrate.java 2>/dev/null
-    if [ $? -eq 0 ]; then
+    # if 的条件不受 set -e 影响：编译失败才走 else，而不是让整个脚本先退出（#1599）
+    if javac H2Migrate.java 2>/dev/null; then
         java -cp /tmp H2Migrate "$DB_PATH"
     else
         echo "✗ Java 迁移程序编译失败"
