@@ -1303,21 +1303,6 @@ sysctl -p
 ```
 
 ### 3. 容器优化
-### 4. 数据库连接池容量口径
-
-`maximum-pool-size` 默认 10（`config/config-service/core.yml`）。管理端 `/api/**` 的阻塞读取会被 `AdminBlockingOffloadFilter` 卸载到 `boundedElastic`（默认 10 × CPU 线程），但 JDBC 连接是硬上限：并发管理请求超过连接数时，多出的线程会在 `connection-timeout`（30 秒）上排队失败。
-
-容量公式：
-
-```
-maximum-pool-size ≈ 并发管理请求数 + 定时任务并发数 + 2（备用）
-```
-
-- 单副本 10 个连接适用于「管理端并发 < 8」的场景；批量导入、清空历史等操作会占满池。
-- 多副本部署时每个副本各自成池，要把数据库端 `max_connections` 按副本数放大（`副本数 × maximum-pool-size + 其他客户端`）。
-- 观测 `hikaricp_connections_pending`（等待连接的线程数）与 `hikaricp_connections_timeout_total`：前者长期大于 0、后者持续增长说明连接不足，应扩池或把只读分析查询迁到独立数据源，而不是调大 `connection-timeout` 掩盖排队。
-
-
 ```yaml
 # docker-compose.prod.yml 性能优化
 services:
@@ -1343,6 +1328,20 @@ services:
           cpus: '2.0'
           memory: 2G
 ```
+
+### 4. 数据库连接池容量口径
+
+`maximum-pool-size` 默认 10（`config/config-service/core.yml`）。管理端 `/api/**` 的阻塞读取会被 `AdminBlockingOffloadFilter` 卸载到 `boundedElastic`（默认 10 × CPU 线程），但 JDBC 连接是硬上限：并发管理请求超过连接数时，多出的线程会在 `connection-timeout`（30 秒）上排队失败。
+
+容量公式：
+
+```
+maximum-pool-size ≈ 并发管理请求数 + 定时任务并发数 + 2（备用）
+```
+
+- 单副本 10 个连接适用于「管理端并发 < 8」的场景；批量导入、清空历史等操作会占满池。
+- 多副本部署时每个副本各自成池，要把数据库端 `max_connections` 按副本数放大（`副本数 × maximum-pool-size + 其他客户端`）。
+- 观测 `hikaricp_connections_pending`（等待连接的线程数）与 `hikaricp_connections_timeout_total`：前者长期大于 0、后者持续增长说明连接不足，应扩池或把只读分析查询迁到独立数据源，而不是调大 `connection-timeout` 掩盖排队。
 
 ## 运维管理
 

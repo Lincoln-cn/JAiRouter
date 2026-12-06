@@ -112,6 +112,12 @@ class H2BaselineMatchesEntityModelTest {
                         + "FROM INFORMATION_SCHEMA.INDEXES "
                         + "WHERE TABLE_SCHEMA = 'PUBLIC' AND TABLE_NAME <> '" + HISTORY_TABLE + "' "
                         + "ORDER BY TABLE_NAME, INDEX_NAME")));
+        // #1584：只比索引名会漏掉「同名列序不同」的漂移，补上列序；唯一性由 constraints 段覆盖（H2 2.4 的 INDEXES 已无 IS_UNIQUE）。
+        sections.put("indexColumns", normalizeGeneratedNames(query(
+                "SELECT INDEX_NAME || '.' || ORDINAL_POSITION || '=' || COLUMN_NAME "
+                        + "FROM INFORMATION_SCHEMA.INDEX_COLUMNS "
+                        + "WHERE TABLE_SCHEMA = 'PUBLIC' AND TABLE_NAME <> '" + HISTORY_TABLE + "' "
+                        + "ORDER BY TABLE_NAME, INDEX_NAME, ORDINAL_POSITION")));
         return sections;
     }
 
