@@ -51,12 +51,14 @@ playgroundRequest.interceptors.response.use(
     response.duration = duration
     response.timestamp = new Date().toISOString()
     
-    console.log('Playground响应:', {
-      status: response.status,
-      statusText: response.statusText,
-      duration: `${duration}ms`,
-      url: response.config.url
-    })
+    if (import.meta.env.DEV) {
+      console.log('Playground响应:', {
+        status: response.status,
+        statusText: response.statusText,
+        duration: `${duration}ms`,
+        url: response.config.url
+      })
+    }
     
     return response
   },
