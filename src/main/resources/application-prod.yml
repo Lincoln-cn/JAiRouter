@@ -49,9 +49,13 @@ jairouter:
       issuer: "jairouter-prod"
 
       persistence:
-        enabled: false
+        # #1502 / #1503：这两个开关必须尊重「持久化总开关」；同时不能在这里写死 false ——
+        # k8s 清单（deploy/k8s/base/configmap.yaml）通过环境变量打开它们，
+        # 而 application-prod.yml 属于 profile 档，优先级高于 spring.config.import 的外部文件，
+        # 写死会让清单里的 redis.enabled=true 静默失效。
+        enabled: "${JWT_PERSISTENCE_ENABLED:false}"
         redis:
-          enabled: false
+          enabled: "${JWT_PERSISTENCE_REDIS_ENABLED:false}"
 
     api-key:
       enabled: true

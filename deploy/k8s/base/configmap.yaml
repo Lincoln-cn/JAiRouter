@@ -20,6 +20,10 @@ data:
   # 多副本共享态自检（见 docs/zh/deployment/multi-replica.md）：
   # WARN = 启动告警但不改 /actuator/health；确认要让编排层感知时改为 FAIL。
   JAIROUTER_SHARED_STATE_MODE: "WARN"
+  # #1503：JWT 持久化的两个开关在 prod 档由环境变量提供（application-prod.yml 里是同名占位符）。
+  # 挂在 application.yml 文件里不行 —— 外部导入文件的优先级低于 profile 档，会被 prod 档覆盖。
+  JWT_PERSISTENCE_ENABLED: "true"
+  JWT_PERSISTENCE_REDIS_ENABLED: "true"
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -41,9 +45,9 @@ data:
           blacklist:
             redis:
               enabled: true
-          persistence:
-            redis:
-              enabled: true
+          # 说明（#1503）：jwt.persistence.* 的两个开关已改由环境变量 JWT_PERSISTENCE_ENABLED /
+          # JWT_PERSISTENCE_REDIS_ENABLED 提供（见本文件第一个 ConfigMap）。写在这里会被
+          # application-prod.yml 覆盖 —— 看起来配了、实际不生效。
         cache:
           redis:
             enabled: true

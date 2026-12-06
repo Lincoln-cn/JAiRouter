@@ -26,8 +26,12 @@ import java.util.Map;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-@ConditionalOnProperty(name = "jairouter.security.jwt.persistence.cleanup.enabled",
-        havingValue = "true", matchIfMissing = true)
+// #1502：清理任务注入的是 JwtPersistenceService（构造器必填），
+// 因此它必须与持久化总开关同生共死，否则 persistence.enabled=false 时上下文装配失败。
+@ConditionalOnProperty(name = {
+        "jairouter.security.jwt.persistence.cleanup.enabled",
+        "jairouter.security.jwt.persistence.enabled"
+}, havingValue = "true", matchIfMissing = true)
 public final class JwtCleanupServiceImpl implements JwtCleanupService {
 
     /** R4-P1：清理任务 block 超时 */

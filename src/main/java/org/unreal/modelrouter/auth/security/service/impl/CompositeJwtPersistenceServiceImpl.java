@@ -1,6 +1,5 @@
 package org.unreal.modelrouter.auth.security.service.impl;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -19,17 +18,37 @@ import java.util.List;
  */
 @Slf4j
 @Service("compositeJwtPersistenceService")
-@RequiredArgsConstructor
-@ConditionalOnProperty(name = "jairouter.security.jwt.persistence.composite.enabled", havingValue = "true")
+// #1502：复合策略依赖 Redis 与 StoreManager 两个实现，持久化总开关关闭时它不能单独存活。
+@ConditionalOnProperty(name = {
+        "jairouter.security.jwt.persistence.composite.enabled",
+        "jairouter.security.jwt.persistence.enabled"
+}, havingValue = "true", matchIfMissing = true)
 public class CompositeJwtPersistenceServiceImpl implements JwtPersistenceService {
-    
-    @Qualifier("redisJwtTokenPersistenceService")
+
     private final JwtPersistenceService redisService;
-    
-    @Qualifier("jwtTokenPersistenceService")
+
     private final JwtPersistenceService fallbackService;
-    
+
     private final StorageHealthService storageHealthService;
+
+    /**
+     * #1501：显式构造器。原先用 {@code @RequiredArgsConstructor} + 字段上的 {@code @Qualifier}，
+     * 但未配置 {@code lombok.copyableAnnotations}，注解在编译期被丢弃，两个 {@code JwtPersistenceService}
+     * 只能按 {@code @Primary} 解析 —— 而复合策略的本意是「Redis 优先、StoreManager 兜底」。
+     *
+     * <p>另外两个 qualifier 名原先都写错（{@code jwtTokenPersistenceService} 这个 bean 并不存在），
+     * 这里改成真实的 bean 名：Redis 用 {@code RedisJwtTokenPersistenceServiceImpl} 上的
+     * {@code @Service("redisJwtTokenPersistenceService")}，兜底用
+     * {@code JwtTokenPersistenceServiceImpl} 的默认 bean 名 {@code jwtTokenPersistenceServiceImpl}。</p>
+     */
+    public CompositeJwtPersistenceServiceImpl(
+            @Qualifier("redisJwtTokenPersistenceService") final JwtPersistenceService redisService,
+            @Qualifier("jwtTokenPersistenceServiceImpl") final JwtPersistenceService fallbackService,
+            final StorageHealthService storageHealthService) {
+        this.redisService = redisService;
+        this.fallbackService = fallbackService;
+        this.storageHealthService = storageHealthService;
+    }
     
     @Override
     public Mono<Void> saveToken(final JwtTokenInfo tokenInfo) {
