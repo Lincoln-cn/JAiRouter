@@ -351,6 +351,7 @@
 </template>
 
 <script setup lang="ts">
+import { notifyFailure } from '@/utils/notifyFailure'
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
@@ -553,7 +554,7 @@ async function searchTokens(query: string) {
     const result = await getTokens(0, 20, query)
     tokenOptions.value = result.content || []
   } catch (e) {
-    console.error('搜索令牌失败', e)
+    notifyFailure('搜索令牌失败', e)
   } finally {
     tokenLoading.value = false
   }
@@ -575,7 +576,7 @@ async function loadSuspiciousIPs() {
       suspicious: false
     }))
   } catch (e) {
-    console.error('加载IP列表失败', e)
+    notifyFailure('加载IP列表失败', e)
   }
 }
 
@@ -585,7 +586,7 @@ async function loadUsers() {
     const accounts = await getJwtAccounts()
     userOptions.value = accounts || []
   } catch (e) {
-    console.error('加载用户列表失败', e)
+    notifyFailure('加载用户列表失败', e)
   }
 }
 
@@ -616,7 +617,7 @@ async function loadStats() {
       Object.assign(stats, res.data)
     }
   } catch (e) {
-    console.error('加载统计失败', e)
+    notifyFailure('加载统计失败', e)
   }
 }
 
@@ -633,7 +634,7 @@ async function loadPage() {
       Object.assign(pageData, res.data)
     }
   } catch (e) {
-    console.error('加载列表失败', e)
+    notifyFailure('加载列表失败', e)
   } finally {
     loading.value = false
   }

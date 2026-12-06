@@ -399,6 +399,7 @@
 </template>
 
 <script setup lang="ts">
+import { notifyFailure } from '@/utils/notifyFailure'
 import { ref, computed, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -616,7 +617,7 @@ const loadStatistics = async () => {
       topClientIp: topIp
     }
   } catch (error) {
-    console.error('加载统计数据失败:', error)
+    notifyFailure('加载统计数据失败:', error)
   }
 }
 

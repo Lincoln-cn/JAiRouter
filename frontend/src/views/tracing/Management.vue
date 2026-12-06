@@ -312,6 +312,7 @@
 </template>
 
 <script setup lang="ts">
+import { notifyFailure } from '@/utils/notifyFailure'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
@@ -484,7 +485,7 @@ const loadStatus = async (): Promise<void> => {
       tracingEnabled.value = data.enabled !== false
     }
   } catch (error) {
-    console.error('加载状态失败:', error)
+    notifyFailure('加载状态失败:', error)
   }
 }
 
@@ -501,7 +502,7 @@ const loadHealth = async (): Promise<void> => {
       }
     }
   } catch (error) {
-    console.error('加载健康状态失败:', error)
+    notifyFailure('加载健康状态失败:', error)
   }
 }
 
@@ -543,7 +544,7 @@ const loadConfig = async (): Promise<void> => {
     }))
     copyServiceBaseline()
   } catch (error) {
-    console.error('加载配置失败:', error)
+    notifyFailure('加载配置失败:', error)
   }
 }
 

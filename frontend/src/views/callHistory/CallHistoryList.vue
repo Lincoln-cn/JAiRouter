@@ -391,6 +391,7 @@
 </template>
 
 <script setup lang="ts">
+import { notifyFailure } from '@/utils/notifyFailure'
 import { computed, ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -618,7 +619,7 @@ const handleTraceIdClick = async (traceId: string) => {
     // 暂时简单提示
     ElMessage.info(`Trace ID: ${traceId}`)
   } catch (error) {
-    console.error('查询 Trace ID 失败:', error)
+    notifyFailure('查询 Trace ID 失败:', error)
   }
 }
 
