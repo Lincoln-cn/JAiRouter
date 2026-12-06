@@ -1239,7 +1239,8 @@ In PostgreSQL, `ALTER TABLE ... ADD CONSTRAINT` and `ALTER COLUMN ... SET NOT NU
    ```
 
    On the deployment side you can also start the application with `PGOPTIONS='-c lock_timeout=5s'`;
-3. If the window is still too long, add the constraint without validating existing rows: `ALTER TABLE ... ADD CONSTRAINT ... NOT VALID;` (new writes are checked immediately), then run `ALTER TABLE ... VALIDATE CONSTRAINT ...;` during a quiet period to validate historical rows. Neither step blocks online writes.
+3. Adding an index on a large table also blocks writes (`CREATE INDEX` holds a lock until it completes). Index migrations from V27 onward document `CREATE INDEX CONCURRENTLY` commands in their comments: if the table is already large, run those statements during a maintenance window first, then perform the upgrade (the script skips them thanks to `IF NOT EXISTS`).
+4. If the window is still too long, add the constraint without validating existing rows: `ALTER TABLE ... ADD CONSTRAINT ... NOT VALID;` (new writes are checked immediately), then run `ALTER TABLE ... VALIDATE CONSTRAINT ...;` during a quiet period to validate historical rows. Neither step blocks online writes.
 
 New migrations should use this two-step form; `MigrationLockGuardTest` statically checks every migration above version 26.
 
