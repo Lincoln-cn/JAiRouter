@@ -127,7 +127,8 @@ export interface ExtendedAuditQuery {
   userId?: string
   ipAddress?: string
   success?: boolean | null
-  eventType?: string
+  /** 审计事件类型，可多选；后端字段是 eventTypes（List<AuditEventType>），单数的 eventType 会被静默忽略（#1500） */
+  eventTypes?: string[]
   /** 页码，从 0 开始 */
   page?: number
   /** 每页条数（导出时调用方会传 10000） */
