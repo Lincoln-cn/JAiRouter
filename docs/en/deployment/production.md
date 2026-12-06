@@ -1356,6 +1356,20 @@ sysctl -p
 ```
 
 ### 3. Container Optimization
+### 4. Database Connection Pool Sizing
+
+`maximum-pool-size` defaults to 10 (`config/config-service/core.yml`). Blocking reads under `/api/**` are offloaded to `boundedElastic` (default 10 × CPU), but JDBC connections are the hard limit: requests beyond the pool size queue and fail after `connection-timeout` (30 s).
+
+Sizing formula:
+
+```
+maximum-pool-size ≈ concurrent admin requests + scheduled job concurrency + 2 (headroom)
+```
+
+- 10 connections per replica suits "admin concurrency < 8"; bulk imports and history purges can saturate the pool.
+- With multiple replicas each replica owns its pool: size the database's `max_connections` as `replicas × maximum-pool-size + other clients`.
+- Watch `hikaricp_connections_pending` and `hikaricp_connections_timeout_total`. A permanently positive pending gauge and a growing timeout counter mean the pool is too small — grow the pool or move read-only analytics to a separate datasource instead of raising `connection-timeout`.
+
 
 ```yaml
 # docker-compose.prod.yml performance optimization

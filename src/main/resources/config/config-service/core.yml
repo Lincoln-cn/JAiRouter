@@ -26,6 +26,8 @@ spring:
     # 方法见 docs/zh/troubleshooting/performance.md；覆盖请用 Spring 标准环境变量
     # SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE 等，不必改这里。
     hikari:
+      # 容量口径（issue #1520）：管理端阻塞读取在 boundedElastic 上排队，JDBC 连接是硬上限。
+      # 经验公式 = 并发管理请求 + 定时任务并发 + 2；多副本时每副本独立成池，需同时放大数据库端 max_connections。
       maximum-pool-size: 10
       minimum-idle: 2
       connection-timeout: 30000
