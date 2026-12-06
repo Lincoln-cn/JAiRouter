@@ -13,7 +13,9 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,prometheus,jairouter-metrics,error-tracking
+        # #1511：去掉 jairouter-metrics / error-tracking —— 它们不是 Spring 管理端点（项目没有 @Endpoint），
+        # 列在这里只会让运维以为存在对应接口。业务指标走 prometheus 端点的同名指标，不受影响。
+        include: health,info,metrics,prometheus
   endpoint:
     health:
       show-details: always
