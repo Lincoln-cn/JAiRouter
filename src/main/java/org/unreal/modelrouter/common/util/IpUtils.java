@@ -167,6 +167,53 @@ public final class IpUtils {
         }
     }
 
+    /**
+     * 是否为私网或回环地址（#1526）。
+     *
+     * <p>用于判断「请求带转发头、但直连对端不在 {@code trusted-proxies} 中」是否意味着
+     * 部署在一个未声明信任的代理之后：代理通常落在私网/环回网段，而直连的公网客户端伪造
+     * 转发头不会落在这里。</p>
+     *
+     * <p>覆盖 IPv4 的 {@code 10/8}、{@code 172.16/12}、{@code 192.168/16}、{@code 127/8}、
+     * {@code 169.254/16} 与 IPv6 的 {@code ::1}、{@code fe80::/10}、{@code fc00::/7}。</p>
+     *
+     * @param ip 已规范化的 IP，可为 null
+     * @return 是否为私网或回环地址
+     */
+    public static boolean isPrivateOrLoopback(final String ip) {
+        if (ip == null || ip.isBlank()) {
+            return false;
+        }
+        final String value = canonicalizeIp(ip);
+        if ("unknown".equals(value)) {
+            return false;
+        }
+        if (value.indexOf(':') >= 0) {
+            return "::1".equals(value) || value.startsWith("fe80:") || value.startsWith("fc") || value.startsWith("fd");
+        }
+        return value.startsWith("10.")
+                || value.startsWith("127.")
+                || value.startsWith("169.254.")
+                || value.startsWith("192.168.")
+                || isIn172PrivateRange(value);
+    }
+
+    private static boolean isIn172PrivateRange(final String ip) {
+        if (!ip.startsWith("172.")) {
+            return false;
+        }
+        final String[] parts = ip.split("\\.");
+        if (parts.length < 2) {
+            return false;
+        }
+        try {
+            final int second = Integer.parseInt(parts[1]);
+            return second >= 16 && second <= 31;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
     private static long ipToLong(final String ip) {
         String[] octets = ip.split("\\.");
         if (octets.length != 4) {

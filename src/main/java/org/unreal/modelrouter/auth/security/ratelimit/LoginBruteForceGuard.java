@@ -123,10 +123,25 @@ public class LoginBruteForceGuard {
      *         （HTTP 429）终止，文案里带剩余等待时间
      */
     public Mono<Void> checkNotLocked(final String username, final String clientIp) {
+        return checkNotLocked(username, clientIp, true);
+    }
+
+    /**
+     * 检查该主体此刻是否仍处于锁定窗口内，并显式指定「IP 是否可隔离客户端」（#1526）。
+     *
+     * <p>当 {@code ipIsolatable} 为 {@code false} 时跳过「仅 IP」维度的检查：此时该 IP 是所有
+     * 客户端共享的代理地址，按它锁定等于锁住全部人（对应 {@code trusted-proxies} 未配置的部署形态）。</p>
+     *
+     * @param username     登录请求里的用户名（可为 null）
+     * @param clientIp     客户端 IP（null 归一为空串）
+     * @param ipIsolatable 该 IP 是否能区分不同客户端
+     * @return 未锁定时为空完成；锁定时以 {@link ErrorCode#RATE_LIMITED_LOGIN} 的 {@link ApiException} 终止
+     */
+    public Mono<Void> checkNotLocked(final String username, final String clientIp, final boolean ipIsolatable) {
         final long now = System.currentTimeMillis();
         cleanupIfNeeded(now);
         final FailureState principalState = states.get(principalKey(username, clientIp));
-        final FailureState ipState = states.get(ipKey(clientIp));
+        final FailureState ipState = ipIsolatable ? states.get(ipKey(clientIp)) : null;
         final long lockedUntil = Math.max(lockedUntilOf(principalState), lockedUntilOf(ipState));
         if (lockedUntil > now) {
             final long remainingMs = lockedUntil - now;
@@ -145,11 +160,25 @@ public class LoginBruteForceGuard {
      * @param clientIp 客户端 IP（null 归一为空串）
      */
     public void recordFailure(final String username, final String clientIp) {
+        recordFailure(username, clientIp, true);
+    }
+
+    /**
+     * 记录一次登录失败，并显式指定「IP 是否可隔离客户端」（#1526）。
+     *
+     * <p>{@code ipIsolatable} 为 {@code false} 时不累加「仅 IP」维度的计数、也不发该维度的审计事件：
+     * 共享代理地址上的失败既不能归因到某个客户端，按它累计也会让所有客户端一起被锁。</p>
+     *
+     * @param username     登录请求里的用户名（可为 null）
+     * @param clientIp     客户端 IP（null 归一为空串）
+     * @param ipIsolatable 该 IP 是否能区分不同客户端
+     */
+    public void recordFailure(final String username, final String clientIp, final boolean ipIsolatable) {
         final long now = System.currentTimeMillis();
         if (crossedThreshold(principalKey(username, clientIp), maxFailuresPerPrincipal, now)) {
             auditBruteForce(username, clientIp, "account", maxFailuresPerPrincipal);
         }
-        if (crossedThreshold(ipKey(clientIp), maxFailuresPerIp, now)) {
+        if (ipIsolatable && crossedThreshold(ipKey(clientIp), maxFailuresPerIp, now)) {
             auditBruteForce(username, clientIp, "ip", maxFailuresPerIp);
         }
     }

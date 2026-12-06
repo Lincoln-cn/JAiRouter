@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.unreal.modelrouter.auth.security.config.properties.JwtConfig;
 import org.unreal.modelrouter.auth.security.config.properties.SecurityProperties;
 import org.unreal.modelrouter.auth.security.ratelimit.LoginBruteForceGuard;
+import org.unreal.modelrouter.auth.security.ratelimit.LoginIpTrustDiagnostics;
 import org.unreal.modelrouter.auth.security.service.AccountManager;
 import org.unreal.modelrouter.auth.security.service.JwtPersistenceService;
 import org.unreal.modelrouter.auth.security.service.JwtTokenRefreshService;
@@ -28,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
@@ -53,6 +55,9 @@ class JwtAuthControllerTest {
     @Mock
     private LoginBruteForceGuard loginBruteForceGuard;
 
+    @Mock
+    private LoginIpTrustDiagnostics loginIpTrustDiagnostics;
+
     @InjectMocks
     private JwtAuthController controller;
 
@@ -72,7 +77,7 @@ class JwtAuthControllerTest {
         lenient().when(jwtConfig.getExpirationMinutes()).thenReturn(60L);
         lenient().when(securityProperties.getJwt()).thenReturn(jwtConfig);
         // issue #697：登录链先过一次失败频控，未锁定 = 空完成
-        lenient().when(loginBruteForceGuard.checkNotLocked(anyString(), anyString()))
+        lenient().when(loginBruteForceGuard.checkNotLocked(anyString(), anyString(), anyBoolean()))
                 .thenReturn(Mono.empty());
     }
 

@@ -21,6 +21,7 @@ import org.unreal.modelrouter.auth.security.authentication.impl.DefaultJwtTokenV
 import org.unreal.modelrouter.auth.security.config.properties.JwtConfig;
 import org.unreal.modelrouter.auth.security.config.properties.SecurityProperties;
 import org.unreal.modelrouter.auth.security.ratelimit.LoginBruteForceGuard;
+import org.unreal.modelrouter.auth.security.ratelimit.LoginIpTrustDiagnostics;
 import org.unreal.modelrouter.auth.security.service.AccountManager;
 import org.unreal.modelrouter.auth.security.service.JwtAccountStatusVerifier;
 import org.unreal.modelrouter.auth.security.service.JwtTokenRefreshService;
@@ -156,7 +157,8 @@ class JwtAuthControllerRefreshSecurityTest {
                 tokenRefreshService,
                 accountManager,
                 securityProperties,
-                mock(LoginBruteForceGuard.class));
+                mock(LoginBruteForceGuard.class),
+                new LoginIpTrustDiagnostics());
     }
 
     /** 签发一个本站格式的用户 JWT（roles + permissions claim 与生产签发一致）。 */

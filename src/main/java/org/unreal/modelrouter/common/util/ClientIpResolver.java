@@ -124,6 +124,81 @@ public final class ClientIpResolver {
         return "unknown".equals(fallback) ? peer : fallback;
     }
 
+    /**
+     * 客户端 IP 推导结果（#1526）。
+     *
+     * <p>{@code isolatable} 表示推导出的 IP 能否区分不同客户端。为 {@code false} 时，
+     * 「按 IP 计数 / 按 IP 锁定」的语义不再成立——典型场景是部署在代理之后却没把代理地址
+     * 配进 {@code jairouter.security.client-ip.trusted-proxies}，此时所有请求解析出的都是代理自身的地址。</p>
+     *
+     * @param ip                     推导出的客户端 IP
+     * @param isolatable             该 IP 是否可用于区分客户端
+     * @param peer                   直连对端地址（规范化后），用于诊断输出
+     * @param peerTrusted            直连对端是否命中 {@code trusted-proxies}
+     * @param forwardedHeadersPresent 请求是否携带 {@code X-Forwarded-For} 或 {@code X-Real-IP}
+     */
+    public record ResolvedClientIp(String ip, boolean isolatable, String peer,
+                                   boolean peerTrusted, boolean forwardedHeadersPresent) {
+    }
+
+    /**
+     * 推导客户端 IP 并附带「能否区分客户端」的判定（#1526）。
+     *
+     * <p>判定规则：</p>
+     * <ul>
+     *   <li>直连对端可信且从转发头拿到了非代理跳 ⇒ 可隔离；</li>
+     *   <li>直连对端可信但转发头里没有可采信跳 ⇒ 拿到的是代理地址，不可隔离；</li>
+     *   <li>直连对端不可信且请求不带转发头 ⇒ 就是直连客户端，可隔离；</li>
+     *   <li>直连对端不可信但请求带转发头 ⇒ 对端是私网/环回地址时视为「未配置信任的代理」，不可隔离；
+     *       对端是公网地址时视为「直连客户端伪造转发头」，按对端地址隔离。</li>
+     * </ul>
+     *
+     * @param exchange 请求交换对象，可为 null
+     * @return 推导结果，绝不为 null
+     */
+    public static ResolvedClientIp resolveWithTrust(final ServerWebExchange exchange) {
+        return exchange == null
+                ? new ResolvedClientIp("unknown", false, null, false, false)
+                : resolveWithTrust(exchange.getRequest());
+    }
+
+    /**
+     * 推导客户端 IP 并附带「能否区分客户端」的判定（#1526）。
+     *
+     * @param request 请求对象，可为 null
+     * @return 推导结果，绝不为 null
+     */
+    public static ResolvedClientIp resolveWithTrust(final ServerHttpRequest request) {
+        if (request == null) {
+            return new ResolvedClientIp("unknown", false, null, false, false);
+        }
+        final String forwardedFor = request.getHeaders().getFirst("X-Forwarded-For");
+        final String realIp = request.getHeaders().getFirst("X-Real-IP");
+        final boolean forwardedHeadersPresent = hasText(forwardedFor) || hasText(realIp);
+        final String peerAddress = request.getRemoteAddress() != null
+                ? request.getRemoteAddress().getAddress().getHostAddress()
+                : null;
+        if (peerAddress == null || peerAddress.isBlank()) {
+            return new ResolvedClientIp("unknown", false, null, false, forwardedHeadersPresent);
+        }
+        final String peer = IpUtils.canonicalizeIp(peerAddress);
+        final boolean peerTrusted = policy.trusts(peer);
+        final String ip = resolve(request);
+        final boolean isolatable;
+        if (peerTrusted) {
+            isolatable = !ip.equals(peer);
+        } else if (!forwardedHeadersPresent) {
+            isolatable = true;
+        } else {
+            isolatable = !IpUtils.isPrivateOrLoopback(peer);
+        }
+        return new ResolvedClientIp(ip, isolatable, peer, peerTrusted, forwardedHeadersPresent);
+    }
+
+    private static boolean hasText(final String value) {
+        return value != null && !value.isBlank();
+    }
+
     /** 解析 XFF 为跳列表，剔除空白与 {@code unknown} 占位。 */
     private static List<String> parseHops(final String forwardedFor) {
         final List<String> hops = new ArrayList<>();
