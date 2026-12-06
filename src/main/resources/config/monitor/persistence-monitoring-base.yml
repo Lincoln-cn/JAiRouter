@@ -12,37 +12,8 @@ jairouter:
       jwt-persistence:
         enabled: false  # 默认关闭，各环境按需启用
         
-        # 指标收集配置
-        metrics:
-          # 令牌操作指标
-          token-operations:
-            histogram-buckets: [0.01, 0.05, 0.1, 0.5, 1.0, 2.0, 5.0]
-            include-operations:
-              - create
-              - validate
-              - refresh
-              - revoke
-              - cleanup
-            
-          # 黑名单操作指标
-          blacklist-operations:
-            histogram-buckets: [0.001, 0.01, 0.05, 0.1, 0.5, 1.0]
-            include-operations:
-              - add
-              - check
-              - remove
-              - cleanup
-          
-          # 存储健康指标
-          storage-health:
-            include-storages:
-              - redis
-              - memory
-              - composite
-            
-          # 性能指标
-          performance:
-            response-time-buckets: [0.01, 0.05, 0.1, 0.5, 1.0, 2.0, 5.0, 10.0]
+        # #1523：原 metrics.* 各块（token-operations / blacklist-operations / storage-health / performance）
+        # 从未被任何 @ConfigurationProperties 绑定，已删除；实际指标由三个 metrics service 自己定义。
         # ========================================
         # 健康检查配置
         # ========================================
