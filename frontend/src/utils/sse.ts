@@ -19,6 +19,8 @@ let disconnecting = false
 // 页面卸载监听器引用，用于在硬导航（F5/地址栏/goto）时也置拆毁标志
 // Vue 的 onBeforeUnmount 在文档级卸载时不执行，需要额外监听 pagehide
 let pageHideHandler: (() => void) | null = null
+// #1530：bfcache 恢复时页面并未真正卸载，必须把拆毁标志重置回去
+let pageShowHandler: ((event: PageTransitionEvent) => void) | null = null
 
 function addPageHideListener() {
   // 先移除旧监听，避免重复注册
@@ -26,10 +28,17 @@ function addPageHideListener() {
   pageHideHandler = () => {
     disconnecting = true
   }
+  pageShowHandler = (event: PageTransitionEvent) => {
+    // 只有从 bfcache 恢复才重置；正常前进导航不应复活旧的拆毁标志
+    if (event.persisted) {
+      disconnecting = false
+    }
+  }
   // pagehide 在硬导航、关闭标签页、刷新时均触发
   window.addEventListener('pagehide', pageHideHandler)
   // beforeunload 作为兼容补充（部分旧浏览器 pagehide 可能不触发）
   window.addEventListener('beforeunload', pageHideHandler)
+  window.addEventListener('pageshow', pageShowHandler)
 }
 
 function removePageHideListener() {
@@ -37,6 +46,10 @@ function removePageHideListener() {
     window.removeEventListener('pagehide', pageHideHandler)
     window.removeEventListener('beforeunload', pageHideHandler)
     pageHideHandler = null
+  }
+  if (pageShowHandler) {
+    window.removeEventListener('pageshow', pageShowHandler)
+    pageShowHandler = null
   }
 }
 
@@ -135,6 +148,12 @@ export function connectSSE() {
 
       // 检查响应是否成功
       if (!response.ok) {
+        // #1530：鉴权类失败重连只会反复失败并把日志刷满，直接终止
+        if (response.status === 401 || response.status === 403) {
+          sseStatus.value = 'disconnected'
+          console.error(`SSE连接被拒绝: HTTP ${response.status}`)
+          return
+        }
         throw new Error(`HTTP error! status: ${response.status}`)
       }
       
@@ -152,12 +171,47 @@ export function connectSSE() {
       // 处理流数据
       // #1468：一个 SSE 行可能被网络分片切断，必须跨 chunk 累积残行
       let pending = ''
+
+      // #1530：把单行解析抽出来 —— 流结束时也要用它处理最后一行没有换行符的残行
+      function dispatchLine(rawLine: string) {
+        const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
+        if (!line.startsWith('data:')) {
+          return
+        }
+        const payload = line.slice(5).trim()
+        if (!payload) {
+          return
+        }
+        try {
+          const data = JSON.parse(payload)
+          console.log('收到SSE消息:', data)
+          // 使用queueMicrotask将回调执行推迟到下一个微任务队列，确保在主线程中更新数据
+          queueMicrotask(() => {
+            // 调用所有回调函数
+            callbacks.forEach(callback => {
+              try {
+                callback(data)
+              } catch (e) {
+                console.error('SSE消息处理错误:', e)
+              }
+            })
+          })
+        } catch (e) {
+          console.error('解析SSE消息失败:', e)
+        }
+      }
+
       function readStream() {
         reader!.read().then(({ done, value }) => {
           if (done) {
-            // 流正常结束：仅在非拆毁时 log 并重连
-            if (isDisconnectError({ name: '' })) {
+            // 主动拆毁引起的结束：静默返回，不重连
+            if (disconnecting || abortController?.signal.aborted) {
               return
+            }
+            // #1530：流结束时最后一行可能没有换行符，先处理残行再收尾
+            if (pending) {
+              dispatchLine(pending)
+              pending = ''
             }
             console.log('SSE连接已关闭')
             sseStatus.value = 'disconnected'
@@ -181,31 +235,7 @@ export function connectSSE() {
           const lines = pending.split('\n')
           pending = lines.pop() ?? ''
           for (const rawLine of lines) {
-            const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
-            if (!line.startsWith('data:')) {
-              continue
-            }
-            const payload = line.slice(5).trim()
-            if (!payload) {
-              continue
-            }
-            try {
-              const data = JSON.parse(payload)
-              console.log('收到SSE消息:', data)
-              // 使用queueMicrotask将回调执行推迟到下一个微任务队列，确保在主线程中更新数据
-              queueMicrotask(() => {
-                // 调用所有回调函数
-                callbacks.forEach(callback => {
-                  try {
-                    callback(data)
-                  } catch (e) {
-                    console.error('SSE消息处理错误:', e)
-                  }
-                })
-              })
-            } catch (e) {
-              console.error('解析SSE消息失败:', e)
-            }
+            dispatchLine(rawLine)
           }
           
           // 继续读取流
