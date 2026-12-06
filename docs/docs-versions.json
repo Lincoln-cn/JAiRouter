@@ -366,10 +366,10 @@
     },
     "docs/en/deployment/china-optimization.md": {
       "FilePath": "docs/en/deployment/china-optimization.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-11-29T12:23:43.528958",
-      "ContentHash": "c92d9e27d3d202b1",
-      "GitCommit": "8875a18a",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-06T05:21:52.767854",
+      "ContentHash": "f6fed3b96eaa26e7",
+      "GitCommit": "fd16781b",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -488,10 +488,10 @@
     },
     "docs/en/deployment/production.md": {
       "FilePath": "docs/en/deployment/production.md",
-      "Version": "1.0.7",
-      "LastModified": "2026-12-06T04:19:30.412283",
-      "ContentHash": "b10c68c199baf0ca",
-      "GitCommit": "7bb37e49",
+      "Version": "1.0.8",
+      "LastModified": "2026-12-06T05:21:52.841294",
+      "ContentHash": "98dd3bc6cd2bf576",
+      "GitCommit": "0499c333",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -611,10 +611,10 @@
     },
     "docs/en/getting-started/installation.md": {
       "FilePath": "docs/en/getting-started/installation.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-10-27T15:54:17.039650",
-      "ContentHash": "21a7bb92c28dd9fd",
-      "GitCommit": "8f9ae2ca",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-06T05:21:53.002379",
+      "ContentHash": "cc75c5340cb6f957",
+      "GitCommit": "fd16781b",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -623,8 +623,7 @@
         "docs/en/getting-started/first-steps.md",
         "docs/en/getting-started/quick-start.md",
         "docs/en/troubleshooting/index.md"
-      ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      ]
     },
     "docs/en/getting-started/quick-start.md": {
       "FilePath": "docs/en/getting-started/quick-start.md",
@@ -1670,10 +1669,10 @@
     },
     "docs/zh/deployment/production.md": {
       "FilePath": "docs/zh/deployment/production.md",
-      "Version": "1.0.7",
-      "LastModified": "2026-12-06T04:19:31.364318",
-      "ContentHash": "07b1a69782d1a95b",
-      "GitCommit": "7bb37e49",
+      "Version": "1.0.8",
+      "LastModified": "2026-12-06T05:21:53.678454",
+      "ContentHash": "e3ef2c495e41bdcc",
+      "GitCommit": "0499c333",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1793,10 +1792,10 @@
     },
     "docs/zh/getting-started/installation.md": {
       "FilePath": "docs/zh/getting-started/installation.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-10-27T15:54:17.704363",
-      "ContentHash": "f039fab78b3de3ff",
-      "GitCommit": "8f9ae2ca",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-06T05:21:53.833435",
+      "ContentHash": "93a8bfd893b75459",
+      "GitCommit": "fd16781b",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1805,8 +1804,7 @@
         "docs/zh/getting-started/first-steps.md",
         "docs/zh/getting-started/quick-start.md",
         "docs/zh/troubleshooting/index.md"
-      ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      ]
     },
     "docs/zh/getting-started/quick-start.md": {
       "FilePath": "docs/zh/getting-started/quick-start.md",
@@ -9999,7 +9997,47 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-06T04:19:31.364322",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/deployment/china-optimization.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-06T05:21:52.767866",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/deployment/production.md",
+      "OldVersion": "1.0.7",
+      "NewVersion": "1.0.8",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-06T05:21:52.841304",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/getting-started/installation.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-06T05:21:53.002388",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/deployment/production.md",
+      "OldVersion": "1.0.7",
+      "NewVersion": "1.0.8",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-06T05:21:53.678464",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/getting-started/installation.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-06T05:21:53.833445",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-06T04:19:32.012474"
+  "last_updated": "2026-12-06T05:21:54.229496"
 }

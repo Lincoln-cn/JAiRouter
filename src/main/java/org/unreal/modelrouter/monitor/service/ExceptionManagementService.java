@@ -23,6 +23,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.ArrayList;
 import java.util.stream.Collectors;
 
@@ -47,6 +48,21 @@ public class ExceptionManagementService {
      * 宁可有界地少算，也不要无界地把整表拉进内存。
      */
     private static final int MAX_SCOPED_ROWS = 20_000;
+
+    /**
+     * 允许作为排序字段的实体属性（#1517）。
+     *
+     * <p>{@code PageRequest.of} 拿到未映射的属性会抛 {@code PropertyReferenceException}、
+     * 负页码抛 {@code IllegalArgumentException}，两者都落到通用 500；这里先夹取、再走白名单。
+     */
+    private static final Set<String> SORTABLE_FIELDS = Set.of(
+            "id", "occurredAt", "exceptionType", "operation", "errorCode", "errorCategory",
+            "httpStatus", "clientIp", "serviceType", "modelName", "provider", "instanceName",
+            "responseTimeMs", "methodName", "className", "userId", "apiKeyId", "traceId");
+
+    private static int clamp(final int value, final int min, final int max) {
+        return Math.max(min, Math.min(value, max));
+    }
 
     /** 计数字段累加（键为 null 时不计入）。 */
     private static void merge(final Map<String, Long> target, final String key) {
@@ -98,10 +114,11 @@ public class ExceptionManagementService {
             endTime = LocalDateTime.now();
         }
 
-        // 设置分页和排序
-        int page = request.getPage() != null ? request.getPage() : 0;
-        int size = request.getSize() != null ? Math.min(request.getSize(), 100) : 20;
-        String sortBy = request.getSortBy() != null ? request.getSortBy() : "occurredAt";
+        // 设置分页和排序（#1517：越界参数夹取、排序字段走白名单，避免 PageRequest.of 抛异常变 500）
+        int page = clamp(request.getPage() != null ? request.getPage() : 0, 0, 100_000);
+        int size = clamp(request.getSize() != null ? request.getSize() : 20, 1, 100);
+        String sortBy = request.getSortBy() != null && SORTABLE_FIELDS.contains(request.getSortBy())
+                ? request.getSortBy() : "occurredAt";
         Sort.Direction direction = "asc".equalsIgnoreCase(request.getSortDirection()) 
                 ? Sort.Direction.ASC : Sort.Direction.DESC;
         
