@@ -332,6 +332,7 @@
 </template>
 
 <script setup lang="ts">
+import { notifyFailure } from '@/utils/notifyFailure'
 import { computed, ref, reactive, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getErrorMessage } from '@/utils/error'
@@ -706,7 +707,7 @@ const loadStatistics = async () => {
     updateEventTypeChart(report.operationsByType)
     updateTrendChart(report.operationsByType)
   } catch (error) {
-    console.error('加载统计数据失败:', error)
+    notifyFailure('加载统计数据失败:', error)
   }
 }
 

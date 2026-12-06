@@ -110,6 +110,7 @@
 </template>
 
 <script setup lang="ts">
+import { notifyFailure } from '@/utils/notifyFailure'
 import { computed, ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -175,7 +176,7 @@ const loadGlobalConfig = async () => {
       }
     }
   } catch (error) {
-    console.error('Failed to load global config:', error)
+    notifyFailure('Failed to load global config:', error)
   }
 }
 

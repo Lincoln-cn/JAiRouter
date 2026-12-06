@@ -412,6 +412,7 @@
 </template>
 
 <script setup lang="ts">
+import { notifyFailure } from '@/utils/notifyFailure'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -814,7 +815,7 @@ const fetchAdapters = async () => {
       adapters.value = response.data.data || []
     }
   } catch (error) {
-    console.error('获取适配器列表失败:', error)
+    notifyFailure('获取适配器列表失败:', error)
   }
 }
 
@@ -828,7 +829,7 @@ const fetchGlobalConfig = async () => {
       globalAdapter.value = globalConfig.value.adapter || ''
     }
   } catch (error) {
-    console.error('获取全局配置失败:', error)
+    notifyFailure('获取全局配置失败:', error)
   }
 }
 

@@ -97,6 +97,7 @@
 </template>
 
 <script setup lang="ts">
+import { notifyFailure } from '@/utils/notifyFailure'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
@@ -215,7 +216,7 @@ const loadGlobalConfig = async (): Promise<void> => {
       globalConfig.value = response.data.data
     }
   } catch (error) {
-    console.error('加载全局配置失败:', error)
+    notifyFailure('加载全局配置失败:', error)
   } finally {
     globalConfigLoaded.value = true
     loadingGlobal.value = false
