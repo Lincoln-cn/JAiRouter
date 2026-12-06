@@ -208,8 +208,12 @@ jobs:
 
     - name: 安装 kustomize
       run: |
-        curl -sSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.5.0/kustomize_v5.5.0_linux_amd64.tar.gz" | tar -xz -C /usr/local/bin kustomize
-        kustomize version
+        # 托管 runner 的 /usr/local/bin 属 root，非 sudo 解包会失败（#1571）；
+        # 装到 RUNNER_TEMP 并写入 GITHUB_PATH，后续步骤即可直接调用 kustomize
+        mkdir -p "$RUNNER_TEMP/bin"
+        curl -sSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.5.0/kustomize_v5.5.0_linux_amd64.tar.gz" | tar -xz -C "$RUNNER_TEMP/bin" kustomize
+        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+        "$RUNNER_TEMP/bin/kustomize" version
 
     - name: 渲染所有 overlay
       run: |
@@ -235,11 +239,14 @@ jobs:
     - name: 校验 compose 语法
       run: |
         set -euo pipefail
-        for f in docker-compose.yml deploy/demo/docker-compose.yml docker-compose.dev.yml; do
+        # 仓库里的每个 compose 模板都要过一遍：prod 模板含 REDIS_PASSWORD 必填（#1571 补漏）
+        for f in docker-compose.yml docker-compose.prod.yml docker-compose.monitoring.yml \
+                 deploy/demo/docker-compose.yml docker-compose.dev.yml; do
           if [[ -f "$f" ]]; then
             # 生产模板用 ${VAR:?} 强制必填，冒烟环境给测试值即可
             JWT_SECRET=test-secret-for-syntax-check-only-0123456789 \
             INITIAL_ADMIN_PASSWORD=Test-Password-For-Syntax-Check-0123456789 \
+            REDIS_PASSWORD=test-redis-password-for-syntax-check \
             docker compose -f "$f" config --quiet
             echo "✓ $f"
           fi
