@@ -94,6 +94,15 @@ docker run -d \
   sodlinken/jairouter:latest
 ```
 
+If you mount the log directory from the host, create it first and hand it to the container user
+(uid 10010 inside the image):
+
+```bash
+mkdir -p logs && sudo chown 10010:10010 logs
+```
+
+Without that ownership the container cannot write `/app/logs` and only `docker logs` output is available.
+
 A production-profile start requires all three of the following; two of them must not keep their factory default value:
 
 | Required | Notes |

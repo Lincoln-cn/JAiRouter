@@ -94,6 +94,14 @@ docker run -d \
   sodlinken/jairouter:latest
 ```
 
+如果要把日志目录挂到宿主机，先建目录并把属主交给容器用户（镜像内为 uid 10010）：
+
+```bash
+mkdir -p logs && sudo chown 10010:10010 logs
+```
+
+不设属主时容器写不进 `/app/logs`，只能靠 `docker logs` 看控制台输出。
+
 生产 profile 启动时必须同时满足以下三项，其中两项的取值不能沿用出厂默认值：
 
 | 必需项 | 说明 |
