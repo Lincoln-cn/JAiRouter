@@ -45,4 +45,12 @@ public class ApiKeyConfig {
     @Min(60)
     @Max(86400)
     private long cacheExpirationSeconds = 3600;
+
+    /**
+     * WebSocket 握手时是否允许从 {@code ?api_key=} / {@code ?apiKey=} 回落取凭据。
+     *
+     * <p>默认关闭（#1537）：query 会随 URL 原样进入反向代理的 access log、浏览器历史与 Referer，
+     * 凭据等于长期落盘。需要照顾无法设置请求头的旧客户端时，显式打开并自行在代理层做脱敏。</p>
+     */
+    private boolean wsQueryFallbackEnabled = false;
 }

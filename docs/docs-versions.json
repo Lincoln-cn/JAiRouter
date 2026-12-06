@@ -488,10 +488,10 @@
     },
     "docs/en/deployment/production.md": {
       "FilePath": "docs/en/deployment/production.md",
-      "Version": "1.0.8",
-      "LastModified": "2026-12-06T05:21:52.841294",
-      "ContentHash": "98dd3bc6cd2bf576",
-      "GitCommit": "0499c333",
+      "Version": "1.0.9",
+      "LastModified": "2026-12-06T06:07:52.602617",
+      "ContentHash": "10b249ed233ebef4",
+      "GitCommit": "74268477",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1017,10 +1017,10 @@
     },
     "docs/en/security/rbac-permissions.md": {
       "FilePath": "docs/en/security/rbac-permissions.md",
-      "Version": "1.0.8",
-      "LastModified": "2026-11-30T18:33:57.583620",
-      "ContentHash": "55273e0a4a413041",
-      "GitCommit": "64bc55ad",
+      "Version": "1.0.9",
+      "LastModified": "2026-12-06T06:07:53.093657",
+      "ContentHash": "20490def863e330b",
+      "GitCommit": "5fbc5b8d",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1669,10 +1669,10 @@
     },
     "docs/zh/deployment/production.md": {
       "FilePath": "docs/zh/deployment/production.md",
-      "Version": "1.0.8",
-      "LastModified": "2026-12-06T05:21:53.678454",
-      "ContentHash": "e3ef2c495e41bdcc",
-      "GitCommit": "0499c333",
+      "Version": "1.0.9",
+      "LastModified": "2026-12-06T06:07:53.589058",
+      "ContentHash": "0bb383cec38d4051",
+      "GitCommit": "74268477",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2204,10 +2204,10 @@
     },
     "docs/zh/security/rbac-permissions.md": {
       "FilePath": "docs/zh/security/rbac-permissions.md",
-      "Version": "1.0.8",
-      "LastModified": "2026-11-30T18:33:58.445353",
-      "ContentHash": "dd1ee78f2320e985",
-      "GitCommit": "64bc55ad",
+      "Version": "1.0.9",
+      "LastModified": "2026-12-06T06:07:54.085640",
+      "ContentHash": "5de54f9d3566197e",
+      "GitCommit": "5fbc5b8d",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -10037,7 +10037,39 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-06T05:21:53.833445",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/deployment/production.md",
+      "OldVersion": "1.0.8",
+      "NewVersion": "1.0.9",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-06T06:07:52.602627",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/security/rbac-permissions.md",
+      "OldVersion": "1.0.8",
+      "NewVersion": "1.0.9",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-06T06:07:53.093666",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/deployment/production.md",
+      "OldVersion": "1.0.8",
+      "NewVersion": "1.0.9",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-06T06:07:53.589067",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/security/rbac-permissions.md",
+      "OldVersion": "1.0.8",
+      "NewVersion": "1.0.9",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-06T06:07:54.085650",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-06T05:21:54.229496"
+  "last_updated": "2026-12-06T06:07:54.267134"
 }

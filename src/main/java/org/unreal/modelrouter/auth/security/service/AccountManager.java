@@ -285,6 +285,8 @@ public class AccountManager implements UserDetailsService {
                 .claim("roles", roles)
                 .claim("permissions", permissions)
                 .issuer(securityProperties.getJwt().getIssuer())
+                // issue #1521：与 DefaultJwtTokenValidator 保持一致，签发端统一写 aud
+                .audience().add(securityProperties.getJwt().getAudience()).and()
                 .issuedAt(now)
                 .expiration(expiration)
                 .id(UUID.randomUUID().toString()) // 设置JTI用于黑名单管理

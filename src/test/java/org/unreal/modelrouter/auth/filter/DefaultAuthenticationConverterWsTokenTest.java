@@ -116,8 +116,18 @@ class DefaultAuthenticationConverterWsTokenTest {
     }
 
     @Test
-    @DisplayName("API Key：无头时从 ?api_key= 提取（#1292 只覆盖 JWT，API Key 回退保留）")
-    void apiKey_fromQueryWhenHeaderMissing() {
+    @DisplayName("API Key：默认不再接受 ?api_key= 回落（#1537：query 会进代理日志）")
+    void apiKey_queryFallbackDisabledByDefault() {
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/ws/routing-monitor?api_key=sk-query-key").build());
+
+        assertTrue(converter.convert(exchange).blockOptional().isEmpty());
+    }
+
+    @Test
+    @DisplayName("API Key：显式打开 ws-query-fallback-enabled 时仍可从 ?api_key= 回落")
+    void apiKey_queryFallbackWhenExplicitlyEnabled() {
+        securityProperties.getApiKey().setWsQueryFallbackEnabled(true);
         MockServerWebExchange exchange = MockServerWebExchange.from(
                 MockServerHttpRequest.get("/ws/routing-monitor?api_key=sk-query-key").build());
 

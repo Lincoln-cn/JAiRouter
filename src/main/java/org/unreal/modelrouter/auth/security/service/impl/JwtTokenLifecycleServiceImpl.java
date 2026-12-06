@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Set;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -303,13 +304,25 @@ public class JwtTokenLifecycleServiceImpl implements JwtTokenLifecycleService {
      * 解析JWT令牌
      */
     private Claims parseToken(final String token) {
-        return Jwts.parser()
+        final Claims claims = Jwts.parser()
             .verifyWith(getSigningKey())
             // 与 DefaultJwtTokenValidator.parseToken 保持一致：强制校验 iss（issue #117）
             .requireIssuer(securityProperties.getJwt().getIssuer())
             .build()
             .parseSignedClaims(token)
             .getPayload();
+        // issue #1521：与校验器同规则 —— 带 aud 就必须匹配
+        final Set<String> audiences = claims.getAudience();
+        final String expected = securityProperties.getJwt().getAudience();
+        if (audiences != null && !audiences.isEmpty() && expected != null && !expected.isBlank()
+                && !audiences.contains(expected)) {
+            throw new io.jsonwebtoken.JwtException("JWT令牌受众不匹配");
+        }
+        if (securityProperties.getJwt().isRequireAudience()
+                && (audiences == null || audiences.isEmpty())) {
+            throw new io.jsonwebtoken.JwtException("JWT令牌缺少受众声明");
+        }
+        return claims;
     }
     
     /**

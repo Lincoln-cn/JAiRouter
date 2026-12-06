@@ -19,6 +19,9 @@ on:
       - 'mkdocs.yml'
       - '.github/workflows/docs.yml'
       - '.github/workflows/deployment-test.yml'
+      # issue #1515：部署清单此前不触发任何 CI，kustomize 渲染错误与镜像 tag 漂移只能靠人工发现
+      - 'deploy/**'
+      - 'docker-compose*.yml'
 
 permissions:
   contents: read
@@ -195,6 +198,52 @@ jobs:
           site/
           mkdocs.yml
         retention-days: 7
+
+  # issue #1515：部署清单的机器校验（kustomize 渲染 + kubeconform schema 校验 + compose 语法）
+  validate-manifests:
+    runs-on: ubuntu-latest
+    steps:
+    - name: 检出代码
+      uses: actions/checkout@v4
+
+    - name: 安装 kustomize
+      run: |
+        curl -sSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.5.0/kustomize_v5.5.0_linux_amd64.tar.gz" | tar -xz -C /usr/local/bin kustomize
+        kustomize version
+
+    - name: 渲染所有 overlay
+      run: |
+        set -euo pipefail
+        mkdir -p rendered
+        for dir in deploy/k8s/overlays/*/; do
+          name=$(basename "$dir")
+          echo "渲染 $name"
+          kustomize build "$dir" > "rendered/$name.yaml"
+        done
+        ls -l rendered
+        # 渲染出的每个文件都必须非空，否则说明 overlay 引用了不存在的资源
+        for f in rendered/*.yaml; do
+          test -s "$f"
+        done
+
+    - name: kubeconform 校验 schema
+      uses: docker://ghcr.io/yannh/kubeconform:latest-alpine
+      with:
+        args: >-
+          -strict -summary -ignore-missing-schemas -output text rendered/
+
+    - name: 校验 compose 语法
+      run: |
+        set -euo pipefail
+        for f in docker-compose.yml deploy/demo/docker-compose.yml docker-compose.dev.yml; do
+          if [[ -f "$f" ]]; then
+            # 生产模板用 ${VAR:?} 强制必填，冒烟环境给测试值即可
+            JWT_SECRET=test-secret-for-syntax-check-only-0123456789 \
+            INITIAL_ADMIN_PASSWORD=Test-Password-For-Syntax-Check-0123456789 \
+            docker compose -f "$f" config --quiet
+            echo "✓ $f"
+          fi
+        done
 
   test-cross-platform:
     runs-on: ${{ matrix.os }}

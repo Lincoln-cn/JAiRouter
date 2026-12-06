@@ -3,6 +3,7 @@ package org.unreal.modelrouter.auth.security.authentication.impl;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtBuilder;
+import io.jsonwebtoken.JwtParserBuilder;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.common.constants.ErrorCode;
 import org.unreal.modelrouter.common.exception.AuthenticationException;
 import org.unreal.modelrouter.auth.security.authentication.JwtTokenValidator;
+import org.unreal.modelrouter.auth.security.config.properties.JwtConfig;
 import org.unreal.modelrouter.auth.security.config.properties.SecurityProperties;
 import org.unreal.modelrouter.auth.security.model.JwtAuthentication;
 import org.unreal.modelrouter.auth.security.model.JwtPrincipal;
@@ -43,6 +45,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -638,6 +641,8 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
         JwtBuilder builder = Jwts.builder()
             .subject(subject)
             .issuer(securityProperties.getJwt().getIssuer())
+            // issue #1521：签发端写入受众，校验端据此拒绝「给别的系统签的令牌」
+            .audience().add(securityProperties.getJwt().getAudience()).and()
             .issuedAt(now)
             .expiration(expiration)
             .id(UUID.randomUUID().toString()) // 设置JTI用于黑名单管理
@@ -656,13 +661,37 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
      * 解析JWT令牌
      */
     private Claims parseToken(final String token) {
-        return Jwts.parser()
+        final JwtConfig jwtConfig = securityProperties.getJwt();
+        final JwtParserBuilder parser = Jwts.parser()
             .verifyWith(getSigningKey())
             // 签发端始终写入 iss（见 generateToken / AccountManager）；解析端强制校验（issue #117）
-            .requireIssuer(securityProperties.getJwt().getIssuer())
-            .build()
-            .parseSignedClaims(token)
-            .getPayload();
+            .requireIssuer(jwtConfig.getIssuer());
+        // issue #1521：严格模式下无 aud 也拒；默认模式下只拒绝「aud 存在但不匹配」
+        if (jwtConfig.isRequireAudience()) {
+            parser.requireAudience(jwtConfig.getAudience());
+        }
+        final Claims claims = parser.build().parseSignedClaims(token).getPayload();
+        if (!jwtConfig.isRequireAudience()) {
+            verifyAudienceWhenPresent(claims, jwtConfig.getAudience());
+        }
+        return claims;
+    }
+
+    /**
+     * 令牌带了 aud 就必须包含期望值（issue #1521）。
+     *
+     * <p>不带 aud 的令牌按「升级前的存量令牌」放行，由 {@code require-audience} 开关决定是否收紧。</p>
+     */
+    private void verifyAudienceWhenPresent(final Claims claims, final String expectedAudience) {
+        final Set<String> audiences = claims.getAudience();
+        if (audiences == null || audiences.isEmpty()
+                || expectedAudience == null || expectedAudience.isBlank()) {
+            return;
+        }
+        if (!audiences.contains(expectedAudience)) {
+            log.warn("拒绝令牌：受众不匹配: expected={}, actual={}", expectedAudience, audiences);
+            throw new JwtException("JWT令牌受众不匹配");
+        }
     }
 
     /**
@@ -693,6 +722,20 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
             if (expectedIssuer != null && !expectedIssuer.equals(actualIssuer)) {
                 log.warn("拒绝刷新：令牌已过期且签发者不匹配: expected={}, actual={}", expectedIssuer, actualIssuer);
                 throw new AuthenticationException("JWT令牌签发者不匹配", ErrorCode.JWT_INVALID.code());
+            }
+            // issue #1521：过期令牌同样要复核受众，否则可借刷新路径绕过 aud 校验
+            try {
+                final String expectedAudience = securityProperties.getJwt().getAudience();
+                final Set<String> audiences = claims.getAudience();
+                final boolean missing = audiences == null || audiences.isEmpty();
+                if ((missing && securityProperties.getJwt().isRequireAudience())
+                        || (!missing && expectedAudience != null
+                            && !expectedAudience.isBlank() && !audiences.contains(expectedAudience))) {
+                    log.warn("拒绝刷新：令牌受众不匹配: expected={}, actual={}", expectedAudience, audiences);
+                    throw new AuthenticationException("JWT令牌受众不匹配", ErrorCode.JWT_INVALID.code());
+                }
+            } catch (AuthenticationException ex) {
+                throw ex;
             }
             return claims;
         }
