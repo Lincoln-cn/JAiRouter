@@ -989,7 +989,6 @@ const fetchDashboardData = async () => {
       stats.value.serviceCount = d.totalServices || 0
       stats.value.instanceCount = d.totalInstances || 0
       stats.value.totalModels = d.totalModels || 0
-      stats.value.userCount = d.userCount || 0
     }
 
     try {

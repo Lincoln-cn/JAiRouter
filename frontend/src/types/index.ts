@@ -70,7 +70,7 @@ export interface ServiceStatsPayload {
   totalServices?: number
   totalInstances?: number
   totalModels?: number
-  userCount?: number
+  // 注意：/api/models/stats 不返回用户数，Dashboard 用 /api/auth/jwt/accounts 的条数填充（issue #1533）
 }
 
 export interface DashboardOverview {
