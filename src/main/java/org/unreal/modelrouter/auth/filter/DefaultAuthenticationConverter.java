@@ -57,12 +57,13 @@ public final class DefaultAuthenticationConverter implements ServerAuthenticatio
         // （jairrouter.v1, bearer.<jwt>）提取；不再接受 ?token= / ?access_token= —— query 里的
         // 凭据会随 URL 落入 access log、代理日志、浏览器历史与 Referer。其余路径的完整 URL 会被
         // 结构化日志与 tracing span 原样记录，query 凭据等于明文落盘，故不回退。
-        // API Key 的 query 回退暂予保留（#1292 只覆盖 JWT），同族泄漏面在 issue 里另行记录。
+        // API Key 的 query 回退默认关闭（#1537）：只有显式打开 ws-query-fallback-enabled 才继续接受。
         if (isWebSocketHandshake(exchange)) {
             if (jwtToken == null && securityProperties.getJwt().isEnabled()) {
                 jwtToken = WsTokenSubProtocol.extractJwt(exchange);
             }
-            if (apiKey == null && securityProperties.getApiKey().isEnabled()) {
+            if (apiKey == null && securityProperties.getApiKey().isEnabled()
+                    && securityProperties.getApiKey().isWsQueryFallbackEnabled()) {
                 apiKey = firstQueryParam(exchange, "api_key", "apiKey");
             }
         }
