@@ -3,7 +3,9 @@ package org.unreal.modelrouter.persistence.jpa;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -97,7 +99,7 @@ public class JpaStoreManager implements StoreManager {
             // 单 JVM 内上面这把锁就能把「查不到 → 建行」串起来。跨副本没有共享锁，
             // 两个进程仍可能同时走插入分支，由 uk_config_data_key_version 兜底（#1249）。
             // 撞上唯一约束时不该让调用方失败：对方通常已经提交，重查一次就该走更新分支。
-            DataIntegrityViolationException conflict = null;
+            DataAccessException conflict = null;
             for (int attempt = 1; attempt <= MAX_SAVE_ATTEMPTS; attempt++) {
                 try {
                     // #1453：写入必须走 REQUIRES_NEW 模板 —— 之前用 @Transactional(REQUIRED) 时
@@ -106,9 +108,11 @@ public class JpaStoreManager implements StoreManager {
                     // 现在提交点落在 executeWithoutResult 之内，重试才有意义。
                     transactionTemplate.executeWithoutResult(status -> upsertOnce(key, configValue));
                     return;
-                } catch (DataIntegrityViolationException e) {
+                } catch (DataIntegrityViolationException | PessimisticLockingFailureException e) {
+                    // #1583：PostgreSQL 下并发写还可能是死锁（40P01）或拿不到行锁（55P03），
+                    // 二者都继承 PessimisticLockingFailureException，重试一次通常就能过去。
                     conflict = e;
-                    log.warn("保存配置撞上唯一约束，重试 {}/{}: key={}", attempt, MAX_SAVE_ATTEMPTS, key);
+                    log.warn("保存配置遇到并发冲突，重试 {}/{}: key={}", attempt, MAX_SAVE_ATTEMPTS, key);
                 }
             }
             // 连撞多次说明不是并发瞬时冲突（例如约束被别的东西占住），如实抛出而不是吞掉
@@ -211,6 +215,49 @@ public class JpaStoreManager implements StoreManager {
         synchronized (lock) {
             transactionTemplate.executeWithoutResult(status -> saveConfigVersionInTransaction(key, configValue, version));
         }
+    }
+
+    /**
+     * 保存配置并创建新版本，两步在同一个 {@code REQUIRES_NEW} 事务里完成（#1582）。
+     *
+     * <p>原实现由 {@code ConfigPersistenceService} 先调 {@code saveConfigVersion}（自己的事务）、
+     * 再调 {@code saveConfig}（又一个事务）—— 第二步失败时版本行已经提交，历史里留下
+     * 「有版本、内容没写进去」的记录。这里把分配版本号、写版本行、写当前配置行放进同一个事务，
+     * 失败即整体回滚。</p>
+     *
+     * @param key         配置键
+     * @param configValue 配置内容
+     * @return 新版本号
+     */
+    public int saveConfigWithVersion(final String key, final Map<String, Object> configValue) {
+        if (configValue == null) {
+            throw new IllegalArgumentException("配置内容不能为空");
+        }
+        final String configValueJson;
+        try {
+            configValueJson = JacksonHelper.getObjectMapper().writeValueAsString(configValue);
+        } catch (JacksonException e) {
+            log.error("Failed to serialize config for key: {}", key, e);
+            throw new RuntimeException("Failed to save config version", e);
+        }
+        final Object lock = saveLocks.computeIfAbsent(key, k -> new Object());
+        final int[] allocated = new int[1];
+        synchronized (lock) {
+            transactionTemplate.executeWithoutResult(status -> {
+                final int version = nextVersion(key);
+                saveConfigVersionInTransaction(key, configValueJson, version);
+                upsertOnce(key, configValueJson);
+                allocated[0] = version;
+            });
+        }
+        return allocated[0];
+    }
+
+    private int nextVersion(final String key) {
+        final List<Integer> versions = configRepository.findAllVersionsByConfigKey(key);
+        return versions == null || versions.isEmpty()
+                ? 1
+                : versions.stream().filter(java.util.Objects::nonNull).max(Integer::compareTo).orElse(0) + 1;
     }
 
     /**

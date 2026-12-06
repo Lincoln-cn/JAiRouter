@@ -3,12 +3,14 @@ package org.unreal.modelrouter.persistence.jpa;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DeadlockLoserDataAccessException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.unreal.modelrouter.persistence.jpa.entity.ConfigEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.ConfigRepository;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -100,5 +102,53 @@ class JpaStoreManagerCommitConflictRetryTest {
         }
         assertEquals(true, failed, "重试次数用尽后必须如实抛出");
         verify(repository, times(3)).findFirstByConfigKeyAndIsLatestTrue("pools");
+    }
+    @Test
+    @DisplayName("提交阶段抛死锁/锁超时也会重试（#1583）")
+    void pessimisticLockFailureIsRetried() {
+        ConfigRepository repository = mock(ConfigRepository.class);
+        when(repository.findFirstByConfigKeyAndIsLatestTrue(eq("pools"))).thenReturn(Optional.empty());
+        when(repository.save(any(ConfigEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
+        when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        final AtomicInteger commits = new AtomicInteger();
+        doAnswer(invocation -> {
+            if (commits.incrementAndGet() == 1) {
+                throw new DeadlockLoserDataAccessException("deadlock detected (40P01)", null);
+            }
+            return null;
+        }).when(txManager).commit(any(TransactionStatus.class));
+
+        JpaStoreManager storeManager = new JpaStoreManager(repository, txManager);
+
+        assertDoesNotThrow(() -> storeManager.saveConfig("pools", payload()),
+                "死锁应被当作并发冲突重试，而不是直接 500");
+        assertEquals(2, commits.get(), "第一次提交死锁后必须再提交一次");
+    }
+
+    @Test
+    @DisplayName("版本行与当前配置行在同一次事务里提交（#1582）")
+    void saveConfigWithVersionCommitsOnce() {
+        ConfigRepository repository = mock(ConfigRepository.class);
+        when(repository.findAllVersionsByConfigKey(eq("app"))).thenReturn(List.of(1, 2));
+        when(repository.findFirstByConfigKeyAndIsLatestTrue(eq("app"))).thenReturn(Optional.empty());
+        when(repository.save(any(ConfigEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
+        when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        final AtomicInteger commits = new AtomicInteger();
+        doAnswer(invocation -> {
+            commits.incrementAndGet();
+            return null;
+        }).when(txManager).commit(any(TransactionStatus.class));
+
+        JpaStoreManager storeManager = new JpaStoreManager(repository, txManager);
+
+        final int version = storeManager.saveConfigWithVersion("app", payload());
+
+        assertEquals(3, version, "版本号应为现有最大值 + 1");
+        assertEquals(1, commits.get(), "版本写入与当前配置写入必须共用一次提交");
+        verify(repository, times(1)).markAllAsNotLatest("app");
     }
 }

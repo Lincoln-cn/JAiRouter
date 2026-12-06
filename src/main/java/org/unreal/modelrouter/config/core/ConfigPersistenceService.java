@@ -46,14 +46,13 @@ public class ConfigPersistenceService {
     }
 
     /**
-     * 保存配置并创建新版本
+     * 保存配置并创建新版本（#1582：版本行与当前配置行在同一事务内写入）。
      */
-    @Transactional
     public Integer saveConfigWithVersion(
             final Map<String, Object> config, final String description,
             final String userId) {
-        Integer version = versionControlService.createNewVersion(config, description, userId);
-        storeManager.saveConfig(CURRENT_KEY, config);
+        final int version = storeManager.saveConfigWithVersion(CURRENT_KEY, config);
+        log.info("配置已保存: version={}, description={}, user={}", version, description, userId);
         return version;
     }
 
