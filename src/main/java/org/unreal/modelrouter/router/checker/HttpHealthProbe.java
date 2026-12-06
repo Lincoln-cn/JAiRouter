@@ -26,16 +26,6 @@ import org.unreal.modelrouter.common.util.UrlSecurityValidator;
  */
 public class HttpHealthProbe {
 
-    static {
-        // #1595：健康检查需要「先解析、再按解析结果连接」以消除 TOCTOU；
-        // java.net.http 默认禁止显式设置 Host 头，这里放开（仅本属性、仅影响 java.net.http）。
-        String current = System.getProperty("jdk.httpclient.allowRestrictedHeaders");
-        if (current == null || current.isBlank()) {
-            System.setProperty("jdk.httpclient.allowRestrictedHeaders", "host");
-        } else if (!current.toLowerCase(java.util.Locale.ROOT).contains("host")) {
-            System.setProperty("jdk.httpclient.allowRestrictedHeaders", current + ",host");
-        }
-    }
 
     /**
      * 一次探活的结果。
@@ -66,15 +56,19 @@ public class HttpHealthProbe {
         if (resolved.blocked() != null) {
             return new Result(false, "探活目标命中受保护地址: " + resolved.blocked());
         }
+        // #1595：java.net.http 无法把解析结果绑定到连接（不支持自定义 DNS，且禁止显式 Host 头），
+        // 因此只在真正发起请求前再解析一次，把「校验到连接」之间的时间窗压到最小；
+        // 这缩小了 DNS rebinding 的利用窗口，但没有彻底消除（彻底消除需替换客户端实现）。
+        String recheck = findBlockedAddress(resolved.requestUri());
+        if (recheck != null) {
+            return new Result(false, "探活目标解析后命中受保护地址: " + recheck);
+        }
         HttpRequest request;
         try {
-            HttpRequest.Builder builder = HttpRequest.newBuilder(resolved.requestUri())
+            request = HttpRequest.newBuilder(resolved.requestUri())
                     .timeout(Duration.ofMillis(timeoutMs))
-                    .GET();
-            if (resolved.hostHeader() != null) {
-                builder.header("Host", resolved.hostHeader());
-            }
-            request = builder.build();
+                    .GET()
+                    .build();
         } catch (IllegalArgumentException e) {
             return new Result(false, "无效的 base-url: " + baseUrl);
         }
@@ -134,45 +128,18 @@ public class HttpHealthProbe {
                 return new FinalTarget(uri, null, address.getHostAddress());
             }
         }
-        if (!shouldConnectDirectly(uri, addresses.length)) {
-            return new FinalTarget(uri, null, null);
-        }
-        URI direct = directUri(uri, addresses[0]);
-        String authority = uri.getRawAuthority() == null ? host : uri.getRawAuthority();
-        return new FinalTarget(direct, authority, null);
+        return new FinalTarget(uri, null, null);
     }
 
-    /**
-     * 判断能否按「已解析地址」直连：仅 http 且解析出地址时可行。
-     *
-     * @param uri         原始探活 URI
-     * @param addressCount 解析出的地址数量
-     * @return 是否可按地址直连
-     */
-    static boolean shouldConnectDirectly(final URI uri, final int addressCount) {
-        return addressCount > 0 && "http".equalsIgnoreCase(uri.getScheme());
-    }
 
-    /**
-     * 用已校验的地址替换 URI 的主机部分，保留端口、路径与查询串。
-     *
-     * @param uri     原始探活 URI
-     * @param address 已校验地址
-     * @return 直连 URI
-     */
-    static URI directUri(final URI uri, final InetAddress address) {
-        int port = uri.getPort();
-        return URI.create("http://" + address.getHostAddress()
-                + (port < 0 ? "" : ":" + port)
-                + (uri.getRawPath() == null || uri.getRawPath().isEmpty() ? "/" : uri.getRawPath())
-                + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery()));
-    }
+
+
 
     /**
      * 一次探活的连接目标。
      *
      * @param requestUri 实际请求的 URI
-     * @param hostHeader 需要显式发送的 Host 头（直连时保留原始 authority），否则 null
+     * @param hostHeader 保留字段（当前恒为 null，直连方案受 java.net.http 限制未能落地）
      * @param blocked    命中的受保护地址，null 表示未命中
      */
     record FinalTarget(URI requestUri, String hostHeader, String blocked) {
