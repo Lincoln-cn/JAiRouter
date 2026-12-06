@@ -1213,6 +1213,24 @@ groups:
       description: "JAiRouter has denied {{ $value }} security requests in the last 5 minutes"
 ```
 
+## Database Migrations and Lock Windows
+
+Flyway runs the migrations under `src/main/resources/db/migration/{h2,postgres}` automatically at startup; there is no skip switch in production.
+
+In PostgreSQL, `ALTER TABLE ... ADD CONSTRAINT` and `ALTER COLUMN ... SET NOT NULL` take an ACCESS EXCLUSIVE lock and validate the whole table, so the bigger the table the longer writes are blocked during the upgrade. Several historical migrations already contain such statements (for example the constraint and NOT NULL changes in `V7`, `V8` and `V15`-`V25`), so before upgrading a large table:
+
+1. **Run the upgrade in a low-traffic window and take a backup first** (see the next section, "Backup and Recovery");
+2. Set `lock_timeout` on the migration connection so statements that cannot acquire the lock fail fast instead of queueing behind it and stalling later writes:
+
+   ```sql
+   SET lock_timeout = '5s';
+   ```
+
+   On the deployment side you can also start the application with `PGOPTIONS='-c lock_timeout=5s'`;
+3. If the window is still too long, add the constraint without validating existing rows: `ALTER TABLE ... ADD CONSTRAINT ... NOT VALID;` (new writes are checked immediately), then run `ALTER TABLE ... VALIDATE CONSTRAINT ...;` during a quiet period to validate historical rows. Neither step blocks online writes.
+
+New migrations should use this two-step form; `MigrationLockGuardTest` statically checks every migration above version 26.
+
 ## Backup and Recovery
 
 ### 1. Configuration Backup
