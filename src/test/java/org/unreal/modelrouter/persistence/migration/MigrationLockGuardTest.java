@@ -84,6 +84,60 @@ class MigrationLockGuardTest {
                 .isFalse();
     }
 
+    @Test
+    @DisplayName("基线之后的索引迁移必须交代并发建索引，或手工预建方式")
+    void indexMigrationsExplainConcurrentBuild() throws IOException {
+        List<String> offenders = new ArrayList<>();
+
+        try (Stream<Path> files = Files.list(POSTGRES_DIR)) {
+            for (Path file : files.toList()) {
+                Matcher m = VERSION.matcher(file.getFileName().toString());
+                if (!m.matches()) {
+                    continue;
+                }
+                if (Integer.parseInt(m.group(1)) <= BASELINE_MAX_VERSION) {
+                    continue;
+                }
+                String sql = Files.readString(file, StandardCharsets.UTF_8);
+                if (hasBlockingIndexWithoutGuidance(sql)) {
+                    offenders.add(file.getFileName().toString());
+                }
+            }
+        }
+
+        assertThat(offenders)
+                .as("PostgreSQL 的 CREATE INDEX 会阻塞写入；新迁移必须在脚本里写明 CONCURRENTLY 预建方式（#1581）")
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("索引判定函数能识别出真正缺少并发说明的写法（反空转）")
+    void indexDetectorIsNotVacuous() {
+        assertThat(hasBlockingIndexWithoutGuidance(
+                "create index idx_a on t (a);"))
+                .isTrue();
+        assertThat(hasBlockingIndexWithoutGuidance(
+                "-- 先手工执行 CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_a ON t (a);\n"
+                        + "create index if not exists idx_a on t (a);"))
+                .isFalse();
+        assertThat(hasBlockingIndexWithoutGuidance("alter table t add column c int;"))
+                .isFalse();
+    }
+
+    /**
+     * 判断一段 SQL 是否含「会阻塞写入且没有交代并发建法」的 CREATE INDEX（#1581）。
+     *
+     * <p>Flyway 在事务里执行迁移，脚本正文不能直接写 CONCURRENTLY；约定是在注释里给出
+     * 手工预建命令（含 CONCURRENTLY），正文用 IF NOT EXISTS 跳过已建好的索引。</p>
+     */
+    static boolean hasBlockingIndexWithoutGuidance(String sql) {
+        if (sql == null || sql.isBlank()) {
+            return false;
+        }
+        String lower = sql.toLowerCase();
+        return lower.contains("create index") && !lower.contains("concurrently");
+    }
+
     /**
      * 判断一段 SQL 是否含「ADD CONSTRAINT 但未带 NOT VALID」的语句。
      *

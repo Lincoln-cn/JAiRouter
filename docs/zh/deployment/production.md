@@ -1152,7 +1152,8 @@ PostgreSQL 的 `ALTER TABLE ... ADD CONSTRAINT` 与 `ALTER COLUMN ... SET NOT NU
    ```
 
    部署侧也可以用 `PGOPTIONS='-c lock_timeout=5s'` 启动应用；
-3. 若升级窗口过长，可以先加约束但不校验历史数据：`ALTER TABLE ... ADD CONSTRAINT ... NOT VALID;`（只约束新写入），随后在低峰执行 `ALTER TABLE ... VALIDATE CONSTRAINT ...;` 完成校验——两步都不阻塞在线写入。
+3. 大表上新增索引同样会阻塞写入（`CREATE INDEX` 会持锁到建完）。V27 起与用户维度相关的索引迁移会在脚本注释里给出 `CREATE INDEX CONCURRENTLY` 的手工命令：表已经很大时，先在维护窗口执行注释里的那两条语句，再跑升级（脚本里的 `IF NOT EXISTS` 会直接跳过）。
+4. 若升级窗口过长，可以先加约束但不校验历史数据：`ALTER TABLE ... ADD CONSTRAINT ... NOT VALID;`（只约束新写入），随后在低峰执行 `ALTER TABLE ... VALIDATE CONSTRAINT ...;` 完成校验——两步都不阻塞在线写入。
 
 新增迁移请使用上面的两段式写法，`MigrationLockGuardTest` 会对版本号大于 26 的迁移做静态校验。
 
