@@ -117,12 +117,13 @@ class SemanticCacheEnableGateTest {
     }
 
     @Test
-    @DisplayName("回归：精确缓存关闭时语义缓存仍不生效（既有约束不变）")
-    void exactCacheDisabledKeepsSemanticOff() {
+    @DisplayName("#1575：精确缓存关闭但语义缓存开启时，语义比对文本与 L2 scope 照常写入")
+    void exactCacheDisabledStillWritesSemanticAttributes() {
         runner("jairouter.semantic-cache.enabled=true").run(ctx -> {
             final SemanticCacheProperties semanticProps = ctx.getBean(SemanticCacheProperties.class);
             final ResponseCacheProperties responseProps = ctx.getBean(ResponseCacheProperties.class);
 
+            assertThat(responseProps.isEnabled()).isFalse();
             assertThat(responseProps.isEnabled()).isFalse();
 
             final SemanticCacheService semanticService =
@@ -131,14 +132,15 @@ class SemanticCacheEnableGateTest {
             final MockServerWebExchange exchange = chatExchange();
             prepareKey(newResolver(responseCacheService(responseProps), semanticService), exchange);
 
-            assertThat(exchange.getRequest().getAttributes())
-                    .as("精确缓存的门先关：缓存键与语义 scope 属性都不产生")
-                    .doesNotContainKeys(
-                            ServiceRequestHandler.CACHE_KEY_ATTRIBUTE,
-                            ServiceRequestHandler.SEMANTIC_TEXT_ATTRIBUTE,
-                            ServiceRequestHandler.SEMANTIC_TENANT_SCOPE_ATTRIBUTE,
-                            ServiceRequestHandler.SEMANTIC_PUBLIC_SCOPE_ATTRIBUTE,
-                            ServiceRequestHandler.SEMANTIC_STREAM_ATTRIBUTE);
+            final Map<String, Object> attributes = exchange.getRequest().getAttributes();
+            assertThat(attributes)
+                    .as("语义缓存与精确缓存是两套独立开关（#1575）：文本与 L2 scope 必须写入")
+                    .containsKey(ServiceRequestHandler.SEMANTIC_TEXT_ATTRIBUTE)
+                    .containsKey(ServiceRequestHandler.SEMANTIC_TENANT_SCOPE_ATTRIBUTE)
+                    .containsKey(ServiceRequestHandler.SEMANTIC_STREAM_ATTRIBUTE);
+            assertThat(attributes)
+                    .as("精确缓存确实关着：精确缓存键不产生")
+                    .doesNotContainKey(ServiceRequestHandler.CACHE_KEY_ATTRIBUTE);
         });
     }
 
