@@ -48,7 +48,13 @@ public class JwtAuthController {
     private final AccountManager accountManager;
     private final SecurityProperties securityProperties;
     private final LoginBruteForceGuard loginBruteForceGuard;
-    private final LoginIpTrustDiagnostics loginIpTrustDiagnostics;
+
+    /**
+     * 登录 IP 信任诊断（#1526 方案 B）：只告警、不参与判定，因此声明为非必需依赖——
+     * 手动构造本控制器的测试与旧装配不会注入它。
+     */
+    @Autowired(required = false)
+    private LoginIpTrustDiagnostics loginIpTrustDiagnostics;
 
     @Autowired(required = false)
     private JwtPersistenceService jwtPersistenceService;
@@ -70,7 +76,9 @@ public class JwtAuthController {
         log.info("收到用户登录请求: username={}", request.getUsername());
 
         final ClientIpResolver.ResolvedClientIp resolved = ClientIpResolver.resolveWithTrust(exchange);
-        loginIpTrustDiagnostics.onLoginRequest(resolved);
+        if (loginIpTrustDiagnostics != null) {
+            loginIpTrustDiagnostics.onLoginRequest(resolved);
+        }
         String clientIp = resolved.ip();
         String userAgent = exchange != null ? exchange.getRequest().getHeaders().getFirst("User-Agent") : null;
 

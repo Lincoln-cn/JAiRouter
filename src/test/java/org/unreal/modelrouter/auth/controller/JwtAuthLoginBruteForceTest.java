@@ -10,7 +10,6 @@ import org.unreal.modelrouter.auth.security.audit.ExtendedSecurityAuditService;
 import org.unreal.modelrouter.auth.security.config.properties.JwtConfig;
 import org.unreal.modelrouter.auth.security.config.properties.SecurityProperties;
 import org.unreal.modelrouter.auth.security.ratelimit.LoginBruteForceGuard;
-import org.unreal.modelrouter.auth.security.ratelimit.LoginIpTrustDiagnostics;
 import org.unreal.modelrouter.auth.security.service.AccountManager;
 import org.unreal.modelrouter.auth.security.service.JwtTokenRefreshService;
 import org.unreal.modelrouter.common.dto.AuditEventType;
@@ -67,8 +66,7 @@ class JwtAuthLoginBruteForceTest {
         ReflectionTestUtils.setField(guard, "maxFailuresPerIp", 100);
 
         // issue #1278：JwtAuthController 已移除 JwtTokenValidator 依赖（刷新端点改为匿名可达、凭请求体令牌自证）
-        controller = new JwtAuthController(tokenRefreshService, accountManager, securityProperties, guard,
-                new LoginIpTrustDiagnostics());
+        controller = new JwtAuthController(tokenRefreshService, accountManager, securityProperties, guard);
 
         final JwtConfig jwtConfig = mock(JwtConfig.class);
         lenient().when(jwtConfig.getExpirationMinutes()).thenReturn(60L);
