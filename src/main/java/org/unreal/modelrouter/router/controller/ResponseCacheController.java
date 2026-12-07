@@ -20,6 +20,8 @@ import org.unreal.modelrouter.router.cache.ResponseCacheService;
 import org.unreal.modelrouter.router.cache.SemanticCacheProperties;
 import org.unreal.modelrouter.router.cache.SemanticCacheService;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -90,20 +92,24 @@ public class ResponseCacheController {
     @GetMapping("/semantic")
     @Operation(summary = "查询语义缓存状态",
             description = "返回隔离层级开关、公共池准入参数、条目数与当前语义缓存开关")
-    public ResponseEntity<RouterResponse<Map<String, Object>>> getSemanticCacheStatus() {
-        final Map<String, Object> body = new LinkedHashMap<>();
-        final SemanticCacheProperties p = semanticCacheProperties;
-        body.put("enabled", p != null && p.isEnabled());
-        body.put("tenantScopeEnabled", p != null && p.isTenantScopeEnabled());
-        body.put("publicScopeEnabled", p != null && p.isPublicScopeEnabled());
-        body.put("publicAllowedTenants", p != null ? p.getPublicAllowedTenants() : List.of());
-        body.put("maxPublicChars", p != null ? p.getMaxPublicChars() : 0);
-        body.put("maxHammingDistance", p != null ? p.getMaxHammingDistance() : 0);
-        body.put("maxEntriesPerModel", p != null ? p.getMaxEntriesPerModel() : 0);
-        body.put("globalMaxEntries", p != null ? p.getGlobalMaxEntries() : 0);
-        body.put("ttlSeconds", p != null && p.getTtl() != null ? p.getTtl().toSeconds() : 0L);
-        body.put("size", semanticCacheService != null ? semanticCacheService.size() : 0);
-        return ResponseEntity.ok(RouterResponse.success(body));
+    public Mono<ResponseEntity<RouterResponse<Map<String, Object>>>> getSemanticCacheStatus() {
+        // #1626：Redis 实现的 size() 内部使用 block()，不能跑在 reactor-http-nio 事件循环上。
+        // 统一卸载到 boundedElastic，内存实现同样受益（避免阻塞线程被占用）。
+        return Mono.fromCallable(() -> {
+            final Map<String, Object> body = new LinkedHashMap<>();
+            final SemanticCacheProperties p = semanticCacheProperties;
+            body.put("enabled", p != null && p.isEnabled());
+            body.put("tenantScopeEnabled", p != null && p.isTenantScopeEnabled());
+            body.put("publicScopeEnabled", p != null && p.isPublicScopeEnabled());
+            body.put("publicAllowedTenants", p != null ? p.getPublicAllowedTenants() : List.of());
+            body.put("maxPublicChars", p != null ? p.getMaxPublicChars() : 0);
+            body.put("maxHammingDistance", p != null ? p.getMaxHammingDistance() : 0);
+            body.put("maxEntriesPerModel", p != null ? p.getMaxEntriesPerModel() : 0);
+            body.put("globalMaxEntries", p != null ? p.getGlobalMaxEntries() : 0);
+            body.put("ttlSeconds", p != null && p.getTtl() != null ? p.getTtl().toSeconds() : 0L);
+            body.put("size", semanticCacheService != null ? semanticCacheService.size() : 0);
+            return ResponseEntity.ok(RouterResponse.success(body));
+        }).subscribeOn(Schedulers.boundedElastic());
     }
 
     /**
