@@ -209,9 +209,27 @@ public class ResponseSanitizationFilter implements WebFilter {
                             bufferedChunks.forEach(DataBufferUtils::release);
                             bufferedChunks.clear();
                             return sanitizeAndWrite(originalBytes, contentType);
-                        }));
+                        }))
+                        // [P0] 取消 / 上游异常时 concatWith 不会被订阅，缓冲里的池化 DataBuffer
+                        // 无人释放（Netty LEAK: ByteBuf.release() was not called）。这里兜底释放，
+                        // 正常完成路径已由上面的 defer 释放并清空，重复调用是幂等的。
+                        .doOnCancel(() -> releaseBufferedChunks(bufferedChunks))
+                        .doOnError(ignored -> releaseBufferedChunks(bufferedChunks));
 
                 return super.writeWith(accumulated);
+            }
+
+            /**
+             * 取消或错误路径上释放已缓冲的 DataBuffer（[P0] 池化内存泄漏兜底）。
+             *
+             * @param bufferedChunks 缓冲列表；方法返回前会被清空
+             */
+            private static void releaseBufferedChunks(final List<DataBuffer> bufferedChunks) {
+                if (bufferedChunks.isEmpty()) {
+                    return;
+                }
+                bufferedChunks.forEach(DataBufferUtils::release);
+                bufferedChunks.clear();
             }
 
             /**

@@ -83,7 +83,9 @@ spring:
           max-active: 8
           max-idle: 8
           min-idle: 0
-          max-wait: -1ms
+          # 池耗尽时最多等 2s 再失败；-1ms（无限等待）会在 Redis 慢/挂时把
+          # boundedElastic 线程永久占住（P1-1）。命令级 timeout 是 5s，两者形成梯度。
+          max-wait: 2000ms
         shutdown-timeout: 100ms
       
       # 集群配置（如果使用Redis集群）
