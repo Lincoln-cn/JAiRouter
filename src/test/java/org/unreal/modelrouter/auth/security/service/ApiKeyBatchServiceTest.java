@@ -27,6 +27,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.*;
 import static org.mockito.Mockito.lenient;
 
@@ -287,6 +290,12 @@ class ApiKeyBatchServiceTest {
 
             // issue #301：轮换审计事件名必须是可解析的枚举名（此前是字面量 "API_KEY_ROTATED"）
             assertEmittedEventType(AuditEventType.API_KEY_ROTATED);
+
+            // #1661：删旧 + 加新必须是一次读-改-写，不能退化成两次独立写
+            verify(persistenceService).upsertApiKeys(same(apiKeyCache),
+                    argThat(hashes -> hashes.size() == 2 && hashes.contains(oldHash)
+                            && hashes.contains(keyIdIndex.get("force-rotate-key"))));
+            verify(persistenceService, never()).removeSingleApiKey(anyString());
         }
 
         @Test
