@@ -1,5 +1,6 @@
 package org.unreal.modelrouter.router.adapter.processor;
 
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -12,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.server.ResponseStatusException;
 import org.unreal.modelrouter.auth.security.quota.QuotaReservation;
@@ -35,6 +37,7 @@ import org.unreal.modelrouter.router.cache.ResponseCacheService;
 import org.unreal.modelrouter.router.handler.ServiceRequestHandler;
 import org.unreal.modelrouter.router.pool.PoolSelector;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -151,6 +154,11 @@ public class StreamingRequestProcessor {
     private org.unreal.modelrouter.pii.PiiProperties reversiblePiiProperties;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    /**
+     * 上游错误体读取超时：错误响应很小，3 秒足够；超时/读取失败回落固定文案。
+     */
+    private static final Duration UPSTREAM_ERROR_BODY_TIMEOUT = Duration.ofSeconds(3);
 
     public StreamingRequestProcessor(final ResponseTransformer responseTransformer) {
         this.responseTransformer = responseTransformer;
@@ -712,9 +720,11 @@ public class StreamingRequestProcessor {
                     .onStatus(HttpStatusCode::isError, clientResponse -> {
                         logger.warn("流式请求下游错误: instance={}, status={}",
                                 instanceName, clientResponse.statusCode());
-                        return clientResponse.releaseBody()
-                                .then(Mono.error(new ResponseStatusException(
-                                        clientResponse.statusCode(), "下游服务错误")));
+                        // P1：上游 4xx/5xx 的错误体此前被 releaseBody() 直接丢弃，
+                        // error.message 恒为「下游服务错误」，context_length_exceeded /
+                        // rate_limit_exceeded 等语义丢失。改为尽量读回并解析 error.message。
+                        return upstreamErrorBody(clientResponse, "下游服务错误").flatMap(reason ->
+                                Mono.error(new ResponseStatusException(clientResponse.statusCode(), reason)));
                     })
                     .toEntityFlux(String.class)
                     .map(entity -> {
@@ -735,15 +745,13 @@ public class StreamingRequestProcessor {
                 .retrieve()
                 .onStatus(HttpStatusCode::is5xxServerError, clientResponse -> {
                     logger.error("流式请求5xx错误: instance={}, status={}", instanceName, clientResponse.statusCode());
-                    return clientResponse.releaseBody()
-                            .then(Mono.error(new ResponseStatusException(
-                                    clientResponse.statusCode(), "下游服务错误")));
+                    return upstreamErrorBody(clientResponse, "下游服务错误").flatMap(reason ->
+                            Mono.error(new ResponseStatusException(clientResponse.statusCode(), reason)));
                 })
                 .onStatus(HttpStatusCode::is4xxClientError, clientResponse -> {
                     logger.error("流式请求4xx错误: instance={}, status={}", instanceName, clientResponse.statusCode());
-                    return clientResponse.releaseBody()
-                            .then(Mono.error(new ResponseStatusException(
-                                    clientResponse.statusCode(), "请求错误")));
+                    return upstreamErrorBody(clientResponse, "请求错误").flatMap(reason ->
+                            Mono.error(new ResponseStatusException(clientResponse.statusCode(), reason)));
                 })
                 .toEntityFlux(String.class)
                 .map(entity -> {
@@ -1668,5 +1676,56 @@ public class StreamingRequestProcessor {
         return contextTraceId != null ? contextTraceId : "";
     }
 
+    /**
+     * 读回上游 4xx/5xx 的错误体并解析成客户端可见的 error.message（P1：流式错误体此前被丢弃）。
+     *
+     * <p>读体本身即消费/释放响应体，不再额外 {@code releaseBody()}；读取失败、超时、
+     * 或正文不是带 {@code error.message} 的 JSON（例如网关 HTML 错误页）一律回落
+     * {@code fallback}，不把上游正文原样透传给客户端。</p>
+     *
+     * @param clientResponse 上游错误响应
+     * @param fallback       解析不出时的固定文案
+     * @return 客户端可见的错误原因（至多 180 字符）
+     */
+    private Mono<String> upstreamErrorBody(final ClientResponse clientResponse, final String fallback) {
+        return clientResponse.bodyToMono(String.class)
+                .timeout(UPSTREAM_ERROR_BODY_TIMEOUT)
+                .onErrorReturn("")
+                .defaultIfEmpty("")
+                .map(body -> extractUpstreamErrorMessage(body, fallback));
+    }
+
+    /**
+     * 从上游错误体里提取 {@code error.message}（兼容 {@code {"error":"..."}} 与 {@code {"message":"..."}}）.
+     *
+     * @param body     上游错误体，可为 {@code null}
+     * @param fallback 解析不出时的固定文案
+     * @return 错误消息（截断到 180 字符，避免命中 {@code reasonMessageOf} 的可疑判定）
+     */
+    private String extractUpstreamErrorMessage(final String body, final String fallback) {
+        if (body == null || body.isBlank()) {
+            return fallback;
+        }
+        try {
+            final JsonNode root = objectMapper.readTree(body);
+            final JsonNode error = root.path("error");
+            String message = error.isObject() ? error.path("message").asText(null)
+                    : error.isTextual() ? error.asText(null) : null;
+            if (message == null || message.isBlank()) {
+                message = root.path("message").asText(null);
+            }
+            if (message != null && !message.isBlank()) {
+                return truncateErrorMessage(message);
+            }
+        } catch (JacksonException ignored) {
+            // 非 JSON（例如网关 HTML 错误页）不回显上游正文，回落固定文案
+        }
+        return fallback;
+    }
+
+    private static String truncateErrorMessage(final String message) {
+        final String trimmed = message.trim();
+        return trimmed.length() <= 180 ? trimmed : trimmed.substring(0, 180) + "...";
+    }
 
 }
