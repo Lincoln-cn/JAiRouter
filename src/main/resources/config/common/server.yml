@@ -33,14 +33,9 @@ spring:
   lifecycle:
     timeout-per-shutdown-phase: 30s
 
-  # WebFlux 配置
-  webflux:
-    multipart:
-      max-in-memory-size: 10MB
-      max-disk-usage-per-part: 100MB
-      max-parts: 50
-      max-headers-size: 8KB
-      file-storage-directory: "${java.io.tmpdir}"
+  # WebFlux multipart 上限不在此处声明：统一由 config/base/server-base.yml 管理（#1664）。
+  # server-base.yml 在 application.yml 中后导入，此前的重复声明（100MB/50）从未生效，
+  # 只会让运维误以为改这里能调大上传上限。
 
   # Reactor Netty 配置
   reactor:
