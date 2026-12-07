@@ -108,6 +108,8 @@ class RedisSemanticCacheStoreTest {
                         case "opsForHash" -> hashOps;
                         case "delete" -> Mono.just(redis.remove(String.valueOf(args[0])) != null);
                         case "expire" -> Mono.just(true);
+                        // #1625：put 现在先读 TTL，仅当键无敌期才设置；这里模拟「已有 TTL」
+                        case "getExpire" -> Mono.just(Duration.ofSeconds(600));
                         case "scan" -> {
                             final ScanOptions options = args[0] == null ? null : (ScanOptions) args[0];
                             final String pattern = options == null ? null : options.getPattern();
@@ -195,6 +197,20 @@ class RedisSemanticCacheStoreTest {
         storeA.put(SCOPE_A, new SemanticCacheEntry(1L, 1, "old", System.currentTimeMillis() - 1));
         storeA.put(SCOPE_A, entry("fresh"));
 
+        final List<SemanticCacheEntry> candidates = storeB.candidates(SCOPE_A);
+        assertEquals(1, candidates.size());
+        assertEquals("fresh", candidates.get(0).response());
+    }
+
+    @Test
+    @DisplayName("#1625 写入时清理已过期 field，size 不把过期条目计入")
+    void putPurgesExpiredFields() {
+        storeA.put(SCOPE_A, new SemanticCacheEntry(1L, 1, "old", System.currentTimeMillis() - 1));
+        assertEquals(1, storeA.size(), "过期条目在写入时尚未被清理（读路径已过滤）");
+
+        storeA.put(SCOPE_A, entry("fresh"));
+
+        assertEquals(1, storeA.size(), "第二次写入前应已删除过期 field，只剩新条目");
         final List<SemanticCacheEntry> candidates = storeB.candidates(SCOPE_A);
         assertEquals(1, candidates.size());
         assertEquals("fresh", candidates.get(0).response());
