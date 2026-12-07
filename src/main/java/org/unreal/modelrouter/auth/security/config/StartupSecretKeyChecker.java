@@ -151,6 +151,12 @@ public class StartupSecretKeyChecker implements CommandLineRunner {
         // #1459：配置里预置的 API Key 若为弱口令或公开示例值，生产环境同样不放行
         allPassed &= checkConfiguredApiKeys(isProduction);
 
+        // [P0] legacy profile 不得静默关闭认证：application-legacy.yml 把
+        // jairouter.security.enabled 设为 false，SecurityConfiguration 整条不装配，
+        // 管理面（含 API Key 列表）对任何能访问端口的人匿名可读。这里只拦 legacy：
+        // 显式选择 legacy 的部署必须再显式设置逃生舱，才允许裸奔。
+        allPassed &= checkSecurityEnabledForLegacyProfile();
+
         // #674：已移除的兼容变量名不再生效，必须明确告知，否则运维会以为设置成功
         warnRemovedEnvNames();
 
@@ -203,6 +209,45 @@ public class StartupSecretKeyChecker implements CommandLineRunner {
         log.warn("⚠️  以下环境变量已不再生效（#674）：{}", present);
         log.warn("    JWT 密钥请用 JWT_SECRET，管理员口令请用 INITIAL_ADMIN_PASSWORD；"
                 + "别名不再被读取，删掉它们以免误判。");
+    }
+
+
+    /**
+     * legacy profile 关闭认证时必须显式使用逃生舱（[P0] 管理面匿名回归防线）。
+     *
+     * <p>只针对 {@code legacy}：dev/test 等环境关安全是既有用法，不在此拦截。
+     * 拦截方式复用 {@link StartupSecurityGate} 的逃生舱（{@code JAIRouter_SKIP_AUTH_WARNING=true}），
+     * 因此不会引入第二套开关。</p>
+     *
+     * @return 通过为 true；legacy 下关闭认证且未设逃生舱为 false（由 enforce 在生产 fail-fast；
+     *         非生产则只打 ERROR 日志，与现有「非生产仅告警」口径一致）
+     */
+    private boolean checkSecurityEnabledForLegacyProfile() {
+        final boolean legacy = Arrays.stream(environment.getActiveProfiles())
+                .anyMatch(profile -> "legacy".equalsIgnoreCase(profile));
+        if (!legacy) {
+            return true;
+        }
+        final boolean securityEnabled = Boolean.parseBoolean(
+                resolveConfiguredValue(environment, "jairouter.security.enabled", "true"));
+        if (securityEnabled) {
+            return true;
+        }
+        final boolean skip = "true".equalsIgnoreCase(
+                resolveConfiguredValue(environment, StartupSecurityGate.SKIP_ENV, null));
+        if (skip) {
+            log.warn("legacy profile 关闭了 jairouter.security.enabled，已按 {} 显式放行；管理面处于匿名状态。",
+                    StartupSecurityGate.SKIP_ENV);
+            return true;
+        }
+        log.error(String.join("\n",
+                "╔══════════════════════════════════════════════════════════════════════════════╗",
+                "║  🚨 legacy profile 关闭了认证（jairouter.security.enabled=false）               ║",
+                "║  这会让 /api/security/api-keys 等管理接口对任何能访问端口的人匿名可用。         ║",
+                "║  处理方式：改用 application-legacy.yml 中除 security.enabled 外的兼容开关，       ║",
+                "║  或显式设置 JAIRouter_SKIP_AUTH_WARNING=true 并自行承担暴露风险。              ║",
+                "╚══════════════════════════════════════════════════════════════════════════════╝"));
+        return false;
     }
 
 

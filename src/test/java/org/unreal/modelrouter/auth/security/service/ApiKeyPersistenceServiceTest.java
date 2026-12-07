@@ -170,4 +170,27 @@ class ApiKeyPersistenceServiceTest {
         assertTrue(cache.containsKey("h-new"));
         assertFalse(cache.containsKey("h-stale"));
     }
+
+    @Test
+    @DisplayName("装载期 initializeApiKeyFields：存储里的旧词表权限归一为全部服务类型")
+    void initializeApiKeyFieldsNormalizesLegacyPermissions() {
+        ApiKey key = new ApiKey();
+        key.setPermissions(new java.util.ArrayList<>(List.of("read")));
+
+        service.initializeApiKeyFields(key);
+
+        assertEquals(List.of("chat", "embedding", "rerank", "tts", "stt", "imgGen", "imgEdit"),
+                key.getPermissions(),
+                "旧词表（read/write/delete/admin）必须归一为全部服务类型，否则认证成功但 authority 为空 → 403");
+    }
+
+    @Test
+    @DisplayName("装载期 initializeApiKeyFields：null 权限保持 null（=不受限），不被归一成空列表")
+    void initializeApiKeyFieldsKeepsNullPermissions() {
+        ApiKey key = new ApiKey();
+
+        service.initializeApiKeyFields(key);
+
+        org.junit.jupiter.api.Assertions.assertNull(key.getPermissions());
+    }
 }

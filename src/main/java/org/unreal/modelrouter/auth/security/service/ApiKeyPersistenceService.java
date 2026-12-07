@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.unreal.modelrouter.auth.security.config.properties.ApiKey;
 import org.unreal.modelrouter.auth.security.model.UsageStatistics;
 import org.unreal.modelrouter.auth.security.util.ApiKeyHashUtil;
+import org.unreal.modelrouter.auth.security.util.ApiKeyPermissionRules;
 import org.unreal.modelrouter.persistence.store.StoreManager;
 
 import java.util.ArrayList;
@@ -678,6 +679,12 @@ public class ApiKeyPersistenceService {
         }
         if (apiKey.getKeyPrefix() == null) {
             apiKey.setKeyPrefix("sk-");
+        }
+        // [P1] 存储里可能残留旧词表（read/write/delete/admin）；不归一化的话认证成功、
+        // 但 authority 为空，/v1/** 一律 403（#authz P1-3）。此处在装载期统一收敛，
+        // 与 YAML 装载 / 批量导入的口径一致。
+        if (apiKey.getPermissions() != null && !apiKey.getPermissions().isEmpty()) {
+            apiKey.setPermissions(ApiKeyPermissionRules.normalize(apiKey.getPermissions()));
         }
         if (apiKey.getDailyRequestLimit() <= 0L) {
             apiKey.setDailyRequestLimit(0L);

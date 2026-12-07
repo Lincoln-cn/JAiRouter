@@ -70,7 +70,7 @@ schema 迁移 Job 完成**，所以部署顺序是：**Job 跑完 → 应用 Pod
    ```
 
 2. **若经 Ingress 暴露，配置客户端 IP 信任** —— Controller 侧受信代理与
-   应用侧 `jairouter.security.trusted-proxies.*` 缺一不可。否则应用拿到的 `clientIp`
+   应用侧 `jairouter.security.rate-limit.trusted-proxies.*` 缺一不可。否则应用拿到的 `clientIp`
    是网关 IP，限流与审计都会失真（此时应把限流维度改为 `api-key` / `tenant`）。
 
 ### 日志形态（stdout 结构化）

@@ -81,7 +81,7 @@ single instance:
    ```
 
 2. **If you expose the service through Ingress, configure client-IP trust** — trusted proxies on the
-   controller side *and* `jairouter.security.trusted-proxies.*` on the application side are both
+   controller side *and* `jairouter.security.rate-limit.trusted-proxies.*` on the application side are both
    required. Otherwise the `clientIp` the application sees is the gateway IP, and rate limiting and
    auditing are both distorted (in that case switch the limiting dimension to `api-key` / `tenant`).
 

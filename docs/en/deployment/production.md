@@ -504,7 +504,7 @@ logging:
 
 - **Prometheus scrape surface**: `/actuator/prometheus` is listed in `AnonymousEndpointPaths`, so it can be scraped without authentication (#1525). Labels carry no baseUrl, tenant or API key, so this is information exposure rather than credential leakage; in production restrict the source with a network ACL or a scrape token on the reverse proxy.
 - **Readiness probe**: `jairouter.health.readiness.include-dependencies` defaults to `false`, so replicas stay Ready while the database or Redis is down and traffic keeps flowing to broken instances (#1527). `deploy/k8s/overlays/prod` turns it on explicitly; the cost is that rolling updates stall during a dependency outage, which is the intended "drain rather than serve unhealthy" trade-off.
-- **Login throttling**: `LoginBruteForceGuard` keeps its counters in single-instance memory (5 attempts per account / 30 per IP, 15-minute window), so multi-replica deployments multiply the real thresholds by N (#1526). Behind a reverse proxy you must also set `jairouter.security.client-ip.trusted-proxies`; otherwise every request shares one source and an attacker can lock the whole login surface after 30 failures.
+- **Login throttling**: `LoginBruteForceGuard` keeps its counters in single-instance memory (5 attempts per account / 30 per IP, 15-minute window), so multi-replica deployments multiply the real thresholds by N (#1526). Behind a reverse proxy you must also set `jairouter.security.rate-limit.trusted-proxies`; otherwise every request shares one source and an attacker can lock the whole login surface after 30 failures.
 
 
 ### 1. Prometheus Configuration

@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  * 登录路径的「客户端 IP 是否可信」诊断（#1526 方案 B）。
  *
- * <p>背景：{@link ClientIpResolver} 在 {@code jairouter.security.client-ip.trusted-proxies}
+ * <p>背景：{@link ClientIpResolver} 在 {@code jairouter.security.rate-limit.trusted-proxies}
  * 未配置时不采信任何转发头，直接返回直连对端地址。若部署在反向代理 / ingress 之后，所有登录请求
  * 解析出的都是代理地址，于是：</p>
  * <ul>
@@ -55,7 +55,7 @@ public class LoginIpTrustDiagnostics {
         }
         untrustedForwardedLogins.incrementAndGet();
         if (warned.compareAndSet(false, true)) {
-            log.warn("登录请求经代理（{}）转发，但该地址不在 jairouter.security.client-ip.trusted-proxies 中："
+            log.warn("登录请求经代理（{}）转发，但该地址不在 jairouter.security.rate-limit.trusted-proxies 中："
                             + "客户端 IP 会退化为代理地址，「仅 IP」维度的登录频控与审计 IP 字段都无法区分真实用户。"
                             + "请把前置代理的地址或网段加入该配置（例如 10.0.0.0/8 或 ingress 的 Pod 网段）。",
                     resolved.peer());
