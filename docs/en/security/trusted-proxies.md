@@ -58,6 +58,7 @@ Parsing behavior (current implementation):
 | Admins hit 429 during normal use | Default quotas (120 reads/min, 30 writes/min, 10 creates/hour) are shared by everyone |
 | Abusive client cannot be identified | Logs show the proxy address |
 | Loss of per-client isolation | One noisy client exhausts the quota for all |
+| API keys with an IP allowlist are rejected | The allowlist is compared with the proxy IP, never the real client (#1628) |
 
 ### Multi-Proxy Chains
 
