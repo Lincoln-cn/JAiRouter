@@ -31,6 +31,14 @@ public class ApiKeyPersistenceService {
     private static final String API_KEYS_STORE_KEY = "security.api-keys";
     public static final String STORE_API_KEYS = "apiKeys";
 
+    /**
+     * 管理面已删除的 keyId 墓碑（P0：YAML 合并时不得把已被删除的 Key 加回来）。
+     *
+     * <p>只影响启动期 {@link #loadAndMergeWithYaml} 的 YAML 播种判断，不参与运行时鉴权；
+     * 存储文档里缺这个键时视为空集合（旧文档无需迁移）。</p>
+     */
+    private static final String STORE_DELETED_KEY_IDS = "deletedKeyIds";
+
     private final StoreManager storeManager;
     private final ObjectMapper objectMapper;
 
@@ -54,6 +62,7 @@ public class ApiKeyPersistenceService {
             List<ApiKey> apiKeys = new ArrayList<>(apiKeyCache.values());
             Map<String, Object> config = new HashMap<>();
             config.put(STORE_API_KEYS, apiKeys);
+            carryDeletedKeyIds(config);
             storeManager.saveConfig(API_KEYS_STORE_KEY, config);
             log.debug("保存了 {} 个API Key到存储", apiKeys.size());
         } catch (Exception e) {
@@ -77,6 +86,7 @@ public class ApiKeyPersistenceService {
             List<ApiKey> apiKeys = new ArrayList<>(apiKeyCache.values());
             Map<String, Object> config = new HashMap<>();
             config.put(STORE_API_KEYS, apiKeys);
+            carryDeletedKeyIds(config);
             storeManager.saveConfig(API_KEYS_STORE_KEY, config);
             log.debug("保存了 {} 个API Key到存储", apiKeys.size());
         } catch (RuntimeException e) {
@@ -140,6 +150,7 @@ public class ApiKeyPersistenceService {
             merged.add(storedEntry);
             final Map<String, Object> config = new HashMap<>();
             config.put(STORE_API_KEYS, merged);
+            carryDeletedKeyIds(config);
             storeManager.saveConfig(API_KEYS_STORE_KEY, config);
             log.debug("保存单个API Key到存储: keyId={}, 文档内共 {} 条", current.getKeyId(), merged.size());
         } catch (RuntimeException e) {
@@ -225,26 +236,54 @@ public class ApiKeyPersistenceService {
      * @throws IllegalStateException 存储写入失败
      */
     public void removeApiKeys(final Collection<String> keyHashes) {
+        removeApiKeys(keyHashes, null);
+    }
+
+    /**
+     * 只从存储里移除指定的若干条 API Key，并把对应 keyId 记为墓碑（P0：防止重启时 YAML 合并复活）.
+     *
+     * @param keyHashes 要删除的 Key 哈希集合
+     * @param keyIds    与 {@code keyHashes} 对应的 keyId；为 {@code null} 时不写墓碑（内部轮换/迁移场景）
+     * @throws IllegalStateException 存储写入失败
+     */
+    public void removeApiKeys(final Collection<String> keyHashes, final Collection<String> keyIds) {
         if (keyHashes == null || keyHashes.isEmpty()) {
             return;
         }
         try {
             final Set<String> targets = new HashSet<>(keyHashes);
             final List<Object> kept = new ArrayList<>();
+            final List<String> deletedKeyIds = new ArrayList<>(readDeletedKeyIds());
             int removed = 0;
             for (final ApiKey existing : readStoredKeys()) {
                 if (existing.getKeyHash() != null && targets.contains(existing.getKeyHash())) {
                     removed++;
+                    if (existing.getKeyId() != null && !deletedKeyIds.contains(existing.getKeyId())) {
+                        deletedKeyIds.add(existing.getKeyId());
+                    }
                     continue;
                 }
                 kept.add(existing);
             }
-            if (removed == 0) {
+            if (keyIds != null) {
+                for (final String keyId : keyIds) {
+                    if (keyId != null && !keyId.isBlank() && !deletedKeyIds.contains(keyId)) {
+                        deletedKeyIds.add(keyId);
+                    }
+                }
+            }
+            if (removed == 0 && deletedKeyIds.size() == readDeletedKeyIds().size()) {
                 log.debug("按 keyHash 删除 API Key：存储里本就没有这些条目，跳过写入");
                 return;
             }
-            writeStoredKeys(kept);
-            log.debug("按 keyHash 删除 {} 条 API Key，文档内剩 {} 条", removed, kept.size());
+            final Map<String, Object> config = new HashMap<>();
+            config.put(STORE_API_KEYS, kept);
+            if (!deletedKeyIds.isEmpty()) {
+                config.put(STORE_DELETED_KEY_IDS, deletedKeyIds);
+            }
+            storeManager.saveConfig(API_KEYS_STORE_KEY, config);
+            log.debug("按 keyHash 删除 {} 条 API Key，文档内剩 {} 条，墓碑 {} 个",
+                    removed, kept.size(), deletedKeyIds.size());
         } catch (RuntimeException e) {
             log.error("按 keyHash 删除 API Key 失败", e);
             throw new IllegalStateException("删除 API Key 存储条目失败：" + e.getMessage(), e);
@@ -259,6 +298,17 @@ public class ApiKeyPersistenceService {
      */
     public void removeSingleApiKey(final String keyHash) {
         removeApiKeys(List.of(keyHash));
+    }
+
+    /**
+     * {@link #removeSingleApiKey(String)} 的带 keyId 入口（P0：删除时写墓碑，重启后 YAML 不会把该 Key 加回）.
+     *
+     * @param keyHash 要删除的 Key 哈希
+     * @param keyId   该 Key 的 keyId（用于墓碑）
+     * @throws IllegalStateException 存储写入失败
+     */
+    public void removeSingleApiKey(final String keyHash, final String keyId) {
+        removeApiKeys(List.of(keyHash), keyId == null ? null : List.of(keyId));
     }
 
     /** 读回存储里的全部 Key 条目；任何一条解析不出来就跳过（旧文档里可能有脏条目）。 */
@@ -280,11 +330,44 @@ public class ApiKeyPersistenceService {
         return result;
     }
 
-    /** 把给定的条目整份写成存储文档。 */
+    /** 把给定的条目整份写成存储文档（保留已删除 keyId 墓碑）。 */
     private void writeStoredKeys(final List<Object> apiKeys) {
         final Map<String, Object> config = new HashMap<>();
         config.put(STORE_API_KEYS, apiKeys);
+        carryDeletedKeyIds(config);
         storeManager.saveConfig(API_KEYS_STORE_KEY, config);
+    }
+
+    /**
+     * 读取管理面已删除的 keyId 墓碑（旧文档没有该键时返回空集合）.
+     *
+     * @return 不可变的 keyId 列表
+     */
+    private List<String> readDeletedKeyIds() {
+        final Map<String, Object> stored = storeManager.getConfig(API_KEYS_STORE_KEY);
+        final Object raw = stored == null ? null : stored.get(STORE_DELETED_KEY_IDS);
+        if (!(raw instanceof List<?> list)) {
+            return List.of();
+        }
+        final List<String> result = new ArrayList<>();
+        for (final Object item : list) {
+            if (item != null && !String.valueOf(item).isBlank()) {
+                result.add(String.valueOf(item));
+            }
+        }
+        return result;
+    }
+
+    /**
+     * 把墓碑并入即将写出的存储文档（空集合不写键，保持旧文档形状）.
+     *
+     * @param config 待写出的文档
+     */
+    private void carryDeletedKeyIds(final Map<String, Object> config) {
+        final List<String> deleted = readDeletedKeyIds();
+        if (!deleted.isEmpty()) {
+            config.put(STORE_DELETED_KEY_IDS, deleted);
+        }
     }
 
     /**
@@ -480,11 +563,12 @@ public class ApiKeyPersistenceService {
                 log.debug("从持久化加载了 {} 个API Key", apiKeyCache.size());
             }
             
-            // 3. 合并 YAML 配置（YAML 优先，覆盖同名 keyId）
+            // 3. 合并 YAML 配置（持久化为准：已存在同 keyId 时保留持久化，管理面删除过的 keyId 不再加回）
+            final Set<String> deletedKeyIds = new HashSet<>(readDeletedKeyIds());
             int mergedCount = 0;
             for (ApiKey yamlKey : yamlApiKeys) {
                 String keyId = yamlKey.getKeyId();
-                
+
                 // 处理明文 keyValue
                 if (yamlKey.getKeyValue() != null && !ApiKeyHashUtil.isHashedFormat(yamlKey.getKeyValue())) {
                     String keyHash = ApiKeyHashUtil.hashApiKey(yamlKey.getKeyValue());
@@ -492,15 +576,19 @@ public class ApiKeyPersistenceService {
                     yamlKey.setKeyValue(null);
                     yamlKey.setKeyPrefix("sk-");
                 }
-                
-                // 如果已存在同名 keyId，先移除旧的
-                String existingKeyHash = keyIdIndex.get(keyId);
-                if (existingKeyHash != null) {
-                    apiKeyCache.remove(existingKeyHash);
-                    log.debug("移除旧的API Key: {} (keyId={})", existingKeyHash, keyId);
+
+                // P0：持久化里已有同 keyId ⇒ 以管理面为准（启用/禁用/轮换/删除都不得被 YAML 回滚）
+                if (keyId != null && keyIdIndex.containsKey(keyId)) {
+                    log.debug("YAML 中的 API Key 已被持久化配置覆盖，跳过: keyId={}", keyId);
+                    continue;
                 }
-                
-                // 添加 YAML 中的新配置
+                // P0：管理面删除过的 Key（墓碑）不得在重启时被 YAML 复活
+                if (keyId != null && deletedKeyIds.contains(keyId)) {
+                    log.info("YAML 中的 API Key 已在管理面删除，跳过: keyId={}", keyId);
+                    continue;
+                }
+
+                // 添加 YAML 中的新配置（仅存储中不存在的 keyId）
                 if (yamlKey.getKeyHash() != null) {
                     apiKeyCache.put(yamlKey.getKeyHash(), yamlKey);
                     keyIdIndex.put(keyId, yamlKey.getKeyHash());
