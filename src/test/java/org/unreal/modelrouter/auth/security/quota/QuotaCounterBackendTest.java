@@ -251,6 +251,11 @@ class QuotaCounterBackendTest {
         }
 
         @Override
+        public Mono<Long> reset(final String apiKeyId, final java.util.Set<QuotaWindow> windows) {
+            return Mono.just(0L);
+        }
+
+        @Override
         public Mono<Long> deleteExpired(final QuotaWindow window, final LocalDateTime cutoff) {
             return Mono.just(0L);
         }

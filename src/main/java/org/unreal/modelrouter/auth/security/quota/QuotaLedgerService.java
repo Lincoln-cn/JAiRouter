@@ -14,6 +14,7 @@ import reactor.core.scheduler.Schedulers;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -806,37 +807,54 @@ public class QuotaLedgerService {
     }
 
     /**
-     * 重置某个 API Key 的账本（本地槽位 + 数据库快照 + 分布式计数），用于配额重置。
+     * 重置某个 API Key 的全部账本（本地槽位 + 数据库快照 + 分布式计数）。
      *
-     * <p>清理会覆盖该 Key 的全部窗口（比“仅重置当日”更彻底），异常只记录日志不抛出；
+     * <p>清理覆盖该 Key 的全部窗口；「重置每日配额」这类单一窗口操作应调用
+     * {@link #reset(String, Set)}，避免顺带清掉小时 / 月度配额。异常只记录日志不抛出；
      * 账本未启用时为无操作。</p>
      *
      * @param apiKeyId API Key ID，{@code null}、空串或账本未启用时不做任何处理
      * @return 清理条数（本地槽位 + 数据库行 + 分布式计数桶）
      */
     public int reset(final String apiKeyId) {
-        if (!isEnabled() || apiKeyId == null || apiKeyId.isEmpty()) {
+        return reset(apiKeyId, EnumSet.allOf(QuotaWindow.class));
+    }
+
+    /**
+     * 重置某个 API Key 指定窗口的账本（本地槽位 + 数据库快照 + 分布式计数）。
+     *
+     * <p>只清理 {@code windows} 内的计数，其它窗口保持不变。异常只记录日志不抛出；
+     * 账本未启用或 {@code windows} 为空时为无操作。</p>
+     *
+     * @param apiKeyId API Key ID
+     * @param windows  要清理的窗口
+     * @return 清理条数（本地槽位 + 数据库行 + 分布式计数桶）
+     */
+    public int reset(final String apiKeyId, final Set<QuotaWindow> windows) {
+        if (!isEnabled() || apiKeyId == null || apiKeyId.isEmpty() || windows == null || windows.isEmpty()) {
             return 0;
         }
-        int cleared = localBackend.resetLocal(apiKeyId);
+        int cleared = localBackend.resetLocal(apiKeyId, windows);
         try {
-            cleared += repositoryGateway.deleteByApiKeyId(apiKeyId);
+            cleared += repositoryGateway.deleteByApiKeyIdAndWindowTypes(apiKeyId, windows);
         } catch (Exception e) {
-            log.warn("配额账本 reset 删除数据库快照失败（本地槽位已清空）: apiKeyId={}, error={}",
-                apiKeyId, e.toString());
+            log.warn("配额账本 reset 删除数据库快照失败（本地槽位已清空）: apiKeyId={}, windows={}, error={}",
+                apiKeyId, windows, e.toString());
         }
         if (distributed) {
             try {
-                cleared += (int) QuotaUsageMapper.nullToZero(executeRedis(() -> distributedBackend.reset(apiKeyId)));
+                cleared += (int) QuotaUsageMapper.nullToZero(
+                    executeRedis(() -> distributedBackend.reset(apiKeyId, windows)));
             } catch (Exception e) {
                 final String reason = QuotaDistributedWriter.classify(e);
                 metrics.recordDegradation(reason);
                 markDegraded(reason);
-                log.warn("配额账本 reset 删除分布式计数失败（本地槽位与快照已清空）: apiKeyId={}, reason={}, error={}",
-                    apiKeyId, reason, e.toString());
+                log.warn("配额账本 reset 删除分布式计数失败（本地槽位与快照已清空）: apiKeyId={}, windows={}, reason={}, error={}",
+                    apiKeyId, windows, reason, e.toString());
             }
         }
-        log.info("配额账本已重置: apiKeyId={}, 清理条数={}, backend={}", apiKeyId, cleared, backendName());
+        log.info("配额账本已重置: apiKeyId={}, windows={}, 清理条数={}, backend={}",
+            apiKeyId, windows, cleared, backendName());
         return cleared;
     }
 

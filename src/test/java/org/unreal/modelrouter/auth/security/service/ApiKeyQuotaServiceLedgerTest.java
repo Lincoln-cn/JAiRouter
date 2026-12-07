@@ -18,6 +18,8 @@ import org.unreal.modelrouter.auth.security.quota.QuotaDimension;
 import org.unreal.modelrouter.auth.security.quota.QuotaLedgerService;
 import org.unreal.modelrouter.auth.security.quota.QuotaProperties;
 import org.unreal.modelrouter.auth.security.quota.QuotaRequest;
+import org.unreal.modelrouter.auth.security.quota.QuotaUsage;
+import org.unreal.modelrouter.auth.security.quota.QuotaWindow;
 import org.unreal.modelrouter.router.ratelimit.apikey.ApiKeyMinuteRateLimitService;
 import reactor.core.publisher.Mono;
 
@@ -25,6 +27,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -143,9 +146,15 @@ class ApiKeyQuotaServiceLedgerTest {
 
         verify(apiKeyService).resetDailyQuota(KEY_ID);
         verify(apiKeyMinuteRateLimitService).reset(KEY_ID);
-        assertTrue(ledgerService.usageAll(KEY_ID).isEmpty(), "账本中该 Key 的用量应被清空");
-        assertEquals(50L, quotaService.getQuotaUsage(KEY_ID).orElseThrow().getTodayRequestCount(),
-            "账本清空后回退既有内存路径");
+        // #1660：每日重置只清 DAY 窗口，小时 / 月度累计必须保留
+        final List<QuotaUsage> remaining = ledgerService.usageAll(KEY_ID);
+        assertTrue(remaining.stream().noneMatch(item -> item.window() == QuotaWindow.DAY),
+            "日窗口用量应被清空");
+        assertTrue(remaining.stream().anyMatch(item -> item.window() == QuotaWindow.MONTH),
+            "月度用量不能被每日重置一起清掉");
+        // #1660：DAY 窗口已清零，今日用量必须是 0——不能回退到重置前的内存值
+        assertEquals(0L, quotaService.getQuotaUsage(KEY_ID).orElseThrow().getTodayRequestCount(),
+            "重置后今日用量应为 0，而不是回退到旧内存统计");
     }
 
     @Test

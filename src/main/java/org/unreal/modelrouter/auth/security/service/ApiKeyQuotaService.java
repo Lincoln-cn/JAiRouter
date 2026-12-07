@@ -15,6 +15,7 @@ import org.unreal.modelrouter.router.ratelimit.apikey.ApiKeyMinuteRateLimitServi
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -213,13 +214,27 @@ public class ApiKeyQuotaService {
      * @param keyId API Key ID
      */
     private void resetLedger(final String keyId) {
+        resetLedger(keyId, EnumSet.allOf(QuotaWindow.class));
+    }
+
+    /**
+     * 只重置指定窗口的账本计数。
+     *
+     * <p>「重置每日配额」必须只清 DAY 窗口：账本同时维护 hour / month 累计，
+     * 整份 reset 会让月度限额从 0 重新累计（issue #1660）。</p>
+     *
+     * @param keyId   API Key ID
+     * @param windows 要清理的窗口
+     */
+    private void resetLedger(final String keyId, final java.util.Set<QuotaWindow> windows) {
         if (quotaLedgerService == null || !quotaLedgerService.isEnabled()) {
             return;
         }
         try {
-            quotaLedgerService.reset(keyId);
+            quotaLedgerService.reset(keyId, windows);
         } catch (Exception e) {
-            log.warn("重置配额账本失败（忽略，内存配额已重置）: keyId={}, error={}", keyId, e.toString());
+            log.warn("重置配额账本失败（忽略，内存配额已重置）: keyId={}, windows={}, error={}",
+                keyId, windows, e.toString());
         }
     }
 
@@ -293,7 +308,7 @@ public class ApiKeyQuotaService {
         if (apiKeyMinuteRateLimitService != null) {
             apiKeyMinuteRateLimitService.reset(keyId);
         }
-        resetLedger(keyId);
+        resetLedger(keyId, EnumSet.of(QuotaWindow.DAY));
         log.info("已重置 API Key 每日配额和速率限制: {}", keyId);
     }
 
@@ -380,7 +395,7 @@ public class ApiKeyQuotaService {
             apiKeyService.resetDailyQuota(keyId)
                     .subscribeOn(reactor.core.scheduler.Schedulers.boundedElastic())
                     .block(java.time.Duration.ofSeconds(5));
-            resetLedger(keyId);
+            resetLedger(keyId, EnumSet.of(QuotaWindow.DAY));
         }
         int clearedRateBuckets = 0;
         if (apiKeyMinuteRateLimitService != null) {

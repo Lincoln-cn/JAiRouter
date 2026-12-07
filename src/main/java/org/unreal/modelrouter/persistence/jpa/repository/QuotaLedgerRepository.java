@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.unreal.modelrouter.persistence.jpa.entity.QuotaLedgerEntity;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -104,6 +105,23 @@ public interface QuotaLedgerRepository extends JpaRepository<QuotaLedgerEntity, 
     @Transactional
     @Query("DELETE FROM QuotaLedgerEntity q WHERE q.apiKeyId = :apiKeyId")
     int deleteByApiKeyId(@Param("apiKeyId") String apiKeyId);
+
+    /**
+     * 删除某个 API Key 指定窗口类型的账本行（按窗口重置）。
+     *
+     * <p>与 {@link #deleteByApiKeyId} 的区别：只清理给定窗口，保留其它窗口的累计。
+     * 用于「重置每日配额」这类单一窗口操作。</p>
+     *
+     * @param apiKeyId    API Key ID
+     * @param windowTypes 窗口类型名集合（{@link QuotaLedgerEntity} 的 {@code windowType}）
+     * @return 删除行数
+     */
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM QuotaLedgerEntity q WHERE q.apiKeyId = :apiKeyId"
+           + " AND q.windowType IN :windowTypes")
+    int deleteByApiKeyIdAndWindowTypes(@Param("apiKeyId") String apiKeyId,
+                                       @Param("windowTypes") Collection<String> windowTypes);
 
     /**
      * 删除指定窗口类型中早于截止时间的账本行（保留期清理）。

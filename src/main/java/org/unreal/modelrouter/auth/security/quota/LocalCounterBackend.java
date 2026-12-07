@@ -4,6 +4,7 @@ import reactor.core.publisher.Mono;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -131,6 +132,11 @@ public final class LocalCounterBackend implements QuotaCounterBackend {
     }
 
     @Override
+    public Mono<Long> reset(final String apiKeyId, final Set<QuotaWindow> windows) {
+        return Mono.just((long) resetLocal(apiKeyId, windows));
+    }
+
+    @Override
     public Mono<Long> deleteExpired(final QuotaWindow window, final LocalDateTime cutoff) {
         return Mono.just((long) deleteExpiredLocal(window, cutoff));
     }
@@ -240,12 +246,23 @@ public final class LocalCounterBackend implements QuotaCounterBackend {
      * @return 删除的槽位数
      */
     public int resetLocal(final String apiKeyId) {
-        if (apiKeyId == null || apiKeyId.isEmpty()) {
+        return resetLocal(apiKeyId, EnumSet.allOf(QuotaWindow.class));
+    }
+
+    /**
+     * 删除某个 API Key 指定窗口的本地槽位。
+     *
+     * @param apiKeyId API Key ID
+     * @param windows  要清理的窗口
+     * @return 删除的槽位数
+     */
+    public int resetLocal(final String apiKeyId, final Set<QuotaWindow> windows) {
+        if (apiKeyId == null || apiKeyId.isEmpty() || windows == null || windows.isEmpty()) {
             return 0;
         }
         final List<QuotaCounterKey> keys = new ArrayList<>();
         for (final QuotaCounterKey key : slots.keySet()) {
-            if (apiKeyId.equals(key.dimension().apiKeyId())) {
+            if (apiKeyId.equals(key.dimension().apiKeyId()) && windows.contains(key.window())) {
                 keys.add(key);
             }
         }
