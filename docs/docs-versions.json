@@ -461,10 +461,10 @@
     },
     "docs/en/deployment/kubernetes.md": {
       "FilePath": "docs/en/deployment/kubernetes.md",
-      "Version": "1.0.6",
-      "LastModified": "2026-11-29T06:23:18.322072",
-      "ContentHash": "078a6b2bf6d4e25d",
-      "GitCommit": "2e581ecb",
+      "Version": "1.0.7",
+      "LastModified": "2026-12-07T18:07:33.993502",
+      "ContentHash": "e67631165cd998e1",
+      "GitCommit": "2df0c6e9",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -488,10 +488,10 @@
     },
     "docs/en/deployment/production.md": {
       "FilePath": "docs/en/deployment/production.md",
-      "Version": "1.0.11",
-      "LastModified": "2026-12-06T16:38:07.615562",
-      "ContentHash": "afc45d6898f99ddf",
-      "GitCommit": "c0c3b10c",
+      "Version": "1.0.12",
+      "LastModified": "2026-12-07T18:07:33.999751",
+      "ContentHash": "aa5de6eedfc8a491",
+      "GitCommit": "04b9d056",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1640,10 +1640,10 @@
     },
     "docs/zh/deployment/kubernetes.md": {
       "FilePath": "docs/zh/deployment/kubernetes.md",
-      "Version": "1.0.7",
-      "LastModified": "2026-11-29T06:23:19.276799",
-      "ContentHash": "ad8113f88c24a881",
-      "GitCommit": "2e581ecb",
+      "Version": "1.0.8",
+      "LastModified": "2026-12-07T18:07:35.017123",
+      "ContentHash": "0b11db83f7f4d43b",
+      "GitCommit": "2df0c6e9",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1669,10 +1669,10 @@
     },
     "docs/zh/deployment/production.md": {
       "FilePath": "docs/zh/deployment/production.md",
-      "Version": "1.0.11",
-      "LastModified": "2026-12-06T16:38:08.667695",
-      "ContentHash": "c9cce8d69804f60c",
-      "GitCommit": "c0c3b10c",
+      "Version": "1.0.12",
+      "LastModified": "2026-12-07T18:07:35.022748",
+      "ContentHash": "056f6802249204a4",
+      "GitCommit": "04b9d056",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -10149,7 +10149,39 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-07T12:08:53.672773",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/deployment/kubernetes.md",
+      "OldVersion": "1.0.6",
+      "NewVersion": "1.0.7",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-07T18:07:33.993515",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/deployment/production.md",
+      "OldVersion": "1.0.11",
+      "NewVersion": "1.0.12",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-07T18:07:33.999764",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/deployment/kubernetes.md",
+      "OldVersion": "1.0.7",
+      "NewVersion": "1.0.8",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-07T18:07:35.017134",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/deployment/production.md",
+      "OldVersion": "1.0.11",
+      "NewVersion": "1.0.12",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-07T18:07:35.022758",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-07T12:08:53.791346"
+  "last_updated": "2026-12-07T18:07:35.728908"
 }
