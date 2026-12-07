@@ -11,6 +11,8 @@ import org.unreal.modelrouter.auth.security.model.JwtAuthentication;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.unreal.modelrouter.common.util.ClientIpResolver;
 import org.unreal.modelrouter.common.util.IpUtils;
 import org.unreal.modelrouter.common.ws.WsTokenSubProtocol;
 
@@ -31,6 +33,9 @@ public final class DefaultAuthenticationConverter implements ServerAuthenticatio
     private final SecurityProperties securityProperties;
 
     private static final Logger log = LoggerFactory.getLogger(DefaultAuthenticationConverter.class);
+
+    /** #1628：代理后未配置 trusted-proxies 时，API Key 的 IP 白名单会按代理地址比对（可能全量拒绝）——只告警一次。 */
+    private static final AtomicBoolean UNTRUSTED_FORWARDED_API_KEY_WARNED = new AtomicBoolean();
 
     public DefaultAuthenticationConverter(final SecurityProperties securityProperties) {
         this.securityProperties = securityProperties;
@@ -74,8 +79,19 @@ public final class DefaultAuthenticationConverter implements ServerAuthenticatio
             return Mono.just(new JwtAuthentication(jwtToken));
         } else if (apiKey != null) {
             log.debug("提取到API Key，创建API Key认证对象");
+            final ClientIpResolver.ResolvedClientIp resolvedIp =
+                    ClientIpResolver.resolveWithTrust(exchange.getRequest());
+            // #1628：IP 推导不可隔离（直连对端不在 trusted-proxies）且请求带转发头时，
+            // 配置了 IP 白名单的 API Key 会用代理地址参与比对，表现为「白名单里的 IP 却 403/401」。
+            // 这里只做一次诚实告警，不改变判定结果。
+            if (!resolvedIp.isolatable() && resolvedIp.forwardedHeadersPresent()
+                    && UNTRUSTED_FORWARDED_API_KEY_WARNED.compareAndSet(false, true)) {
+                log.warn("API Key 请求经代理转发，但直连对端（{}）不在 jairouter.security.client-ip.trusted-proxies 中："
+                                + "客户端 IP 会退化为代理地址，配置了 IP 白名单的 API Key 可能全部被拒。"
+                                + "请把前置代理的地址或网段加入该配置。", resolvedIp.peer());
+            }
             return Mono.just(new ApiKeyAuthentication(apiKey,
-                    IpUtils.getClientIp(exchange.getRequest()),
+                    resolvedIp.ip(),
                     exchange.getRequest().getPath().value()));
         }
 
