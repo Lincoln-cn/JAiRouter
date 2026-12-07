@@ -253,7 +253,8 @@ public class ApiKeyService {
             if (kh == null) throw new IllegalArgumentException("API Key不存在: " + kid);
             final ApiKey removed = apiKeyCache.remove(kh); keyIdIndex.remove(kid);
             try {
-                apiKeyPersistenceService.removeSingleApiKey(kh);
+                // P0：带上 keyId 写墓碑，重启时 YAML 合并不会把这条 Key 加回来
+                apiKeyPersistenceService.removeSingleApiKey(kh, kid);
             } catch (IllegalStateException e) {
                 // #1245：删不掉存储就把缓存恢复回去，避免「本副本已删、其它副本仍在用」
                 if (removed != null) { apiKeyCache.put(kh, removed); keyIdIndex.put(kid, kh); }
