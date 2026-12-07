@@ -198,6 +198,14 @@ public class ReactiveGlobalExceptionHandler implements ErrorWebExceptionHandler 
                     final ApiException mapped = ApiExceptions.wrap(ex, "参数验证失败");
                     errorResponse = RouterResponse.error(mapped.getMessage(), mapped.getErrorCode());
                     status = mapped.getStatus();
+                } else if (ex instanceof ApiException apiError) {
+                    // #1627：非注解控制器上下文（过滤器/异步回调）抛出的 ApiException 此前落到兜底 500，
+                    // 丢失业务错误码与设计状态码。ApiException 自带的码与状态即为对外契约，直接透出。
+                    // 注意放在 ClientFacingException 分支之后：后者经 wrap 归一（消息原样、码缺省），
+                    // 行为保持不变。
+                    logger.warn("业务异常：code={}, message={}", apiError.getErrorCode(), apiError.getMessage());
+                    errorResponse = RouterResponse.error(apiError.getMessage(), apiError.getErrorCode());
+                    status = apiError.getStatus();
                 } else {
                     // #856：兜底分支只给固定文案，异常原文（可能含类名 / SQL / 路径）只进日志。
                     // 与脱敏失败分支「数据处理失败」的既有约定一致：客户端可见体不得暴露内部细节。
