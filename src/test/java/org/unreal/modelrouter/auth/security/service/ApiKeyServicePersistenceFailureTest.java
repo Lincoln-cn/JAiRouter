@@ -31,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 
@@ -108,7 +109,7 @@ class ApiKeyServicePersistenceFailureTest {
         final IllegalStateException failure = new IllegalStateException("保存 API Key 到存储失败：store down");
         // #1262：管理面改为按 keyHash 的增量写，不再整份覆盖存储
         doThrow(failure).when(apiKeyPersistenceService).upsertSingleApiKey(any(), anyString());
-        doThrow(failure).when(apiKeyPersistenceService).removeSingleApiKey(anyString());
+        doThrow(failure).when(apiKeyPersistenceService).removeSingleApiKey(anyString(), anyString());
     }
 
     @Test
@@ -184,6 +185,6 @@ class ApiKeyServicePersistenceFailureTest {
 
         assertNull(cache.get(apiKey.getKeyHash()));
         assertNull(index.get(KID));
-        verify(apiKeyPersistenceService).removeSingleApiKey(anyString());
+        verify(apiKeyPersistenceService).removeSingleApiKey(anyString(), eq(KID));
     }
 }

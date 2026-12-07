@@ -34,6 +34,7 @@ import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 import static org.mockito.Mockito.never;
@@ -380,7 +381,7 @@ class ApiKeyServiceTest {
                     .verifyComplete();
 
             assertFalse(keyIdIndex.containsKey("test-key-id"));
-            verify(apiKeyPersistenceService).removeSingleApiKey(any());
+            verify(apiKeyPersistenceService).removeSingleApiKey(any(), eq("test-key-id"));
             // 事件发布验证已移除（辅助功能）
         }
 
