@@ -182,34 +182,38 @@ public class ApiKeyPersistenceService {
         }
         try {
             final Set<String> targets = new HashSet<>(keyHashes);
-            final Set<String> written = new HashSet<>();
-            final List<Object> merged = new ArrayList<>();
-
-            for (final ApiKey existing : readStoredKeys()) {
-                final String hash = existing.getKeyHash();
-                if (hash != null && targets.contains(hash)) {
+            // #1657：在存储层行锁内「读当前文档 → 只改被点名的条目 → 写回」，
+            // 不再用本副本快照整份覆盖，跨副本的并发增删不会互相抹掉。
+            storeManager.updateConfig(API_KEYS_STORE_KEY, stored -> {
+                final Set<String> written = new HashSet<>();
+                final List<Object> merged = new ArrayList<>();
+                for (final ApiKey existing : readStoredKeys(stored)) {
+                    final String hash = existing.getKeyHash();
+                    if (hash != null && targets.contains(hash)) {
+                        final ApiKey local = apiKeyCache.get(hash);
+                        if (local != null) {
+                            merged.add(local);
+                            written.add(hash);
+                        }
+                        // 本地已没有这条 ⇒ 本次操作把它删了，读取侧不再保留
+                    } else {
+                        merged.add(existing);
+                    }
+                }
+                for (final String hash : targets) {
+                    if (written.contains(hash)) {
+                        continue;
+                    }
                     final ApiKey local = apiKeyCache.get(hash);
                     if (local != null) {
-                        merged.add(local);
-                        written.add(hash);
+                        merged.add(local);   // 新增
                     }
-                    // 本地已没有这条 ⇒ 本次操作把它删了，读取侧不再保留
-                } else {
-                    merged.add(existing);
                 }
-            }
-            for (final String hash : targets) {
-                if (written.contains(hash)) {
-                    continue;
-                }
-                final ApiKey local = apiKeyCache.get(hash);
-                if (local != null) {
-                    merged.add(local);   // 新增
-                }
-            }
-
-            writeStoredKeys(merged);
-            log.debug("按 keyHash 写回 {} 条 API Key，文档内共 {} 条", written.size(), merged.size());
+                final Map<String, Object> config = new HashMap<>();
+                config.put(STORE_API_KEYS, merged);
+                return config;
+            });
+            log.debug("按 keyHash 写回 {} 条 API Key（存储文档已原子合并）", keyHashes.size());
         } catch (RuntimeException e) {
             log.error("按 keyHash 写回 API Key 失败，本次改动未落库", e);
             throw new IllegalStateException("保存 API Key 到存储失败：" + e.getMessage(), e);
@@ -230,7 +234,8 @@ public class ApiKeyPersistenceService {
     /**
      * 只从存储里移除指定的若干条 API Key，其余条目沿用存储版本（#1262）。
      *
-     * <p>整份覆盖版的删除路径同样会把兄弟副本刚写入的**无关**变更一起回滚，所以单独给一条按 keyHash 的删除。</p>
+     * <p>删除同样走存储层行锁内的「读-改-写」（#1657），避免删除与其它副本的
+     * 新增/用量回写互相覆盖。</p>
      *
      * @param keyHashes 要删除的 Key 哈希集合
      * @throws IllegalStateException 存储写入失败
@@ -252,38 +257,39 @@ public class ApiKeyPersistenceService {
         }
         try {
             final Set<String> targets = new HashSet<>(keyHashes);
-            final List<Object> kept = new ArrayList<>();
-            final List<String> deletedKeyIds = new ArrayList<>(readDeletedKeyIds());
-            int removed = 0;
-            for (final ApiKey existing : readStoredKeys()) {
-                if (existing.getKeyHash() != null && targets.contains(existing.getKeyHash())) {
-                    removed++;
-                    if (existing.getKeyId() != null && !deletedKeyIds.contains(existing.getKeyId())) {
-                        deletedKeyIds.add(existing.getKeyId());
+            final int[] removed = {0};
+            storeManager.updateConfig(API_KEYS_STORE_KEY, stored -> {
+                final List<Object> kept = new ArrayList<>();
+                final List<String> deletedKeyIds = new ArrayList<>(readDeletedKeyIds(stored));
+                for (final ApiKey existing : readStoredKeys(stored)) {
+                    if (existing.getKeyHash() != null && targets.contains(existing.getKeyHash())) {
+                        removed[0]++;
+                        if (existing.getKeyId() != null && !deletedKeyIds.contains(existing.getKeyId())) {
+                            deletedKeyIds.add(existing.getKeyId());
+                        }
+                        continue;
                     }
-                    continue;
+                    kept.add(existing);
                 }
-                kept.add(existing);
-            }
-            if (keyIds != null) {
-                for (final String keyId : keyIds) {
-                    if (keyId != null && !keyId.isBlank() && !deletedKeyIds.contains(keyId)) {
-                        deletedKeyIds.add(keyId);
+                if (keyIds != null) {
+                    for (final String keyId : keyIds) {
+                        if (keyId != null && !keyId.isBlank() && !deletedKeyIds.contains(keyId)) {
+                            deletedKeyIds.add(keyId);
+                        }
                     }
                 }
+                final Map<String, Object> config = new HashMap<>();
+                config.put(STORE_API_KEYS, kept);
+                if (!deletedKeyIds.isEmpty()) {
+                    config.put(STORE_DELETED_KEY_IDS, deletedKeyIds);
+                }
+                return config;
+            });
+            if (removed[0] == 0) {
+                log.debug("按 keyHash 删除 API Key：存储里本就没有这些条目");
+            } else {
+                log.debug("按 keyHash 删除 {} 条 API Key，墓碑随之写入", removed[0]);
             }
-            if (removed == 0 && deletedKeyIds.size() == readDeletedKeyIds().size()) {
-                log.debug("按 keyHash 删除 API Key：存储里本就没有这些条目，跳过写入");
-                return;
-            }
-            final Map<String, Object> config = new HashMap<>();
-            config.put(STORE_API_KEYS, kept);
-            if (!deletedKeyIds.isEmpty()) {
-                config.put(STORE_DELETED_KEY_IDS, deletedKeyIds);
-            }
-            storeManager.saveConfig(API_KEYS_STORE_KEY, config);
-            log.debug("按 keyHash 删除 {} 条 API Key，文档内剩 {} 条，墓碑 {} 个",
-                    removed, kept.size(), deletedKeyIds.size());
         } catch (RuntimeException e) {
             log.error("按 keyHash 删除 API Key 失败", e);
             throw new IllegalStateException("删除 API Key 存储条目失败：" + e.getMessage(), e);
@@ -313,8 +319,12 @@ public class ApiKeyPersistenceService {
 
     /** 读回存储里的全部 Key 条目；任何一条解析不出来就跳过（旧文档里可能有脏条目）。 */
     private List<ApiKey> readStoredKeys() {
+        return readStoredKeys(storeManager.getConfig(API_KEYS_STORE_KEY));
+    }
+
+    /** 从给定文档解析 Key 条目；{@code stored} 为空时返回空表。 */
+    private List<ApiKey> readStoredKeys(final Map<String, Object> stored) {
         final List<ApiKey> result = new ArrayList<>();
-        final Map<String, Object> stored = storeManager.getConfig(API_KEYS_STORE_KEY);
         final Object storedKeys = stored == null ? null : stored.get(STORE_API_KEYS);
         if (!(storedKeys instanceof List<?> list)) {
             return result;
@@ -344,7 +354,16 @@ public class ApiKeyPersistenceService {
      * @return 不可变的 keyId 列表
      */
     private List<String> readDeletedKeyIds() {
-        final Map<String, Object> stored = storeManager.getConfig(API_KEYS_STORE_KEY);
+        return readDeletedKeyIds(storeManager.getConfig(API_KEYS_STORE_KEY));
+    }
+
+    /**
+     * 从给定文档读取 keyId 墓碑（供原子更新在 mutator 内使用，避免二次读存储）.
+     *
+     * @param stored 存储文档
+     * @return 不可变的 keyId 列表
+     */
+    private List<String> readDeletedKeyIds(final Map<String, Object> stored) {
         final Object raw = stored == null ? null : stored.get(STORE_DELETED_KEY_IDS);
         if (!(raw instanceof List<?> list)) {
             return List.of();
