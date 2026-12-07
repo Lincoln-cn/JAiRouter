@@ -90,13 +90,43 @@ public final class RedisSemanticCacheStore implements SemanticCacheStore {
     public void put(final String scope, final SemanticCacheEntry entry) {
         try {
             final String key = buildKey(scope);
+            // #1625：顺带清理已过期 field，避免它们长期占据 hash 内存并污染 size()/容量判断。
+            purgeExpired(key);
             final String field = UUID.randomUUID().toString();
             redisTemplate.opsForHash().put(key, field, encode(entry)).block(timeout());
-            // 整键 TTL 兜底（条目级过期仍以 expireAt 为准）
-            redisTemplate.expire(key, ttlSeconds()).block(timeout());
+            // 整键 TTL 只作兜底：仅当键还没有 TTL 时设置。每次写入都 expire 会把旧条目的
+            // 存活期一并顺延，导致 hash 里的过期 field 迟迟不能随键淘汰。
+            final Duration remaining = redisTemplate.getExpire(key).block(timeout());
+            if (remaining == null || remaining.isNegative()) {
+                redisTemplate.expire(key, ttlSeconds()).block(timeout());
+            }
             evictOverCapacity(scope, key);
         } catch (RuntimeException ex) {
             log.warn("语义缓存 Redis 写入失败，丢弃本条: {}", ex.toString());
+        }
+    }
+
+    /** 删除该 hash 中 expireAt 已过的 field（解码失败者一并删除，避免坏数据长期滞留）。 */
+    private void purgeExpired(final String key) {
+        try {
+            final List<Map.Entry<Object, Object>> raw = redisTemplate.opsForHash()
+                    .entries(key).collectList().block(timeout());
+            if (raw == null || raw.isEmpty()) {
+                return;
+            }
+            final long now = System.currentTimeMillis();
+            final List<Object> expired = new ArrayList<>();
+            for (final Map.Entry<Object, Object> item : raw) {
+                final SemanticCacheEntry entry = decode(String.valueOf(item.getValue()));
+                if (entry == null || entry.expireAt() <= now) {
+                    expired.add(item.getKey());
+                }
+            }
+            if (!expired.isEmpty()) {
+                redisTemplate.opsForHash().remove(key, expired.toArray()).block(timeout());
+            }
+        } catch (RuntimeException ex) {
+            log.warn("语义缓存 Redis 过期条目清理失败（不影响本次写入）: {}", ex.toString());
         }
     }
 
