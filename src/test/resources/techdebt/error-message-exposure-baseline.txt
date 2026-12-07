@@ -3,6 +3,9 @@
 # 判据 = 逐文件不得高于本表；清理掉一处直接变绿，无需改本文件；新增处数会红。
 # 逐批收敛进度见 #1197（P0 认证面 #1198 → P1 管理面 → P2 监控面 → P3 健康详情）。
 # 生成时间：2026-11-27；基线 TOTAL = 9（首版 97 处 / 27 文件）
+# 2026-12-07（#1627）：ReactiveGlobalExceptionHandler 新增 ApiException 分支 —— 该分支输出
+#   ApiException 自带的客户面业务语（与 ClientFacingException 同口径），属守卫注释里
+#   已声明的「可外显保留项」，故基线由 8 调整为 9。
 org/unreal/modelrouter/common/exceptionhandler/GlobalControllerExceptionHandler.java 1
-org/unreal/modelrouter/common/exceptionhandler/ReactiveGlobalExceptionHandler.java 8
-TOTAL 9
+org/unreal/modelrouter/common/exceptionhandler/ReactiveGlobalExceptionHandler.java 9
+TOTAL 10
