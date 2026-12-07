@@ -525,7 +525,7 @@ logging:
 
 - **Prometheus 抓取面**：`/actuator/prometheus` 列在 `AnonymousEndpointPaths` 里，未认证即可拉取（#1525）。指标标签不含 baseUrl、租户与 API Key，属信息暴露而非凭据泄漏；生产环境请用网络 ACL 或反向代理的抓取令牌限制来源。
 - **就绪探针**：`jairouter.health.readiness.include-dependencies` 默认 `false`，DB / Redis 故障时副本仍然 Ready，流量会继续打到坏实例（#1527）。`deploy/k8s/overlays/prod` 已显式打开该开关；打开后依赖故障期间滚动发布会卡住，属「宁可摘流也不带病接流量」的取舍。
-- **登录频控**：`LoginBruteForceGuard` 的计数在单实例内存里（账号 5 次 / IP 30 次，15 分钟窗口），多副本部署时真实阈值被放大 N 倍（#1526）。前置代理场景还必须配置 `jairouter.security.client-ip.trusted-proxies`，否则所有请求同源，攻击者失败 30 次即可让全站登录进入锁定。
+- **登录频控**：`LoginBruteForceGuard` 的计数在单实例内存里（账号 5 次 / IP 30 次，15 分钟窗口），多副本部署时真实阈值被放大 N 倍（#1526）。前置代理场景还必须配置 `jairouter.security.rate-limit.trusted-proxies`，否则所有请求同源，攻击者失败 30 次即可让全站登录进入锁定。
 
 
 ### 1. Prometheus 配置

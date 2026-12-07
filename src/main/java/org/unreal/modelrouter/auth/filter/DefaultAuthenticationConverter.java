@@ -86,7 +86,7 @@ public final class DefaultAuthenticationConverter implements ServerAuthenticatio
             // 这里只做一次诚实告警，不改变判定结果。
             if (!resolvedIp.isolatable() && resolvedIp.forwardedHeadersPresent()
                     && UNTRUSTED_FORWARDED_API_KEY_WARNED.compareAndSet(false, true)) {
-                log.warn("API Key 请求经代理转发，但直连对端（{}）不在 jairouter.security.client-ip.trusted-proxies 中："
+                log.warn("API Key 请求经代理转发，但直连对端（{}）不在 jairouter.security.rate-limit.trusted-proxies 中："
                                 + "客户端 IP 会退化为代理地址，配置了 IP 白名单的 API Key 可能全部被拒。"
                                 + "请把前置代理的地址或网段加入该配置。", resolvedIp.peer());
             }

@@ -16,6 +16,7 @@ import org.unreal.modelrouter.persistence.store.persistence.adapter.LoadBalancer
 import org.unreal.modelrouter.persistence.store.persistence.adapter.RateLimiterStatePersistenceAdapter;
 import org.unreal.modelrouter.persistence.store.persistence.recovery.StateRecoveryService;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.util.HashMap;
 import java.util.List;
@@ -94,7 +95,9 @@ public class StatePersistenceManagementController {
                     data.put("totalRecovered", stats.getTotalRecovered());
                     data.put("totalFailed", stats.getTotalFailed());
                     return ResponseEntity.ok(createSuccessResponse(data));
-                });
+                })
+                // [P0] 恢复链路会读存储，统一离开 event loop。
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     /**
@@ -115,7 +118,8 @@ public class StatePersistenceManagementController {
         return recoveryService.recoverSingleCircuitBreaker(instanceId)
                 .map(result -> ResponseEntity.ok(createSuccessResponse(Map.of(
                         "instanceId", instanceId, "recovered", result
-                ))));
+                ))))
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     /**
@@ -144,7 +148,8 @@ public class StatePersistenceManagementController {
         return recoveryService.recoverSingleLoadBalancer(type)
                 .map(result -> ResponseEntity.ok(createSuccessResponse(Map.of(
                         "serviceType", serviceType, "recovered", result
-                ))));
+                ))))
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     /**
@@ -165,7 +170,8 @@ public class StatePersistenceManagementController {
         return rlPersistenceAdapter.restoreRateLimiterState(limiterId)
                 .map(result -> ResponseEntity.ok(createSuccessResponse(Map.of(
                         "limiterId", limiterId, "recovered", result
-                ))));
+                ))))
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     /**
@@ -233,7 +239,11 @@ public class StatePersistenceManagementController {
 
                         return ResponseEntity.ok(createSuccessResponse(data));
                     });
-        });
+        })
+                // [P0] 本端点会读 JPA/H2 与 CompositeStatePersistenceServiceImpl.getAllTierStatus()
+                // （后者在缓存未命中时 block(5s)）；WebFlux 默认在 reactor-http-nio 上订阅，
+                // 一旦 Hikari 池被占满会冻结 event loop，连带 /v1 推理请求一起超时。
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     /**
@@ -317,7 +327,9 @@ public class StatePersistenceManagementController {
                 .map(rlDetails -> {
                     details.addAll(rlDetails);
                     return ResponseEntity.ok(createSuccessResponse(details));
-                });
+                })
+                // [P0] 同上：对每个实例串行 load，全部是 JDBC，必须离开 event loop。
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     /**
@@ -344,7 +356,9 @@ public class StatePersistenceManagementController {
         data.put("h2", h2Health);
         data.put("file", fileHealth);
 
-        return Mono.just(ResponseEntity.ok(createSuccessResponse(data)));
+        return Mono.just(ResponseEntity.ok(createSuccessResponse(data)))
+                // [P0] getAllTierStatus() 内部可能 block(5s) 探活，不能跑在 event loop 上。
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     /**
@@ -354,20 +368,24 @@ public class StatePersistenceManagementController {
     public Mono<ResponseEntity<Map<String, Object>>> switchTier(@PathVariable final String tierName) {
         logger.info("Manual tier switch requested: {}", tierName);
 
-        boolean switched = compositePersistenceService.switchTier(tierName);
+        // [P0] switchTier() 会对目标层做健康检查（可能 block），必须离开 event loop；
+        // subscribeOn 只影响订阅之后的链，方法体内的同步调用必须在 fromCallable 里。
+        return Mono.fromCallable(() -> {
+                    final boolean switched = compositePersistenceService.switchTier(tierName);
 
-        Map<String, Object> data = new HashMap<>();
-        data.put("tierName", tierName);
-        data.put("switched", switched);
-        data.put("currentTier", compositePersistenceService.getActiveTierName());
+                    Map<String, Object> data = new HashMap<>();
+                    data.put("tierName", tierName);
+                    data.put("switched", switched);
+                    data.put("currentTier", compositePersistenceService.getActiveTierName());
 
-        if (!switched) {
-            data.put("message", "Cannot switch to unhealthy tier: " + tierName);
-        } else {
-            data.put("message", "Successfully switched to: " + tierName);
-        }
-
-        return Mono.just(ResponseEntity.ok(createSuccessResponse(data)));
+                    if (!switched) {
+                        data.put("message", "Cannot switch to unhealthy tier: " + tierName);
+                    } else {
+                        data.put("message", "Successfully switched to: " + tierName);
+                    }
+                    return ResponseEntity.ok(createSuccessResponse(data));
+                })
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     /**
@@ -377,25 +395,27 @@ public class StatePersistenceManagementController {
     public Mono<ResponseEntity<Map<String, Object>>> refreshHealthStatus() {
         logger.info("Manual health status refresh requested");
 
-        compositePersistenceService.refreshHealthStatus();
+        // [P0] refreshHealthStatus()/getAllTierStatus() 会逐个 tier block 探活，必须离开 event loop。
+        return Mono.fromCallable(() -> {
+                    compositePersistenceService.refreshHealthStatus();
+                    Map<String, Boolean> tierStatus = compositePersistenceService.getAllTierStatus();
 
-        Map<String, Boolean> tierStatus = compositePersistenceService.getAllTierStatus();
-        
-        Map<String, Object> redisHealth = new HashMap<>();
-        redisHealth.put("healthy", tierStatus.getOrDefault("redis", false));
+                    Map<String, Object> redisHealth = new HashMap<>();
+                    redisHealth.put("healthy", tierStatus.getOrDefault("redis", false));
 
-        Map<String, Object> h2Health = new HashMap<>();
-        h2Health.put("healthy", tierStatus.getOrDefault("h2", true));
+                    Map<String, Object> h2Health = new HashMap<>();
+                    h2Health.put("healthy", tierStatus.getOrDefault("h2", true));
 
-        Map<String, Object> fileHealth = new HashMap<>();
-        fileHealth.put("healthy", tierStatus.getOrDefault("file", true));
+                    Map<String, Object> fileHealth = new HashMap<>();
+                    fileHealth.put("healthy", tierStatus.getOrDefault("file", true));
 
-        Map<String, Object> data = new HashMap<>();
-        data.put("redis", redisHealth);
-        data.put("h2", h2Health);
-        data.put("file", fileHealth);
-
-        return Mono.just(ResponseEntity.ok(createSuccessResponse(data)));
+                    Map<String, Object> data = new HashMap<>();
+                    data.put("redis", redisHealth);
+                    data.put("h2", h2Health);
+                    data.put("file", fileHealth);
+                    return ResponseEntity.ok(createSuccessResponse(data));
+                })
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     /**
@@ -405,21 +425,23 @@ public class StatePersistenceManagementController {
     public Mono<ResponseEntity<Map<String, Object>>> syncStates() {
         logger.info("Manual state sync requested");
 
-        int cbPending = cbPersistenceAdapter.getPendingSyncCount();
-        int lbPending = lbPersistenceAdapter.getPendingSyncCount();
+        // [P0] syncPendingStates() 会写存储，放在 event loop 上会把 IO 线程拖住。
+        return Mono.fromCallable(() -> {
+                    int cbPending = cbPersistenceAdapter.getPendingSyncCount();
+                    int lbPending = lbPersistenceAdapter.getPendingSyncCount();
 
-        // 触发限流器同步
-        if (rlPersistenceAdapter != null) {
-            rlPersistenceAdapter.syncPendingStates().subscribe();
-        }
+                    if (rlPersistenceAdapter != null) {
+                        rlPersistenceAdapter.syncPendingStates().subscribe();
+                    }
 
-        Map<String, Object> data = new HashMap<>();
-        data.put("message", "State sync triggered (rate limiter only for now)");
-        data.put("circuitBreakerPending", cbPending);
-        data.put("loadBalancerPending", lbPending);
-        data.put("note", "CircuitBreaker and LoadBalancer sync requires additional context");
-
-        return Mono.just(ResponseEntity.ok(createSuccessResponse(data)));
+                    Map<String, Object> data = new HashMap<>();
+                    data.put("message", "State sync triggered (rate limiter only for now)");
+                    data.put("circuitBreakerPending", cbPending);
+                    data.put("loadBalancerPending", lbPending);
+                    data.put("note", "CircuitBreaker and LoadBalancer sync requires additional context");
+                    return ResponseEntity.ok(createSuccessResponse(data));
+                })
+                .subscribeOn(Schedulers.boundedElastic());
     }
 
     /**

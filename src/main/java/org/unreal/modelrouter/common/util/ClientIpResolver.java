@@ -129,7 +129,7 @@ public final class ClientIpResolver {
      *
      * <p>{@code isolatable} 表示推导出的 IP 能否区分不同客户端。为 {@code false} 时，
      * 「按 IP 计数 / 按 IP 锁定」的语义不再成立——典型场景是部署在代理之后却没把代理地址
-     * 配进 {@code jairouter.security.client-ip.trusted-proxies}，此时所有请求解析出的都是代理自身的地址。</p>
+     * 配进 {@code jairouter.security.rate-limit.trusted-proxies}，此时所有请求解析出的都是代理自身的地址。</p>
      *
      * @param ip                     推导出的客户端 IP
      * @param isolatable             该 IP 是否可用于区分客户端
