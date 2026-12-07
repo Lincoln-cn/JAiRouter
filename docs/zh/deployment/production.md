@@ -1433,6 +1433,7 @@ docker logs --since="1h" jairouter-1 2>&1 | grep -i error | tail -5
 | --- | --- | --- |
 | 3.8.5 及更早 | 否 | 替换程序包即可，未执行的迁移会自动补上 |
 | **3.8.6** | **是** | 3.8.6 把 `config_sequences` 写进了 `V1__baseline.sql`，本版已移回 `V12__config_sequences.sql`，V1 的校验和因此变化 |
+| **3.9.1–3.9.2** | **是** | 3.9.3 曾向已发布的 `V20__sla_credential_policy.sql` 追加一个审计事件类型，升级时会报 `checksum mismatch for migration version 20`；该脚本现已恢复原样，用 3.9.1/3.9.2 建的库可直接升级，若仍报错按下方 repair 处理 |
 | 全新安装 | 否 | — |
 
 从 3.8.6 升级时启动会报类似：
