@@ -42,6 +42,11 @@ public final class JwtCleanupServiceImpl implements JwtCleanupService {
     private final JwtBlacklistService jwtBlacklistService;
     private final StoreManager storeManager;
     private final MeterRegistry meterRegistry;
+    /** #1624：跨副本排他，避免每个副本各跑一遍清理并互相覆盖统计。Redis 不可用时其 fail-open 回退到旧行为。 */
+    private final org.unreal.modelrouter.common.scheduling.ScheduledTaskLock scheduledTaskLock;
+
+    /** #1624：清理租约 TTL。覆盖一次完整清理的执行上限，够长以免误判并发、够短以便副本崩溃后自愈。 */
+    private static final java.time.Duration CLEANUP_LEASE_TTL = java.time.Duration.ofHours(2);
 
     @Value("${jairouter.security.jwt.persistence.cleanup.retention-days:30}")
     private int retentionDays;
@@ -76,6 +81,12 @@ public final class JwtCleanupServiceImpl implements JwtCleanupService {
      */
     @Scheduled(cron = "${jairouter.security.jwt.persistence.cleanup.schedule:0 0 2 * * ?}")
     public void performScheduledCleanup() {
+        // #1624：多副本下每副本都会触发；同一时刻只允许一个副本执行，完成即释放。
+        // 租约 TTL 必须短于调度周期（默认 1 天），否则当天释放失败会让次日这一轮被误跳过。
+        if (!scheduledTaskLock.tryAcquire("jwt-cleanup", CLEANUP_LEASE_TTL)) {
+            log.debug("跳过本轮 JWT 清理：其他副本持有租约");
+            return;
+        }
         LocalDateTime scheduledTime = LocalDateTime.now();
         log.info("Starting scheduled JWT cleanup task at {} (schedule: {})", scheduledTime, cleanupSchedule);
         log.info("Cleanup configuration: retention={}days, batchSize={}, totalCleanupsPerformed={}",
@@ -84,6 +95,7 @@ public final class JwtCleanupServiceImpl implements JwtCleanupService {
         performFullCleanup()
             .doOnSuccess(result -> logCleanupResult(result, scheduledTime))
             .doOnError(error -> logCleanupError(error))
+            .doFinally(signal -> scheduledTaskLock.release("jwt-cleanup"))
             .subscribe();
     }
 

@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.unreal.modelrouter.auth.security.service.JwtBlacklistService;
 import org.unreal.modelrouter.auth.security.service.JwtCleanupService;
 import org.unreal.modelrouter.auth.security.service.JwtPersistenceService;
+import org.unreal.modelrouter.common.scheduling.ScheduledTaskLock;
 import org.unreal.modelrouter.persistence.store.StoreManager;
 import reactor.core.publisher.Mono;
 
@@ -17,7 +18,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -44,18 +49,32 @@ class JwtCleanupServiceImplTest {
     private JwtBlacklistService blacklistService;
     private JwtCleanupService service;
     private SimpleMeterRegistry meterRegistry;
+    private ScheduledTaskLock scheduledTaskLock;
 
     @BeforeEach
     void setUp() {
         persistenceService = mock(JwtPersistenceService.class);
         blacklistService = mock(JwtBlacklistService.class);
         meterRegistry = new SimpleMeterRegistry();
+        scheduledTaskLock = mock(ScheduledTaskLock.class);
+        when(scheduledTaskLock.tryAcquire(anyString(), any())).thenReturn(true);
         // storeManager.getConfig(...) 返回 null ⇒ loadStats() 走「从零开始」分支，不碰真实存储
         final JwtCleanupServiceImpl impl = new JwtCleanupServiceImpl(
-                persistenceService, blacklistService, mock(StoreManager.class), meterRegistry);
+                persistenceService, blacklistService, mock(StoreManager.class), meterRegistry, scheduledTaskLock);
         // 没有 Spring 上下文就不会触发 @PostConstruct，必须手动调一次，否则 metrics / statsManager 为 null
         impl.init();
         service = impl;
+    }
+
+    @Test
+    @DisplayName("#1624：其他副本持有租约时，本副本不执行清理")
+    void scheduledCleanupSkipsWhenAnotherReplicaHoldsLease() {
+        when(scheduledTaskLock.tryAcquire(anyString(), any())).thenReturn(false);
+
+        ((JwtCleanupServiceImpl) service).performScheduledCleanup();
+
+        verify(persistenceService, never()).countActiveTokens();
+        verify(blacklistService, never()).cleanupExpiredEntriesWithCount();
     }
 
     @Test
