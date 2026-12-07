@@ -69,6 +69,8 @@ class JpaStoreManagerTest {
 
         when(repository.findFirstByConfigKeyAndIsLatestTrue(anyString()))
                 .thenAnswer(inv -> Optional.ofNullable(latestRow.get()));
+        when(repository.findLatestForUpdate(anyString()))
+                .thenAnswer(inv -> Optional.ofNullable(latestRow.get()));
         when(repository.save(any(ConfigEntity.class))).thenAnswer(inv -> {
             ConfigEntity entity = inv.getArgument(0);
             latestRow.set(entity);
@@ -160,6 +162,57 @@ class JpaStoreManagerTest {
             Map<String, Object> back = storeManager.getConfig(KEY);
             assertEquals(1, back.size());
             assertTrue(back.containsKey("auto-model"));
+        }
+    }
+
+    @Nested
+    @DisplayName("原子读-改-写（issue #1657）")
+    class AtomicUpdateTests {
+
+        @Test
+        @DisplayName("UPDATE-001: mutator 基于存储当前内容，保留其它条目的新增")
+        void mutatorStartsFromCurrentStore() {
+            storeManager.saveConfig(KEY, onePool());
+            // 模拟另一副本先提交了它的新增
+            Map<String, Object> external = new LinkedHashMap<>(onePool());
+            external.put("external-pool", Map.of("poolName", "external-pool", "serviceType", "chat"));
+            storeManager.saveConfig(KEY, external);
+
+            storeManager.updateConfig(KEY, current -> {
+                Map<String, Object> next = new LinkedHashMap<>(current);
+                next.put("mine", "x");
+                return next;
+            });
+
+            Map<String, Object> after = storeManager.getConfig(KEY);
+            assertTrue(after.containsKey("external-pool"),
+                    "另一副本的新增不能被调用方旧快照覆盖（#1657 的核心断言）");
+            assertTrue(after.containsKey("mine"));
+            assertEquals(3, after.size());
+        }
+
+        @Test
+        @DisplayName("UPDATE-002: 不存在的 key 由 updateConfig 创建 version=1 且 isLatest")
+        void createsWhenAbsent() {
+            storeManager.updateConfig(KEY, current -> {
+                current.put("k", "v");
+                return current;
+            });
+
+            ConfigEntity row = latestRow.get();
+            assertNotNull(row);
+            assertEquals(1, row.getVersion());
+            assertTrue(row.getIsLatest());
+            assertEquals("v", storeManager.getConfig(KEY).get("k"));
+        }
+
+        @Test
+        @DisplayName("UPDATE-003: mutator 返回 null 视为空表（可表达「清空该键」）")
+        void nullResultMeansEmpty() {
+            storeManager.saveConfig(KEY, onePool());
+            storeManager.updateConfig(KEY, current -> null);
+
+            assertTrue(storeManager.getConfig(KEY).isEmpty());
         }
     }
 

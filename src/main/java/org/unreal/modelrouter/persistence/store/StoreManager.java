@@ -4,6 +4,8 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.HashMap;
+import java.util.function.UnaryOperator;
 
 /**
  * 存储管理器接口
@@ -31,6 +33,23 @@ public interface StoreManager {
      * @return 配置内容
      */
     Map<String, Object> getConfig(String key);
+
+    /**
+     * 原子「读-改-写」：在存储层锁内读取当前内容、应用 {@code mutator}、再写回。
+     *
+     * <p>供需要「基于存储当前内容做增量修改」的调用方使用（如 API Key 文档的
+     * 单条增删，见 #1657）。实现必须保证同一 key 的 update 串行：JPA 实现用
+     * {@code SELECT ... FOR UPDATE} 行锁，跨副本也互斥；文件/内存实现退化为
+     * 本实现内的窄锁。</p>
+     *
+     * @param key     配置键
+     * @param mutator 以当前内容（无内容时为可变空表）为入参，返回要落库的新内容；
+     *                返回 {@code null} 视为空表
+     */
+    default void updateConfig(final String key, final UnaryOperator<Map<String, Object>> mutator) {
+        final Map<String, Object> current = getConfig(key);
+        saveConfig(key, mutator.apply(current == null ? new HashMap<>() : current));
+    }
 
     /**
      * 删除配置

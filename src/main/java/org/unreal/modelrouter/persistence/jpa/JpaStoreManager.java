@@ -17,9 +17,11 @@ import org.unreal.modelrouter.persistence.store.StoreManager;
 import org.unreal.modelrouter.common.util.JacksonHelper;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 
 /**
  * JPA 存储管理器
@@ -117,6 +119,50 @@ public class JpaStoreManager implements StoreManager {
             }
             // 连撞多次说明不是并发瞬时冲突（例如约束被别的东西占住），如实抛出而不是吞掉
             throw conflict;
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>实现要点（#1657）：{@code SELECT ... FOR UPDATE} 取最新行 → 应用 mutator →
+     * 同事务写回。行锁保证跨副本的「读-改-写」互斥，不再用旧快照整份覆盖。
+     * 行不存在时与 {@link #saveConfig} 一样靠唯一约束兜底（插入 version=1）。</p>
+     */
+    @Override
+    public void updateConfig(final String key, final UnaryOperator<Map<String, Object>> mutator) {
+        if (key == null || mutator == null) {
+            return;
+        }
+        final Object lock = saveLocks.computeIfAbsent(key, k -> new Object());
+        synchronized (lock) {
+            transactionTemplate.executeWithoutResult(status -> {
+                final Optional<ConfigEntity> existing = configRepository.findLatestForUpdate(key);
+                final Map<String, Object> current = existing.map(this::deserializeConfig).orElse(null);
+                final Map<String, Object> updated = mutator.apply(current == null ? new HashMap<>() : current);
+                final Map<String, Object> target = updated == null ? new HashMap<>() : updated;
+                final String configValue;
+                try {
+                    configValue = JacksonHelper.getObjectMapper().writeValueAsString(target);
+                } catch (JacksonException e) {
+                    throw new RuntimeException("Failed to serialize config for key: " + key, e);
+                }
+                if (existing.isPresent()) {
+                    final ConfigEntity entity = existing.get();
+                    entity.setConfigValue(configValue);
+                    entity.setUpdatedAt(LocalDateTime.now());
+                    configRepository.save(entity);
+                    log.info("Atomically updated config for key: {} with version: {}", key, entity.getVersion());
+                } else {
+                    configRepository.save(ConfigEntity.builder()
+                            .configKey(key)
+                            .configValue(configValue)
+                            .version(1)
+                            .isLatest(true)
+                            .build());
+                    log.info("Atomically created config for key: {} with version: 1", key);
+                }
+            });
         }
     }
 
