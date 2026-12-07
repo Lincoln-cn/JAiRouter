@@ -9,10 +9,12 @@ import reactor.core.publisher.Mono;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Redis 分布式计数后端（v3.1 PR-3）。
@@ -201,14 +203,20 @@ public final class RedisCounterBackend implements QuotaCounterBackend {
 
     @Override
     public Mono<Long> reset(final String apiKeyId) {
-        if (apiKeyId == null || apiKeyId.isEmpty()) {
+        return reset(apiKeyId, EnumSet.allOf(QuotaWindow.class));
+    }
+
+    @Override
+    public Mono<Long> reset(final String apiKeyId, final Set<QuotaWindow> windows) {
+        if (apiKeyId == null || apiKeyId.isEmpty() || windows == null || windows.isEmpty()) {
             return Mono.just(0L);
         }
         final String apiKeySegment = sanitize(apiKeyId);
         final String pattern = properties.distributedKeyPrefix() + ":*:" + apiKeySegment + ":*";
         return deleteMatching(pattern, key -> {
             final String[] segments = segmentsOf(key);
-            return segments != null && apiKeySegment.equals(segments[1]);
+            return segments != null && apiKeySegment.equals(segments[1])
+                    && windows.stream().anyMatch(w -> w.name().equals(segments[5]));
         });
     }
 

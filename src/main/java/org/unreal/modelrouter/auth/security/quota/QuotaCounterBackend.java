@@ -4,6 +4,7 @@ import reactor.core.publisher.Mono;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 配额计数后端抽象（v3.1 PR-3）。
@@ -96,6 +97,18 @@ public interface QuotaCounterBackend {
      * @return 删除的桶数量
      */
     Mono<Long> reset(String apiKeyId);
+
+    /**
+     * 删除某个 API Key 指定窗口的计数（配额重置）。
+     *
+     * <p>只清理 {@code windows} 内的桶，其它窗口的计数保持不变——用于「重置每日配额」
+     * 这类只针对单一窗口的管理操作，避免顺带清掉小时 / 月度配额。</p>
+     *
+     * @param apiKeyId API Key ID
+     * @param windows  要清理的窗口；{@code null} 或空时不做任何处理
+     * @return 删除的桶数量
+     */
+    Mono<Long> reset(String apiKeyId, Set<QuotaWindow> windows);
 
     /**
      * 删除指定窗口内窗口起点早于 {@code cutoff} 的计数（保留期清理）。

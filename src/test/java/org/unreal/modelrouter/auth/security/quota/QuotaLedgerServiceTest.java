@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -378,6 +379,26 @@ class QuotaLedgerServiceTest {
         assertEquals("other-key", repository.rows().get(0).getApiKeyId());
         assertEquals(0, service.reset(null));
         assertEquals(0, service.reset(""));
+    }
+
+    @Test
+    @DisplayName("reset(byWindow)：只清指定窗口，其它窗口的计数保留")
+    void reset_byWindow_shouldClearOnlyRequestedWindows() {
+        final QuotaLedgerService service = service();
+        service.reserve(QuotaRequest.of(QuotaDimension.ofApiKey("key-1"), 10));
+        assertEquals(4, service.flush());
+
+        final int cleared = service.reset("key-1", EnumSet.of(QuotaWindow.DAY));
+
+        assertEquals(2, cleared, "1 个本地日槽位 + 1 行日快照");
+        final List<QuotaUsage> remaining = service.usageAll("key-1");
+        assertEquals(3, remaining.size(), "小时 / 分钟 / 月窗口必须保留");
+        assertTrue(remaining.stream().noneMatch(item -> item.window() == QuotaWindow.DAY),
+                "日窗口计数必须清零");
+        assertEquals(3, repository.rows().size());
+        assertTrue(repository.rows().stream()
+                .noneMatch(row -> QuotaWindow.DAY.name().equals(row.getWindowType())));
+        assertEquals(0, service.reset("key-1", EnumSet.noneOf(QuotaWindow.class)));
     }
 
     @Test

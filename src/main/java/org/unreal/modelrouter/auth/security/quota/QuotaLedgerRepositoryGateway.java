@@ -8,6 +8,7 @@ import org.unreal.modelrouter.persistence.jpa.repository.QuotaLedgerRepository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 配额账本的数据库访问层（快照读 / 累加写 / 过期清理）。
@@ -129,6 +130,21 @@ final class QuotaLedgerRepositoryGateway {
      */
     int deleteByApiKeyId(final String apiKeyId) {
         return repository.deleteByApiKeyId(apiKeyId);
+    }
+
+    /**
+     * 删除某个 API Key 指定窗口的快照行（按窗口重置）。
+     *
+     * @param apiKeyId API Key ID
+     * @param windows  要清理的窗口；{@code null} 或空时返回 0
+     * @return 删除行数
+     */
+    int deleteByApiKeyIdAndWindowTypes(final String apiKeyId, final Set<QuotaWindow> windows) {
+        if (windows == null || windows.isEmpty()) {
+            return 0;
+        }
+        return repository.deleteByApiKeyIdAndWindowTypes(apiKeyId,
+                windows.stream().map(Enum::name).toList());
     }
 
     /**

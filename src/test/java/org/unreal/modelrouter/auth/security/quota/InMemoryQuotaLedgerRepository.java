@@ -9,6 +9,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -154,6 +155,8 @@ public final class InMemoryQuotaLedgerRepository implements InvocationHandler {
                 return accumulate(args);
             case "deleteByApiKeyId":
                 return deleteByApiKeyId((String) args[0]);
+            case "deleteByApiKeyIdAndWindowTypes":
+                return deleteByApiKeyIdAndWindowTypes((String) args[0], (Collection<String>) args[1]);
             case "deleteExpired":
                 return deleteExpired((String) args[0], (LocalDateTime) args[1]);
             case "save":
@@ -188,6 +191,18 @@ public final class InMemoryQuotaLedgerRepository implements InvocationHandler {
         entity.setTokenCount(nullToZero(entity.getTokenCount()) + tokens);
         entity.setUpdatedAt((LocalDateTime) args[9]);
         return 1;
+    }
+
+    private int deleteByApiKeyIdAndWindowTypes(final String apiKeyId, final Collection<String> windowTypes) {
+        final List<String> keys = new ArrayList<>();
+        for (final Map.Entry<String, QuotaLedgerEntity> entry : rows.entrySet()) {
+            final QuotaLedgerEntity entity = entry.getValue();
+            if (apiKeyId.equals(entity.getApiKeyId()) && windowTypes.contains(entity.getWindowType())) {
+                keys.add(entry.getKey());
+            }
+        }
+        keys.forEach(rows::remove);
+        return keys.size();
     }
 
     private int deleteByApiKeyId(final String apiKeyId) {
