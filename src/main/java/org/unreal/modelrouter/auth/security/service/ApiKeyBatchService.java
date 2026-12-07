@@ -224,10 +224,10 @@ public class ApiKeyBatchService {
             apiKeyCache.put(newKeyHash, apiKey);
             keyIdIndex.put(keyId, newKeyHash);
 
-            // 持久化（#1262：先按旧 keyHash 删掉旧条目，再写新条目，否则旧条目会残留在存储里）
+            // 持久化（#1262/#1661）：旧 keyHash 已从本地移除、新 keyHash 已在本地，
+            // 一次读-改-写同时完成「删旧 + 加新」，避免两次独立写入之间失败导致新旧都不在存储里
             if (persistenceService != null) {
-                persistenceService.removeSingleApiKey(keyHash);
-                persistenceService.upsertSingleApiKey(apiKeyCache, newKeyHash);
+                persistenceService.upsertApiKeys(apiKeyCache, java.util.List.of(keyHash, newKeyHash));
             }
 
             // 记录审计
