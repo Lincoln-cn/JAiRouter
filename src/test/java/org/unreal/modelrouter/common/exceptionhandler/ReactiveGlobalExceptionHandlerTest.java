@@ -18,6 +18,7 @@ import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.ServerWebInputException;
 import org.springframework.web.server.ResponseStatusException;
 import org.unreal.modelrouter.common.controller.response.RouterResponse;
+import org.unreal.modelrouter.common.exception.ApiException;
 import org.unreal.modelrouter.common.exception.AuthenticationException;
 import org.unreal.modelrouter.common.exception.AuthorizationException;
 import org.unreal.modelrouter.common.exception.SanitizationException;
@@ -220,6 +221,21 @@ class ReactiveGlobalExceptionHandlerTest {
             // Assert
             StepVerifier.create(result).verifyComplete();
             verify(response).setStatusCode(HttpStatus.BAD_REQUEST);
+        }
+
+        @Test
+        @DisplayName("#1627：ApiException 保留业务错误码对应的状态码（不落兜底 500）")
+        void testHandleApiException() {
+            // Arrange：ApiException 常见于过滤器 / 异步回调，不经 GlobalControllerExceptionHandler
+            ApiException ex = ApiException.of("NOT_FOUND", "API密钥不存在");
+
+            // Act
+            Mono<Void> result = handler.handle(exchange, ex);
+
+            // Assert
+            StepVerifier.create(result).verifyComplete();
+            verify(response).setStatusCode(HttpStatus.NOT_FOUND);
+            verify(response, never()).setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR);
         }
 
         @Test
