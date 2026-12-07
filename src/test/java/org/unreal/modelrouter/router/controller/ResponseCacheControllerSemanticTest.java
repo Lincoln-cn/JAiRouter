@@ -42,8 +42,9 @@ class ResponseCacheControllerSemanticTest {
         final ResponseCacheController controller = new ResponseCacheController(
                 mock(ResponseCacheService.class), service, props);
 
+        // #1626：端点为 Mono（size() 需卸载到 boundedElastic），测试同样按异步签名取值。
         final ResponseEntity<RouterResponse<Map<String, Object>>> entity =
-                controller.getSemanticCacheStatus();
+                controller.getSemanticCacheStatus().block();
         final Map<String, Object> data = entity.getBody().getData();
 
         assertThat(data).containsEntry("enabled", true);
@@ -60,7 +61,7 @@ class ResponseCacheControllerSemanticTest {
         final ResponseCacheController controller = new ResponseCacheController(
                 mock(ResponseCacheService.class), null, null);
 
-        final Map<String, Object> data = controller.getSemanticCacheStatus().getBody().getData();
+        final Map<String, Object> data = controller.getSemanticCacheStatus().block().getBody().getData();
 
         assertThat(data).containsEntry("enabled", false);
         assertThat(data).containsEntry("size", 0);
