@@ -1048,10 +1048,10 @@
     },
     "docs/en/security/trusted-proxies.md": {
       "FilePath": "docs/en/security/trusted-proxies.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:35.931336",
-      "ContentHash": "b09d16c123924a41",
-      "GitCommit": "c1314c67",
+      "Version": "1.0.1",
+      "LastModified": "2026-12-07T12:08:52.822030",
+      "ContentHash": "1127c04222e88e0c",
+      "GitCommit": "aad5384e",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1059,8 +1059,7 @@
         "docs/en/deployment/production.md",
         "docs/en/security/index.md",
         "docs/en/security/rbac-permissions.md"
-      ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      ]
     },
     "docs/en/tracing/config-reference.md": {
       "FilePath": "docs/en/tracing/config-reference.md",
@@ -2236,10 +2235,10 @@
     },
     "docs/zh/security/trusted-proxies.md": {
       "FilePath": "docs/zh/security/trusted-proxies.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:41.818144",
-      "ContentHash": "797a644e2e98b1c1",
-      "GitCommit": "c1314c67",
+      "Version": "1.0.1",
+      "LastModified": "2026-12-07T12:08:53.672763",
+      "ContentHash": "8ac1675b0b06b66c",
+      "GitCommit": "aad5384e",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2247,8 +2246,7 @@
         "docs/zh/deployment/production.md",
         "docs/zh/security/index.md",
         "docs/zh/security/rbac-permissions.md"
-      ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      ]
     },
     "docs/zh/tracing/config-reference.md": {
       "FilePath": "docs/zh/tracing/config-reference.md",
@@ -10135,7 +10133,23 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-06T16:38:09.157541",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/security/trusted-proxies.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-07T12:08:52.822042",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/security/trusted-proxies.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-07T12:08:53.672773",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-07T10:58:46.896190"
+  "last_updated": "2026-12-07T12:08:53.791346"
 }
