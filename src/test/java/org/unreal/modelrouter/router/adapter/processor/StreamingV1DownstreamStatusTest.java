@@ -101,6 +101,10 @@ class StreamingV1DownstreamStatusTest {
                     assertInstanceOf(ResponseStatusException.class, error);
                     assertEquals(HttpStatus.TOO_MANY_REQUESTS,
                             ((ResponseStatusException) error).getStatusCode());
+                    // P1：#1300 之后错误体不再被 releaseBody() 丢弃，上游 message 要透传到 reason
+                    assertEquals("downstream rejected",
+                            ((ResponseStatusException) error).getReason(),
+                            "上游错误体里的 message 必须进 ResponseStatusException.reason");
                 })
                 .verify();
     }
