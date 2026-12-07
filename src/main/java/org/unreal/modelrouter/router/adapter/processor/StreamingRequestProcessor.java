@@ -1,5 +1,6 @@
 package org.unreal.modelrouter.router.adapter.processor;
 
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -1716,7 +1717,7 @@ public class StreamingRequestProcessor {
             if (message != null && !message.isBlank()) {
                 return truncateErrorMessage(message);
             }
-        } catch (Exception ignored) {
+        } catch (JacksonException ignored) {
             // 非 JSON（例如网关 HTML 错误页）不回显上游正文，回落固定文案
         }
         return fallback;
