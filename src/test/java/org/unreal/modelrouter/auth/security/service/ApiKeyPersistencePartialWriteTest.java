@@ -16,14 +16,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.lenient;
 
 /**
  * #1262：管理面与批量操作改成「按 keyHash 的增量写回」。
@@ -46,10 +47,21 @@ class ApiKeyPersistencePartialWriteTest {
 
     private ApiKeyPersistenceService service;
 
+    /** 当前存储文档与最近一次写回结果（模拟 storeManager.updateConfig 的读-改-写）。 */
+    private Map<String, Object> currentConfig;
+    private Map<String, Object> saved;
+
     @BeforeEach
     void setUp() {
         service = new ApiKeyPersistenceService(
                 storeManager, org.unreal.modelrouter.common.util.JacksonHelper.createNewObjectMapper());
+        doAnswer(invocation -> {
+            final UnaryOperator<Map<String, Object>> mutator = invocation.getArgument(1);
+            final Map<String, Object> updated = mutator.apply(currentConfig);
+            currentConfig = updated == null ? new HashMap<>() : updated;
+            saved = currentConfig;
+            return null;
+        }).when(storeManager).updateConfig(eq(STORE_KEY), any(UnaryOperator.class));
     }
 
     @Test
@@ -125,13 +137,15 @@ class ApiKeyPersistencePartialWriteTest {
     }
 
     @Test
-    @DisplayName("PWR-1262-005 要删的条目本来就不在存储里时不产生写入")
+    @DisplayName("PWR-1262-005 要删的条目本来就不在存储里时文档内容保持不变")
     void removeSkipsWriteWhenNothingMatched() {
         givenStored(List.of(apiKeyAsStoredMap("hash-b", "key-b", 5L, true, null)));
 
         service.removeApiKeys(List.of("hash-a"));
 
-        verify(storeManager, never()).saveConfig(eq(STORE_KEY), org.mockito.ArgumentMatchers.any());
+        final List<?> after = capturedSaved();
+        assertEquals(1, after.size(), "没有匹配项时不应删掉任何条目，实际: " + after);
+        assertNotNull(findByHash(after, "hash-b"));
     }
 
     // ---------- 夹具 ----------
@@ -139,15 +153,15 @@ class ApiKeyPersistencePartialWriteTest {
     private void givenStored(final List<Map<String, Object>> storedKeys) {
         final Map<String, Object> config = new HashMap<>();
         config.put(ApiKeyPersistenceService.STORE_API_KEYS, new ArrayList<>(storedKeys));
-        when(storeManager.getConfig(STORE_KEY)).thenReturn(config);
+        currentConfig = config;
+        lenient().when(storeManager.getConfig(STORE_KEY)).thenAnswer(invocation -> currentConfig);
     }
 
     private List<?> capturedSaved() {
-        final ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
-        verify(storeManager).saveConfig(eq(STORE_KEY), captor.capture());
-        final List<?> saved = (List<?>) captor.getValue().get(ApiKeyPersistenceService.STORE_API_KEYS);
-        assertNotNull(saved, "写回文档里必须有 Key 列表");
-        return saved;
+        assertNotNull(saved, "updateConfig 的 mutator 必须被执行");
+        final Object value = saved.get(ApiKeyPersistenceService.STORE_API_KEYS);
+        assertNotNull(value, "写回文档里必须有 Key 列表");
+        return (List<?>) value;
     }
 
     private static ApiKey toApiKey(final Object item) {
