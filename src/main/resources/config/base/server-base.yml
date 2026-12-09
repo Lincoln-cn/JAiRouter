@@ -1,13 +1,12 @@
 # ========================================
 # 服务器基础配置
 # ========================================
-# 此文件包含应用程序的基础服务器配置
-# 包括端口、线程配置等基础设施相关配置
+# 此文件只保留 application.yml 中「其他文件都没有」的键。
+# server.port / spring.reactor.netty.* / store.* / logging.pattern.* 的唯一来源分别是
+# config/common/server.yml、config/config-service/core.yml、config/common/logging.yml；
+# 本文件在 application.yml 中后导入（后导入者优先），此前重复定义会让运维改了
+# config/common/server.yml 却不生效（#1639）。
 
-server:
-  port: 8080
-
-# Spring Boot 基础配置
 spring:
   webflux:
     multipart:
@@ -19,16 +18,3 @@ spring:
       max-parts: 20                   # 最大部分数量
       max-headers-size: 8KB           # 请求头最大大小
       file-storage-directory: ${java.io.tmpdir} # 临时文件存储目录
-
-  # Reactor Netty服务器配置
-  reactor:
-    netty:
-      max-initial-line-length: 4096   # 初始行最大长度
-      max-header-size: 8192          # 头部最大大小
-      max-chunk-size: 8192           # 块最大大小
-
-# 基础日志配置
-logging:
-  pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{traceId:-}] %logger{36} - %msg%n"
-    file: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{traceId:-}] %logger{50} - %msg%n"

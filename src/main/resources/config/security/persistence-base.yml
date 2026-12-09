@@ -1,6 +1,9 @@
 # ========================================
 # JWT令牌持久化基础配置
 # ========================================
+# 存储实现只有 JPA 一种（h2 只是 JPA 用的数据库）；store.* 的唯一来源是
+# config/config-service/core.yml（#1639；core.yml 在 application.yml 中先导入）。
+
 jairouter:
   security:
     jwt:
@@ -49,7 +52,7 @@ jairouter:
 
     # 安全审计配置
     audit:
-      enabled: true
+      # 审计开关/日志级别/保留天数的唯一来源 = config/auth/audit.yml（#1639）。
       retentionDays: 30
 
 # ========================================
@@ -97,14 +100,8 @@ spring:
 # 监控和健康检查配置
 # ========================================
 management:
-  health:
-    redis:
-      # 与 monitoring-base.yml 保持一致：默认关闭 Redis 健康探针，
-      # 避免未部署 Redis 时 /actuator/health 恒为 DOWN（issue #46）。
-      # 使用 Redis 的部署请设置 REDIS_ENABLED=true。
-      enabled: ${REDIS_ENABLED:false}
-  endpoint:
-    health:
+  # health.redis.enabled 与 endpoint.health.show-details 的唯一来源 = config/base/monitoring-base.yml
+  # （#1639；本文件后导入，重复定义会让运维改了 monitoring-base 却不生效）。
   metrics:
     export:
       redis:
