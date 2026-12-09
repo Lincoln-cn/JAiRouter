@@ -19,20 +19,19 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 负载均衡器状态持久化适配器
- * 
- * v2.4.4: 使用三层退坡策略持久化负载均衡器状态
- * 
- * 持久化内容:
- * - LeastConnectionsLoadBalancer: 各实例连接计数
- * - ConsistentHashLoadBalancer: 哈希环状态 (可选，可动态重建)
- * - 策略类型和配置信息
- * 
- * 事件驱动同步:
- * - 实例选择事件
- * - 调用开始/完成事件
- * - 配置变更事件
- * 
+ * 负载均衡器状态持久化适配器（只读面）。
+ *
+ * <p><b>当前能力边界（#1650）</b>：本类只提供<b>读取 / 恢复 / 管理</b>能力，
+ * 供 {@code StateRecoveryService} 启动恢复与 {@code StatePersistenceManagementController}
+ * 管理端点使用。<b>写入链路尚未实现</b> —— 历史上这里有一套
+ * {@code saveLoadBalancerState} / {@code onInstanceSelected} / {@code syncPendingStates}
+ * 事件驱动写入口，但全仓从未接线，已按 #1650 移除；因此重启时
+ * {@code StateType.LOAD_BALANCER} 下通常没有可恢复的数据。
+ *
+ * <p>若要真正落地「重启后恢复连接计数 / 策略」，需要新的设计：写入点、
+ * 同步频率、以及恢复后陈旧计数的收敛策略都要一并定案（见后续 issue），
+ * 不能直接把旧方法接上高频请求路径。
+ *
  * @author JAiRouter Team
  * @since 2.4.4
  */
@@ -49,46 +48,7 @@ public class LoadBalancerStatePersistenceAdapter {
     @Qualifier("compositeStatePersistenceServiceImpl")
     private StatePersistenceService persistenceService;
 
-    /**
-     * 状态变更标记（用于事件驱动同步）
-     */
-    private final Map<ModelServiceRegistry.ServiceType, Boolean> pendingSync = new ConcurrentHashMap<>();
 
-    /**
-     * 保存负载均衡器状态
-     * 
-     * @param serviceType 服务类型
-     * @param loadBalancer 负载均衡器实例
-     * @return 保存结果
-     */
-    public Mono<Boolean> saveLoadBalancerState(
-            final ModelServiceRegistry.ServiceType serviceType, 
-            final LoadBalancer loadBalancer) {
-        
-        Map<String, Object> stateData = extractLoadBalancerState(loadBalancer);
-        if (stateData.isEmpty()) {
-            logger.debug("No state to save for load balancer of type: {}", serviceType);
-            return Mono.just(false);
-        }
-
-        String key = serviceType.name().toLowerCase();
-        stateData.put("serviceType", serviceType.name());
-
-        logger.debug("Saving load balancer state for service: {}", serviceType);
-        
-        return persistenceService.save(StateType.LOAD_BALANCER, key, stateData)
-                .doOnSuccess(saved -> {
-                    if (Boolean.TRUE.equals(saved)) {
-                        pendingSync.remove(serviceType);
-                        logger.info("Load balancer state saved: {} (tier: {})", 
-                                serviceType, persistenceService.getTierName());
-                    }
-                })
-                .doOnError(e -> {
-                    pendingSync.put(serviceType, true);
-                    logger.error("Failed to save load balancer state: {}", serviceType, e);
-                });
-    }
 
     /**
      * 加载负载均衡器状态
@@ -152,40 +112,10 @@ public class LoadBalancerStatePersistenceAdapter {
         logger.info("Deleting load balancer state for service: {}", serviceType);
         
         return persistenceService.delete(StateType.LOAD_BALANCER, key)
-                .doOnSuccess(deleted -> {
-                    pendingSync.remove(serviceType);
-                    logger.info("Load balancer state deleted: {} (deleted={})", serviceType, deleted);
-                });
+                .doOnSuccess(deleted ->
+                        logger.info("Load balancer state deleted: {} (deleted={})", serviceType, deleted));
     }
 
-    /**
-     * 批量保存负载均衡器状态
-     * 
-     * @param loadBalancers 服务类型 -> 负载均衡器映射
-     * @return 成功保存的数量
-     */
-    public Mono<Integer> saveLoadBalancerStatesBatch(
-            final Map<ModelServiceRegistry.ServiceType, LoadBalancer> loadBalancers) {
-        
-        if (loadBalancers == null || loadBalancers.isEmpty()) {
-            return Mono.just(0);
-        }
-
-        Map<String, Map<String, Object>> states = new HashMap<>();
-        for (Map.Entry<ModelServiceRegistry.ServiceType, LoadBalancer> entry : loadBalancers.entrySet()) {
-            ModelServiceRegistry.ServiceType serviceType = entry.getKey();
-            LoadBalancer lb = entry.getValue();
-            
-            Map<String, Object> stateData = extractLoadBalancerState(lb);
-            if (!stateData.isEmpty()) {
-                stateData.put("serviceType", serviceType.name());
-                states.put(serviceType.name().toLowerCase(), stateData);
-            }
-        }
-
-        return persistenceService.saveBatch(StateType.LOAD_BALANCER, states)
-                .doOnSuccess(count -> logger.info("Batch saved {} load balancer states", count));
-    }
 
     /**
      * 获取所有负载均衡器状态
@@ -227,93 +157,10 @@ public class LoadBalancerStatePersistenceAdapter {
     public Mono<Boolean> clearAllLoadBalancerStates() {
         logger.warn("Clearing all load balancer states");
         return persistenceService.clearAll(StateType.LOAD_BALANCER)
-                .doOnSuccess(cleared -> {
-                    pendingSync.clear();
-                    logger.info("All load balancer states cleared: {}", cleared);
-                });
+                .doOnSuccess(cleared ->
+                        logger.info("All load balancer states cleared: {}", cleared));
     }
 
-    /**
-     * 事件驱动：实例选择时触发同步
-     */
-    public void onInstanceSelected(
-            final ModelServiceRegistry.ServiceType serviceType, 
-            final LoadBalancer loadBalancer) {
-        
-        // 对于 LeastConnections，选择事件不触发同步（高频操作）
-        // 仅在特定策略变更时同步
-        if (loadBalancer instanceof LeastConnectionsLoadBalancer) {
-            // 仅标记待同步，不立即同步
-            pendingSync.put(serviceType, true);
-        }
-    }
-
-    /**
-     * 事件驱动：调用开始时触发同步
-     */
-    public void onCallStarted(
-            final ModelServiceRegistry.ServiceType serviceType, 
-            final LoadBalancer loadBalancer) {
-        
-        // 高频操作，不立即同步
-        pendingSync.put(serviceType, true);
-    }
-
-    /**
-     * 事件驱动：调用完成时触发同步（可选）
-     */
-    public void onCallCompleted(
-            final ModelServiceRegistry.ServiceType serviceType, 
-            final LoadBalancer loadBalancer) {
-        
-        // 高频操作，不立即同步
-        pendingSync.put(serviceType, true);
-    }
-
-    /**
-     * 事件驱动：配置变更时触发同步
-     */
-    public void onConfigurationChanged(
-            final ModelServiceRegistry.ServiceType serviceType, 
-            final LoadBalancer loadBalancer) {
-        
-        logger.info("Load balancer configuration changed for {}, triggering state sync", serviceType);
-        saveLoadBalancerState(serviceType, loadBalancer).subscribe();
-    }
-
-    /**
-     * 事件驱动：策略切换时触发同步
-     */
-    public void onStrategySwitched(
-            final ModelServiceRegistry.ServiceType serviceType, 
-            final LoadBalancer loadBalancer,
-            final String newStrategy) {
-        
-        logger.info("Load balancer strategy switched to {} for {}, triggering state sync", 
-                newStrategy, serviceType);
-        saveLoadBalancerState(serviceType, loadBalancer).subscribe();
-    }
-
-    /**
-     * 定时同步：批量同步所有待同步状态
-     * 
-     * @param loadBalancers 服务类型 -> 负载均衡器映射
-     */
-    public void syncPendingStates(final Map<ModelServiceRegistry.ServiceType, LoadBalancer> loadBalancers) {
-        if (pendingSync.isEmpty()) {
-            logger.debug("No pending load balancer states to sync");
-            return;
-        }
-
-        logger.info("Syncing {} pending load balancer states", pendingSync.size());
-        
-        for (ModelServiceRegistry.ServiceType serviceType : pendingSync.keySet()) {
-            LoadBalancer lb = loadBalancers.get(serviceType);
-            if (lb != null) {
-                saveLoadBalancerState(serviceType, lb).subscribe();
-            }
-        }
-    }
 
     /**
      * 提取负载均衡器状态数据
@@ -390,12 +237,5 @@ public class LoadBalancerStatePersistenceAdapter {
         }
         
         // ConsistentHash 哈希环可动态重建，无需恢复
-    }
-
-    /**
-     * 获取待同步状态数量
-     */
-    public int getPendingSyncCount() {
-        return pendingSync.size();
     }
 }
