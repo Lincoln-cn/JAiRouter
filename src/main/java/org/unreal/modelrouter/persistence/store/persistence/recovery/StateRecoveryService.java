@@ -16,6 +16,7 @@ import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 import org.unreal.modelrouter.persistence.store.persistence.adapter.CircuitBreakerStatePersistenceAdapter;
 import org.unreal.modelrouter.persistence.store.persistence.adapter.LoadBalancerStatePersistenceAdapter;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.SignalType;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -86,11 +87,13 @@ public class StateRecoveryService {
                 recoverCircuitBreakerStates(stats),
                 recoverLoadBalancerStates(stats)
         )
-                .doOnTerminate(() -> {
+                // #1662 第 5 条：此前 doOnTerminate 无条件置 success=true（异常路径也 true），
+                // 统计恒报成功。改为按失败计数与信号类型判定，失败可见。
+                .doFinally(signal -> {
                     stats.endTime = System.currentTimeMillis();
-                    stats.durationMs = stats.endTime
-                            - stats.startTime;
-                    stats.success = true;
+                    stats.durationMs = stats.endTime - stats.startTime;
+                    stats.success = signal != SignalType.ON_ERROR
+                            && stats.cbStatesFailed == 0 && stats.lbStatesFailed == 0;
                 })
                 .thenReturn(stats);
     }
