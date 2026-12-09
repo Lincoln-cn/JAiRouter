@@ -32,6 +32,12 @@ public class AuditLogCleanupTask {
      */
     @Scheduled(cron = "${jairouter.security.audit.cleanup-schedule:0 0 2 * * *}")
     public void cleanupExpiredAuditLogs() {
+        // #1663 第 2 条：清理虽幂等，但多副本同时扫同一批行会放大锁竞争与重复工作；
+        // 与同类的「存储巡检 / 日报」一致，先取跨副本排他锁，取不到直接跳过本轮。
+        if (!taskLock.tryAcquire("audit.cleanup", Duration.ofDays(1))) {
+            log.debug("其他副本正在执行审计日志清理，本轮跳过");
+            return;
+        }
         log.info("开始清理过期审计日志, 保留策略: {} 天", auditConfig.getRetentionDays());
 
         try {
