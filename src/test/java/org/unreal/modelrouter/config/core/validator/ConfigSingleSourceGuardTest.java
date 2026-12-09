@@ -14,7 +14,6 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -93,9 +92,9 @@ class ConfigSingleSourceGuardTest {
     private static Object load(final Path file) {
         final Yaml yaml = new Yaml();
         try (InputStream in = Files.newInputStream(file)) {
-            final Object value = yaml.load(in);
-            assertNotNull(value, file + " 不应为空");
-            return value;
+            // 允许「只有注释」的占位 yml（本次收敛后 model-services-base.yml 即是此形态），
+            // 它不定义任何键，扫描时自然不贡献定义者。
+            return yaml.load(in);
         } catch (IOException ex) {
             throw new IllegalStateException("无法读取 " + file, ex);
         }
