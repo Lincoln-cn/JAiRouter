@@ -42,8 +42,25 @@ public class FileStatePersistenceServiceImpl implements StatePersistenceService 
             try {
                 Path filePath = resolveFilePath(stateType, key);
                 Files.createDirectories(filePath.getParent());
-                
-                JacksonHelper.getObjectMapper().writeValue(filePath.toFile(), stateData);
+
+                // #1662: 原子替换 —— 先写同目录临时文件再 ATOMIC_MOVE。
+                // 直接 writeValue(目标文件) 会在序列化中途失败/进程崩溃时留下截断的 JSON，
+                // 而读取侧又把损坏内容当空状态，等于静默丢状态（见 load 注释）。
+                Path tempPath = Files.createTempFile(filePath.getParent(),
+                        filePath.getFileName().toString(), ".tmp");
+                try {
+                    JacksonHelper.getObjectMapper().writeValue(tempPath.toFile(), stateData);
+                    try {
+                        Files.move(tempPath, filePath, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                                java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+                    } catch (java.nio.file.AtomicMoveNotSupportedException atomicUnsupported) {
+                        // 某些文件系统（如部分网络盘）不支持原子移动，退化为覆盖移动，
+                        // 至少保证「写完整才替换」这一层语义。
+                        Files.move(tempPath, filePath, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    }
+                } finally {
+                    Files.deleteIfExists(tempPath);
+                }
                 logger.debug("State saved to file: {}", filePath);
                 return true;
             } catch (IOException e) {
@@ -68,8 +85,11 @@ public class FileStatePersistenceServiceImpl implements StatePersistenceService 
                 logger.debug("State loaded from file: {}", filePath);
                 return stateData;
             } catch (RuntimeException e) {
-                logger.error("Failed to load state from file: {} for type {}", key, stateType, e);
-                return new HashMap<>();
+                // #1662: 文件存在但内容损坏时不能返回空 Map —— 空 Map 会被组合层当作
+                // 「本层没有数据」继续向下查找，最终让熔断/负载均衡状态在无人察觉的情况下重置。
+                // 这里抛错，由组合层 onErrorResume 降级到下一层并留 WARN。
+                logger.error("State file is corrupted or unreadable: {} for type {}", key, stateType, e);
+                throw new IllegalStateException("状态文件损坏: " + stateType + "/" + key, e);
             }
         });
     }
