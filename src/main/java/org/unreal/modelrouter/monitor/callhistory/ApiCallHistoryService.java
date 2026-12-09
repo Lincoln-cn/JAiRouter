@@ -560,7 +560,15 @@ public class ApiCallHistoryService {
      */
     @Transactional
     public int cleanupByRetentionDays() {
-        LocalDateTime cutoffTime = LocalDateTime.now().minusDays(properties.getRetentionDays());
+        // #1663 第 5 条：retentionDays 配置为 0/负数时，cutoff 会落在今天或明天，
+        // 夜间清理会把全表删空。使用侧夹取下界（1 天），并记录告警。
+        final int configured = properties.getRetentionDays();
+        final int days = Math.max(1, configured);
+        if (days != configured) {
+            log.warn("jairouter.call-history.retention-days={} 非法（必须是正整数），按 {} 天执行清理",
+                    configured, days);
+        }
+        LocalDateTime cutoffTime = LocalDateTime.now().minusDays(days);
         return cleanup(cutoffTime);
     }
 
