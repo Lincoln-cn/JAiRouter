@@ -339,8 +339,8 @@ class ServiceRequestHandlerQuotaIntegrationTest {
     }
 
     @Test
-    @DisplayName("缓存命中：在配额判定前短路，不消耗配额、不产生凭据")
-    void cacheHit_shouldNotConsumeQuota() throws Exception {
+    @DisplayName("issue #1649: 缓存命中只计一次请求配额（token 0），不触下游")
+    void cacheHit_shouldCountRequestQuotaOnly() throws Exception {
         registerApiKey(1L, 0L, 0);
         final ResponseCacheService cacheService = buildResponseCache();
         injectResponseCacheService(cacheService);
@@ -356,8 +356,37 @@ class ServiceRequestHandlerQuotaIntegrationTest {
         assertNotNull(response);
         assertEquals(HttpStatus.OK, response.getStatusCode());
         verify(executor, never()).execute(any(), any(), any());
-        assertNull(QuotaReservation.from(exchange.getRequest()), "缓存命中不应产生配额预留");
-        assertEquals(0L, requestCount(QuotaWindow.DAY), "缓存命中不消耗日请求配额");
+        assertEquals(1L, requestCount(QuotaWindow.DAY), "缓存命中应计入一次日请求配额");
+        assertEquals(0L, tokenCount(QuotaWindow.DAY), "缓存命中不消耗 token 配额");
+        // 命中路径按 0 token 预留后立即结算：只允许一次结算，且结算凭据必须已结清
+        assertEquals(1, ledgerService.settleInvocations(), "缓存命中应恰好结算一次");
+        assertTrue(ledgerService.lastSettlement().tokenDelta() == 0L
+                        && !ledgerService.lastSettlement().failed(),
+                "结算必须是 0 token 的请求计数型成功结算: " + ledgerService.lastSettlement());
+    }
+
+    @Test
+    @DisplayName("issue #1649: 缓存命中同样受请求数限额约束，超限 429 且不触下游")
+    void cacheHit_whenRequestLimitExceeded_shouldReturn429() throws Exception {
+        seedUsage(1, 0L);
+        registerApiKey(1L, 0L, 0);
+        final ResponseCacheService cacheService = buildResponseCache();
+        injectResponseCacheService(cacheService);
+        final ChatDTO.Request dto = deterministicChat("hello!");
+        final String cacheKey = cacheService.buildKey(KEY_ID, ServiceType.chat, dto);
+        assertNotNull(cacheKey);
+        cacheService.store(cacheKey, Map.of("cached", "answer"));
+
+        final ServerWebExchange exchange = buildExchange(dto);
+        final ServiceRequestExecutor executor = downstreamExecutor();
+
+        StepVerifier.create(invoke(exchange, executor))
+                .expectErrorMatches(error -> error instanceof ResponseStatusException statusException
+                        && statusException.getStatusCode() == HttpStatus.TOO_MANY_REQUESTS)
+                .verify(java.time.Duration.ofSeconds(10));
+
+        verify(executor, never()).execute(any(), any(), any());
+        assertEquals(1L, requestCount(QuotaWindow.DAY), "超限拒绝不得记账");
     }
 
     // ==================== issue #119: 预留中段失败回滚 ====================
