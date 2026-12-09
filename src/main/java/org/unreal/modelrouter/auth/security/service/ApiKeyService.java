@@ -50,6 +50,9 @@ public class ApiKeyService {
 
     private final Map<String, ApiKey> apiKeyCache = new ConcurrentHashMap<>();
     private final Map<String, String> keyIdIndex = new ConcurrentHashMap<>();
+    // #1653 第 12 条：对外只给只读视图，避免调用方绕过缓存维护逻辑直接改动内部 Map
+    private final Map<String, ApiKey> apiKeyCacheView = java.util.Collections.unmodifiableMap(apiKeyCache);
+    private final Map<String, String> keyIdIndexView = java.util.Collections.unmodifiableMap(keyIdIndex);
     private final SecurityProperties securityProperties;
 
     /** 是否定期从共享存储刷新本副本 API Key 缓存（#162） */
@@ -574,8 +577,8 @@ public class ApiKeyService {
             .toList();
     }
 
-    public Map<String, ApiKey> getApiKeyCache() { return apiKeyCache; }
-    public Map<String, String> getKeyIdIndex() { return keyIdIndex; }
+    public Map<String, ApiKey> getApiKeyCache() { return apiKeyCacheView; }
+    public Map<String, String> getKeyIdIndex() { return keyIdIndexView; }
 
     /**
      * 验证权限列表是否有效.
