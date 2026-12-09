@@ -27,11 +27,6 @@ spring:
       max-header-size: 8192          # 头部最大大小
       max-chunk-size: 8192           # 块最大大小
 
-# 存储配置
-store:
-  type: jpa               # v1.5.1+: 使用 JPA 数据库存储
-  path: ./config          # 配置路径（用于导入导出）
-
 # 基础日志配置
 logging:
   pattern:
