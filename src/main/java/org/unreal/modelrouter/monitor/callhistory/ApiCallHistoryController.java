@@ -385,6 +385,11 @@ public class ApiCallHistoryController {
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime cutoffTime) {
 
+        if (cutoffTime != null && cutoffTime.isAfter(LocalDateTime.now())) {
+            // #1663 第 4 条：未来截止时间等价于「清空全表」，必须有下限校验。
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "截止时间不能晚于当前时间");
+        }
         int deletedCount;
         if (cutoffTime != null) {
             deletedCount = callHistoryService.cleanup(cutoffTime);
