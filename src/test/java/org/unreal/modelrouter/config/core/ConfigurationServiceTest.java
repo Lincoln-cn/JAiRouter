@@ -277,14 +277,20 @@ class ConfigurationServiceTest {
             when(storeManager.getConfigByVersion(anyString(), anyInt())).thenReturn(sampleConfig);
             when(configMergeService.getDefaultConfig()).thenReturn(sampleConfig);
             when(serviceConfigUpdateService.buildServiceConfigUpdate(any(), any())).thenReturn(new HashMap<>());
-            when(configVersionManager.saveAsNewVersion(any(), anyString(), any())).thenReturn(2);
+            when(configVersionManager.saveAsNewVersion(any(), anyString(), any(), anyBoolean())).thenReturn(2);
+            doAnswer(inv -> {
+                ((java.util.function.UnaryOperator<Map<String, Object>>) inv.getArgument(1)).apply(sampleConfig);
+                return null;
+            }).when(storeManager).updateConfig(anyString(), org.mockito.ArgumentMatchers
+                    .<java.util.function.UnaryOperator<Map<String, Object>>>any());
 
             // When
             configurationService.updateServiceConfigDto("gpustack", request, null, null);
 
             // Then
-            verify(storeManager).saveConfig(anyString(), any());
-            verify(configVersionManager).saveAsNewVersion(any(), anyString(), any());
+            verify(storeManager).updateConfig(anyString(), org.mockito.ArgumentMatchers
+                    .<java.util.function.UnaryOperator<Map<String, Object>>>any());
+            verify(configVersionManager).saveAsNewVersion(any(), anyString(), any(), eq(false));
             verify(eventPublisher).publishEvent(any(ConfigSyncEvent.class));
         }
     }
@@ -617,11 +623,17 @@ class ConfigurationServiceTest {
             when(storeManager.getConfigByVersion(anyString(), anyInt())).thenReturn(sampleConfig);
             when(configMergeService.getDefaultConfig()).thenReturn(sampleConfig);
             when(serviceConfigUpdateService.buildServiceConfigUpdate(any(), any())).thenReturn(new HashMap<>());
-            when(configVersionManager.saveAsNewVersion(any(), anyString(), any())).thenReturn(2);
+            when(configVersionManager.saveAsNewVersion(any(), anyString(), any(), anyBoolean())).thenReturn(2);
+            doAnswer(inv -> {
+                ((java.util.function.UnaryOperator<Map<String, Object>>) inv.getArgument(1)).apply(sampleConfig);
+                return null;
+            }).when(storeManager).updateConfig(anyString(), org.mockito.ArgumentMatchers
+                    .<java.util.function.UnaryOperator<Map<String, Object>>>any());
 
             // When & Then
             assertDoesNotThrow(() -> configurationService.updateServiceConfigDto("gpustack", request, null, null));
-            verify(storeManager).saveConfig(anyString(), any());
+            verify(storeManager).updateConfig(anyString(), org.mockito.ArgumentMatchers
+                    .<java.util.function.UnaryOperator<Map<String, Object>>>any());
         }
     }
 
