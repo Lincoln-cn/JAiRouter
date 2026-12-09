@@ -104,13 +104,26 @@ public class RateLimitManager {
      * <p>客户端维度不受影响：那一路是惰性求值（{@code clientIpRateLimiterCache} 的 loader），
      * 创建时机已在注入之后。</p>
      */
+    /**
+     * 注入完成后的一次性初始化（#1641）。
+     *
+     * <p>JSR-250 规定一个类只应有一个生命周期方法；此前 {@code initClientIpCache} 与
+     * {@code reinitializeDistributedLimiters} 各挂一个 {@code @PostConstruct}，
+     * 「谁先执行」没有契约。现在合并为一个入口：先建客户端维度缓存，再按
+     * {@code distributedRateLimitEnabled} 重建分布式限流器。两个方法保留包级可见，
+     * 供测试直接驱动。</p>
+     */
     @PostConstruct
+    void initializeAfterInjection() {
+        initClientIpCache();
+        reinitializeDistributedLimiters();
+    }
+
     void initClientIpCache() {
         this.clientIpRateLimiterCache =
                 new ClientIpRateLimiterCache(clientIpCacheMaxSize, clientIpCacheExpireMinutes);
     }
 
-    @PostConstruct
     void reinitializeDistributedLimiters() {
         if (!distributedRateLimitEnabled) {
             return;
