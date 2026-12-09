@@ -668,6 +668,13 @@ public class ServiceRequestHandler {
                 ResponseEntity<?> cachedResponse = ruleSkipsCache ? null
                         : cacheResolver().readCached(httpRequest, serviceType, modelName, exchange);
                 if (cachedResponse != null) {
+                    // issue #1649: 缓存命中同样受请求数配额约束 —— 否则反复打命中可无限绕过限额。
+                    // 命中不产生上游 token 消耗，因此按 0 token 预留后立即结算（只计请求数）。
+                    final Optional<QuotaLimitViolation> cacheHitViolation =
+                            reserveQuotaForCacheHit(httpRequest, callerId);
+                    if (cacheHitViolation.isPresent()) {
+                        return rejectByQuota(exchange, cacheHitViolation.get());
+                    }
                     return Mono.just(cachedResponse);
                 }
 
@@ -964,6 +971,33 @@ public class ServiceRequestHandler {
         Object requestDto = exchange != null ? exchange.getAttribute(REQUEST_DTO_ATTRIBUTE) : null;
         long estimatedTokens = QuotaTokenEstimator.estimate(requestDto);
         return quotaEnforcementService.tryReserve(httpRequest, callerId, estimatedTokens);
+    }
+
+    /**
+     * issue #1649: 缓存命中路径的配额记账 —— 只计请求数、不计 token.
+     *
+     * <p>缓存命中不会产生上游 token 消耗，因此按 0 token 预留后立即按 0 token 结算
+     * （净效果 = 请求数 +1、token 不变）；请求数限额判定与普通请求一致，超限同样 429。
+     * JWT 控制台调用方与账本未启用时维持既有行为（不预留、不记账）。</p>
+     *
+     * @param httpRequest HTTP 请求（挂载结算凭据）
+     * @param callerId   调用主体标识（API Key ID 或 {@code jwt:<用户名>}）
+     * @return 超限结果；放行（含降级放行）时为 {@link Optional#empty()}
+     */
+    private Optional<QuotaLimitViolation> reserveQuotaForCacheHit(final ServerHttpRequest httpRequest,
+                                                                 final String callerId) {
+        if (quotaEnforcementService == null || !quotaEnforcementService.isEnabled()
+                || isJwtCaller(callerId)) {
+            return Optional.empty();
+        }
+        // 结算凭据由 tryReserve 挂载；立即按 0 token 结算，请求数保留、token 冲正为 0
+        // （结算凭据自带恰一次守卫，链路末端重复结算不会二次生效）
+        final Optional<QuotaLimitViolation> violation =
+                quotaEnforcementService.tryReserve(httpRequest, callerId, 0L);
+        if (violation.isEmpty()) {
+            QuotaReservation.settleSuccess(QuotaReservation.from(httpRequest), 0L);
+        }
+        return violation;
     }
 
     /**
