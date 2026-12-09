@@ -3,6 +3,7 @@ package org.unreal.modelrouter.auth.security.config;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.unreal.modelrouter.auth.security.config.properties.ApiKey;
 import org.unreal.modelrouter.auth.security.config.properties.ApiKeyConfig;
@@ -25,18 +26,25 @@ class StartupSecretKeyCheckerApiKeyTest {
         return ApiKey.builder().keyId(keyId).keyValue(keyValue).build();
     }
 
-    private static StartupSecretKeyChecker checkerWith(final List<ApiKey> keys) {
+    private static StartupSecretKeyChecker checkerWith(final List<ApiKey> keys,
+                                                       final MockEnvironment environment) {
         final ApiKeyConfig apiKeyConfig = new ApiKeyConfig();
         apiKeyConfig.setKeys(keys);
         final SecurityProperties properties = new SecurityProperties();
         properties.setApiKey(apiKeyConfig);
         final StartupSecretKeyChecker checker = new StartupSecretKeyChecker();
         ReflectionTestUtils.setField(checker, "securityProperties", properties);
+        ReflectionTestUtils.setField(checker, "environment", environment);
         return checker;
     }
 
     private static boolean check(final List<ApiKey> keys, final boolean production) {
-        final StartupSecretKeyChecker checker = checkerWith(keys);
+        return check(keys, production, new MockEnvironment());
+    }
+
+    private static boolean check(final List<ApiKey> keys, final boolean production,
+                                 final MockEnvironment environment) {
+        final StartupSecretKeyChecker checker = checkerWith(keys, environment);
         final Object result = ReflectionTestUtils.invokeMethod(checker, "checkConfiguredApiKeys", production);
         return Boolean.TRUE.equals(result);
     }
@@ -48,25 +56,22 @@ class StartupSecretKeyCheckerApiKeyTest {
         @Test
         @DisplayName("默认拒绝：生产环境命中弱 Key 时 checkConfiguredApiKeys 返回 false")
         void rejectedByDefault() {
-            System.clearProperty("JAIRouter_ALLOW_WEAK_CONFIGURED_API_KEYS");
             assertThat(check(List.of(key("k1", "sk-test-api-key-12345678")), true)).isFalse();
         }
 
         @Test
         @DisplayName("显式放行：设置逃生开关后返回 true")
         void allowedWhenOptedIn() {
-            System.setProperty("JAIRouter_ALLOW_WEAK_CONFIGURED_API_KEYS", "true");
-            try {
-                assertThat(check(List.of(key("k1", "sk-test-api-key-12345678")), true)).isTrue();
-            } finally {
-                System.clearProperty("JAIRouter_ALLOW_WEAK_CONFIGURED_API_KEYS");
-            }
+            // #1643：逃生舱现在统一走 Environment，-D / YAML / 命令行都从这里取；
+            // 不再依赖 System.getProperty（MockEnvironment 能覆盖同一优先级语义）。
+            final MockEnvironment environment = new MockEnvironment()
+                    .withProperty("JAIRouter_ALLOW_WEAK_CONFIGURED_API_KEYS", "true");
+            assertThat(check(List.of(key("k1", "sk-test-api-key-12345678")), true, environment)).isTrue();
         }
 
         @Test
         @DisplayName("非生产环境始终放行")
         void nonProductionAlwaysAllowed() {
-            System.clearProperty("JAIRouter_ALLOW_WEAK_CONFIGURED_API_KEYS");
             assertThat(check(List.of(key("k1", "sk-test-api-key-12345678")), false)).isTrue();
         }
     }
