@@ -9,6 +9,9 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +40,10 @@ public class CompositeStatePersistenceServiceImpl implements StatePersistenceSer
 
     private final List<StatePersistenceService> persistenceServices = new java.util.ArrayList<>();
     private volatile StatePersistenceService activeService;
-    private final Map<String, Boolean> healthStatusCache = new HashMap<>();
+    /** 选层在后台线程写、健康检查/管理端点并发读，不能用 HashMap（#1652）。 */
+    private final Map<String, Boolean> healthStatusCache = new ConcurrentHashMap<>();
+    /** 选层只跑一次；ApplicationReadyEvent 由多个上下文重复触发时不会重复排任务。 */
+    private final AtomicBoolean initializationScheduled = new AtomicBoolean(false);
 
     @Autowired(required = false)
     private RedisStatePersistenceServiceImpl redisService;
@@ -48,14 +54,33 @@ public class CompositeStatePersistenceServiceImpl implements StatePersistenceSer
     @Autowired(required = false)
     private FileStatePersistenceServiceImpl fileService;
 
+    /**
+     * 启动就绪时**不在事件线程上串行探测**各层健康（#1652）。
+     *
+     * <p>原先这里同步调用 {@code isHealthy().block(5s)}，Redis 不可达时启动要多等 5s×N，
+     * K8s readiness 探针在这段窗口内 503/超时。现在先把本地 H2 作为即时可用层，
+     * 选层放到 boundedElastic 上完成；选中后 {@code activeService} 原子替换。</p>
+     */
     @EventListener(ApplicationReadyEvent.class)
     public void onApplicationReady() {
-        initializeActiveService();
+        if (!initializationScheduled.compareAndSet(false, true)) {
+            return;
+        }
+        activeService = h2Service;
+        reactor.core.scheduler.Schedulers.boundedElastic().schedule(() -> {
+            try {
+                initializeActiveService();
+            } catch (RuntimeException e) {
+                // 选层失败保持 H2 兜底，不能让启动路径因状态层不可达而中断
+                logger.warn("状态持久化选层失败，保持 H2 兜底: {}", e.getMessage(), e);
+            }
+        });
     }
 
     private void initializeActiveService() {
         logger.info("Initializing state persistence service with fallback strategy");
 
+        persistenceServices.clear();
         if (redisService != null) {
             persistenceServices.add(redisService);
         }
@@ -80,7 +105,7 @@ public class CompositeStatePersistenceServiceImpl implements StatePersistenceSer
             }
 
             Boolean isHealthy = service.isHealthy().block(BLOCK_TIMEOUT);
-            healthStatusCache.put(service.getTierName(), isHealthy);
+            healthStatusCache.put(service.getTierName(), Boolean.TRUE.equals(isHealthy));
 
             if (Boolean.TRUE.equals(isHealthy)) {
                 activeService = service;
@@ -189,7 +214,7 @@ public class CompositeStatePersistenceServiceImpl implements StatePersistenceSer
         healthStatusCache.clear();
         for (StatePersistenceService service : persistenceServices) {
             Boolean isHealthy = service.isHealthy().block(BLOCK_TIMEOUT);
-            healthStatusCache.put(service.getTierName(), isHealthy);
+            healthStatusCache.put(service.getTierName(), Boolean.TRUE.equals(isHealthy));
             logger.debug("Health status refreshed for {}: {}", service.getTierName(), isHealthy);
         }
         selectBestAvailableService();
@@ -201,7 +226,7 @@ public class CompositeStatePersistenceServiceImpl implements StatePersistenceSer
             Boolean cached = healthStatusCache.get(service.getTierName());
             if (cached == null) {
                 cached = service.isHealthy().block(BLOCK_TIMEOUT);
-                healthStatusCache.put(service.getTierName(), cached);
+                healthStatusCache.put(service.getTierName(), Boolean.TRUE.equals(cached));
             }
             status.put(service.getTierName(), cached);
         }
