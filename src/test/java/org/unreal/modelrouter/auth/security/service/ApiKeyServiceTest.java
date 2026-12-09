@@ -643,4 +643,28 @@ class ApiKeyServiceTest {
             assertTrue(result.contains("rerank"));
         }
     }
+    @Nested
+    @DisplayName("缓存只读视图（#1653 第 12 条）")
+    class ReadOnlyCacheViewTest {
+
+        @Test
+        @DisplayName("getApiKeyCache/getKeyIdIndex 返回只读视图，直接写抛 UnsupportedOperationException")
+        void cacheGetters_areReadOnly() {
+            assertThrows(UnsupportedOperationException.class,
+                    () -> apiKeyService.getApiKeyCache().put("x", testApiKey));
+            assertThrows(UnsupportedOperationException.class,
+                    () -> apiKeyService.getKeyIdIndex().put("x", "y"));
+        }
+
+        @Test
+        @DisplayName("只读视图仍反映内部 Map 的实时更新")
+        void cacheGetters_reflectLiveUpdates() {
+            assertTrue(apiKeyService.getApiKeyCache().containsKey(testApiKey.getKeyHash()));
+            assertTrue(apiKeyService.getKeyIdIndex().containsKey(testApiKey.getKeyId()));
+
+            // 测试内直接改内部 Map，视图应立即可见
+            apiKeyCache.remove(testApiKey.getKeyHash());
+            assertFalse(apiKeyService.getApiKeyCache().containsKey(testApiKey.getKeyHash()));
+        }
+    }
 }
