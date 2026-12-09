@@ -87,6 +87,39 @@ public class CompositeStatePersistenceServiceImplTest {
     }
 
     @Test
+    @DisplayName("退坡策略 - 写返回 false 也降级（#1662 第 3 条）")
+    void testFallbackWhenSaveReturnsFalse() {
+        Mockito.when(h2Service.isHealthy()).thenReturn(Mono.just(true));
+        Mockito.when(h2Service.save(eq(stateType), eq("false-key"), any()))
+                .thenReturn(Mono.just(false));
+        Mockito.when(fileService.save(eq(stateType), eq("false-key"), any()))
+                .thenReturn(Mono.just(true));
+
+        simulateInitialization();
+        assertEquals("h2", compositeService.getActiveTierName());
+
+        StepVerifier.create(compositeService.save(stateType, "false-key", createTestState("false-key")))
+                .expectNext(true)
+                .verifyComplete();
+        assertEquals("file", compositeService.getActiveTierName(), "写失败应降级到可用层");
+    }
+
+    @Test
+    @DisplayName("退坡策略 - delete 返回 false 不降级（false 是正常语义）")
+    void testDeleteReturnsFalseDoesNotFallback() {
+        Mockito.when(h2Service.isHealthy()).thenReturn(Mono.just(true));
+        Mockito.when(h2Service.delete(stateType, "missing")).thenReturn(Mono.just(false));
+
+        simulateInitialization();
+
+        StepVerifier.create(compositeService.delete(stateType, "missing"))
+                .expectNext(false)
+                .verifyComplete();
+        assertEquals("h2", compositeService.getActiveTierName());
+        Mockito.verify(fileService, Mockito.never()).delete(eq(stateType), anyString());
+    }
+
+    @Test
     @DisplayName("退坡策略 - 全部失败使用File兜底")
     void testFallbackToFile() {
         // Redis 和 H2 都不可用，只有 File 可用

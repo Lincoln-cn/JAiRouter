@@ -144,9 +144,11 @@ public class CompositeStatePersistenceServiceImpl implements StatePersistenceSer
 
     @Override
     public Mono<Boolean> save(final StateType stateType, final String key, final Map<String, Object> stateData) {
+        // #1662 第 3 条：H2/File 写失败用 false 表示（不抛异常），必须与异常一样触发降级，
+        // 否则熔断状态会静默不落库、故障切层也一并失效。
         return executeWithFallback(
                 () -> activeService.save(stateType, key, stateData),
-                stateType, key);
+                stateType, key, true);
     }
 
     @Override
@@ -257,9 +259,32 @@ public class CompositeStatePersistenceServiceImpl implements StatePersistenceSer
     private Mono<Boolean> executeWithFallback(
             java.util.function.Supplier<Mono<Boolean>> operation,
             final StateType stateType, final String key) {
-        return operation.get()
+        return executeWithFallback(operation, stateType, key, false);
+    }
+
+    /**
+     * 执行并降级。
+     *
+     * @param falseMeansFailure 写操作传 {@code true}：返回 {@code false} 与抛异常同等对待
+     *                          （H2/File 的 save 用返回值表达失败，见 #1662 第 3 条）；
+     *                          delete/exists 的 {@code false} 是正常语义，不能降级
+     */
+    private Mono<Boolean> executeWithFallback(
+            java.util.function.Supplier<Mono<Boolean>> operation,
+            final StateType stateType, final String key, final boolean falseMeansFailure) {
+        Mono<Boolean> execute = operation.get();
+        if (falseMeansFailure) {
+            execute = execute.flatMap(ok -> {
+                if (Boolean.TRUE.equals(ok)) {
+                    return Mono.just(true);
+                }
+                logger.warn("Write on tier {} returned false, trying fallback", getActiveTierName());
+                return tryFallbackOperation(operation, stateType, key);
+            });
+        }
+        return execute
                 .onErrorResume(e -> {
-                    logger.warn("Operation failed on tier {}, trying fallback: {}", 
+                    logger.warn("Operation failed on tier {}, trying fallback: {}",
                             getActiveTierName(), e.getMessage());
                     return tryFallbackOperation(operation, stateType, key);
                 });
