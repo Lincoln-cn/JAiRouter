@@ -385,8 +385,10 @@ public class StartupSecretKeyChecker implements CommandLineRunner {
 
         if (adminPassword == null || adminPassword.isEmpty()) {
             // #664：非生产环境会为 admin 随机生成一次性口令（稍后由 reportGeneratedAdminPassword 打印）
+            // #1643：如实说明只接受哪些来源 —— jwt.yml 的 accounts[].password 不参与本项判定。
             log.warn("⚠️  未设置 INITIAL_ADMIN_PASSWORD 环境变量"
-                    + "（非生产环境将随机生成一次性口令并打印在下方日志；生产环境必须设置）");
+                    + "（只接受环境变量 / -D 系统属性 / 命令行参数；配置文件里的 jwt 账户口令不参与门闩判定）"
+                    + "：非生产环境将随机生成一次性口令并打印在下方日志；生产环境必须设置");
             // R4-P1：生产必须配置管理员密码
             return StartupSecurityGate.adminPasswordOk(isProductionEnvironment(), null);
         }
@@ -495,12 +497,11 @@ public class StartupSecretKeyChecker implements CommandLineRunner {
      *
      * @return 显式设置 {@code JAIRouter_ALLOW_WEAK_CONFIGURED_API_KEYS=true} 时返回 {@code true}
      */
-    static boolean allowWeakConfiguredApiKeys() {
-        final String value = System.getenv(ALLOW_WEAK_API_KEYS_ENV);
-        final String resolved = value != null && !value.isBlank()
-                ? value
-                : System.getProperty(ALLOW_WEAK_API_KEYS_ENV);
-        return "true".equalsIgnoreCase(resolved == null ? null : resolved.trim());
+    boolean allowWeakConfiguredApiKeys() {
+        // #1643：与其余门闩取值统一走 Environment（-D / 命令行 / 环境变量三源），
+        // 不再单独读 System.getenv / System.getProperty，避免「YAML 或 -D 设置却不生效」。
+        final String resolved = resolveConfiguredValue(environment, ALLOW_WEAK_API_KEYS_ENV, null);
+        return "true".equalsIgnoreCase(resolved);
     }
 
     /**
