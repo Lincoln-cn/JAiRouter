@@ -219,6 +219,38 @@ public class FileStatePersistenceServiceImplTest {
         assertFalse(Files.exists(typeDir));
     }
 
+    /* ===================== #1662 原子写与损坏语义 ===================== */
+
+    @Test
+    @DisplayName("保存使用原子替换 - 不残留临时文件")
+    void testSaveLeavesNoTempFile() throws IOException {
+        Map<String, Object> stateData = createTestState("atomic-key");
+
+        StepVerifier.create(fileService.save(stateType, "atomic-key", stateData))
+                .expectNext(true)
+                .verifyComplete();
+
+        Path typeDir = tempDir.resolve("circuit_breaker");
+        assertTrue(Files.exists(typeDir.resolve("atomic-key.json")));
+        try (var files = Files.list(typeDir)) {
+            long tmpFiles = files.filter(p -> p.getFileName().toString().endsWith(".tmp")).count();
+            assertEquals(0, tmpFiles, "原子写不应留下临时文件");
+        }
+    }
+
+    @Test
+    @DisplayName("加载损坏文件 - 报错而不是静默当空状态")
+    void testLoadCorruptedFileFails() throws IOException {
+        Path typeDir = tempDir.resolve("circuit_breaker");
+        Files.createDirectories(typeDir);
+        Path corrupted = typeDir.resolve("broken-key.json");
+        Files.writeString(corrupted, "{ this is not valid json");
+
+        StepVerifier.create(fileService.load(stateType, "broken-key"))
+                .expectError(IllegalStateException.class)
+                .verify();
+    }
+
     /* ===================== 辅助方法 ===================== */
 
     private Map<String, Object> createTestState(String stateId) {
