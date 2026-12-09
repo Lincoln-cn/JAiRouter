@@ -140,9 +140,26 @@ public class ConfigVersionManager {
      * @return 新版本号
      */
     public int saveAsNewVersion(final Map<String, Object> config, final String description, final String userId) {
+        return saveAsNewVersion(config, description, userId, true);
+    }
+
+    /**
+     * 保存当前配置为新版本，可选择是否同时回写「当前活跃配置」。
+     *
+     * <p>#1658：调用方已在存储层行锁内完成读-改-写时（{@code StoreManager#updateConfig}），
+     * 这里只追加版本行即可；若再写一次当前配置，会把锁释放后其它副本的并发改动覆盖掉。</p>
+     *
+     * @param config            配置内容
+     * @param description       描述信息
+     * @param userId            用户 ID
+     * @param writeCurrentConfig 是否同时把该内容写为当前活跃配置
+     * @return 新版本号
+     */
+    public int saveAsNewVersion(final Map<String, Object> config, final String description,
+                                final String userId, final boolean writeCurrentConfig) {
         versionCreationLock.lock();
         try {
-            return saveAsNewVersionInternal(config, description, userId);
+            return saveAsNewVersionInternal(config, description, userId, writeCurrentConfig);
         } finally {
             versionCreationLock.unlock();
         }
@@ -152,7 +169,8 @@ public class ConfigVersionManager {
      * 内部版本保存方法
      */
     private int saveAsNewVersionInternal(final Map<String, Object> config,
-                                          final String description, final String userId) {
+                                          final String description, final String userId,
+                                          final boolean writeCurrentConfig) {
         try {
             // 调用链追踪：记录调用来源
             StackTraceElement[] stackTrace = Thread.currentThread().getStackTrace();
@@ -195,9 +213,11 @@ public class ConfigVersionManager {
             metadataManager.addVersionToHistory(CURRENT_KEY, versionInfo);
             logger.debug("版本历史已更新");
 
-            // 更新当前活跃配置
-            storeManager.saveConfig(CURRENT_KEY, config);
-            logger.debug("当前活跃配置已更新");
+            // 更新当前活跃配置（调用方已在行锁内写过当前配置时跳过，见 #1658）
+            if (writeCurrentConfig) {
+                storeManager.saveConfig(CURRENT_KEY, config);
+                logger.debug("当前活跃配置已更新");
+            }
 
             logger.info("已保存配置为新版本：{}", newVersion);
 
@@ -244,15 +264,13 @@ public class ConfigVersionManager {
                 logger.warn("无法备份当前配置：{}", e.getMessage());
             }
 
-            // 6. 原子性应用配置
+            // 6. 应用配置：追加一个新版本，而不是原地覆盖当前内容（#1658）。
+            // 原地覆盖不会进入版本历史，回滚后无法再回滚回被回滚掉的那一次。
             try {
-                storeManager.saveConfig(CURRENT_KEY, config);
-                logger.debug("配置已成功应用到存储管理器");
-
-                // 更新当前版本状态
-                metadataManager.updateCurrentVersion(CURRENT_KEY, version, SecurityUtils.getCurrentUserId());
-
-                logger.info("成功应用配置版本：{}", version);
+                final int newVersion = saveAsNewVersion(config,
+                        "应用配置版本 " + version, SecurityUtils.getCurrentUserId());
+                logger.debug("配置已作为新版本 {} 应用（来源版本 {}）", newVersion, version);
+                logger.info("成功应用配置版本：{}（新版本 {}）", version, newVersion);
 
             } catch (Exception e) {
                 logger.error("应用配置版本 {} 时发生错误，尝试恢复", version, e);

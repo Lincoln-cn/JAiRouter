@@ -29,6 +29,7 @@ import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -107,8 +109,15 @@ class ConfigurationServiceConfigAuditTest {
         services.put(SERVICE_TYPE, existing);
         final Map<String, Object> currentConfig = new HashMap<>();
         currentConfig.put("services", services);
-        when(instanceConfigService.getCurrentPersistedConfig()).thenReturn(currentConfig);
         when(instanceConfigService.getServicesFromConfig(currentConfig)).thenReturn(services);
+        // #1658：读改写改走 StoreManager.updateConfig（行锁内执行 updater），
+        // mock 需真实执行 mutator 才能模拟「读到现状 → 合并 → 写回」的语义。
+        doAnswer(invocation -> {
+            final UnaryOperator<Map<String, Object>> mutator = invocation.getArgument(1);
+            mutator.apply(currentConfig);
+            return null;
+        }).when(storeManager).updateConfig(eq("model-router-config"),
+                org.mockito.ArgumentMatchers.<UnaryOperator<Map<String, Object>>>any());
         return currentConfig;
     }
 
@@ -144,7 +153,8 @@ class ConfigurationServiceConfigAuditTest {
 
         assertDoesNotThrow(() -> configurationService.updateServiceConfigDto(SERVICE_TYPE, new UpdateServiceConfigRequest(), null, null),
                 "审计失败必须只记 warn，配置更新照常完成");
-        verify(storeManager).saveConfig(eq("model-router-config"), any());
+        verify(storeManager).updateConfig(eq("model-router-config"),
+                org.mockito.ArgumentMatchers.<UnaryOperator<Map<String, Object>>>any());
     }
 
     @Test

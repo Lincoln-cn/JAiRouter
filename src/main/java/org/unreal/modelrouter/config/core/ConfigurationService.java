@@ -95,6 +95,9 @@ public class ConfigurationService {
     /** issue #1343: {@code config_change_audit_log.config_type} 的口径值 —— 服务配置。 */
     private static final String AUDIT_CONFIG_TYPE = "SERVICE_CONFIG";
 
+    /** 主配置在存储层中的键 */
+    private static final String CURRENT_CONFIG_KEY = "model-router-config";
+
     private final StoreManager storeManager;
     private final ConfigConverterHelper configConverterHelper;
     private final ConfigMergeService configMergeService;
@@ -262,22 +265,34 @@ public class ConfigurationService {
         logger.info("更新服务配置(DTO)：serviceType={}", serviceType);
 
         try {
-            Map<String, Object> currentConfig = instanceConfigService.getCurrentPersistedConfig();
-            if (currentConfig == null) {
-                currentConfig = configMergeService.getDefaultConfig();
-            }
+            // #1658：读-改-写放在存储层行锁内，两个管理员同时改不同服务时不会互相整份覆盖。
+            final Map<String, Object>[] previousServiceConfig = new Map[1];
+            final Map<String, Object>[] newServiceConfig = new Map[1];
+            final Map<String, Object>[] writtenConfig = new Map[1];
+            storeManager.updateConfig(CURRENT_CONFIG_KEY, currentConfig -> {
+                Map<String, Object> base = currentConfig;
+                if (base == null || base.isEmpty()) {
+                    base = configMergeService.getDefaultConfig();
+                }
+                final Map<String, Object> services = instanceConfigService.getServicesFromConfig(base);
+                final Map<String, Object> existingServiceConfig =
+                        (Map<String, Object>) services.get(serviceType);
+                // 委托到 ServiceConfigUpdateService（用副本合并、不就地改旧 Map）
+                final Map<String, Object> newConfig =
+                        serviceConfigUpdateService.buildServiceConfigUpdate(existingServiceConfig, request);
+                services.put(serviceType, newConfig);
+                previousServiceConfig[0] = existingServiceConfig;
+                newServiceConfig[0] = newConfig;
+                writtenConfig[0] = base;
+                return base;
+            });
+            final Map<String, Object> currentConfig = writtenConfig[0];
+            final Map<String, Object> existingServiceConfig = previousServiceConfig[0];
+            final Map<String, Object> newConfig = newServiceConfig[0];
 
-            Map<String, Object> services = instanceConfigService.getServicesFromConfig(currentConfig);
-            Map<String, Object> existingServiceConfig = (Map<String, Object>) services.get(serviceType);
-
-            // 委托到 ServiceConfigUpdateService
-            Map<String, Object> newConfig =
-                    serviceConfigUpdateService.buildServiceConfigUpdate(existingServiceConfig, request);
-
-            services.put(serviceType, newConfig);
-            storeManager.saveConfig("model-router-config", currentConfig);
+            // 当前配置已在行锁内写入，这里只追加版本行，避免锁释放后再整份回写覆盖并发改动
             configVersionManager.saveAsNewVersion(
-                    currentConfig, "更新服务配置: " + serviceType, SecurityUtils.getCurrentUserId());
+                    currentConfig, "更新服务配置: " + serviceType, SecurityUtils.getCurrentUserId(), false);
 
             // issue #1343: 更新审计（改动前值 = existingServiceConfig，改动后值 = newConfig）
             // buildServiceConfigUpdate 用副本合并、不就地改旧 Map，两份引用此刻都干净
