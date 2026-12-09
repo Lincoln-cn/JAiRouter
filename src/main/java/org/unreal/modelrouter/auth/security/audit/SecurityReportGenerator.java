@@ -3,7 +3,6 @@ package org.unreal.modelrouter.auth.security.audit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 import org.unreal.modelrouter.common.dto.AuditEventType;
 import org.unreal.modelrouter.common.dto.SecurityAlert;
 import org.unreal.modelrouter.common.dto.SecurityReport;
@@ -174,13 +173,31 @@ public class SecurityReportGenerator {
         .subscribeOn(Schedulers.boundedElastic());
     }
 
-    @Transactional
+    /**
+     * 按保留天数清理过期审计日志（默认仅 LOW + MEDIUM）。
+     *
+     * @param retentionDays 保留天数
+     * @return 删除条数
+     */
     public Mono<Long> cleanupExpiredLogs(final int retentionDays) {
         // 旧签名语义固定为「仅 LOW + MEDIUM」，供紧急清理与既有调用方使用
         return cleanupExpiredLogs(retentionDays, List.of(RiskLevel.LOW, RiskLevel.MEDIUM));
     }
 
-    @Transactional
+    /**
+     * 按保留天数与风险等级清理过期审计日志。
+     *
+     * <p>issue #1642：本方法返回 {@code Mono} 且在工作线程上执行，方法级
+     * {@code @Transactional} 的边界与执行线程分离、实际不生效，故不再标注；
+     * 删除动作是单条 {@code DELETE} 语句，由
+     * {@code SecurityAuditEventRepository#deleteEventsBefore} 自带的
+     * {@code @Transactional} 保证原子性。若将来扩展为多条写语句，需要改用
+     * {@code TransactionTemplate} 或下沉到仓库层，不要重新加回方法级注解。</p>
+     *
+     * @param retentionDays 保留天数
+     * @param riskLevels    需要清理的风险等级
+     * @return 删除条数
+     */
     public Mono<Long> cleanupExpiredLogs(final int retentionDays, final Collection<RiskLevel> riskLevels) {
         return Mono.fromCallable(() -> {
             LocalDateTime cutoffTime = LocalDateTime.now().minusDays(retentionDays);
