@@ -1,11 +1,6 @@
 # ========================================
 # JWT令牌持久化基础配置
 # ========================================
-# H2 数据库存储配置
-store:
-  # 存储实现只有 JPA 一种（h2 只是 JPA 用的数据库）；redis/memory 从未实现（#875）
-  type: h2
-
 jairouter:
   security:
     jwt:
@@ -110,7 +105,6 @@ management:
       enabled: ${REDIS_ENABLED:false}
   endpoint:
     health:
-      show-details: when-authorized
   metrics:
     export:
       redis:
