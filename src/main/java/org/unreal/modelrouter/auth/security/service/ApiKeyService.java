@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.unreal.modelrouter.config.core.AuditAsyncConfig;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Primary;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -107,6 +108,23 @@ public class ApiKeyService {
         this.securityProperties = sp;
     }
 
+    /**
+     * 发布审计事件（#1651）：专用执行器队列已满时 {@code publishEvent} 会抛
+     * {@code TaskRejectedException}。审计是旁路记录，不能反过来让认证/管理请求失败，
+     * 但丢弃必须留痕 —— 计入 {@code jairouter.audit.dropped} 并打 ERROR。
+     */
+    private void publishAudit(final ApiKeyAuditEvent event) {
+        try {
+            eventPublisher.publishEvent(event);
+        } catch (RuntimeException e) {
+            if (meterRegistry != null) {
+                meterRegistry.counter(AuditAsyncConfig.METRIC_DROPPED).increment();
+            }
+            log.error("API Key 审计事件发布失败，本条记录被丢弃: type={}, keyId={}",
+                    event.eventType(), event.keyId(), e);
+        }
+    }
+
     public Mono<ApiKey> validateApiKey(String kv) { return validateApiKey(kv, null, null); }
 
     public Mono<ApiKey> validateApiKey(String kv, String ep, String ip) {
@@ -114,18 +132,18 @@ public class ApiKeyService {
             var r = apiKeyValidator.validateFully(kv, apiKeyCache, keyIdIndex, ip);
             if (r.isSuccess()) {
                 updateUsageStatistics(r.getApiKey().getKeyId(), true);
-                eventPublisher.publishEvent(ApiKeyAuditEvent.used(r.getApiKey().getKeyId(), ep, ip, true));
+                publishAudit(ApiKeyAuditEvent.used(r.getApiKey().getKeyId(), ep, ip, true));
                 return Mono.just(r.getApiKey());
             }
             if (r.getKeyId() != null) {
                 updateUsageStatistics(r.getKeyId(), false);
-                eventPublisher.publishEvent(ApiKeyAuditEvent.used(r.getKeyId(), ep, ip, false));
+                publishAudit(ApiKeyAuditEvent.used(r.getKeyId(), ep, ip, false));
             }
             String et = r.getFailureType() == ApiKeyValidator.ValidationFailureType.FORMAT_ERROR
                     ? AuditEventType.API_KEY_MISSING.name()
                     : r.getFailureType() == ApiKeyValidator.ValidationFailureType.NOT_FOUND
                     ? AuditEventType.API_KEY_INVALID.name() : AuditEventType.API_KEY_VALIDATION_FAILED.name();
-            eventPublisher.publishEvent(ApiKeyAuditEvent.securityEvent(et, r.getErrorMessage(), r.getKeyId(), ip));
+            publishAudit(ApiKeyAuditEvent.securityEvent(et, r.getErrorMessage(), r.getKeyId(), ip));
             return Mono.error(r.toException());
         });
     }
@@ -186,7 +204,7 @@ public class ApiKeyService {
                 apiKeyCache.remove(kh); keyIdIndex.remove(kid);
                 throw e;
             }
-            eventPublisher.publishEvent(ApiKeyAuditEvent.created(kid, by, ip));
+            publishAudit(ApiKeyAuditEvent.created(kid, by, ip));
             log.info("创建API Key成功: {}", kid);
             return ApiKeyCreationVO.builder().keyId(kid).keyValue(kv).description(ak.getDescription())
                 .createdBy(by)
@@ -260,7 +278,7 @@ public class ApiKeyService {
                 if (removed != null) { apiKeyCache.put(kh, removed); keyIdIndex.put(kid, kh); }
                 throw e;
             }
-            eventPublisher.publishEvent(ApiKeyAuditEvent.revoked(kid, "手动删除", by));
+            publishAudit(ApiKeyAuditEvent.revoked(kid, "手动删除", by));
             log.info("删除API Key成功: {}", kid);
         });
     }
