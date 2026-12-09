@@ -11,6 +11,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -315,8 +316,11 @@ public class CompositeStatePersistenceServiceImplTest {
     /* ===================== 辅助方法 ===================== */
 
     private void simulateInitialization() {
-        // 模拟 ApplicationReadyEvent 触发的初始化
+        // 模拟 ApplicationReadyEvent 触发的初始化；#1652 起选层异步执行，需等待完成
         compositeService.onApplicationReady();
+        assertDoesNotThrow(() -> assertTrue(
+                compositeService.awaitInitialization(Duration.ofSeconds(5)),
+                "异步选层未在 5s 内完成"));
     }
 
     private Map<String, Object> createTestState(String stateId) {

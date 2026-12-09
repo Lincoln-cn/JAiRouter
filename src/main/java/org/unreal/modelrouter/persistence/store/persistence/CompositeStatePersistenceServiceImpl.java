@@ -9,7 +9,10 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 
+import java.time.Duration;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import java.util.HashMap;
@@ -45,6 +48,9 @@ public class CompositeStatePersistenceServiceImpl implements StatePersistenceSer
     /** 选层只跑一次；ApplicationReadyEvent 由多个上下文重复触发时不会重复排任务。 */
     private final AtomicBoolean initializationScheduled = new AtomicBoolean(false);
 
+    /** #1652：异步选层完成闩，供启动后期待命（测试与诊断用，不阻塞事件线程）。 */
+    private final CountDownLatch initializationCompleted = new CountDownLatch(1);
+
     @Autowired(required = false)
     private RedisStatePersistenceServiceImpl redisService;
 
@@ -73,8 +79,23 @@ public class CompositeStatePersistenceServiceImpl implements StatePersistenceSer
             } catch (RuntimeException e) {
                 // 选层失败保持 H2 兜底，不能让启动路径因状态层不可达而中断
                 logger.warn("状态持久化选层失败，保持 H2 兜底: {}", e.getMessage(), e);
+            } finally {
+                initializationCompleted.countDown();
             }
         });
+    }
+
+    /**
+     * #1652：等待异步选层完成（最多 {@code timeout}）。
+     *
+     * <p>仅供测试与诊断使用：启动路径本身绝不等待，超时后调用方自行处理。</p>
+     *
+     * @param timeout 最长等待时间
+     * @return 是否在超时前完成
+     * @throws InterruptedException 等待被中断
+     */
+    boolean awaitInitialization(final Duration timeout) throws InterruptedException {
+        return initializationCompleted.await(timeout.toMillis(), TimeUnit.MILLISECONDS);
     }
 
     private void initializeActiveService() {
