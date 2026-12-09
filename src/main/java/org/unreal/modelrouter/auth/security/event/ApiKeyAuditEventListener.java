@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Async;
+import org.unreal.modelrouter.config.core.AuditAsyncConfig;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.auth.security.audit.ExtendedSecurityAuditService;
 import org.unreal.modelrouter.common.dto.AuditEventType;
@@ -44,7 +45,7 @@ public class ApiKeyAuditEventListener {
     /**
      * 处理 API Key 创建事件
      */
-    @Async
+    @Async(AuditAsyncConfig.AUDIT_TASK_EXECUTOR)
     @EventListener
     public void onApiKeyCreated(final ApiKeyAuditEvent event) {
         if (event.eventType() != ApiKeyAuditEvent.EventType.CREATED) {
@@ -68,7 +69,7 @@ public class ApiKeyAuditEventListener {
     /**
      * 处理 API Key 使用事件
      */
-    @Async
+    @Async(AuditAsyncConfig.AUDIT_TASK_EXECUTOR)
     @EventListener
     public void onApiKeyUsed(final ApiKeyAuditEvent event) {
         if (event.eventType() != ApiKeyAuditEvent.EventType.USED) {
@@ -99,7 +100,7 @@ public class ApiKeyAuditEventListener {
     /**
      * 处理 API Key 撤销事件
      */
-    @Async
+    @Async(AuditAsyncConfig.AUDIT_TASK_EXECUTOR)
     @EventListener
     public void onApiKeyRevoked(final ApiKeyAuditEvent event) {
         if (event.eventType() != ApiKeyAuditEvent.EventType.REVOKED) {
@@ -123,7 +124,7 @@ public class ApiKeyAuditEventListener {
     /**
      * 处理 API Key 轮换事件
      */
-    @Async
+    @Async(AuditAsyncConfig.AUDIT_TASK_EXECUTOR)
     @EventListener
     public void onApiKeyRotated(final ApiKeyAuditEvent event) {
         if (event.eventType() != ApiKeyAuditEvent.EventType.ROTATED) {
@@ -148,7 +149,7 @@ public class ApiKeyAuditEventListener {
     /**
      * 处理 API Key 过期事件
      */
-    @Async
+    @Async(AuditAsyncConfig.AUDIT_TASK_EXECUTOR)
     @EventListener
     public void onApiKeyExpired(final ApiKeyAuditEvent event) {
         if (event.eventType() != ApiKeyAuditEvent.EventType.EXPIRED) {
@@ -173,7 +174,7 @@ public class ApiKeyAuditEventListener {
     /**
      * 处理安全事件
      */
-    @Async
+    @Async(AuditAsyncConfig.AUDIT_TASK_EXECUTOR)
     @EventListener
     public void onSecurityEvent(final ApiKeyAuditEvent event) {
         if (event.eventType() != ApiKeyAuditEvent.EventType.SECURITY_EVENT) {
@@ -203,7 +204,7 @@ public class ApiKeyAuditEventListener {
     /**
      * 处理批量导入事件
      */
-    @Async
+    @Async(AuditAsyncConfig.AUDIT_TASK_EXECUTOR)
     @EventListener
     public void onBatchImport(final ApiKeyAuditEvent event) {
         if (event.eventType() != ApiKeyAuditEvent.EventType.BATCH_IMPORT) {
