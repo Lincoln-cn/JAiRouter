@@ -44,52 +44,13 @@ jairouter:
     # 避免覆盖 jwt.yml 中的设置
 
     # ========================================
-    # 数据脱敏基础配置
+    # 数据脱敏 / 安全审计
     # ========================================
-    sanitization:
-      response:
-        enabled: false
-        # PII 模式与 config/auth/sanitization.yml 同步（顺序即执行顺序）。
-        # ⚠️ 敏感词表**不要**在本文件重复定义：list 类型不会合并，后导入的一处会整体
-        # 覆盖前一处。此前这里写的是 password/account，把 sanitization.yml 的
-        # secret/token 顶掉了（本文件在 application.yml:56 导入、晚于 :37 的 sanitization.yml）。
-        # 词表的唯一来源 = config/auth/sanitization.yml 的 response.sensitive-words。
-        # ⚠️ 顺序 = 执行顺序，先长后短：身份证 → 银行卡 → 手机号 → 邮箱（#561）。
-        pii-patterns:
-          - "(?<!\\d)\\d{17}[\\dXx](?!\\d)"
-          - "(?<!\\d)(?:\\d{16}|\\d{19})(?!\\d)"
-          - "\\b\\d{4}[\\s-]?\\d{4}[\\s-]?\\d{4}[\\s-]?\\d{4}\\b"
-          - "(?<!\\d)1[3-9]\\d{9}(?!\\d)"
-          - "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}"
-        masking-char: "*"
-        log-sanitization: false
-        preserve-json-structure: true
-        # 生效范围（#560 可配置化 A 档）：只作用于 HTTP 响应脱敏过滤器。
-        # mode=exclude（默认）时 patterns 是「不脱敏」的例外，为空则用内置集合；
-        # mode=include 时只有命中 patterns 的路径才脱敏，patterns 为空 = 一条都不脱敏。
-        # 支持前缀（/actuator）与 Ant 风格（/v1/**）；改动需重启生效。
-        scope:
-          mode: exclude
-          patterns: []
+    # 两者都不在本文件定义（#1639）：
+    #  - 脱敏的唯一来源 = config/auth/sanitization.yml（本文件后导入，重复定义会覆盖它）；
+    #    response.sensitive-words 是 list 类型，不会合并，重复定义会整体替换词表（#561）。
+    #  - 审计的唯一来源 = config/auth/audit.yml。
 
-        # 单次响应缓冲上限（#594）：脱敏需整包读入内存，超过上限时
-        # 有 Content-Length ⇒ 跳过脱敏原样放行；无长度（chunked）⇒ 按失败终止。
-        max-buffered-bytes: 1048576
-
-        # 是否对 text/event-stream 流式响应逐帧脱敏 —— #560 第二阶段
-        # 只替换 data: 行负载，event:/id:/retry:/注释与 [DONE] 原样透传；不做整段缓冲。
-        sanitize-sse: true
-    
-    # ========================================
-    # 安全审计基础配置
-    # ========================================
-    audit:
-      enabled: true
-      log-level: "INFO"
-      include-request-body: false
-      include-response-body: false
-      retention-days: 90
-    
     # ========================================
     # 安全监控基础配置
     # ========================================
