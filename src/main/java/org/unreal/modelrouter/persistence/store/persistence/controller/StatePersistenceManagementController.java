@@ -222,8 +222,7 @@ public class StatePersistenceManagementController {
                         stats.put("circuitBreakerCount", cbCount.intValue());
                         stats.put("loadBalancerCount", lbCount);
                         stats.put("rateLimiterCount", rlCount);
-                        stats.put("pendingSync", cbPersistenceAdapter.getPendingSyncCount()
-                                + lbPersistenceAdapter.getPendingSyncCount());
+                        stats.put("pendingSync", cbPersistenceAdapter.getPendingSyncCount());
                         data.put("stats", stats);
 
                         // 添加恢复统计
@@ -428,7 +427,6 @@ public class StatePersistenceManagementController {
         // [P0] syncPendingStates() 会写存储，放在 event loop 上会把 IO 线程拖住。
         return Mono.fromCallable(() -> {
                     int cbPending = cbPersistenceAdapter.getPendingSyncCount();
-                    int lbPending = lbPersistenceAdapter.getPendingSyncCount();
 
                     if (rlPersistenceAdapter != null) {
                         rlPersistenceAdapter.syncPendingStates().subscribe();
@@ -437,7 +435,6 @@ public class StatePersistenceManagementController {
                     Map<String, Object> data = new HashMap<>();
                     data.put("message", "State sync triggered (rate limiter only for now)");
                     data.put("circuitBreakerPending", cbPending);
-                    data.put("loadBalancerPending", lbPending);
                     data.put("note", "CircuitBreaker and LoadBalancer sync requires additional context");
                     return ResponseEntity.ok(createSuccessResponse(data));
                 })

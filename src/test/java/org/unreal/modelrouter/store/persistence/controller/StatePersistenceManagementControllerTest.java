@@ -68,7 +68,6 @@ class StatePersistenceManagementControllerTest {
                 "file", true
         ));
         when(cbPersistenceAdapter.getPendingSyncCount()).thenReturn(0);
-        when(lbPersistenceAdapter.getPendingSyncCount()).thenReturn(0);
 
         // Mock getAllCircuitBreakerInstanceIds 返回空列表
         when(cbPersistenceAdapter.getAllCircuitBreakerInstanceIds())
@@ -195,7 +194,6 @@ class StatePersistenceManagementControllerTest {
     @DisplayName("测试 7: 手动同步状态")
     void testSyncStates() {
         when(cbPersistenceAdapter.getPendingSyncCount()).thenReturn(2);
-        when(lbPersistenceAdapter.getPendingSyncCount()).thenReturn(1);
         when(rlPersistenceAdapter.syncPendingStates()).thenReturn(Mono.just(0));
 
         StepVerifier.create(controller.syncStates())
@@ -206,7 +204,6 @@ class StatePersistenceManagementControllerTest {
                     Map<String, Object> data = (Map<String, Object>) body.get("data");
                     assertNotNull(data.get("message"));
                     assertEquals(2, data.get("circuitBreakerPending"));
-                    assertEquals(1, data.get("loadBalancerPending"));
                 })
                 .verifyComplete();
 
