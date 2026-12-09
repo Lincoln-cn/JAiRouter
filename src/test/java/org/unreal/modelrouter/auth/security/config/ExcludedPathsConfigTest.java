@@ -109,12 +109,11 @@ class ExcludedPathsConfigTest {
             "/actuator/health",
             "/actuator/health/liveness",
             "/actuator/health/readiness",
-            "/actuator/info",
-            "/actuator/prometheus"
+            "/actuator/info"
     })
     void anonymousOpsPaths_stayAuthExcluded(String path) {
         assertTrue(ExcludedPathsConfig.isAuthExcluded(path),
-                path + " 必须保持匿名可访问（k8s 探针无凭据 / Prometheus 抓取）");
+                path + " 必须保持匿名可访问（k8s 探针无凭据）");
     }
 
     @ParameterizedTest(name = "[{index}] 其余 /actuator/** 不得排除认证: {0}")
@@ -153,6 +152,27 @@ class ExcludedPathsConfigTest {
     void exactAndChildPaths_stayAuthExcluded(String path) {
         assertTrue(ExcludedPathsConfig.isAuthExcluded(path),
                 path + " 是清单里的精确端点或其子路径，必须保持免认证（issue #834）");
+    }
+
+    @Test
+    @DisplayName("Prometheus 指标端点默认必须走认证链（#1653 第 1 条）")
+    void prometheus_isNotAuthExcludedByDefault() {
+        ExcludedPathsConfig.setPrometheusAuthExcluded(false);
+        assertFalse(ExcludedPathsConfig.isAuthExcluded("/actuator/prometheus"),
+                "未显式开启 prometheus-public 时，指标端点不得被排除出认证链");
+    }
+
+    @Test
+    @DisplayName("显式开启 prometheus-public 后指标端点才免认证（#1653 第 1 条）")
+    void prometheus_isAuthExcludedWhenOptedIn() {
+        try {
+            ExcludedPathsConfig.setPrometheusAuthExcluded(true);
+            assertTrue(ExcludedPathsConfig.isAuthExcluded("/actuator/prometheus"));
+            // 其它 actuator 端点不受影响
+            assertFalse(ExcludedPathsConfig.isAuthExcluded("/actuator/threaddump"));
+        } finally {
+            ExcludedPathsConfig.setPrometheusAuthExcluded(false);
+        }
     }
 
     @ParameterizedTest(name = "[{index}] 同前缀的其它端点不得被放行: {0}")

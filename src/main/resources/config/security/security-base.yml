@@ -37,6 +37,11 @@ jairouter:
     cors:
       allowed-origins: ""
 
+    # Prometheus 指标端点（/actuator/prometheus）是否匿名可访问。
+    # 默认 false：指标走 /actuator/** 的 ADMIN 规则，抓取方需携带管理端凭据；
+    # 显式设 true 才恢复旧的匿名行为（指标标签可能含用户名/模型名等，暴露面更大）。
+    prometheus-public: false
+
     # ========================================
     # JWT 认证配置
     # ========================================

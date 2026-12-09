@@ -76,6 +76,15 @@ public class SecurityConfiguration {
     @Value("${jairouter.security.cors.allowed-origins:}")
     private String corsAllowedOrigins = "";
 
+    /**
+     * Prometheus 指标端点是否匿名可访问（#1653 第 1 条）。默认 false。
+     *
+     * <p>默认下 {@code /actuator/prometheus} 走 {@code /actuator/**} 的 ADMIN 规则，
+     * 抓取方需携带管理端凭据；显式设 true 才恢复旧的匿名行为。</p>
+     */
+    @Value("${jairouter.security.prometheus-public:false}")
+    private boolean prometheusPublic = false;
+
     // 使用setter注入JwtTokenValidator，使其成为可选依赖
     @Autowired(required = false)
     public void setJwtTokenValidator(final JwtTokenValidator jwtTokenValidator) {
@@ -151,12 +160,18 @@ public class SecurityConfiguration {
         // R3-P1：API 文档默认需认证；仅 jairouter.security.docs-public=true 时匿名
         final boolean docsPublic = ApiDocsAccessPolicy.isPublic(securityProperties.isDocsPublic());
         ExcludedPathsConfig.setApiDocsAuthExcluded(docsPublic);
+        // #1653 第 1 条：Prometheus 指标端点默认不再匿名
+        ExcludedPathsConfig.setPrometheusAuthExcluded(prometheusPublic);
 
         authorizeExchangeSpec
                 // 健康检查端点允许匿名访问。必须含 /actuator/health/** —— K8s 清单里的探针打的是
                 // /actuator/health/liveness、/actuator/health/readiness 这类**子路径**，只写精确路径
                 // 会让它们落进下面 /actuator/** 的 ADMIN 规则，pod 永远不就绪（issue #203）。
                 .pathMatchers(AnonymousEndpointPaths.HEALTH_AND_OPS.toArray(new String[0])).permitAll();
+
+        if (prometheusPublic) {
+            authorizeExchangeSpec.pathMatchers(AnonymousEndpointPaths.PROMETHEUS).permitAll();
+        }
 
         // issue #818：开启跨源后必须放行预检 —— 预检请求不带凭据头，
         // 若继续走认证过滤器只会得到一个 401（浏览器侧表现为 CORS 失败）。

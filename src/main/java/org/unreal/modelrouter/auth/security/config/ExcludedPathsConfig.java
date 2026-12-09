@@ -46,6 +46,21 @@ public class ExcludedPathsConfig {
     private static volatile boolean apiDocsAuthExcluded = false;
 
     /**
+     * Prometheus 指标端点是否排除认证（#1653 第 1 条）。
+     * 默认 false —— 指标端点必须过认证/授权；仅 {@code jairouter.security.prometheus-public=true} 时开启。
+     */
+    private static volatile boolean prometheusAuthExcluded = false;
+
+    /**
+     * 设置 Prometheus 端点是否免认证。
+     *
+     * @param excluded true 表示匿名可访问
+     */
+    public static void setPrometheusAuthExcluded(final boolean excluded) {
+        prometheusAuthExcluded = excluded;
+    }
+
+    /**
      * 设置 API 文档是否免认证（Swagger / OpenAPI）。
      */
     public static void setApiDocsAuthExcluded(final boolean excluded) {
@@ -60,7 +75,7 @@ public class ExcludedPathsConfig {
         // 两处一起把整个 /actuator/** 从**认证链**里摘掉，可 SecurityConfiguration 又要求
         // hasRole("ADMIN") ⇒ **带 ADMIN JWT 也进不去**（响应体是 AUTH_MISSING，即「认证没建立」）。
         // 现在只排除**匿名放行清单**（与 AnonymousEndpointPaths.HEALTH_AND_OPS 同一份：健康探针 /
-        // info / prometheus），其余 /actuator/** 走正常认证链，于是管理面 JWT 能真正满足 ROLE_ADMIN。
+        // info；prometheus 自 #1653 起默认不放行，仅在 prometheus-public=true 时单独排除），其余 /actuator/** 走正常认证链，于是管理面 JWT 能真正满足 ROLE_ADMIN。
         // issue #1174（运行态实测补的漏）：SLA 接入的两条端点必须在这里也排除 ——
         // SecurityConfiguration 里的 permitAll() 只管**授权**，而认证是由
         // SpringSecurityAuthenticationFilter 在建链之前完成的：它在
@@ -88,7 +103,7 @@ public class ExcludedPathsConfig {
             "/.well-known"
         );
 
-        // 认证排除路径模式：匿名放行清单（健康探针 / info / prometheus） + 控制台静态资源
+        // 认证排除路径模式：匿名放行清单（健康探针 / info） + 控制台静态资源
         AUTH_EXCLUDED_PATTERNS = java.util.stream.Stream
             .concat(AnonymousEndpointPaths.HEALTH_AND_OPS.stream(), java.util.stream.Stream.of("/admin/**"))
             .toList();
@@ -141,6 +156,9 @@ public class ExcludedPathsConfig {
     public static boolean isAuthExcluded(final String path) {
         // R3-P1：文档路径仅在 docs-public=true 时免认证
         if (apiDocsAuthExcluded && isApiDocsPath(path)) {
+            return true;
+        }
+        if (prometheusAuthExcluded && AnonymousEndpointPaths.PROMETHEUS.equals(path)) {
             return true;
         }
         // issue #834：只做「精确匹配 + 分隔符边界的子路径」，不再做裸前缀匹配。
