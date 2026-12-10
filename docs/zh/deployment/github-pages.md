@@ -36,7 +36,7 @@ JAiRouter 文档站点通过 GitHub Pages 自动部署，提供在线文档访�
 
 文档修改后会自动触发部署：
 
-1. 推送到 main 分支
+1. 推送到 `master`（默认分支；`docs.yml` 同时监听 `main` / `master`）
 2. GitHub Actions 自动构建文档
 3. 部署到 GitHub Pages
 
