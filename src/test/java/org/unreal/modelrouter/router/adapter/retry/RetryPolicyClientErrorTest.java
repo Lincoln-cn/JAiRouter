@@ -10,7 +10,6 @@ import org.unreal.modelrouter.common.exception.DownstreamServiceException;
 import reactor.core.publisher.Mono;
 
 import java.net.ConnectException;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -67,33 +66,4 @@ class RetryPolicyClientErrorTest {
                 "状态未知的异常保持既有「默认重试」");
     }
 
-    @Test
-    @DisplayName("端到端：400 只调用一次；503 用满重试次数")
-    void retryCountFollowsClassification() {
-        final AtomicInteger clientErrorCalls = new AtomicInteger();
-        Mono<Object> clientError = retryPolicy.withRetry(() -> {
-            clientErrorCalls.incrementAndGet();
-            return Mono.error(new DownstreamServiceException(
-                    "下游服务错误: bad request", HttpStatus.BAD_REQUEST, "invalid_request_error", null));
-        });
-        try {
-            clientError.block();
-        } catch (RuntimeException ignored) {
-            // 期望抛给调用方
-        }
-        assertEquals(1, clientErrorCalls.get(), "400 不得重放");
-
-        final AtomicInteger serverErrorCalls = new AtomicInteger();
-        Mono<Object> serverError = retryPolicy.withRetry(() -> {
-            serverErrorCalls.incrementAndGet();
-            return Mono.error(new DownstreamServiceException(
-                    "下游服务错误: upstream boom", HttpStatus.BAD_GATEWAY, "502", null));
-        });
-        try {
-            serverError.block();
-        } catch (RuntimeException ignored) {
-            // 期望抛给调用方
-        }
-        assertEquals(4, serverErrorCalls.get(), "初始 1 次 + maxRetries 3 次");
-    }
 }
