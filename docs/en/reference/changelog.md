@@ -1,8 +1,8 @@
 # Changelog
 
 <!-- 版本信息 -->
-> **Document Version**: 3.9.3
-> **Last Updated**: 2026-12-05
+> **Document Version**: 3.9.4
+> **Last Updated**: 2026-12-11
 > **Git Commit**: -
 > **Author**: Lincoln
 <!-- /版本信息 -->
@@ -20,6 +20,81 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 - **Patch Version**: Backward-compatible bug fixes
 
 ## Version History
+
+### [3.9.4] - 2026-12-11 - Seven-round audit fixes, single-source configuration and dependency upgrade
+
+#### Security and authentication
+
+- Client IP resolution is unified on `jairouter.security.client-ip.trusted-proxies` (the only key that actually takes effect): three competing key names existed and only rate limiting honoured one, so login brute-force protection and audit records saw the reverse proxy address (#1607); the `legacy` pass-through token is no longer injected unconditionally and must arrive from a trusted proxy
+- New startup gates for production and staging: configured API keys that are shorter than 24 characters or contain example words now refuse to start in production/staging (escape hatch `JAIRouter_ALLOW_WEAK_CONFIGURED_API_KEYS` covers this item only); `staging` is judged exactly like `prod` (#1484, #1487)
+- The `legacy` configuration tree combined with `jairouter.security.enabled=false` refuses to start in prod/staging, because that combination makes all main-surface endpoints anonymously reachable; dev/test/default are allowed, and `enabled: true` in `security-base.yml` restores it (#1655)
+- JWT now validates `aud`; clients that do not declare an audience can leave `jwt.audience` empty (#1562). WebSocket handshakes are no longer anonymous and reuse the same authentication chain (#1541, #1559)
+- The blacklist is fail-closed when Redis is unavailable (`jwt.blacklist-fail-closed-when-unavailable`) instead of silently degrading to "the blacklist is down but requests pass" (#1547)
+- Login brute-force protection counts by the real client IP and warns when forwarded headers come from an untrusted peer; failure-counter expiry now actually works (#1526)
+- SSRF protection hard-rejects private/loopback addresses and re-checks after DNS resolution (DNS rebinding); WebSocket handshakes are authenticated (#1610, #1617)
+- `/actuator/prometheus` requires authentication by default (`jairouter.security.prometheus-public: false`): it was being let through by the empty `SecurityRequirement{}` that springdoc generated; deployments that scrape anonymously must opt in (#1687)
+- A new `OpenApiSecurityCustomizer` removes the empty security requirements springdoc generates, so `/v3/api-docs` no longer answers 401 for an empty BasicAuth requirement (#1684)
+- Sanitization failures now go through the central exception handler (`数据处理失败` plus an error code), fixing an error body that was built and never used; streaming sanitization no longer leaks its buffer on cancellation
+
+#### Configuration and startup
+
+- YAML seeds no longer override API keys written by the management API: keys are compared with tombstone/soft-delete semantics, so a key revoked in the console stays revoked across restarts (#1656)
+- Configuration de-duplication: 36 duplicate keys removed (#1639, #1664); `jairouter.security.legacy-enabled` and dead configuration trees deleted; a duplicate-key gate now runs in CI
+- Startup is initialized in asynchronous, staged layers, so health checks are no longer blocked by 15 seconds of serial loading (#1671); each layer reports its own failures
+- Circuit-breaker and rate-limit configuration initialization runs once, fixing duplicate rule loading and a `POST /refresh` that did not take effect (#1680)
+- Scheduler shutdown now waits explicitly (`scheduler.shutdown.await-termination-seconds`), so tasks are not silently dropped on shutdown (#1681)
+- The default `@Async` executor uses a bounded queue (core 8 / max 16 / queue 1000 / CallerRuns fallback) instead of an unbounded `SimpleAsyncTaskExecutor` that spawned a thread per request (#1697)
+
+#### Routing, adapters and streaming
+
+- Load balancer `active` counts no longer double-count or go stale: end-of-request and failure paths release consistently (#1698, #1696)
+- Streaming errors now produce client-readable error frames (OpenAI `data: {"error":…}` / Anthropic `event: error`) instead of only a log line followed by a silent close
+- The request-body caching filter caches only on paths that may retry; fixed-length bodies are no longer copied in full
+- Adapter curl snippets escape model names that contain backslashes, and Base64 images are preserved
+- Removed `EnterpriseRetryPolicy` dead code and `RetryPolicy.withRetry` (zero callers, #1695)
+
+#### Billing, quota and cache
+
+- Quota resets only on the daily window; request quotas no longer reset across windows, and historical backfill is attributed to the right window (#1667)
+- Cache hits no longer skip quota: a zero-token reservation checks rate limits and quota, and over-limit requests are rejected
+- API key rotation generates atomically (database-generated key with unique-conflict retry), so concurrent rotations no longer produce two keys (#1668)
+- Configuration refresh/rollback invalidates the response cache (`ResponseCacheConfigRefreshInvalidator`, #1689)
+- File state storage writes atomically (temp file plus replace) and throws `IllegalStateException` on corruption instead of silently losing state (#1686)
+- Removed `@Transactional` from methods that return `Mono` (the transaction never took effect and misled callers, #1676)
+
+#### Audit and operations
+
+- Rejected audit queue tasks are recorded with `RejectedExecutionException` and a metric instead of being dropped silently (#1672)
+- Audit log cleanup takes a distributed lock (`taskLock.tryAcquire("audit.cleanup", …)`), so replicas no longer run full-table cleanups together (#1690)
+- Old log archiving uses a single writer and paged reads, avoiding duplicate writes to the same file under concurrency (#1694)
+- Configuration cleanup commits in batches of 200 rows instead of loading everything at once (#1693)
+- Service configuration updates use a row lock for read-modify-write, fixing concurrent updates that overwrote each other's fields (#1670)
+- Data-scope declarations now deny by default: a missing `dataScope` no longer means "allow everything" (#1683)
+- V20 was restored to the content published with v3.9.3, and a migration immutability guard now protects it (#1700)
+
+#### Frontend console
+
+- Unified 401 handling: an expired session triggers a global logout and redirects to the login page instead of only showing a toast (#1540)
+- Session restore and "remember me" now survive a forced refresh
+- Removed the untyped JSON renderer and duplicated monitoring snapshot logic
+
+#### Dependencies and build
+
+- Frontend `minimatch` upgraded from 11.0.8 to 11.0.10, closing the Dependabot alert (#1691)
+
+#### Upgrade notes
+
+- **V20 migration**: 3.9.3 **does not** need a repair; a direct upgrade from **3.9.2 or older to 3.9.4 fails at startup on a checksum mismatch**, so run `flyway repair` (or set `--jairouter.migration.repair-on-start=true`) first. See the deployment guide's "Upgrading from 3.9.x"
+- **New startup gates**: production/staging without a strong `JWT_SECRET` / `INITIAL_ADMIN_PASSWORD`, a configured API key that is too weak, or `legacy` combined with `security.enabled=false` all refuse to start; staging is treated like prod
+- **Prometheus requires authentication by default**: deployments that scrape anonymously must set `jairouter.security.prometheus-public: true`
+- **Kubernetes manifests**: the image tags in `deploy/k8s/base/deployment.yaml` and `deploy/k8s/migrate/migration-job.yaml` must be changed to `3.9.4` by hand (the release script does not touch them)
+- **Kubernetes `JWT_PERSISTENCE_*` variables now actually take effect**: database persistence is used only when `JWT_PERSISTENCE_ENABLED=true`; otherwise file storage is used
+- **V27 indexes**: for large PostgreSQL tables (tens of millions of rows), create the indexes with `CREATE INDEX CONCURRENTLY` before starting to avoid a long startup lock; H2 is unaffected
+- **Removed configuration trees**: the seven sub-blocks under `jairouter.security.audit.*`, the whole `jairouter.security.performance.*` tree, and `jairouter.security.legacy-enabled` are gone; leaving them in YAML has no effect
+
+#### Full details
+
+See the [changelog](https://github.com/Lincoln-cn/JAiRouter/blob/master/docs/en/reference/changelog.md) for the itemized history.
 
 ### [3.9.3] - 2026-12-05 - Five-domain audit fixes
 

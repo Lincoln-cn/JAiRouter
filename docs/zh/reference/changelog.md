@@ -2,8 +2,8 @@
 
 <!-- 版本信息 -->
 
-> **文档版本**: 3.9.3
-> **最后更新**: 2026-12-05
+> **文档版本**: 3.9.4
+> **最后更新**: 2026-12-11
 > **作者**: JAiRouter Team
 
 <!-- /版本信息 -->
@@ -21,6 +21,81 @@ JAiRouter 遵循 [语义化版本](https://semver.org/lang/zh-CN/) 规范：
 * **修订号 (PATCH)**: 向后兼容的问题修正
 
 ## 版本历史
+
+### [3.9.4] - 2026-12-11 - 七轮审计缺陷修复、配置单源与依赖升级
+
+#### 安全与认证
+
+- 客户端 IP 解析统一到 `jairouter.security.client-ip.trusted-proxies`（唯一生效键）：此前三套键名并存、只有限流一处生效，登录防爆破与审计看到的 `remoteAddr` 是反代地址（#1607）；`legacy` 传递令牌不再无条件注入，必须来自受信代理
+- 生产与 staging 启动门闩：新增**配置的 API Key 强度**检查，长度不足 24 字符或含示例词的密钥在生产/预发直接拒绝启动（逃生舱 `JAIRouter_ALLOW_WEAK_CONFIGURED_API_KEYS`，只放行这一项）；`staging` 与 `prod` 同等判定（#1484、#1487）
+- `legacy` 配置树与 `jairouter.security.enabled=false` 的组合在 prod/staging 拒绝启动：该组合会让全部主面端点匿名可达；dev/test/default 放行，可在 `security-base.yml` 设 `enabled: true` 恢复（#1655）
+- JWT 增加 `aud` 校验，未声明 audience 的客户端可用 `jwt.audience` 留空放行（#1562）；WebSocket 握手不再匿名放行，复用同一套鉴权链（#1541、#1559）
+- 黑名单在 Redis 不可用时改为 fail-closed（`jwt.blacklist-fail-closed-when-unavailable`），不再静默降级为「黑名单失效但请求照放」（#1547）
+- 登录防爆破按真实客户端 IP 计数并新增「不可信代理解析」告警；修复失败计数过期不生效（#1526）
+- SSRF 防护对私网/环回地址硬拒绝、解析后再校验（DNS 重绑定）；WebSocket 握手接入鉴权（#1610、#1617）
+- `/actuator/prometheus` 默认需认证（`jairouter.security.prometheus-public: false`）：此前被 springdoc 生成的空 `SecurityRequirement{}` 误放行；依赖匿名抓取的部署需显式打开（#1687）
+- 新增 `OpenApiSecurityCustomizer` 清理 springdoc 空安全需求，`/v3/api-docs` 不再因空白 BasicAuth 需求全部 401（#1684）
+- 脱敏失败统一走中央异常处理器（`数据处理失败` + 错误码），修复「错误体拼好却未使用」；流式脱敏修复取消后缓冲区未释放的泄漏
+
+#### 配置与启动
+
+- YAML 种子不再覆盖管理面写入的 API Key：按墓碑/软删除语义比较，重启后已吊销的密钥不会复活（#1656）
+- 配置单源清理：删除重复键 36 处（#1639、#1664），删除 `jairouter.security.legacy-enabled` 与死配置树；新增配置重复键门闩
+- 启动阶段改为异步分层初始化，健康检查不再被 15 秒串行加载阻塞（#1671）；每层失败独立报告
+- 熔断/限流配置初始化合并为一次，修复限流规则重复加载与 `POST /refresh` 不生效（#1680）
+- 显式配置调度器关闭等待（`scheduler.shutdown.await-termination-seconds`），避免关停时任务被静默丢弃（#1681）
+- 默认 `@Async` 执行器改为有界队列（core 8 / max 16 / queue 1000 / CallerRuns 兜底），不再用无界 `SimpleAsyncTaskExecutor` 每请求起线程（#1697）
+
+#### 路由、适配器与流式
+
+- 负载均衡的 `active` 计数修复：请求结束与失败路径一致释放，不再把已结束请求算作活跃（#1698、#1696）
+- 流式错误改为客户端可读的错误帧（OpenAI `data: {"error":…}` / Anthropic `event: error`），不再只打日志后静默断流
+- 请求体缓存过滤器只对需要重试的路径缓存，固定长度请求体不再复制整份字节
+- 适配器代码片段（curl）在模型名含反斜杠时正确转义；Base64 图片保留
+- 删除 `EnterpriseRetryPolicy` 死代码与 `RetryPolicy.withRetry`（零调用方，#1695）
+
+#### 计费、配额与缓存
+
+- 配额只在日窗口重置，请求配额不再跨窗口清零；历史补记按窗口归属（#1667）
+- 缓存命中不再跳过配额：预留 0 token 检查限流与额度，超限按配额拒绝
+- API Key 轮换改为原子生成（数据库生成主键、唯一冲突即重试），并发轮换不再产生两个新密钥（#1668）
+- 响应缓存配置刷新/回滚时失效缓存（`ResponseCacheConfigRefreshInvalidator`，#1689）
+- 文件状态存储改为原子写（tmp + 替换），损坏文件显式抛 `IllegalStateException` 而非静默丢状态（#1686）
+- 删除 `@Transactional` 标注的 `Mono` 返回方法（事务从未生效，且误导调用方，#1676）
+
+#### 审计与运维
+
+- 审计异步队列拒绝时记录 `RejectedExecutionException` 并打点，不再静默丢事件（#1672）
+- 审计日志清理加分布式锁（`taskLock.tryAcquire("audit.cleanup", …)`），多副本不再同时全表清理（#1690）
+- 旧日志归档改为单写者 + 分页读取，避免并发归档重复写同一文件（#1694）
+- 配置清理按批提交（每批 200 行），大表清理不再一次拉全量（#1693）
+- 服务配置更新改为行锁读改写，修复并发更新字段互覆盖（#1670）
+- 数据范围声明「无码即拒」：`dataScope` 未声明时不放行（#1683）
+- 恢复 V20 迁移为 v3.9.3 已发布内容，并新增迁移文件不可变性守卫（#1700）
+
+#### 前端控制台
+
+- 统一 401 处理：会话过期后全局登出并跳登录，不再只弹 toast（#1540）
+- 修复强制刷新后会话恢复、「记住我」失效
+- 删除无格式 JSON 渲染器与重复的监控快照逻辑
+
+#### 依赖与构建
+
+- 前端 `minimatch` 从 11.0.8 升到 11.0.10，关闭 Dependabot 告警（#1691）
+
+#### 升级注意
+
+- **V20 迁移**：3.9.3 **不需要**修复；**≤3.9.2 直升 3.9.4 会因校验和不一致启动失败**，升级前需 `flyway repair`（或加 `--jairouter.migration.repair-on-start=true`），详见部署文档「从 3.9.x 升级」
+- **新启动门闩**：生产/预发缺强 `JWT_SECRET` / `INITIAL_ADMIN_PASSWORD`、配置的 API Key 过弱、或 `legacy` + `security.enabled=false` 组合，都会直接拒绝启动；staging 与 prod 等同
+- **Prometheus 默认需认证**：匿名抓取的部署需设 `jairouter.security.prometheus-public: true`
+- **K8s 部署清单镜像标签**：`deploy/k8s/base/deployment.yaml` 与 `deploy/k8s/migrate/migration-job.yaml` 需手工改成 `3.9.4`（发布脚本不覆盖这两处）
+- **k8s 的 `JWT_PERSISTENCE_*` 环境变量自本版起真正生效**：显式设 `JWT_PERSISTENCE_ENABLED=true` 才会使用数据库存储，未设时回落到文件存储
+- **V27 索引**：PostgreSQL 大表（千万行级）建议先手工 `CREATE INDEX CONCURRENTLY` 再启动，避免启动期长锁；H2 无此问题
+- **删除的配置树**：`jairouter.security.audit.*` 下的 7 个子块、`jairouter.security.performance.*` 整棵、`jairouter.security.legacy-enabled` 均已删除；仍写在 yml 里不会再被绑定
+
+#### 完整说明
+
+逐条变更见 [更新日志](https://github.com/Lincoln-cn/JAiRouter/blob/master/docs/zh/reference/changelog.md)。
 
 ### [3.9.3] - 2026-12-05 - 五域审计缺陷修复批次
 
