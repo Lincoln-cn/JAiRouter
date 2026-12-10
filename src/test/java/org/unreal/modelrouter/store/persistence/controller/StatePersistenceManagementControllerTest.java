@@ -191,6 +191,28 @@ class StatePersistenceManagementControllerTest {
     }
 
     @Test
+    @DisplayName("测试 6b: 读取失败时响应带 failedCount（#1654 第 4 条）")
+    void testGetStateDetailsReportsFailedCount() {
+        when(cbPersistenceAdapter.getAllCircuitBreakerInstanceIds())
+                .thenReturn(Mono.just(java.util.List.of("cb-1")));
+        when(cbPersistenceAdapter.loadCircuitBreakerState("cb-1"))
+                .thenReturn(Mono.error(new IllegalStateException("db down")));
+        when(lbPersistenceAdapter.getAllLoadBalancerStates())
+                .thenReturn(Mono.just(Collections.emptyMap()));
+        when(compositePersistenceService.getAllKeys(any()))
+                .thenReturn(Mono.just(Collections.emptyList()));
+
+        StepVerifier.create(controller.getStateDetails())
+                .assertNext(response -> {
+                    assertTrue(response.getStatusCode().is2xxSuccessful());
+                    Map<String, Object> body = response.getBody();
+                    assertTrue((Boolean) body.get("success"));
+                    assertEquals(1, body.get("failedCount"), "读失败必须计数，不能静默少一行");
+                })
+                .verifyComplete();
+    }
+
+    @Test
     @DisplayName("测试 7: 手动同步状态")
     void testSyncStates() {
         when(cbPersistenceAdapter.getPendingSyncCount()).thenReturn(2);
