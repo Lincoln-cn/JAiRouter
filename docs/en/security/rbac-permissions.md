@@ -250,9 +250,10 @@ The table below maps five caller classes against capability groups under the cur
 | Unmatched and non-exempt `/api/**` (MISSING) | ✔ (short-circuit) | **✘ 403 (default DENY_ALL)** | **✘ 403** | ✘ |
 | `/api/call-history/**` | ✔ (`callhistory:read` + `callhistory:full-content`: read and open bodies) | ✔ with `callhistory:read` only (OPERATOR): list/statistics/traces/errors/slow calls work, bodies are redacted to summaries; USER/VIEWER lack the code ✘ | ✘ | ✘ |
 | `/api/model-stats/**` | ✔ (`hasRole('ADMIN')`) | ✘ | ✘ | ✘ |
-| `/actuator/**` (except health/info/prometheus) | ✔ (`hasRole('ADMIN')`) | ✘ | ✘ | ✘ |
+| `/actuator/**` (except health/info) | ✔ (`hasRole('ADMIN')`) | ✘ | ✘ | ✘ |
 | `/api/health-status/**`, `/ws/**` | ✔ (login only) | ✔ (login only) | ✘ (JWT-shaped) | ✘ |
-| `/actuator/health`, `/actuator/info`, `/actuator/prometheus` | ✔ | ✔ | ✔ | ✔ (permitAll) |
+| `/actuator/health`, `/actuator/info` | ✔ | ✔ | ✔ | ✔ (permitAll) |
+| `/actuator/prometheus` (metrics endpoint) | ✔ (`hasRole('ADMIN')`) | ✘ | ✘ | ✘ by default; ✔ (permitAll) only when `jairouter.security.prometheus-public=true` |
 | `/admin/**` (static SPA), `/favicon.ico` | ✔ | ✔ | ✔ | ✔ (permitAll) |
 | `POST /api/auth/jwt/login`, `POST /api/auth/jwt/validate` | ✔ | ✔ | ✔ | ✔ (permitAll) |
 | `/swagger-ui/**`, `/v3/api-docs/**`, `/webjars/**` | ✔ | ✔ | ✔ | login required by default; permitAll only when `jairouter.security.docs-public=true` |

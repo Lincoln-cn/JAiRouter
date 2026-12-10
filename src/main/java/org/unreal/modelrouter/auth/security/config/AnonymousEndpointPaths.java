@@ -21,8 +21,17 @@ public final class AnonymousEndpointPaths {
     public static final List<String> HEALTH_AND_OPS = List.of(
             "/actuator/health",
             "/actuator/health/**",
-            "/actuator/info",
-            "/actuator/prometheus");
+            "/actuator/info");
+
+    /**
+     * Prometheus 指标端点：<b>默认不放行</b>。
+     *
+     * <p>#1653 第 1 条：该端点此前在匿名清单里，指标（用户名、模型名、延迟等标签）可被
+     * 任意网络可达方读取。现在只有在显式配置
+     * {@code jairouter.security.prometheus-public=true} 时才放行；默认走
+     * {@code /actuator/**} 的 ADMIN 规则，Prometheus 侧需携带管理端凭据。</p>
+     */
+    public static final String PROMETHEUS = "/actuator/prometheus";
 
     private AnonymousEndpointPaths() {
     }

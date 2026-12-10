@@ -250,9 +250,10 @@ JAiRouter 自 **v2.9.8** 起提供**数据驱动的 RBAC（基于角色的访问
 | 未命中规则且未豁免的 `/api/**`（MISSING） | ✔（短路直通） | **✘ 403（默认 DENY_ALL）** | **✘ 403** | ✘ |
 | `/api/call-history/**` | ✔（`callhistory:read` + `callhistory:full-content`：读、看正文） | ✔ 仅 `callhistory:read`（OPERATOR）：列表/统计/链路/错误/慢调用可用，正文被裁剪为摘要；USER/VIEWER 无该码 ✘ | ✘ | ✘ |
 | `/api/model-stats/**` | ✔（`hasRole('ADMIN')`） | ✘ | ✘ | ✘ |
-| `/actuator/**`（除 health/info/prometheus） | ✔（`hasRole('ADMIN')`） | ✘ | ✘ | ✘ |
+| `/actuator/**`（除 health/info） | ✔（`hasRole('ADMIN')`） | ✘ | ✘ | ✘ |
 | `/api/health-status/**`、`/ws/**` | ✔（仅要求登录） | ✔（仅要求登录） | ✘（JWT 形态） | ✘ |
-| `/actuator/health`、`/actuator/info`、`/actuator/prometheus` | ✔ | ✔ | ✔ | ✔（permitAll） |
+| `/actuator/health`、`/actuator/info` | ✔ | ✔ | ✔ | ✔（permitAll） |
+| `/actuator/prometheus`（指标端点） | ✔（`hasRole('ADMIN')`） | ✘ | ✘ | 默认 ✘；仅 `jairouter.security.prometheus-public=true` 时 ✔（permitAll） |
 | `/admin/**`（静态 SPA）、`/favicon.ico` | ✔ | ✔ | ✔ | ✔（permitAll） |
 | `POST /api/auth/jwt/login`、`POST /api/auth/jwt/validate` | ✔ | ✔ | ✔ | ✔（permitAll） |
 | `/swagger-ui/**`、`/v3/api-docs/**`、`/webjars/**` | ✔ | ✔ | ✔ | 默认需登录；仅 `jairouter.security.docs-public=true` 时 permitAll |

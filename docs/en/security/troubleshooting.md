@@ -346,8 +346,7 @@ curl -X DELETE -H "X-Jairouter-Token: admin-token" \
 #### Diagnosis Steps
 
 🔑 **Admin credentials are required****: the `/actuator/**` calls below go through the **normal authentication chain** — only
-> `/actuator/health` (including the `liveness` / `readiness` sub-paths), `/actuator/info` and
-> `/actuator/prometheus` are anonymous (for k8s probes and Prometheus scraping); everything else needs the
+> `/actuator/health` (including the `liveness` / `readiness` sub-paths), `/actuator/info` are anonymous (for k8s probes); everything else (including `/actuator/prometheus`) needs the
 > ADMIN role. **Without credentials you get `401 AUTH_MISSING`.**
 > (Before the fix even a valid ADMIN JWT got 401: the auth chain was excluded while `hasRole("ADMIN")` was
 > still required, so the two cancelled out — see issue #340.)

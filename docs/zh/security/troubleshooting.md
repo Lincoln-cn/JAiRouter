@@ -346,8 +346,9 @@ curl -X DELETE -H "X-Jairouter-Token: admin-token" \
 #### 诊断步骤
 
 🔑 **这些运维端点需要管理员凭据**：下列 `/actuator/**` 调用走**正常认证链** —— 只有 `/actuator/health`（含
-> `liveness` / `readiness` 子路径）、`/actuator/info`、`/actuator/prometheus` 允许匿名（供 k8s 探针与
-> Prometheus 抓取），其余都需要 ADMIN 角色。**不带凭据会得到 `401 AUTH_MISSING`。**
+> `liveness` / `readiness` 子路径）、`/actuator/info` 允许匿名（供 k8s 探针），其余（含
+> `/actuator/prometheus`）都需要 ADMIN 角色 —— 指标端点只有显式配置
+> `jairouter.security.prometheus-public=true` 时才匿名。**不带凭据会得到 `401 AUTH_MISSING`。**
 > （修复前即使带了 ADMIN JWT 也会 401：认证链被整段排除，与 `hasRole("ADMIN")` 互相抵消，见 issue #340。）
 >
 > 取 JWT 与调用示例（本机实测通过）：
