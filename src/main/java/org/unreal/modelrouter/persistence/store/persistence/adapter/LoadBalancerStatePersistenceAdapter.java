@@ -163,79 +163,24 @@ public class LoadBalancerStatePersistenceAdapter {
 
 
     /**
-     * 提取负载均衡器状态数据
-     */
-    private Map<String, Object> extractLoadBalancerState(final LoadBalancer loadBalancer) {
-        Map<String, Object> stateData = new HashMap<>();
-
-        // 记录策略类型
-        String strategy = loadBalancer.getClass().getSimpleName()
-                .replace("LoadBalancer", "")
-                .toLowerCase();
-        stateData.put(STRATEGY_KEY, strategy);
-        stateData.put(TIMESTAMP_KEY, System.currentTimeMillis());
-
-        // 提取 LeastConnections 连接计数
-        if (loadBalancer instanceof LeastConnectionsLoadBalancer) {
-            LeastConnectionsLoadBalancer lclb = (LeastConnectionsLoadBalancer) loadBalancer;
-            // 通过反射获取 connectionCounts (protected field)
-            try {
-                java.lang.reflect.Field field = LeastConnectionsLoadBalancer.class
-                        .getDeclaredField("connectionCounts");
-                field.setAccessible(true);
-                Map<String, java.util.concurrent.atomic.AtomicLong> counts = 
-                        (Map<String, java.util.concurrent.atomic.AtomicLong>) field.get(lclb);
-                
-                Map<String, Long> connectionCounts = new HashMap<>();
-                for (Map.Entry<String, java.util.concurrent.atomic.AtomicLong> entry : counts.entrySet()) {
-                    connectionCounts.put(entry.getKey(), entry.getValue().get());
-                }
-                stateData.put(CONNECTION_COUNTS_KEY, connectionCounts);
-                
-            } catch (Exception e) {
-                logger.warn("Failed to extract connection counts from LeastConnectionsLoadBalancer", e);
-            }
-        }
-
-        // ConsistentHash 哈希环状态可动态重建，不持久化
-        if (loadBalancer instanceof ConsistentHashLoadBalancer) {
-            // 标记为可重建状态
-            stateData.put("rebuildable", true);
-        }
-
-        return stateData;
-    }
-
-    /**
-     * 应用负载均衡器状态数据
+     * 应用负载均衡器状态数据。
+     *
+     * <p><b>恢复语义（#1674 定案：只恢复可观测信息，不恢复陈旧计数）</b>：
+     * 持久化的连接计数是「某个时刻的快照」，重启后各实例的真实在途连接已归零，
+     * 把旧计数值套回去会让选择器长期偏向当时负载低的实例，属于制造新的错误。
+     * 因此这里<b>丢弃连接计数</b>（计数器由适配器实例从 0 自然重建），只保留
+     * 策略/时间戳等诊断信息并打 WARN，让运维知道「快照没有生效」。
+     *
+     * @param loadBalancer 目标负载均衡器
+     * @param stateData    持久化的状态快照
      */
     private void applyLoadBalancerState(final LoadBalancer loadBalancer, final Map<String, Object> stateData) {
-        if (loadBalancer instanceof LeastConnectionsLoadBalancer) {
-            LeastConnectionsLoadBalancer lclb = (LeastConnectionsLoadBalancer) loadBalancer;
-            
-            Map<String, Long> connectionCounts = (Map<String, Long>) stateData.get(CONNECTION_COUNTS_KEY);
-            if (connectionCounts != null) {
-                // 通过反射设置 connectionCounts
-                try {
-                    java.lang.reflect.Field field = LeastConnectionsLoadBalancer.class
-                            .getDeclaredField("connectionCounts");
-                    field.setAccessible(true);
-                    Map<String, java.util.concurrent.atomic.AtomicLong> counts = 
-                            new ConcurrentHashMap<>();
-                    for (Map.Entry<String, Long> entry : connectionCounts.entrySet()) {
-                        counts.put(entry.getKey(), new java.util.concurrent.atomic.AtomicLong(entry.getValue()));
-                    }
-                    field.set(lclb, counts);
-                    
-                    logger.debug("Restored {} connection counts for LeastConnectionsLoadBalancer", 
-                            counts.size());
-                    
-                } catch (Exception e) {
-                    logger.warn("Failed to apply connection counts to LeastConnectionsLoadBalancer", e);
-                }
-            }
+        Object counts = stateData.get(CONNECTION_COUNTS_KEY);
+        if (counts instanceof Map<?, ?> snapshot && !snapshot.isEmpty()) {
+            logger.warn("Discarding stale connection counts from persisted snapshot for {} "
+                            + "({} entries); counters restart from zero to avoid skewed selection",
+                    loadBalancer.getClass().getSimpleName(), snapshot.size());
         }
-        
         // ConsistentHash 哈希环可动态重建，无需恢复
     }
 }
