@@ -16,6 +16,7 @@ import org.unreal.modelrouter.monitor.callhistory.crypto.RecordContentCipher;
 import org.unreal.modelrouter.persistence.jpa.repository.ApiCallHistoryRepository;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -62,7 +63,7 @@ class ApiCallHistoryCleanupGuardTest {
         final CallHistoryProperties props = new CallHistoryProperties();
         props.setRetentionDays(-1);
         final ApiCallHistoryRepository repository = mock(ApiCallHistoryRepository.class);
-        when(repository.deleteByCreatedAtBefore(any())).thenReturn(0);
+        when(repository.findIdsByCreatedAtBefore(any(), any())).thenReturn(List.of(1L));
         final ApiCallHistoryService clamped = new ApiCallHistoryService(
                 repository, props, mock(RecordContentCipher.class));
 
@@ -70,7 +71,7 @@ class ApiCallHistoryCleanupGuardTest {
         clamped.cleanupByRetentionDays();
 
         final ArgumentCaptor<LocalDateTime> cutoff = ArgumentCaptor.forClass(LocalDateTime.class);
-        verify(repository).deleteByCreatedAtBefore(cutoff.capture());
+        verify(repository).findIdsByCreatedAtBefore(cutoff.capture(), any());
         final long cutoffMillis = cutoff.getValue()
                 .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
         // cutoff 应约为「现在 - 1 天」，而不是「现在 + 1 天」
