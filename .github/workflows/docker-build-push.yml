@@ -45,6 +45,11 @@ jobs:
         run: |
           VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
           echo "VERSION=$VERSION" >> $GITHUB_ENV
+          if [ "${{ github.event_name }}" = "release" ]; then
+            echo "RELEASE_TAG=${{ github.event.release.tag_name }}" >> $GITHUB_ENV
+          else
+            echo "RELEASE_TAG=${{ inputs.tag }}" >> $GITHUB_ENV
+          fi
           echo "Extracted version: $VERSION"
 
       # Set up Docker Buildx
@@ -74,16 +79,6 @@ jobs:
             exit 1
           fi
 
-      # 把构建产物挂到 Release 上（#1466）：文档与 README 里的 releases/download 直链
-      # 指向 model-router-<version>.jar，没有附件时这些链接一律 404。
-      - name: Upload JAR to Release
-        if: github.event_name == 'release'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.event.release.tag_name }}
-          files: |
-            target/model-router-*.jar
-          fail_on_unmatched_files: true
 
       # Extract metadata (tags, labels) for Docker
       - name: Extract Docker metadata
@@ -95,8 +90,8 @@ jobs:
             # 正式发布（release 事件）才推版本号与 latest；
             # 手动触发（workflow_dispatch）只推 edge 与短 sha，避免开发迭代过程中
             # 覆盖已经发布的 3.8.x / latest 镜像 —— 否则「拉 latest 验证」会拿到半成品。
-            type=raw,value=${{ env.VERSION }},enable=${{ github.event_name == 'release' }}
-            type=raw,value=latest,enable=${{ github.event_name == 'release' }}
+            type=raw,value=${{ env.VERSION }},enable=${{ github.event_name == 'release' || startsWith(env.RELEASE_TAG, 'v') }}
+            type=raw,value=latest,enable=${{ github.event_name == 'release' || startsWith(env.RELEASE_TAG, 'v') }}
             type=raw,value=edge,enable=${{ github.event_name == 'workflow_dispatch' }}
             type=ref,event=tag
             type=sha,prefix=,format=short
@@ -114,6 +109,17 @@ jobs:
             APP_VERSION=${{ env.VERSION }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # 把构建产物挂到 Release 上（#1466）：文档与 README 里的 releases/download 直链
+      # 指向 model-router-<version>.jar，没有附件时这些链接一律 404。
+      # 用 gh CLI 而不是 softprops/action-gh-release：后者在「Release 刚由别的进程创建」
+      # 时会 fetch release 失败（v3.9.4 实测两次），且失败会连带跳过镜像推送。
+      - name: Upload JAR to Release
+        if: startsWith(env.RELEASE_TAG, 'v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "$RELEASE_TAG" target/model-router-*.jar --clobber
 
       # Print the pushed image information
       - name: Print image information
