@@ -103,7 +103,11 @@ jobs:
         python scripts/docs/validate-nav-files.py --mkdocs-yml mkdocs.yml --strict > nav-check-result.txt 2>&1 || true
         
         NAV_EXIT=$?
-        NAV_MISSING=$(grep -c "^  MISSING:" nav-check-result.txt 2>/dev/null || echo "0")
+        # grep -c 命中 0 行时退出码为 1，`|| echo 0` 会再补一行 "0"，拼成 "0\n0" 后
+        # 写入 GITHUB_OUTPUT 会触发 "Invalid format '0'"。这里用 || true 兜住退出码，
+        # 再显式归一为空值/非数字 → 0，且只取首行。
+        NAV_MISSING=$(grep -c "^  MISSING:" nav-check-result.txt 2>/dev/null || true)
+        NAV_MISSING=$(printf '%s' "${NAV_MISSING:-0}" | awk 'NR==1 && $0 ~ /^[0-9]+$/ {print; found=1} END {if (!found) print 0}')
         
         # 输出到 GitHub Step Summary
         echo "## 📄 导航文件完整性检查" >> $GITHUB_STEP_SUMMARY
