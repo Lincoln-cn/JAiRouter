@@ -252,6 +252,9 @@ public class StatePersistenceManagementController {
     @GetMapping("/details")
     public Mono<ResponseEntity<Map<String, Object>>> getStateDetails() {
         List<Map<String, Object>> details = new ArrayList<>();
+        // #1654 第 4 条：读失败不再静默吞掉 —— 汇总到 failedCount，让运维能区分
+        // 「确实没有状态」与「读取失败」。
+        final java.util.concurrent.atomic.AtomicInteger failed = new java.util.concurrent.atomic.AtomicInteger();
 
         // 1. 从持久化层获取熔断器状态
         return cbPersistenceAdapter.getAllCircuitBreakerInstanceIds()
@@ -272,6 +275,7 @@ public class StatePersistenceManagementController {
                             })
                             .onErrorResume(e -> {
                                 logger.warn("Failed to load circuit breaker state: {}", instanceId);
+                                failed.incrementAndGet();
                                 return Mono.empty();
                             });
                 })
@@ -316,6 +320,7 @@ public class StatePersistenceManagementController {
                                             })
                                             .onErrorResume(e -> {
                                                 logger.warn("Failed to load rate limiter state: {}", limiterId);
+                                                failed.incrementAndGet();
                                                 return Mono.empty();
                                             });
                                 })
@@ -325,7 +330,11 @@ public class StatePersistenceManagementController {
                 })
                 .map(rlDetails -> {
                     details.addAll(rlDetails);
-                    return ResponseEntity.ok(createSuccessResponse(details));
+                    final Map<String, Object> response = createSuccessResponse(details);
+                    if (failed.get() > 0) {
+                        response.put("failedCount", failed.get());
+                    }
+                    return ResponseEntity.ok(response);
                 })
                 // [P0] 同上：对每个实例串行 load，全部是 JDBC，必须离开 event loop。
                 .subscribeOn(Schedulers.boundedElastic());
