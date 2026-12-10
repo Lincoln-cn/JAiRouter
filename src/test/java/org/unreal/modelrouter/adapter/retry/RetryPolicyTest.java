@@ -7,7 +7,6 @@ import reactor.core.publisher.Mono;
 
 import java.time.Duration;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -238,100 +237,4 @@ class RetryPolicyTest {
         assertFalse(result);
     }
 
-    @Test
-    void testWithRetry_Success() {
-        // Given
-        AtomicInteger callCount = new AtomicInteger(0);
-        Mono<String> successMono = Mono.fromSupplier(() -> {
-            callCount.incrementAndGet();
-            return "Success";
-        });
-
-        // When
-        Mono<String> result = retryPolicy.withRetry(() -> successMono);
-
-        // Then
-        String value = result.block();
-        assertEquals("Success", value);
-        assertEquals(1, callCount.get());
-    }
-
-    @Test
-    void testWithRetry_RetryThenSuccess() {
-        // Given
-        AtomicInteger callCount = new AtomicInteger(0);
-        Mono<String> retryMono = Mono.fromSupplier(() -> {
-            int count = callCount.incrementAndGet();
-            if (count < 2) {
-                throw new RuntimeException("Temporary error");
-            }
-            return "Success after retry";
-        });
-
-        // When
-        Mono<String> result = retryPolicy.withRetry(() -> retryMono);
-
-        // Then
-        String value = result.block();
-        assertEquals("Success after retry", value);
-        assertTrue(callCount.get() >= 2);
-    }
-
-    @Test
-    void testWithRetry_AllRetriesFail() {
-        // Given
-        AtomicInteger callCount = new AtomicInteger(0);
-        Mono<String> failMono = Mono.fromSupplier(() -> {
-            callCount.incrementAndGet();
-            throw new RuntimeException("Persistent error");
-        });
-
-        // When & Then
-        assertThrows(RuntimeException.class, () -> {
-            retryPolicy.withRetry(() -> failMono).block();
-        });
-
-        // 应该调用 maxRetries + 1 次（初始调用 + 重试）
-        assertTrue(callCount.get() >= 3);
-    }
-
-    @Test
-    void testWithRetry_CustomRetryCondition() {
-        // Given
-        AtomicInteger callCount = new AtomicInteger(0);
-        Mono<String> retryMono = Mono.fromSupplier(() -> {
-            callCount.incrementAndGet();
-            throw new IllegalArgumentException("Non-retryable error");
-        });
-
-        // When - 使用只重试 IllegalArgumentException 的条件
-        Mono<String> result = retryPolicy.withRetry(
-                () -> retryMono,
-                error -> error instanceof IllegalArgumentException
-        );
-
-        // Then - 应该会重试直到耗尽，抛出异常
-        assertThrows(Throwable.class, () -> result.block());
-        assertTrue(callCount.get() >= 3);
-    }
-
-    @Test
-    void testWithRetry_FilterNonRetryable() {
-        // Given
-        AtomicInteger callCount = new AtomicInteger(0);
-        Mono<String> failMono = Mono.fromSupplier(() -> {
-            callCount.incrementAndGet();
-            throw new IllegalArgumentException("Non-retryable");
-        });
-
-        // When - 使用不重试 IllegalArgumentException 的条件
-        Mono<String> result = retryPolicy.withRetry(
-                () -> failMono,
-                error -> !(error instanceof IllegalArgumentException)
-        );
-
-        // Then - 应该立即失败，不重试
-        assertThrows(IllegalArgumentException.class, () -> result.block());
-        assertEquals(1, callCount.get());
-    }
 }

@@ -5,14 +5,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
-import reactor.util.retry.Retry;
 
 import org.unreal.modelrouter.router.adapter.UpstreamResponseFormatException;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 
 import java.time.Duration;
-import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 /**
  * 重试策略
@@ -150,38 +147,6 @@ public class RetryPolicy {
 
         // 默认所有错误都可以重试
         return true;
-    }
-
-    /**
-     * 创建带重试的 Mono
-     *
-     * @param operation 操作
-     * @param retryCondition 重试条件
-     * @param <T> 结果类型
-     * @return 带重试的 Mono
-     */
-    public <T> Mono<T> withRetry(final Supplier<Mono<T>> operation, final Predicate<Throwable> retryCondition) {
-        Retry retry = Retry.backoff(maxRetries, initialDelay)
-                .maxBackoff(maxDelay)
-                .filter(retryCondition);
-
-        logger.debug("创建带重试的操作：maxRetries={}, initialDelay={}, maxDelay={}",
-                maxRetries, initialDelay, maxDelay);
-
-        return Mono.fromSupplier(operation)
-                .flatMap(Mono::from)
-                .retryWhen(retry);
-    }
-
-    /**
-     * 创建带重试的 Mono（使用默认重试条件）
-     *
-     * @param operation 操作
-     * @param <T> 结果类型
-     * @return 带重试的 Mono
-     */
-    public <T> Mono<T> withRetry(final Supplier<Mono<T>> operation) {
-        return withRetry(operation, this::isRetryable);
     }
 
     /**
