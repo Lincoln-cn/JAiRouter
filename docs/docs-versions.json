@@ -1020,10 +1020,10 @@
     },
     "docs/en/security/rbac-permissions.md": {
       "FilePath": "docs/en/security/rbac-permissions.md",
-      "Version": "1.0.9",
-      "LastModified": "2026-12-06T06:07:53.093657",
-      "ContentHash": "20490def863e330b",
-      "GitCommit": "5fbc5b8d",
+      "Version": "1.0.10",
+      "LastModified": "2026-12-10T16:21:47.429304",
+      "ContentHash": "08d389bba204d95b",
+      "GitCommit": "06d18298",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1035,10 +1035,10 @@
     },
     "docs/en/security/troubleshooting.md": {
       "FilePath": "docs/en/security/troubleshooting.md",
-      "Version": "1.0.4",
-      "LastModified": "2026-11-09T15:02:41.517262",
-      "ContentHash": "2c9fa257d9f4657e",
-      "GitCommit": "f425da6b",
+      "Version": "1.0.5",
+      "LastModified": "2026-12-10T16:21:47.432113",
+      "ContentHash": "28574a0723a25a8a",
+      "GitCommit": "06d18298",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1603,14 +1603,13 @@
     },
     "docs/zh/deployment/github-pages.md": {
       "FilePath": "docs/zh/deployment/github-pages.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:38.713556",
-      "ContentHash": "3deded0ad8a8d2d7",
-      "GitCommit": "97163311",
-      "Author": "Lincoln",
+      "Version": "1.0.1",
+      "LastModified": "2026-12-10T16:21:47.891051",
+      "ContentHash": "bc94b96d8d24cadb",
+      "GitCommit": "480b2e10",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-12-10T00:00:00"
+      "Dependencies": []
     },
     "docs/zh/deployment/index.md": {
       "FilePath": "docs/zh/deployment/index.md",
@@ -2209,10 +2208,10 @@
     },
     "docs/zh/security/rbac-permissions.md": {
       "FilePath": "docs/zh/security/rbac-permissions.md",
-      "Version": "1.0.9",
-      "LastModified": "2026-12-06T06:07:54.085640",
-      "ContentHash": "5de54f9d3566197e",
-      "GitCommit": "5fbc5b8d",
+      "Version": "1.0.10",
+      "LastModified": "2026-12-10T16:21:48.428823",
+      "ContentHash": "a46d93f068504325",
+      "GitCommit": "06d18298",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2224,10 +2223,10 @@
     },
     "docs/zh/security/troubleshooting.md": {
       "FilePath": "docs/zh/security/troubleshooting.md",
-      "Version": "1.0.4",
-      "LastModified": "2026-11-09T15:02:42.232435",
-      "ContentHash": "a9136179c29b045d",
-      "GitCommit": "f425da6b",
+      "Version": "1.0.5",
+      "LastModified": "2026-12-10T16:21:48.431217",
+      "ContentHash": "eaf9cbd2bb91116f",
+      "GitCommit": "06d18298",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -10185,7 +10184,47 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-07T18:07:35.022758",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/security/rbac-permissions.md",
+      "OldVersion": "1.0.9",
+      "NewVersion": "1.0.10",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-10T16:21:47.429316",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/security/troubleshooting.md",
+      "OldVersion": "1.0.4",
+      "NewVersion": "1.0.5",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-10T16:21:47.432119",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/deployment/github-pages.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-10T16:21:47.891059",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/security/rbac-permissions.md",
+      "OldVersion": "1.0.9",
+      "NewVersion": "1.0.10",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-10T16:21:48.428831",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/security/troubleshooting.md",
+      "OldVersion": "1.0.4",
+      "NewVersion": "1.0.5",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-10T16:21:48.431221",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-10T21:06:00.589317"
+  "last_updated": "2026-12-10T16:21:48.783891"
 }
