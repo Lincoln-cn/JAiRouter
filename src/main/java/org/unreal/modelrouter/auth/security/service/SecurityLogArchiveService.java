@@ -2,12 +2,18 @@ package org.unreal.modelrouter.auth.security.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.unreal.modelrouter.auth.security.audit.SecurityAuditService;
+import org.unreal.modelrouter.auth.security.audit.AuditEntityMapper;
 import org.unreal.modelrouter.auth.security.model.SecurityAuditEvent;
 import org.unreal.modelrouter.common.scheduling.ScheduledTaskLock;
+import org.unreal.modelrouter.persistence.jpa.entity.SecurityAuditEventEntity;
+import org.unreal.modelrouter.persistence.jpa.repository.SecurityAuditEventRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.unreal.modelrouter.common.util.InstanceIdentity;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
@@ -32,13 +38,19 @@ import java.util.concurrent.atomic.AtomicLong;
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "jairouter.security.archive.enabled", havingValue = "true", matchIfMissing = false)
 public class SecurityLogArchiveService {
-    
-    private final SecurityAuditService auditService;
+
+    private final SecurityAuditEventRepository auditRepository;
+
+    private final AuditEntityMapper entityMapper;
 
     private final ScheduledTaskLock taskLock;
+
+    /** #1663 第 3 条：分页导出每页行数（原实现一次 limit=Integer.MAX_VALUE，整段载入内存）。 */
+    private static final int ARCHIVE_PAGE_SIZE = 2000;
     
-    // 归档配置
-    private static final String ARCHIVE_BASE_PATH = "logs/security/archive";
+    // 归档配置：目录可配置，便于容器挂载与测试隔离。
+    @Value("${jairouter.security.archive.base-path:logs/security/archive}")
+    private String archiveBasePath = "logs/security/archive";
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter TIMESTAMP_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
     
@@ -80,7 +92,7 @@ public class SecurityLogArchiveService {
             
             // 创建归档目录
             String archiveDate = startTime.format(DATE_FORMATTER);
-            Path archiveDir = Paths.get(ARCHIVE_BASE_PATH, archiveDate);
+            Path archiveDir = Paths.get(archiveBasePath, archiveDate);
             
             try {
                 Files.createDirectories(archiveDir);
@@ -93,21 +105,30 @@ public class SecurityLogArchiveService {
             Path archiveFile = archiveDir.resolve(
                     "security-audit-" + archiveDate + "-" + InstanceIdentity.id() + ".log");
             
-            AtomicLong archivedCount = new AtomicLong(0);
+            // #1663 第 3 条：单 writer + 分页，避免「每条事件开关一次文件」与一次性
+            // 载入整段时间范围的全部事件（原实现 limit=Integer.MAX_VALUE）。
+            // 注意：本服务是「导出」，不删除库内数据；库内数据由审计清理任务按保留策略删除。
+            long archived = 0;
+            try (BufferedWriter writer = Files.newBufferedWriter(archiveFile,
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
+                int pageIndex = 0;
+                while (true) {
+                    Page<SecurityAuditEventEntity> page = auditRepository.findByTimeRange(
+                            startTime, endTime,
+                            PageRequest.of(pageIndex++, ARCHIVE_PAGE_SIZE, Sort.by("timestamp")));
+                    for (SecurityAuditEventEntity entity : page.getContent()) {
+                        SecurityAuditEvent event = entityMapper.entityToSecurityEvent(entity);
+                        writer.write(formatEventForArchive(event));
+                        writer.newLine();
+                        archived++;
+                    }
+                    if (!page.hasNext()) {
+                        break;
+                    }
+                }
+            }
             
-            // 查询并写入日志
-            auditService.queryEvents(startTime, endTime, null, null, Integer.MAX_VALUE)
-                    .doOnNext(event -> {
-                        try {
-                            writeEventToArchive(archiveFile, event);
-                            archivedCount.incrementAndGet();
-                        } catch (IOException e) {
-                            log.error("写入归档文件失败: {}", event.getEventId(), e);
-                        }
-                    })
-                    .blockLast(); // 等待所有事件处理完成
-            
-            long finalCount = archivedCount.get();
+            long finalCount = archived;
             
             // 更新统计信息
             totalArchivedEvents.addAndGet(finalCount);
@@ -122,19 +143,6 @@ public class SecurityLogArchiveService {
             return finalCount;
         })
         .subscribeOn(Schedulers.boundedElastic());
-    }
-    
-    /**
-     * 将审计事件写入归档文件
-     */
-    private void writeEventToArchive(final Path archiveFile, final SecurityAuditEvent event) throws IOException {
-        String logLine = formatEventForArchive(event);
-        
-        try (BufferedWriter writer = Files.newBufferedWriter(archiveFile, 
-                StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
-            writer.write(logLine);
-            writer.newLine();
-        }
     }
     
     /**
@@ -207,7 +215,7 @@ public class SecurityLogArchiveService {
         
         Mono.fromRunnable(() -> {
             try {
-                Path archiveBaseDir = Paths.get(ARCHIVE_BASE_PATH);
+                Path archiveBaseDir = Paths.get(archiveBasePath);
                 if (!Files.exists(archiveBaseDir)) {
                     return;
                 }
@@ -265,7 +273,7 @@ public class SecurityLogArchiveService {
                 .totalArchivedEvents(totalArchivedEvents.get())
                 .lastArchiveSize(lastArchiveSize.get())
                 .lastArchiveTime(lastArchiveTime)
-                .archiveBasePath(ARCHIVE_BASE_PATH)
+                .archiveBasePath(archiveBasePath)
                 .build();
     }
     
