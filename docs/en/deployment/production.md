@@ -1487,7 +1487,8 @@ The database schema is maintained by Flyway migrations. Check the version you ar
 | --- | --- | --- |
 | 3.8.5 or earlier | No | Replace the package; pending migrations are applied automatically |
 | **3.8.6** | **Yes** | 3.8.6 had `config_sequences` inside `V1__baseline.sql`; this release moved it back to `V12__config_sequences.sql`, which changes the V1 checksum |
-| **3.9.1–3.9.2** | **Yes** | 3.9.3 appended an audit event type to the already-released `V20__sla_credential_policy.sql`, so upgrades failed with `checksum mismatch for migration version 20`; the script has been restored, so databases created by 3.9.1/3.9.2 upgrade directly — if it still fails, run the repair steps below |
+| **3.9.1–3.9.2** | **Yes** | Upgrading from 3.9.1/3.9.2 to 3.9.4 fails with `checksum mismatch for migration version 20`: 3.9.3 changed `V20__sla_credential_policy.sql` (adding an audit event type) and 3.9.4 restores the content published with 3.9.3, so databases created by 3.9.1/3.9.2 must run the repair below (or set `--jairouter.migration.repair-on-start=true`) |
+| **3.9.3** | No | 3.9.3 and 3.9.4 shipped the same V20 content, so it upgrades directly |
 | Fresh install | No | — |
 
 Upgrading from 3.8.6 fails validation with a message like:

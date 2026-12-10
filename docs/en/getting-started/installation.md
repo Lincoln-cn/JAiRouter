@@ -54,7 +54,7 @@ If you do not have Docker installed yet, refer to the [Docker official installat
 docker pull sodlinken/jairouter:latest
 
 # Or pull a specific version
-docker pull sodlinken/jairouter:v3.9.3
+docker pull sodlinken/jairouter:3.9.4
 ```
 
 ### 3. Run the Container
