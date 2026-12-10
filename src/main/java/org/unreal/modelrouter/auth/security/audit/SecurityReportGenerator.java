@@ -2,6 +2,7 @@ package org.unreal.modelrouter.auth.security.audit;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.common.dto.AuditEventType;
 import org.unreal.modelrouter.common.dto.SecurityAlert;
@@ -30,6 +31,13 @@ import java.util.stream.Collectors;
 @Component
 @RequiredArgsConstructor
 public class SecurityReportGenerator {
+
+    /** #1663 第 1 条：分片清理每批行数。 */
+    private static final int CLEANUP_BATCH_SIZE = 1000;
+
+    /** #1663 第 1 条：单轮清理行数上限。 */
+    private static final int CLEANUP_MAX_ROWS_PER_RUN = 200_000;
+
 
     private final SecurityAuditEventRepository auditRepository;
     private final AuditEntityMapper entityMapper;
@@ -201,11 +209,26 @@ public class SecurityReportGenerator {
     public Mono<Long> cleanupExpiredLogs(final int retentionDays, final Collection<RiskLevel> riskLevels) {
         return Mono.fromCallable(() -> {
             LocalDateTime cutoffTime = LocalDateTime.now().minusDays(retentionDays);
-            // 只删除 riskLevels 指定风险等级的过期日志，其余风险等级保留
-            int deletedCount = auditRepository.deleteEventsBefore(
-                    cutoffTime,
-                    List.copyOf(riskLevels)
-            );
+            final List<RiskLevel> levels = List.copyOf(riskLevels);
+            // 只删除 riskLevels 指定风险等级的过期日志，其余风险等级保留。
+            // #1663 第 1 条：分页取 id → 批量删，每批一个短事务；
+            // 单轮上限避免一次调度无限期占用连接，剩余部分下一轮继续。
+            int deletedCount = 0;
+            while (deletedCount < CLEANUP_MAX_ROWS_PER_RUN) {
+                List<Long> ids = auditRepository.findIdsByTimestampBeforeAndRiskLevelIn(
+                        cutoffTime, levels, PageRequest.of(0, CLEANUP_BATCH_SIZE));
+                if (ids.isEmpty()) {
+                    break;
+                }
+                auditRepository.deleteAllByIdInBatch(ids);
+                deletedCount += ids.size();
+                if (ids.size() < CLEANUP_BATCH_SIZE) {
+                    break;
+                }
+            }
+            if (deletedCount >= CLEANUP_MAX_ROWS_PER_RUN) {
+                log.warn("审计日志清理达到单轮上限 {} 条，剩余留到下一轮", CLEANUP_MAX_ROWS_PER_RUN);
+            }
             log.info("清理过期审计日志完成: deletedCount={}, retentionDays={}, riskLevels={}",
                     deletedCount, retentionDays, riskLevels);
             return (long) deletedCount;

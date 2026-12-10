@@ -162,13 +162,14 @@ class TokenUsageServiceTest {
         @DisplayName("删除过期使用记录")
         void testDeleteOldUsageRecords() {
             LocalDateTime cutoffTime = LocalDateTime.now().minusDays(30);
-            when(tokenUsageRepository.deleteByOccurredAtBefore(any(LocalDateTime.class)))
-                    .thenReturn(100);
+            when(tokenUsageRepository.findIdsByOccurredAtBefore(any(LocalDateTime.class), any()))
+                    .thenReturn(java.util.List.of(1L, 2L))
+                    .thenReturn(java.util.List.of());
 
             int deleted = tokenUsageService.deleteOldUsageRecords(cutoffTime);
 
-            assertEquals(100, deleted);
-            verify(tokenUsageRepository).deleteByOccurredAtBefore(cutoffTime);
+            assertEquals(2, deleted);
+            verify(tokenUsageRepository).deleteAllByIdInBatch(java.util.List.of(1L, 2L));
         }
     }
 

@@ -201,6 +201,12 @@ public interface ApiCallHistoryRepository extends JpaRepository<ApiCallHistoryEn
     int deleteByCreatedAtBefore(@Param("cutoffTime") LocalDateTime cutoffTime);
 
     /**
+     * 分页取过期行 id（#1663 第 1 条：分片清理，避免一次长事务 DELETE 百万行）。
+     */
+    @Query("SELECT c.id FROM ApiCallHistoryEntity c WHERE c.createdAt < :cutoffTime ORDER BY c.createdAt ASC")
+    List<Long> findIdsByCreatedAtBefore(@Param("cutoffTime") LocalDateTime cutoffTime, Pageable pageable);
+
+    /**
      * 统计总记录数
      */
     @Query("SELECT COUNT(c) FROM ApiCallHistoryEntity c")
