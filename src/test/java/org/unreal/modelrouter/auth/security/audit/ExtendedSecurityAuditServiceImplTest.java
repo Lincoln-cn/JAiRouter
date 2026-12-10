@@ -581,8 +581,13 @@ class ExtendedSecurityAuditServiceImplTest {
         @Test
         @DisplayName("cleanupExpiredLogs - 成功清理")
         void testCleanupExpiredLogs_Success() {
-            // Arrange
-            when(auditRepository.deleteEventsBefore(any(), any())).thenReturn(100);
+            // Arrange：#1663 第 1 条后改为「分页取 id → 批量删」，这里第一批返回 100 条、
+            // 第二批返回空（不足一批即结束）
+            final java.util.List<Long> ids = java.util.stream.LongStream.rangeClosed(1, 100)
+                    .boxed().collect(java.util.stream.Collectors.toList());
+            when(auditRepository.findIdsByTimestampBeforeAndRiskLevelIn(any(), any(), any()))
+                    .thenReturn(ids)
+                    .thenReturn(java.util.List.of());
 
             // Act
             var result = service.cleanupExpiredLogs(90);

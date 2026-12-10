@@ -2,6 +2,7 @@ package org.unreal.modelrouter.monitor.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.unreal.modelrouter.monitor.dto.TokenUsageRecordDTO;
@@ -492,10 +493,38 @@ public class TokenUsageService {
      * @param cutoffTime 截止时间
      * @return 删除的数量
      */
-    @Transactional
+    private static final int CLEANUP_BATCH_SIZE = 1000;
+    private static final int CLEANUP_MAX_ROWS_PER_RUN = 200_000;
+
+    /**
+     * 删除过期使用记录（分片删除，每批 {@value #CLEANUP_BATCH_SIZE} 行）。
+     *
+     * <p>#1663 第 1 条：避免单条大 DELETE 造成长事务与长时间行锁；
+     * 每批由仓库的短事务提交，达到单轮上限后剩下的留到下一轮。</p>
+     *
+     * @param cutoffTime 截止时间
+     * @return 删除的数量
+     */
     public int deleteOldUsageRecords(LocalDateTime cutoffTime) {
         log.info("删除截止时间 {} 之前的 Token 使用记录", cutoffTime);
-        return tokenUsageRepository.deleteByOccurredAtBefore(cutoffTime);
+        int total = 0;
+        while (total < CLEANUP_MAX_ROWS_PER_RUN) {
+            List<Long> ids = tokenUsageRepository.findIdsByOccurredAtBefore(
+                    cutoffTime, PageRequest.of(0, CLEANUP_BATCH_SIZE));
+            if (ids.isEmpty()) {
+                break;
+            }
+            tokenUsageRepository.deleteAllByIdInBatch(ids);
+            total += ids.size();
+            if (ids.size() < CLEANUP_BATCH_SIZE) {
+                break;
+            }
+        }
+        if (total >= CLEANUP_MAX_ROWS_PER_RUN) {
+            log.warn("Token 使用记录清理达到单轮上限 {} 条，剩余留到下一轮", CLEANUP_MAX_ROWS_PER_RUN);
+        }
+        log.info("删除 Token 使用记录 {} 条", total);
+        return total;
     }
 
     /**

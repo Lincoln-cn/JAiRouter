@@ -545,12 +545,46 @@ public class ApiCallHistoryService {
      * @param cutoffTime 截止时间
      * @return 删除的记录数
      */
-    @Transactional
+    /**
+     * 分片大小：每批删除一行数上限。批量删除走仓库自带的短事务，
+     * 不把整次清理包进一个长事务（#1663 第 1 条）。
+     */
+    private static final int CLEANUP_BATCH_SIZE = 1000;
+
+    /** 单轮清理的行数上限：避免单次调度无限期占用连接，剩余部分下一轮继续。 */
+    private static final int CLEANUP_MAX_ROWS_PER_RUN = 200_000;
+
+    /**
+     * 清理过期数据（分片删除，每批 {@value #CLEANUP_BATCH_SIZE} 行）。
+     *
+     * <p>#1663 第 1 条：原实现是一条 {@code DELETE ... WHERE createdAt < ?}，百万级历史表
+     * 会形成一次长事务与长时间行锁、失败整批回滚。这里改为「分页取 id → 批量删」，
+     * 每批由 {@link ApiCallHistoryRepository#deleteAllByIdInBatch} 的短事务提交。</p>
+     *
+     * @param cutoffTime 截止时间
+     * @return 删除的记录数
+     */
     public int cleanup(LocalDateTime cutoffTime) {
         log.info("Cleaning up API call history records before {}", cutoffTime);
-        int deleted = repository.deleteByCreatedAtBefore(cutoffTime);
-        log.info("Cleaned up {} API call history records", deleted);
-        return deleted;
+        int total = 0;
+        while (total < CLEANUP_MAX_ROWS_PER_RUN) {
+            List<Long> ids = repository.findIdsByCreatedAtBefore(
+                    cutoffTime, PageRequest.of(0, CLEANUP_BATCH_SIZE));
+            if (ids.isEmpty()) {
+                break;
+            }
+            repository.deleteAllByIdInBatch(ids);
+            total += ids.size();
+            if (ids.size() < CLEANUP_BATCH_SIZE) {
+                break;
+            }
+        }
+        if (total >= CLEANUP_MAX_ROWS_PER_RUN) {
+            log.warn("API call history cleanup reached per-run cap ({} rows), remaining rows are left to the next run",
+                    CLEANUP_MAX_ROWS_PER_RUN);
+        }
+        log.info("Cleaned up {} API call history records", total);
+        return total;
     }
 
     /**

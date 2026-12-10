@@ -61,7 +61,7 @@ class SecurityReportGeneratorTransactionTest {
     @Test
     @DisplayName("删除失败：异常原样传播，不得静默返回成功")
     void cleanupExpiredLogs_propagatesRepositoryFailure() {
-        when(auditRepository.deleteEventsBefore(any(), anyCollection()))
+        when(auditRepository.findIdsByTimestampBeforeAndRiskLevelIn(any(), anyCollection(), any()))
                 .thenThrow(new IllegalStateException("db unavailable"));
 
         StepVerifier.create(generator.cleanupExpiredLogs(30, java.util.List.of(RiskLevel.LOW)))
@@ -73,13 +73,14 @@ class SecurityReportGeneratorTransactionTest {
     @Test
     @DisplayName("正常路径：返回删除条数并透传风险等级")
     void cleanupExpiredLogs_returnsDeletedCount() {
-        when(auditRepository.deleteEventsBefore(any(), anyCollection())).thenReturn(7);
+        when(auditRepository.findIdsByTimestampBeforeAndRiskLevelIn(any(), anyCollection(), any()))
+                .thenReturn(java.util.List.of(1L, 2L, 3L, 4L, 5L, 6L, 7L))
+                .thenReturn(java.util.List.of());
 
         StepVerifier.create(generator.cleanupExpiredLogs(30, java.util.List.of(RiskLevel.LOW, RiskLevel.HIGH)))
                 .expectNext(7L)
                 .verifyComplete();
 
-        verify(auditRepository).deleteEventsBefore(any(),
-                org.mockito.ArgumentMatchers.eq(java.util.List.of(RiskLevel.LOW, RiskLevel.HIGH)));
+        verify(auditRepository).deleteAllByIdInBatch(java.util.List.of(1L, 2L, 3L, 4L, 5L, 6L, 7L));
     }
 }

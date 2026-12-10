@@ -1,5 +1,6 @@
 package org.unreal.modelrouter.persistence.jpa.repository;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -237,6 +238,12 @@ public interface TokenUsageRepository extends JpaRepository<TokenUsageEntity, Lo
     @Modifying
     @Query("DELETE FROM TokenUsageEntity t WHERE t.occurredAt < :cutoffTime")
     int deleteByOccurredAtBefore(@Param("cutoffTime") LocalDateTime cutoffTime);
+
+    /**
+     * 分页取过期行 id（#1663 第 1 条：分片清理）。
+     */
+    @Query("SELECT t.id FROM TokenUsageEntity t WHERE t.occurredAt < :cutoffTime ORDER BY t.occurredAt ASC")
+    List<Long> findIdsByOccurredAtBefore(@Param("cutoffTime") LocalDateTime cutoffTime, Pageable pageable);
 
     /**
      * 统计指定时间范围内的记录数

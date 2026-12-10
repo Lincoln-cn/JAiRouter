@@ -155,6 +155,16 @@ public interface SecurityAuditEventRepository extends JpaRepository<SecurityAudi
             @Param("cutoff") LocalDateTime cutoff,
             @Param("riskLevels") Collection<RiskLevel> riskLevels);
 
+    /**
+     * 分页取过期行 id（#1663 第 1 条：分片清理，避免单条大 DELETE 的长事务与行锁）。
+     */
+    @Query("SELECT e.id FROM SecurityAuditEventEntity e WHERE e.timestamp < :cutoff "
+            + "AND e.riskLevel IN :riskLevels ORDER BY e.timestamp ASC")
+    List<Long> findIdsByTimestampBeforeAndRiskLevelIn(
+            @Param("cutoff") LocalDateTime cutoff,
+            @Param("riskLevels") Collection<RiskLevel> riskLevels,
+            Pageable pageable);
+
     // ========== 获取最近事件 ==========
 
     @Query("SELECT e FROM SecurityAuditEventEntity e ORDER BY e.timestamp DESC LIMIT :limit")

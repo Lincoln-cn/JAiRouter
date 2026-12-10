@@ -401,7 +401,8 @@
         "docs/en/deployment/docker.md",
         "docs/en/deployment/production.md",
         "docs/en/monitoring/index.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-10T00:00:00"
     },
     "docs/en/deployment/docker.md": {
       "FilePath": "docs/en/deployment/docker.md",
@@ -426,7 +427,8 @@
       "GitCommit": "9fe40386",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": []
+      "Dependencies": [],
+      "ReviewedAt": "2026-12-10T00:00:00"
     },
     "docs/en/deployment/index.md": {
       "FilePath": "docs/en/deployment/index.md",
@@ -1581,7 +1583,8 @@
         "docs/zh/deployment/docker.md",
         "docs/zh/deployment/production.md",
         "docs/zh/monitoring/index.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-10T00:00:00"
     },
     "docs/zh/deployment/docker.md": {
       "FilePath": "docs/zh/deployment/docker.md",
@@ -1606,7 +1609,8 @@
       "GitCommit": "97163311",
       "Author": "Lincoln",
       "ChangeSummary": "",
-      "Dependencies": []
+      "Dependencies": [],
+      "ReviewedAt": "2026-12-10T00:00:00"
     },
     "docs/zh/deployment/index.md": {
       "FilePath": "docs/zh/deployment/index.md",
@@ -10183,5 +10187,5 @@
       "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-09T14:15:43.784747"
+  "last_updated": "2026-12-10T21:06:00.589317"
 }

@@ -284,26 +284,46 @@ class ApiCallHistoryServiceTest {
     class CleanupTests {
 
         @Test
-        @DisplayName("清理过期数据")
+        @DisplayName("清理过期数据：按分片取 id 后批量删除")
         void testCleanup() {
-            when(repository.deleteByCreatedAtBefore(any(LocalDateTime.class)))
-                    .thenReturn(10);
+            when(repository.findIdsByCreatedAtBefore(any(LocalDateTime.class), any()))
+                    .thenReturn(List.of(1L, 2L, 3L))
+                    .thenReturn(List.of());
 
             int result = service.cleanup(LocalDateTime.now().minusDays(30));
 
-            assertEquals(10, result);
-            verify(repository).deleteByCreatedAtBefore(any(LocalDateTime.class));
+            assertEquals(3, result);
+            verify(repository).deleteAllByIdInBatch(List.of(1L, 2L, 3L));
+        }
+
+        @Test
+        @DisplayName("满批后继续取下一批：多批删除且计数累加")
+        void testCleanupDeletesInBatches() {
+            List<Long> fullBatch = java.util.stream.IntStream.rangeClosed(1, 1000)
+                    .mapToObj(Long::valueOf)
+                    .toList();
+            when(repository.findIdsByCreatedAtBefore(any(LocalDateTime.class), any()))
+                    .thenReturn(fullBatch)
+                    .thenReturn(List.of(1001L))
+                    .thenReturn(List.of());
+
+            int result = service.cleanup(LocalDateTime.now().minusDays(30));
+
+            assertEquals(1001, result);
+            verify(repository, times(2)).deleteAllByIdInBatch(any());
         }
 
         @Test
         @DisplayName("根据保留天数清理")
         void testCleanupByRetentionDays() {
-            when(repository.deleteByCreatedAtBefore(any(LocalDateTime.class)))
-                    .thenReturn(5);
+            when(repository.findIdsByCreatedAtBefore(any(LocalDateTime.class), any()))
+                    .thenReturn(List.of(9L))
+                    .thenReturn(List.of());
 
             int result = service.cleanupByRetentionDays();
 
-            assertEquals(5, result);
+            assertEquals(1, result);
+            verify(repository).deleteAllByIdInBatch(List.of(9L));
         }
 
         @Test
