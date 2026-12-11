@@ -98,21 +98,15 @@ public class ConditionalMetricsCollector {
 ```yaml
 monitoring:
   performance:
-    # Enable asynchronous processing
+    # Only these three fields are actually bound by MonitoringProperties
     async-processing: true
-      
-    # Thread pool configuration
-    async-thread-pool-size: 4
-    async-thread-pool-max-size: 8
-    async-queue-capacity: 1000
-      
-    # Batch processing configuration
-    batch-size: 500
-    batch-timeout: 1s
-      
-    # Buffer configuration
-    buffer-size: 2000
-    buffer-flush-interval: 5s
+    batch-size: 500     # max events per batch
+    buffer-size: 2000   # event queue capacity
+
+# The metric-processing thread pool is NOT under this tree: the default @Async
+# executor is fixed at core 8 / max 16 / queue 1000 / CallerRunsPolicy
+# (ApplicationTaskExecutorConfig); the audit chain has its own auditTaskExecutor
+# (AuditAsyncConfig).
 ```
 
 #### 2. Asynchronous Processing Implementation
@@ -153,20 +147,10 @@ public class AsyncMetricsProcessor {
 
 #### 1. Memory Usage Configuration
 ```yaml
-monitoring:
-  memory:
-    # Metric cache configuration
-    cache-size: 10000
-    cache-expiry: 5m
-    cache-cleanup-interval: 1m
-      
-    # Memory threshold configuration
-    memory-threshold: 80
-    low-memory-sampling-rate: 0.1
-      
-    # Object pool configuration
-    object-pool-enabled: true
-    object-pool-size: 1000
+# There is no monitoring.memory.* tree in this repository (MonitoringProperties
+# does not bind a memory sub-tree). Metrics are in-memory counters with no
+# separate "metric cache" to tune; what you can tune is the sampling rates
+# (monitoring.sampling.*) plus the queue/batch sizes (monitoring.performance.*).
 ```
 
 #### 2. Memory Monitoring and Adaptation
@@ -397,12 +381,14 @@ public class BatchMetricsExporter {
 
 #### 1. Connection Pool Configuration
 ```yaml
-monitoring:
-  http-client:
-    connection-pool-size: 10
-    connection-timeout: 5s
-    read-timeout: 10s
-    keep-alive: true
+# Where outbound HTTP settings actually live (read by WebClientPool, see config/common/webclient.yml)
+jairouter:
+  webclient:
+    connect-timeout-ms: 10000        # connect timeout
+    response-timeout-seconds: 60     # response timeout
+    max-connections: 500             # pool ceiling
+    pending-acquire-timeout-ms: 10000
+    max-idle-time-seconds: 60
 ```
 
 #### 2. Local Caching
@@ -531,9 +517,6 @@ monitoring:
     async-processing: true
     batch-size: 1000
     buffer-size: 5000
-  memory:
-    cache-size: 20000
-    low-memory-sampling-rate: 0.01
 ```
 
 ## Performance Testing

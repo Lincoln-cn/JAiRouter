@@ -340,7 +340,7 @@ jairouter:
 jairouter:
   response-cache:
     enabled: true   # 精确响应缓存（opt-in）
-    ttl: 300s
+    ttl-seconds: 300
     max-size: 1000
 ```
 

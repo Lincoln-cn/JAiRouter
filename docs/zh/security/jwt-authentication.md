@@ -70,14 +70,6 @@ jairouter:
       refresh-expiration-days: 1    # 令牌过期后仍可续期的窗口
 ```
 
-#### 非对称密钥（RS256/RS384/RS512）
-
-```bash
-# 生产环境非对称密钥配置
-export JWT_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\nyour-public-key-here\n-----END PUBLIC KEY-----"
-export JWT_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nyour-private-key-here\n-----END PRIVATE KEY-----"
-```
-
 ### 3. 配置用户账户
 
 ```yaml
@@ -161,8 +153,6 @@ curl -X POST http://localhost:8080/api/auth/jwt/login \
 |------|------|--------|------|
 | `enabled` | boolean | false | 是否启用 JWT 认证 |
 | `secret` | string | - | JWT 签名密钥（对称算法） |
-| `public-key` | string | - | JWT 公钥（非对称算法） |
-| `private-key` | string | - | JWT 私钥（非对称算法） |
 | `algorithm` | string | "HS256" | JWT 签名算法 |
 | `expiration-minutes` | int | 60 | 访问令牌过期时间（分钟） |
 | `refresh-expiration-days` | int | 1 | 令牌过期后仍可刷新的窗口（天，1–30） |
@@ -189,26 +179,8 @@ jairouter:
       secret: "${JWT_SECRET}"
 ```
 
-### 非对称算法（RSA）
-
-- **RS256**：RSASSA-PKCS1-v1_5 using SHA-256
-- **RS384**：RSASSA-PKCS1-v1_5 using SHA-384
-- **RS512**：RSASSA-PKCS1-v1_5 using SHA-512
-
-```yaml
-jairouter:
-  security:
-    jwt:
-      algorithm: "RS256"
-      public-key: |
-        -----BEGIN PUBLIC KEY-----
-        MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA...
-        -----END PUBLIC KEY-----
-      private-key: |
-        -----BEGIN PRIVATE KEY-----
-        MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC...
-        -----END PRIVATE KEY-----
-```
+> ⚠️ 当前版本只支持 HMAC（HS256/HS384/HS512）。`algorithm` 配成 `RS256` 一类会因
+> `@Pattern` 校验直接失败（`JwtConfig`），不会静默降级 —— 非对称算法需要先实现 RSA 密钥加载与签名/验签分支。
 
 ---
 
@@ -259,25 +231,23 @@ jairouter:
   security:
     jwt:
       persistence:
-        enabled: true              # 持久化总开关
-        storage-path: config-store # 默认持久化实现使用的文件存储目录
-        memory:
-          max-tokens: 50000        # 内存缓存上限
-          cleanup-threshold: 0.8   # 缓存占用到 80% 时开始清理
-          lru-enabled: true
+        enabled: false             # 持久化总开关（默认关闭）
         startup-recovery:
           enabled: true            # 启动时从存储恢复令牌
         composite:
-          enabled: false           # 文件 + Redis 组合存储
+          enabled: true            # 复合存储策略（Redis + StoreManager）
         sync:
-          enabled: false           # 各存储之间的后台同步
+          enabled: true            # 各存储之间的后台同步
         cleanup:
           enabled: true
-          schedule: "0 0 2 * * ?"   # 每天凌晨 2 点
+          schedule: "0 0 2 * * ?"  # 每天凌晨 2 点
           retention-days: 30
           batch-size: 1000
         redis:
-          enabled: false           # Redis 连接信息来自 spring.data.redis.*
+          enabled: false           # 只保留开关；连接信息来自 spring.data.redis.*
+
+# 说明：没有 storage-path / memory.* 这组键 —— 存储实现只有 JPA 一种，
+# 内存缓存上限之类参数并不存在（历史上写过，已按真实绑定删除）。
 ```
 
 ### H2 数据库存储优势

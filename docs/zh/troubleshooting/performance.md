@@ -179,15 +179,13 @@ time curl -X POST http://backend:9090/v1/chat/completions \
 
 **连接池优化**
 ```yaml
-spring:
-  webflux:
-    httpclient:
-      pool:
-        max-connections: 200        # 增加连接池大小
-        max-idle-time: 60s         # 延长空闲时间
-        max-life-time: 300s        # 延长连接生命周期
-      connect-timeout: 5s          # 连接超时
-      response-timeout: 30s        # 响应超时
+jairouter:
+  webclient:
+    max-connections: 200              # 连接池上限
+    max-idle-time-seconds: 60         # 空闲连接保持时间
+    pending-acquire-timeout-ms: 60000 # 取连接等待超时
+    connect-timeout-ms: 5000          # 连接超时
+    response-timeout-seconds: 30      # 响应超时
 ```
 
 **负载均衡优化**
@@ -196,17 +194,16 @@ model:
   services:
     chat:
       load-balance:
-        type: least-connections    # 使用最少连接策略
-      timeout: 30s                 # 设置合理超时
+        type: least-connections    # 使用最少连接策略（服务级没有 timeout 键）
 ```
 
 **缓存策略**
 ```yaml
-model:
-  cache:
+jairouter:
+  response-cache:
     enabled: true
-    ttl: 300s                     # 5分钟缓存
-    max-size: 1000               # 最大缓存条目
+    ttl-seconds: 300              # 5 分钟 TTL
+    max-size: 1000                # 最大缓存条目
 ```
 
 ### 2. 吞吐量不足
@@ -266,21 +263,14 @@ spring:
 
 **Reactor 调优**
 ```yaml
-spring:
-  webflux:
-    netty:
-      worker-threads: 16          # 工作线程数
-      initial-buffer-size: 128    # 初始缓冲区大小
-      max-buffer-size: 1024       # 最大缓冲区大小
+# Reactor Netty 的 worker 线程数没有 Spring 配置键，
+# 通过系统属性调整，例如 JAVA_TOOL_OPTIONS=-Dreactor.netty.ioWorkerCount=16
 ```
 
 **异步处理**
 ```yaml
-model:
-  async:
-    enabled: true
-    thread-pool-size: 16
-    queue-capacity: 1000
+# 没有 model.async 这组键：异步由 WebFlux 事件循环承担，
+# 需要额外线程池时请用 Spring 的 applicationTaskExecutor 或 @Async 自定义执行器
 ```
 
 ### 3. 内存使用过高
@@ -337,30 +327,16 @@ java -Xms2g -Xmx4g \
 
 **内存管理优化**
 ```yaml
-model:
-  memory:
-    # 限流器清理
-    rate-limiter-cleanup:
-      enabled: true
-      interval: 5m
-      inactive-threshold: 30m
-    
-    # 缓存管理
-    cache:
-      max-size: 1000
-      expire-after-write: 10m
-      expire-after-access: 5m
+# 没有 model.memory 这组键：JVM 内存由堆参数控制，
+# 响应缓存条目上限见 jairouter.response-cache.max-size，
+# 限流器空闲状态清理是内置行为（RateLimitCleanupScheduler），无需配置
 ```
 
 **对象池化**
 ```yaml
-spring:
-  webflux:
-    httpclient:
-      pool:
-        # 启用对象池化
-        use-object-pooling: true
-        pool-size: 100
+jairouter:
+  webclient:
+    max-connections: 100          # 连接池上限（Reactor Netty 始终池化）
 ```
 
 ### 4. CPU 使用率过高
@@ -430,19 +406,8 @@ public class OptimizedRoundRobinLoadBalancer implements LoadBalancer {
 
 **并发优化**
 ```yaml
-model:
-  concurrency:
-    # 限制并发处理数
-    max-concurrent-requests: 1000
-    
-    # 使用无锁数据结构
-    lock-free-structures: true
-    
-    # 批处理优化
-    batch-processing:
-      enabled: true
-      batch-size: 100
-      timeout: 100ms
+# 没有 model.concurrency 这组键：
+# 流式请求并发上限由 jairouter.ratelimit.streaming.max-concurrent 控制（默认 200，超限 429）
 ```
 
 **缓存优化**
@@ -494,26 +459,19 @@ java -Xms4g -Xmx4g \                    # 固定堆大小，避免动态调整
 
 #### 连接池配置
 ```yaml
-spring:
-  webflux:
-    httpclient:
-      pool:
-        max-connections: 500           # 根据后端服务数量调整
-        max-idle-time: 30s            # 空闲连接保持时间
-        max-life-time: 300s           # 连接最大生命周期
-        pending-acquire-timeout: 10s  # 获取连接超时
-        pending-acquire-max-count: 1000  # 等待队列大小
+jairouter:
+  webclient:
+    max-connections: 500                     # 根据后端服务数量调整
+    max-idle-time-seconds: 30                # 空闲连接保持时间
+    pending-acquire-timeout-ms: 10000        # 获取连接超时
+    connect-timeout-ms: 5000
+    response-timeout-seconds: 30
 ```
 
 #### 响应式配置
 ```yaml
-spring:
-  webflux:
-    netty:
-      worker-threads: 16              # 工作线程数 = CPU 核数 * 2
-      initial-buffer-size: 128        # 初始缓冲区
-      max-buffer-size: 1024          # 最大缓冲区
-      connection-timeout: 5s          # 连接超时
+# Reactor Netty 的 worker 线程/缓冲区没有 Spring 配置键，
+# 通过系统属性调整，例如 JAVA_TOOL_OPTIONS=-Dreactor.netty.ioWorkerCount=16
 ```
 
 ### 3. 监控和告警

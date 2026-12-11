@@ -319,7 +319,7 @@ jairouter:
 jairouter:
   response-cache:
     enabled: true   # exact-match response cache (opt-in)
-    ttl: 300s
+    ttl-seconds: 300
     max-size: 1000
 ```
 

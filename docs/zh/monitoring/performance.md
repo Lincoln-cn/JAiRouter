@@ -97,21 +97,14 @@ public class ConditionalMetricsCollector {
 ```yaml
 monitoring:
   performance:
-    # 启用异步处理
+    # 只有这三项是 MonitoringProperties 真正绑定的字段
     async-processing: true
-      
-    # 线程池配置
-    async-thread-pool-size: 4
-    async-thread-pool-max-size: 8
-    async-queue-capacity: 1000
-      
-    # 批处理配置
-    batch-size: 500
-    batch-timeout: 1s
-      
-    # 缓冲区配置
-    buffer-size: 2000
-    buffer-flush-interval: 5s
+    batch-size: 500     # 单批最多处理的事件数
+    buffer-size: 2000   # 事件队列容量
+
+# 指标处理的线程池不在这棵树下：默认 @Async 执行器固定为
+# core 8 / max 16 / queue 1000 / CallerRunsPolicy（ApplicationTaskExecutorConfig），
+# 审计链路另有 auditTaskExecutor（AuditAsyncConfig）。
 ```
 
 #### 2. 异步处理实现
@@ -152,20 +145,9 @@ public class AsyncMetricsProcessor {
 
 #### 1. 内存使用配置
 ```yaml
-monitoring:
-  memory:
-    # 指标缓存配置
-    cache-size: 10000
-    cache-expiry: 5m
-    cache-cleanup-interval: 1m
-      
-    # 内存阈值配置
-    memory-threshold: 80
-    low-memory-sampling-rate: 0.1
-      
-    # 对象池配置
-    object-pool-enabled: true
-    object-pool-size: 1000
+# 本仓没有 monitoring.memory.* 这一组键（MonitoringProperties 不绑定 memory 子树）。
+# 指标本身是内存计数，没有独立的"指标缓存"可调；能调的是采样率（monitoring.sampling.*）
+# 与队列/批量规模（monitoring.performance.*）。
 ```
 
 #### 2. 内存监控和自适应
@@ -396,12 +378,14 @@ public class BatchMetricsExporter {
 
 #### 1. 连接池配置
 ```yaml
-monitoring:
-  http-client:
-    connection-pool-size: 10
-    connection-timeout: 5s
-    read-timeout: 10s
-    keep-alive: true
+# 出站 HTTP 连接参数的真实位置（由 WebClientPool 读取，见 config/common/webclient.yml）
+jairouter:
+  webclient:
+    connect-timeout-ms: 10000        # 连接超时
+    response-timeout-seconds: 60     # 响应超时
+    max-connections: 500             # 连接池上限
+    pending-acquire-timeout-ms: 10000
+    max-idle-time-seconds: 60
 ```
 
 #### 2. 本地缓存
@@ -530,9 +514,6 @@ monitoring:
     async-processing: true
     batch-size: 1000
     buffer-size: 5000
-  memory:
-    cache-size: 20000
-    low-memory-sampling-rate: 0.01
 ```
 
 ## 性能测试
