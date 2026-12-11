@@ -60,6 +60,13 @@ public record ConfigSyncEvent(
     }
 
     /**
+     * 判断是否为实例更新操作
+     */
+    public boolean isInstanceUpdate() {
+        return "INSTANCE_UPDATE".equals(syncType);
+    }
+
+    /**
      * 判断是否需要广播（无特定目标）
      */
     public boolean isBroadcast() {

@@ -31,8 +31,9 @@ public class ResponseCacheConfigRefreshInvalidator {
     /**
      * 处理配置同步事件。
      *
-     * <p>只处理 {@code REFRESH} 与 {@code ROLLBACK}：{@code INSTANCE_UPDATE} 由实例
-     * 管理器在写入时直接处理；{@code MIGRATE} 不影响已经返回给客户端的内容。</p>
+     * <p>处理 {@code REFRESH}、{@code ROLLBACK} 与 {@code INSTANCE_UPDATE}：实例/模型
+     * 配置变化会改变上游输出（模型名、权重、参数），旧条目继续回放会让调用方在 TTL 内
+     * 拿到过期内容。{@code MIGRATE} 只动存储位置，不影响已经返回给客户端的内容。</p>
      *
      * @param event 配置同步事件
      */
@@ -41,7 +42,7 @@ public class ResponseCacheConfigRefreshInvalidator {
         if (event == null) {
             return;
         }
-        if (!event.isRefresh() && !event.isRollback()) {
+        if (!event.isRefresh() && !event.isRollback() && !event.isInstanceUpdate()) {
             return;
         }
         try {
