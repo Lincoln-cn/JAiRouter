@@ -3,6 +3,7 @@ package org.unreal.modelrouter.auth.security.service.impl;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -60,10 +61,35 @@ public class SecurityBlacklistServiceImpl implements SecurityBlacklistService {
      * 「在名单中」变为「不在名单中」）。只缓存 IP 维度：DEVICE 维度仅记录、不参与拦截，
      * 没有请求链路调用方，无需缓存。</p>
      */
-    private final Cache<String, Boolean> ipBlacklistCache = Caffeine.newBuilder()
-            .expireAfterWrite(Duration.ofSeconds(60))
-            .maximumSize(10_000)
-            .build();
+    private volatile Cache<String, Boolean> ipBlacklistCache;
+
+    /**
+     * IP 黑名单判定缓存的 TTL（秒，issue #1653 第 4 条：吊销/封禁必须能收敛，不能无限期沿用旧判断）。
+     * 默认 60 秒；名单写入/删除仍会主动失效对应条目，TTL 只约束"别处改了名单、本副本还不知道"的场景。
+     */
+    @Value("${jairouter.security.blacklist.cache-ttl-seconds:60}")
+    private long ipCacheTtlSeconds = 60;
+
+
+    /**
+     * 延迟构建缓存：测试里用 {@code @InjectMocks} 实例化、不会跑 Spring 的注入与
+     * {@code @PostConstruct}，所以不能在字段初始化时读 {@link #ipCacheTtlSeconds}。
+     */
+    private Cache<String, Boolean> ipCache() {
+        Cache<String, Boolean> cache = ipBlacklistCache;
+        if (cache != null) {
+            return cache;
+        }
+        synchronized (this) {
+            if (ipBlacklistCache == null) {
+                ipBlacklistCache = Caffeine.newBuilder()
+                        .expireAfterWrite(Duration.ofSeconds(ipCacheTtlSeconds))
+                        .maximumSize(10_000)
+                        .build();
+            }
+            return ipBlacklistCache;
+        }
+    }
 
     @Override
     @Transactional
@@ -179,7 +205,7 @@ public class SecurityBlacklistServiceImpl implements SecurityBlacklistService {
         // issue #1342：拦截判定走本地缓存（负值同样缓存），miss 时才查库；
         // 写入/删除名单时主动失效对应 IP，见 invalidateIpCache
         return Boolean.TRUE.equals(
-                ipBlacklistCache.get(ipAddress, ip -> isInBlacklist(BlacklistType.IP, ip)));
+                ipCache().get(ipAddress, ip -> isInBlacklist(BlacklistType.IP, ip)));
     }
 
     @Override
@@ -285,7 +311,7 @@ public class SecurityBlacklistServiceImpl implements SecurityBlacklistService {
         log.info("删除过期条目数量: {}", deleted);
 
         // issue #1342：过期清理会把「在名单中」变为「不在名单中」，全量失效 IP 判定缓存
-        ipBlacklistCache.invalidateAll();
+        ipCache().invalidateAll();
 
         return marked + deleted;
     }
@@ -315,7 +341,7 @@ public class SecurityBlacklistServiceImpl implements SecurityBlacklistService {
      */
     private void invalidateIpCache(final BlacklistType type, final String targetValue) {
         if (type == BlacklistType.IP && targetValue != null) {
-            ipBlacklistCache.invalidate(targetValue);
+            ipCache().invalidate(targetValue);
         }
     }
 

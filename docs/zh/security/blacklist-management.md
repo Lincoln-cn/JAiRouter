@@ -257,6 +257,8 @@ POST /api/security/blacklist/cleanup
 
 清理周期与保留窗口当前是**代码常量**，`jairouter.security.blacklist.*` 下**不存在** `cleanup.*` 或 `alerts.*` 配置键——写进 yml 不会报错，但也不会生效。同理，本功能当前不导出专用监控指标与告警，需要观测请从 `security_blacklist` 表或 `/stats` 接口自行取数。
 
+唯一的配置项是请求链路判定缓存的 TTL：`jairouter.security.blacklist.cache-ttl-seconds`（默认 `60`）。名单写入/删除会**立即**失效对应条目，TTL 只约束「别处改了名单、本副本暂时还不知道」的场景——想更快收敛就调小它（代价是更频繁查库）。
+
 ### 多副本注意
 
 清理是**每个副本各自调度**，没有跨副本排他锁：

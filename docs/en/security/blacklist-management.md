@@ -257,6 +257,8 @@ The return value is the sum of both steps.
 
 The interval and the retention window are **code constants** today. There are **no** `cleanup.*` or `alerts.*` keys under `jairouter.security.blacklist.*` — writing them into YAML does not fail, but it also does not take effect. Likewise, no dedicated metric or alert is exported; observe the data through the `security_blacklist` table or the `/stats` endpoint.
 
+The one configurable key is the request-path lookup cache TTL: `jairouter.security.blacklist.cache-ttl-seconds` (default `60`). Adds and removals invalidate the affected entry **immediately**; the TTL only bounds "another replica changed the list and this replica has not seen it yet" — lower it for faster convergence at the cost of more database reads.
+
 ### Multiple replicas
 
 Cleanup is **scheduled independently per replica**, with no cross-replica lock:
