@@ -20,6 +20,8 @@ This guide is for first-time users of the JAiRouter Web Console, covering everyt
 
 Both entry points serve the same frontend code with identical functionality.
 
+> **Do not want the console exposed?** API-only deployments can set `jairouter.admin.console-enabled: false` (default `true`); `/admin` and `/admin/**` then return **404** (not 403: 404 says "nothing is deployed here", without revealing that a console exists). The switch only controls whether the backend serves the static assets; permissions inside the console are unchanged.
+
 ### 1.2 Default Accounts
 
 | Username | Default Password | Role | Description |
