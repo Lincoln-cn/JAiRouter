@@ -7,6 +7,7 @@ import org.unreal.modelrouter.router.ratelimit.RateLimitConfig;
 
 import java.time.Duration;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -43,6 +44,30 @@ class RedisSlidingWindowRateLimiterTest {
 
         assertTrue(limiter.tryAcquire(null),
                 "Redis 故障时全站拒绝比放宽限流更糟，必须 fail-open");
+    }
+
+    @Test
+    @DisplayName("打开 fail-closed 后 Redis 抛异常时拒绝（#1653 第 2 条）")
+    void failsClosedWhenRedisThrowsAndSwitchEnabled() {
+        @SuppressWarnings("unchecked")
+        final ReactiveRedisTemplate<String, String> template = mock(ReactiveRedisTemplate.class);
+        when(template.execute(any(), anyList(), anyList()))
+                .thenThrow(new IllegalStateException("redis down"));
+
+        final RedisSlidingWindowRateLimiter limiter = new RedisSlidingWindowRateLimiter(
+                config(), "jairouter:ratelimit:test", template, Duration.ofMillis(50), true);
+
+        assertFalse(limiter.tryAcquire(null),
+                "显式要求 fail-closed 时，存储故障必须拒绝而不是放行");
+    }
+
+    @Test
+    @DisplayName("打开 fail-closed 且 Redis 模板不可用时拒绝")
+    void failsClosedWhenTemplateAbsentAndSwitchEnabled() {
+        final RedisSlidingWindowRateLimiter limiter = new RedisSlidingWindowRateLimiter(
+                config(), "jairouter:ratelimit:test", null, Duration.ofMillis(50), true);
+
+        assertFalse(limiter.tryAcquire(null));
     }
 
     @Test

@@ -75,6 +75,9 @@ public class RedisSlidingWindowRateLimiter implements RateLimiter {
     private final ReactiveRedisTemplate<String, String> template;
     private final Duration timeout;
 
+    /** Redis 故障时是否改为拒绝（#1653 第 2 条，默认 false = 维持 fail-open）。 */
+    private final boolean failClosedOnStoreError;
+
     @Autowired(required = false)
     private MetricsCollector metricsCollector;
 
@@ -82,10 +85,31 @@ public class RedisSlidingWindowRateLimiter implements RateLimiter {
                                          final String redisKey,
                                          final ReactiveRedisTemplate<String, String> template,
                                          final Duration timeout) {
+        this(config, redisKey, template, timeout, false);
+    }
+
+    /**
+     * 全参构造：{@code failClosedOnStoreError=true} 时 Redis 故障改为拒绝（#1653 第 2 条）。
+     *
+     * <p>默认 {@code false}（fail-open）：限流的目的是挡住滥用，不是把 Redis 抖动放大成全量拒绝；
+     * 只有明确要求「宁可拒绝也不能放过」的部署才应打开。</p>
+     *
+     * @param config                 限流配置
+     * @param redisKey               Redis key
+     * @param template               Redis 模板，可为 null
+     * @param timeout                单次调用等待上限
+     * @param failClosedOnStoreError Redis 故障时是否拒绝
+     */
+    public RedisSlidingWindowRateLimiter(final RateLimitConfig config,
+                                         final String redisKey,
+                                         final ReactiveRedisTemplate<String, String> template,
+                                         final Duration timeout,
+                                         final boolean failClosedOnStoreError) {
         this.config = config;
         this.redisKey = redisKey;
         this.template = template;
         this.timeout = timeout;
+        this.failClosedOnStoreError = failClosedOnStoreError;
     }
 
     @Override
@@ -96,11 +120,12 @@ public class RedisSlidingWindowRateLimiter implements RateLimiter {
     }
 
     /**
-     * 执行限流判定。Redis 异常时按 fail-open 放行——不在异常路径上抛给调用方。
+     * 执行限流判定。Redis 异常时默认按 fail-open 放行；{@code failClosedOnStoreError=true} 时改为拒绝
+     * （#1653 第 2 条，默认 false 以维持既有可用性取舍）。
      */
     private boolean evaluate() {
         if (template == null) {
-            return true;
+            return !failClosedOnStoreError;
         }
         try {
             final long now = System.currentTimeMillis();
@@ -114,6 +139,11 @@ public class RedisSlidingWindowRateLimiter implements RateLimiter {
             // Redis 无返回（如脚本被中断）时按放行处理，与 fail-open 一致
             return allowed == null || allowed == 1L;
         } catch (Exception e) {
+            if (failClosedOnStoreError) {
+                log.warn("分布式限流 Redis 调用失败，按 fail-closed 拒绝: key={}, error={}",
+                        redisKey, e.getMessage());
+                return false;
+            }
             log.warn("分布式限流 Redis 调用失败，按 fail-open 放行: key={}, error={}",
                     redisKey, e.getMessage());
             return true;

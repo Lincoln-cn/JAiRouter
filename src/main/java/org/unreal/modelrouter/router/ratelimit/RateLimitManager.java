@@ -82,6 +82,10 @@ public class RateLimitManager {
     @Value("${jairouter.ratelimit.distributed.timeout-ms:50}")
     private long distributedRateLimitTimeoutMs;
 
+    /** 分布式限流 Redis 故障时是否拒绝（#1653 第 2 条）；默认 false = 维持 fail-open */
+    @Value("${jairouter.ratelimit.distributed.fail-closed-on-store-error:false}")
+    private boolean distributedRateLimitFailClosedOnStoreError;
+
     public RateLimitManager(final ComponentFactory componentFactory,
                             final ServiceTypeResolver serviceTypeResolver,
                             final ConfigConverterHelper configConverterHelper,
@@ -521,7 +525,8 @@ public class RateLimitManager {
                     reactiveRedisTemplateProvider.getIfAvailable();
             if (redisTemplate != null) {
                 return new RedisSlidingWindowRateLimiter(converted, REDIS_KEY_PREFIX + cacheKey,
-                        redisTemplate, Duration.ofMillis(distributedRateLimitTimeoutMs));
+                        redisTemplate, Duration.ofMillis(distributedRateLimitTimeoutMs),
+                        distributedRateLimitFailClosedOnStoreError);
             }
             LOGGER.warn("jairouter.ratelimit.distributed.enabled=true 但没有可用的 Redis 模板，"
                     + "该维度退回本地限流（放行量将随副本数放大）");
@@ -564,7 +569,8 @@ public class RateLimitManager {
             if (redisTemplate != null) {
                 return new RedisSlidingWindowRateLimiter(converted,
                         REDIS_KEY_PREFIX + "scoped:" + cacheKey,
-                        redisTemplate, Duration.ofMillis(distributedRateLimitTimeoutMs));
+                        redisTemplate, Duration.ofMillis(distributedRateLimitTimeoutMs),
+                        distributedRateLimitFailClosedOnStoreError);
             }
             LOGGER.warn("jairouter.ratelimit.distributed.enabled=true 但没有可用的 Redis 模板，"
                     + "限流器 {} 退回本地（放行量将随副本数放大）", cacheKey);

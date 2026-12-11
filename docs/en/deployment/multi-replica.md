@@ -323,7 +323,9 @@ replica counts on its own.
   rejection from the same script, so concurrent replicas cannot over-issue.
 - **fail-open**: when Redis is unavailable (connection failure/timeout) requests are allowed with a
   warning — rejecting everything is worse than relaxing the limit, matching the quota side's
-  `degradeToLocal`.
+  `degradeToLocal`. Set
+  `jairouter.ratelimit.distributed.fail-closed-on-store-error: true` if you would rather reject
+  than let traffic through during a store outage (default `false`, keeping the behavior above).
 - **Bounded blocking**: the timeout defaults to 50ms and does not stall the Netty event loop.
 - Counters carry a TTL and expire on their own, so no cleanup job is needed.
 - With the switch off, a bounded local counter is used (Caffeine; entry cap comes from `local-cache-size`),
