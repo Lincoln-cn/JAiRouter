@@ -95,6 +95,12 @@ jairouter.ratelimit.max-concurrent-per-key: 100
   jairouter.security.cache.redis.enabled: true    # cluster 模式的前置条件
   ```
 
+- **全站上限**（`jairouter.ratelimit.max-concurrent-streams`，默认 `200`）：单主体上限拦不住「很多租户各自合规、合起来把连接池占满」，这是本副本所有在途请求的最后一道闸，拿不到名额直接 `429`（与主体上限同一个状态码）。`<= 0` 表示不限制：
+
+  ```yaml
+  jairouter.ratelimit.max-concurrent-streams: 200   # 本副本所有在途请求的总上限
+  ```
+
   `cluster` 依赖 Redis：容器里没有 `ReactiveRedisTemplate`（即
   `jairouter.security.cache.redis.enabled` 未开）时启动会打一条 `ERROR` 并退回本地计数；运行期 Redis
   不可用时同样降级本地并打 `WARN`。名额键带 700 秒过期，副本崩溃未能归还名额时由过期兜底。

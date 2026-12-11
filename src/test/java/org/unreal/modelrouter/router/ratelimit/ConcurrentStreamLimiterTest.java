@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * {@link ConcurrentStreamLimiter} 的行为测试（issue #1246）。
@@ -114,5 +115,35 @@ class ConcurrentStreamLimiterTest {
         assertEquals(1, limiter.activeCount("key-a"), "关闭一个被拒绝的租约不能释放别人的名额");
         granted.close();
         assertEquals(0, limiter.activeCount("key-a"));
+    }
+
+    @Test
+    @DisplayName("全站名额用尽时，其它主体同样被拒绝（issue #1654 第 6 条）")
+    void globalCapRejectsAcrossKeys() {
+        final ConcurrentStreamLimiter limiter = new ConcurrentStreamLimiter(5);
+        ReflectionTestUtils.setField(limiter, "maxConcurrentStreams", 1);
+
+        final ConcurrentStreamLimiter.Lease first = limiter.acquire("key-a");
+        assertTrue(first.granted());
+
+        final ConcurrentStreamLimiter.Lease second = limiter.acquire("key-b");
+        assertFalse(second.granted(), "全站名额已满时必须拒绝，即使该主体自己的名额还空着");
+        assertEquals(0, limiter.activeCount("key-b"), "被拒绝的申请不能留下主体占位");
+        assertEquals(1, limiter.rejectedTotal());
+
+        first.close();
+        assertTrue(limiter.acquire("key-b").granted(), "归还全站名额后应能再次放行");
+    }
+
+    @Test
+    @DisplayName("全站上限为 0 时不限制")
+    void zeroGlobalThresholdDisablesGlobalCap() {
+        final ConcurrentStreamLimiter limiter = new ConcurrentStreamLimiter(5);
+        ReflectionTestUtils.setField(limiter, "maxConcurrentStreams", 0);
+
+        for (int i = 0; i < 50; i++) {
+            assertTrue(limiter.acquire("key-" + i).granted());
+        }
+        assertEquals(0, limiter.rejectedTotal());
     }
 }

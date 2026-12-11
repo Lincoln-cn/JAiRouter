@@ -83,6 +83,18 @@ public class ConcurrentStreamLimiter {
     /** 单主体允许的同时进行中请求数；{@code <= 0} 表示不限制。 */
     private final int maxConcurrentPerKey;
 
+    /**
+     * 全站（本副本）同时进行中的请求上限，默认 200（issue #1654 第 6 条）。
+     *
+     * <p>单主体上限守着"一个租户不能独占连接池"，但拦不住"很多租户各自合规、合起来把
+     * {@code jairouter.webclient.max-connections}（默认 500）占满"。本上限是整个副本的
+     * 最后一道闸：拿不到名额直接 429，由调用方退避重试。{@code <= 0} 表示不限制。</p>
+     */
+    @Value("${jairouter.ratelimit.max-concurrent-streams:200}")
+    private int maxConcurrentStreams = 200;
+
+    private volatile java.util.concurrent.Semaphore globalSlots;
+
     private final ConcurrentHashMap<String, AtomicInteger> activeByKey = new ConcurrentHashMap<>();
 
     private final AtomicLong rejectedTotal = new AtomicLong();
@@ -158,7 +170,7 @@ public class ConcurrentStreamLimiter {
         if (maxConcurrentPerKey <= 0 || callerId == null || callerId.isBlank()) {
             return Lease.unlimited();
         }
-        return acquireLocal(callerId);
+        return acquireGlobalSlot(acquireLocal(callerId));
     }
 
     /**
@@ -175,7 +187,7 @@ public class ConcurrentStreamLimiter {
             return Mono.just(Lease.unlimited());
         }
         if (!SCOPE_CLUSTER.equalsIgnoreCase(concurrentScope)) {
-            return Mono.just(acquireLocal(callerId));
+            return Mono.just(acquireGlobalSlot(acquireLocal(callerId)));
         }
         final ReactiveRedisTemplate<String, String> template =
                 reactiveRedisTemplateProvider == null ? null : reactiveRedisTemplateProvider.getIfAvailable();
@@ -187,13 +199,13 @@ public class ConcurrentStreamLimiter {
         return template.execute(ACQUIRE, List.of(redisKey),
                         List.of(String.valueOf(maxConcurrentPerKey), String.valueOf(keyTtlSeconds)))
                 .next()
-                .map(current -> toLease(callerId, current, template, redisKey))
+                .map(current -> acquireGlobalSlot(toLease(callerId, current, template, redisKey)))
                 // 必须延迟求值：defaultIfEmpty 的实参在方法调用时就执行，会让每次申请都白占一个本地名额
                 .switchIfEmpty(Mono.defer(() -> Mono.just(acquireLocal(callerId))))
                 .onErrorResume(error -> {
                     LOGGER.warn("Redis 并发计数不可用，本次降级为本地计数（{}）：{}",
                             callerId, error.toString());
-                    return Mono.just(acquireLocal(callerId));
+                    return Mono.just(acquireGlobalSlot(acquireLocal(callerId)));
                 });
     }
 
@@ -220,6 +232,49 @@ public class ConcurrentStreamLimiter {
         } catch (RuntimeException error) {
             LOGGER.warn("归还跨副本并发名额时抛出异常（{}）：{}", redisKey, error.toString());
         }
+    }
+
+    /**
+     * 叠加全站名额（issue #1654 第 6 条）。
+     *
+     * <p>顺序是先主体后全站：主体名额拿不到时直接拒绝，不必再消费一个全站名额；
+     * 全站名额拿不到时把刚拿到的主体名额还回去，再返回拒绝租约。</p>
+     */
+    private Lease acquireGlobalSlot(final Lease perKeyLease) {
+        if (maxConcurrentStreams <= 0 || !perKeyLease.granted()) {
+            return perKeyLease;
+        }
+        final java.util.concurrent.Semaphore slots = globalSlots();
+        if (!slots.tryAcquire()) {
+            perKeyLease.close();
+            final long rejected = rejectedTotal.incrementAndGet();
+            final long now = System.currentTimeMillis();
+            if (lastWarnAt.merge("__global__", now, (prev, cur) -> cur - prev >= WARN_INTERVAL_MS ? cur : prev) == now) {
+                LOGGER.warn("全站并发请求数已达上限 {}（累计拒绝 {} 次），本次请求被拒绝；"
+                                + "如需放行更多并发调高 jairouter.ratelimit.max-concurrent-streams，设为 0 表示不限制",
+                        maxConcurrentStreams, rejected);
+            }
+            return Lease.rejected(maxConcurrentStreams);
+        }
+        return perKeyLease.withExtraRelease(slots::release);
+    }
+
+    private java.util.concurrent.Semaphore globalSlots() {
+        java.util.concurrent.Semaphore slots = globalSlots;
+        if (slots != null) {
+            return slots;
+        }
+        synchronized (this) {
+            if (globalSlots == null) {
+                globalSlots = new java.util.concurrent.Semaphore(Math.max(1, maxConcurrentStreams), true);
+            }
+            return globalSlots;
+        }
+    }
+
+    /** 配置的全站上限；{@code <= 0} 表示不限制。 */
+    public int maxConcurrentStreams() {
+        return maxConcurrentStreams;
     }
 
     private Lease acquireLocal(final String callerId) {
@@ -280,17 +335,20 @@ public class ConcurrentStreamLimiter {
      */
     public static final class Lease {
 
-        private static final Lease UNLIMITED = new Lease(null, null, true);
-        private static final Lease REJECTED = new Lease(null, null, false);
+        private static final Lease UNLIMITED = new Lease(null, null, null, true);
+        private static final Lease REJECTED = new Lease(null, null, null, false);
 
         private final AtomicInteger counter;
         private final Runnable remoteRelease;
+        private final Runnable extraRelease;
         private final boolean granted;
         private final AtomicBoolean released = new AtomicBoolean(false);
 
-        private Lease(final AtomicInteger counter, final Runnable remoteRelease, final boolean granted) {
+        private Lease(final AtomicInteger counter, final Runnable remoteRelease,
+                      final Runnable extraRelease, final boolean granted) {
             this.counter = counter;
             this.remoteRelease = remoteRelease;
+            this.extraRelease = extraRelease;
             this.granted = granted;
         }
 
@@ -304,11 +362,16 @@ public class ConcurrentStreamLimiter {
         }
 
         static Lease local(final AtomicInteger counter) {
-            return new Lease(counter, null, true);
+            return new Lease(counter, null, null, true);
         }
 
         static Lease distributed(final Runnable remoteRelease) {
-            return new Lease(null, remoteRelease, true);
+            return new Lease(null, remoteRelease, null, true);
+        }
+
+        /** 在同一租约上附加一次归还动作（全站名额用；与主体名额共用同一次 close）。 */
+        Lease withExtraRelease(final Runnable extraRelease) {
+            return new Lease(counter, remoteRelease, extraRelease, granted);
         }
 
         /** 是否拿到了名额。 */
@@ -320,6 +383,13 @@ public class ConcurrentStreamLimiter {
         public void close() {
             if (!granted || !released.compareAndSet(false, true)) {
                 return;
+            }
+            if (extraRelease != null) {
+                try {
+                    extraRelease.run();
+                } catch (RuntimeException error) {
+                    LOGGER.warn("归还全站并发名额失败：{}", error.toString());
+                }
             }
             if (remoteRelease != null) {
                 remoteRelease.run();

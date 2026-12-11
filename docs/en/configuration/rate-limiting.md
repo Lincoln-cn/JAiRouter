@@ -100,6 +100,15 @@ how many requests a service may receive per minute.
   jairouter.security.cache.redis.enabled: true    # prerequisite for cluster mode
   ```
 
+- **Global ceiling** (`jairouter.ratelimit.max-concurrent-streams`, default `200`): a per-caller cap cannot
+  stop "many tenants each behaving, together filling the pool". This is the last gate for every in-flight
+  request on this replica; when no slot is free the request gets a `429` (same status as the per-caller cap).
+  `<= 0` disables it:
+
+  ```yaml
+  jairouter.ratelimit.max-concurrent-streams: 200   # total in-flight requests per replica
+  ```
+
   `cluster` needs Redis: when the container has no `ReactiveRedisTemplate` (that is,
   `jairouter.security.cache.redis.enabled` is off) startup logs an `ERROR` and falls back to local counting;
   a Redis outage at runtime degrades the same way with a `WARN`. Slot keys expire after 700 seconds so a
