@@ -68,10 +68,10 @@ openssl rand -base64 32
 ### 设置环境变量
 
 ```bash
-# 设置 JWT 密钥（替换为上一步生成的密钥）
+# 生产环境必填：设置 JWT 密钥（替换为上一步生成的密钥）
 export JWT_SECRET="your-base64-encoded-secret"
 
-# 可选：覆盖管理员密码（生产环境建议设置）
+# 生产环境必填：启动门闩拒绝出厂默认密码
 export INITIAL_ADMIN_PASSWORD="your-own-strong-password"
 ```
 
@@ -94,10 +94,11 @@ docker run -d \
 docker ps --filter "name=jairouter"
 ```
 
-> ⚠️ **生产环境提醒**: 镜像默认以 prod 方式启动，**必须**自行提供 JWT 密钥，否则服务无法启动。示例：
+> ⚠️ **生产环境提醒**: 镜像默认以 prod 方式启动，**必须**同时提供 JWT 密钥与管理员初始口令（缺任一项、或两者仍是出厂默认值，进程会直接拒绝启动）。示例：
 > ```bash
 > docker run -d --name jairouter -p 8080:8080 \
 >   -e JWT_SECRET="<至少32字符的密钥>" \
+>   -e INITIAL_ADMIN_PASSWORD="<强口令>" \
 >   sodlinken/jairouter:latest
 > ```
 

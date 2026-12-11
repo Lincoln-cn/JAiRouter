@@ -184,15 +184,13 @@ time curl -X POST http://backend:9090/v1/chat/completions \
 
 **Connection Pool Optimization**
 ```yaml
-spring:
-  webflux:
-    httpclient:
-      pool:
-        max-connections: 200        # Increase connection pool size
-        max-idle-time: 60s         # Extend idle time
-        max-life-time: 300s        # Extend connection lifecycle
-      connect-timeout: 5s          # Connection timeout
-      response-timeout: 30s        # Response timeout
+jairouter:
+  webclient:
+    max-connections: 200              # connection pool ceiling
+    max-idle-time-seconds: 60         # idle keep-alive
+    pending-acquire-timeout-ms: 60000 # wait for a free connection
+    connect-timeout-ms: 5000
+    response-timeout-seconds: 30
 ```
 
 **Load Balancer Optimization**
@@ -201,17 +199,16 @@ model:
   services:
     chat:
       load-balance:
-        type: least-connections    # Use least connections strategy
-      timeout: 30s                 # Set reasonable timeout
+        type: least-connections    # least-connection strategy (no per-service timeout key)
 ```
 
 **Cache Strategy**
 ```yaml
-model:
-  cache:
+jairouter:
+  response-cache:
     enabled: true
-    ttl: 300s                     # 5-minute cache
-    max-size: 1000               # Maximum cache entries
+    ttl-seconds: 300
+    max-size: 1000
 ```
 
 ### 2. Insufficient Throughput
@@ -271,21 +268,14 @@ spring:
 
 **Reactor Tuning**
 ```yaml
-spring:
-  webflux:
-    netty:
-      worker-threads: 16          # Worker thread count
-      initial-buffer-size: 128    # Initial buffer size
-      max-buffer-size: 1024       # Maximum buffer size
+# Reactor Netty worker count has no Spring property;
+# tune it via a system property, e.g. JAVA_TOOL_OPTIONS=-Dreactor.netty.ioWorkerCount=16
 ```
 
 **Asynchronous Processing**
 ```yaml
-model:
-  async:
-    enabled: true
-    thread-pool-size: 16
-    queue-capacity: 1000
+# There is no model.async tree: async work runs on the WebFlux event loop;
+# use Spring''s applicationTaskExecutor or a custom @Async executor if you need more threads
 ```
 
 ### 3. High Memory Usage
@@ -342,30 +332,16 @@ java -Xms2g -Xmx4g \
 
 **Memory Management Optimization**
 ```yaml
-model:
-  memory:
-    # Rate limiter cleanup
-    rate-limiter-cleanup:
-      enabled: true
-      interval: 5m
-      inactive-threshold: 30m
-    
-    # Cache management
-    cache:
-      max-size: 1000
-      expire-after-write: 10m
-      expire-after-access: 5m
+# There is no model.memory tree: JVM heap is set via JVM flags,
+# response-cache entry ceiling is jairouter.response-cache.max-size,
+# idle rate-limiter cleanup is built in (RateLimitCleanupScheduler)
 ```
 
 **Object Pooling**
 ```yaml
-spring:
-  webflux:
-    httpclient:
-      pool:
-        # Enable object pooling
-        use-object-pooling: true
-        pool-size: 100
+jairouter:
+  webclient:
+    max-connections: 100          # connection pool ceiling (Reactor Netty always pools)
 ```
 
 ### 4. High CPU Usage
@@ -435,19 +411,8 @@ public class OptimizedRoundRobinLoadBalancer implements LoadBalancer {
 
 **Concurrency Optimization**
 ```yaml
-model:
-  concurrency:
-    # Limit concurrent processing
-    max-concurrent-requests: 1000
-    
-    # Use lock-free data structures
-    lock-free-structures: true
-    
-    # Batch processing optimization
-    batch-processing:
-      enabled: true
-      batch-size: 100
-      timeout: 100ms
+# There is no model.concurrency tree:
+# the streaming concurrency ceiling is jairouter.ratelimit.streaming.max-concurrent (default 200, 429 when exceeded)
 ```
 
 **Cache Optimization**

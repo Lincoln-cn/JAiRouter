@@ -274,15 +274,21 @@ jairouter:
 #### Data Sanitization Configuration (`config/auth/sanitization.yml`)
 
 ```yaml
+# config/auth/sanitization.yml (excerpt; the file is authoritative)
 jairouter:
   security:
     sanitization:
-      enabled: true                     # Enable data sanitization
-      mask-sensitive-fields:            # Fields to mask
-        - "password"
-        - "secret"
-        - "token"
-        - "api-key"
+      response:
+        enabled: false                # response sanitization switch (prod/staging enable it explicitly)
+        sensitive-words:              # word-boundary matches
+          - "password"
+          - "account"
+          - "secret"
+          - "token"
+        masking-char: "*"
+        scope:
+          mode: exclude               # exclude / include
+          patterns: []
 ```
 
 ---
@@ -324,10 +330,11 @@ jairouter:
   tracing:
     enabled: false
     service-name: "jairouter"
-    sampling-rate: 1.0                  # Sampling rate (0.0 - 1.0)
-    export-enabled: false
-    exporter-type: "otlp"               # otlp, jaeger, zipkin
-    endpoint: "http://localhost:4317"
+    sampling:
+      strategy: ratio                 # ratio / rule / adaptive
+      ratio: 0.1                      # 10% sampling by default
+    open-telemetry:
+      enabled: true
 ```
 
 ---
@@ -339,13 +346,17 @@ jairouter:
 ```yaml
 jairouter:
   persistence:
-    enabled: true
-    primary-storage: "h2"               # h2, redis, memory
-    fallback-storage: "memory"
-    cleanup:
+    redis:
+      enabled: false                  # Tier 1: enable for shared state across replicas
+    h2:
+      enabled: true                   # Tier 2: default fallback
+    file:
+      enabled: true                   # Tier 3: last-resort file storage
+    recovery:
       enabled: true
-      schedule: "0 */5 * * * ?"         # Every 5 minutes
-      retention-days: 7
+      auto-on-startup: true
+    fallback:
+      auto-detect: true
 ```
 
 ---

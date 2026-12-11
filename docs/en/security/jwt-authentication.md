@@ -58,14 +58,6 @@ jairouter:
       refresh-expiration-days: 1    # window after expiry during which refresh is allowed
 ```
 
-#### Asymmetric Key (RS256/RS384/RS512)
-
-```bash
-# Production Environment Asymmetric Key Configuration
-export JWT_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\nyour-public-key-here\n-----END PUBLIC KEY-----"
-export JWT_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nyour-private-key-here\n-----END PRIVATE KEY-----"
-```
-
 ### 3. Configure User Accounts
 
 ```yaml
@@ -149,8 +141,6 @@ curl -X POST http://localhost:8080/api/auth/jwt/login \
 |-----------|------|---------|-------------|
 | `enabled` | boolean | false | Enable JWT authentication |
 | `secret` | string | - | JWT signing key (symmetric algorithm) |
-| `public-key` | string | - | JWT public key (asymmetric algorithm) |
-| `private-key` | string | - | JWT private key (asymmetric algorithm) |
 | `algorithm` | string | "HS256" | JWT signing algorithm |
 | `expiration-minutes` | int | 60 | Access token expiration (minutes) |
 | `refresh-expiration-days` | int | 1 | Window (days, 1-30) after expiry during which refresh is allowed |
@@ -177,26 +167,9 @@ jairouter:
       secret: "${JWT_SECRET}"
 ```
 
-### Asymmetric Algorithms (RSA)
-
-- **RS256**: RSASSA-PKCS1-v1_5 using SHA-256
-- **RS384**: RSASSA-PKCS1-v1_5 using SHA-384
-- **RS512**: RSASSA-PKCS1-v1_5 using SHA-512
-
-```yaml
-jairouter:
-  security:
-    jwt:
-      algorithm: "RS256"
-      public-key: |
-        -----BEGIN PUBLIC KEY-----
-        MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA...
-        -----END PUBLIC KEY-----
-      private-key: |
-        -----BEGIN PRIVATE KEY-----
-        MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC...
-        -----END PRIVATE KEY-----
-```
+> ⚠️ This version supports HMAC only (HS256/HS384/HS512). Setting `algorithm` to `RS256` or similar
+> fails `@Pattern` validation in `JwtConfig` instead of silently degrading — asymmetric keys would
+> need the RSA key-loading and sign/verify branches implemented first.
 
 ---
 
@@ -247,25 +220,23 @@ jairouter:
   security:
     jwt:
       persistence:
-        enabled: true              # master switch for token persistence
-        storage-path: config-store # file store used by the default persistence impl
-        memory:
-          max-tokens: 50000        # in-memory cache bound
-          cleanup-threshold: 0.8   # evict when the cache is 80% full
-          lru-enabled: true
+        enabled: false             # master switch (off by default)
         startup-recovery:
           enabled: true            # reload persisted tokens on boot
         composite:
-          enabled: false           # combine file + Redis stores
+          enabled: true            # composite storage (Redis + StoreManager)
         sync:
-          enabled: false           # background sync between stores
+          enabled: true            # background sync between stores
         cleanup:
           enabled: true
           schedule: "0 0 2 * * ?"   # daily at 02:00
           retention-days: 30
           batch-size: 1000
         redis:
-          enabled: false           # Redis connection comes from spring.data.redis.*
+          enabled: false           # switch only; connection comes from spring.data.redis.*
+
+# Note: there is no storage-path / memory.* tree — JPA is the only storage
+# implementation, and those cache knobs never existed.
 ```
 
 ### H2 Database Storage Advantages
@@ -287,12 +258,18 @@ jairouter:
   security:
     jwt:
       blacklist-enabled: true
+      # Storage-unavailable trade-off: false (default) = allow (availability first); true = reject (security first)
+      blacklist-fail-closed-when-unavailable: false
       blacklist:
+        # Database persistence (off by default; when off, revocations live only in memory/Redis)
         persistence:
           enabled: true
-          storage-path: config-store/jwt-blacklist
-          max-memory-size: 10000   # in-memory entries kept before eviction
-          cleanup-interval: 3600   # seconds between cleanup runs
+        # Composite storage: Redis + local StoreManager
+        composite:
+          enabled: true
+        # Use Redis for cross-replica blacklist reads/writes
+        redis:
+          enabled: true
 ```
 
 ### Token Revocation
@@ -313,6 +290,7 @@ Blacklist checks depend on the storage backend (Redis). When it is unreachable, 
 - Checks resume automatically once the storage recovers — **no restart required**.
 
 > ⚠️ This is an intentional availability-first trade-off. If your deployment treats immediate revocation as a hard security requirement, keep the blacklist storage available alongside the gateway (same compose file / cluster, with health checks) and watch the startup warning.
+> If you would rather reject requests than accept "revocation silently stops working", set `jairouter.security.jwt.blacklist-fail-closed-when-unavailable` to `true`: storage outages are then treated as "on the blacklist" and tokens are rejected.
 
 ---
 
