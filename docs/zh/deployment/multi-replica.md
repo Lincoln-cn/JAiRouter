@@ -264,7 +264,7 @@ API Key 每分钟限流（`jairouter.ratelimit.api-key.enabled`，v3.8.6 起默�
 未开启该开关时它们都用本机有界计数器，各副本各算各的。
 
 - **Lua 原子**：`INCR` → 首次写入时设置 TTL → 超过上限则 `DECR` 回滚并在同一段脚本里返回拒绝，多副本并发不会超发。
-- **fail-open**：Redis 不可用（连接失败/超时）时放行并告警 —— 全站拒绝比放宽限流更糟，与配额侧 `degradeToLocal` 的取向一致。
+- **fail-open**：Redis 不可用（连接失败/超时）时放行并告警 —— 全站拒绝比放宽限流更糟，与配额侧 `degradeToLocal` 的取向一致。需要「宁可拒绝也不能放过」的环境可设 `jairouter.ratelimit.distributed.fail-closed-on-store-error: true`（默认 `false`，即上述行为不变）。
 - **有界阻塞**：超时默认 50ms，不阻塞 Netty EventLoop。
 - 键带 TTL 自动过期，无需清理任务。
 - 未开启该开关时用本机有界计数器（Caffeine，条目上限由 `local-cache-size` 决定），多副本下各算各的。
