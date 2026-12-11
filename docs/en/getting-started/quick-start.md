@@ -51,14 +51,14 @@ openssl rand -base64 32
 ### Set Environment Variables
 
 ```bash
-# Set the JWT key (replace with the value generated above)
+# Required in production: set the JWT key (replace with the value generated above)
 export JWT_SECRET="your-base64-encoded-secret"
 
-# Optional: override the admin password (production only)
+# Required in production: the startup gate refuses the factory default password
 export INITIAL_ADMIN_PASSWORD="your-own-strong-password"
 ```
 
-> 💡 **Tip**: For quick local testing (dev profile), no key configuration is required — a built-in development key is included. The `JWT_SECRET` is only needed for production.
+> 💡 **Tip**: For quick local testing (dev profile), no key configuration is required — a built-in development key is included. Production startup requires **both** `JWT_SECRET` and `INITIAL_ADMIN_PASSWORD`; leaving either one unset (or equal to the factory default) keeps the process from starting.
 > 🔐 **Default console login (dev profile only)**: `admin` / `ChangeMeOnFirstStartup123456` (created automatically **only when the account table is empty**). In production, override it with `INITIAL_ADMIN_PASSWORD` as shown above; otherwise change it after the first login. A start without the dev profile has no fixed password — the random one is printed in the startup log.
 
 ![Login Page](images/login-en-US.png)

@@ -299,12 +299,18 @@ jairouter:
   security:
     jwt:
       blacklist-enabled: true
+      # 存储不可用时的取舍：false（默认）= 放行（可用性优先）；true = 按“在黑名单”拒绝（安全优先）
+      blacklist-fail-closed-when-unavailable: false
       blacklist:
+        # 落库持久化（默认关闭；关闭时撤销记录只存活在内存/Redis 中）
         persistence:
           enabled: true
-          storage-path: config-store/jwt-blacklist
-          max-memory-size: 10000   # 内存中最多保留的条目数
-          cleanup-interval: 3600   # 清理间隔（秒）
+        # 复合存储策略：Redis + 本地 StoreManager
+        composite:
+          enabled: true
+        # 用 Redis 承接跨副本的黑名单读写
+        redis:
+          enabled: true
 ```
 
 ### 令牌撤销
@@ -325,6 +331,7 @@ curl -X POST http://localhost:8080/api/auth/jwt/revoke \
 - 存储恢复后校验自动恢复，**无需重启**。
 
 > ⚠️ 这是"可用性优先"的既有取舍。若你的部署把"撤销立即生效"当作硬性安全要求，请保证黑名单存储与网关同时可用（同 compose / 同集群部署并配置健康检查），并关注启动期的降级告警。
+> 若宁可拒绝服务也不接受"撤销不生效"，把 `jairouter.security.jwt.blacklist-fail-closed-when-unavailable` 设为 `true`：此时存储不可用会按"在黑名单"处理并拒绝令牌。
 
 ---
 

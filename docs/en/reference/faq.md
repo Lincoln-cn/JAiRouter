@@ -307,19 +307,18 @@ java -Xms2g -Xmx4g \
 
 **Connection Pool Optimization**:
 ```yaml
-spring:
-  webflux:
-    httpclient:
-      pool:
-        max-connections: 200
-        max-idle-time: 30s
+jairouter:
+  webclient:
+    max-connections: 200              # outbound connection cap per replica
+    max-idle-time-seconds: 60         # idle connection reclamation
+    pending-acquire-timeout-ms: 10000 # queueing cap when the pool is exhausted
 ```
 
 **Cache Configuration**:
 ```yaml
-model:
-  cache:
-    enabled: true
+jairouter:
+  response-cache:
+    enabled: true   # exact-match response cache (opt-in)
     ttl: 300s
     max-size: 1000
 ```

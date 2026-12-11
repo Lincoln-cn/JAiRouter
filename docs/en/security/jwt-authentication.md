@@ -287,12 +287,18 @@ jairouter:
   security:
     jwt:
       blacklist-enabled: true
+      # Storage-unavailable trade-off: false (default) = allow (availability first); true = reject (security first)
+      blacklist-fail-closed-when-unavailable: false
       blacklist:
+        # Database persistence (off by default; when off, revocations live only in memory/Redis)
         persistence:
           enabled: true
-          storage-path: config-store/jwt-blacklist
-          max-memory-size: 10000   # in-memory entries kept before eviction
-          cleanup-interval: 3600   # seconds between cleanup runs
+        # Composite storage: Redis + local StoreManager
+        composite:
+          enabled: true
+        # Use Redis for cross-replica blacklist reads/writes
+        redis:
+          enabled: true
 ```
 
 ### Token Revocation
@@ -313,6 +319,7 @@ Blacklist checks depend on the storage backend (Redis). When it is unreachable, 
 - Checks resume automatically once the storage recovers — **no restart required**.
 
 > ⚠️ This is an intentional availability-first trade-off. If your deployment treats immediate revocation as a hard security requirement, keep the blacklist storage available alongside the gateway (same compose file / cluster, with health checks) and watch the startup warning.
+> If you would rather reject requests than accept "revocation silently stops working", set `jairouter.security.jwt.blacklist-fail-closed-when-unavailable` to `true`: storage outages are then treated as "on the blacklist" and tokens are rejected.
 
 ---
 

@@ -328,19 +328,18 @@ java -Xms2g -Xmx4g \
 
 **连接池优化**:
 ```yaml
-spring:
-  webflux:
-    httpclient:
-      pool:
-        max-connections: 200
-        max-idle-time: 30s
+jairouter:
+  webclient:
+    max-connections: 200              # 每个副本的出站连接上限
+    max-idle-time-seconds: 60         # 空闲连接回收时间
+    pending-acquire-timeout-ms: 10000 # 池耗尽时的排队上限；超时即失败
 ```
 
 **缓存配置**:
 ```yaml
-model:
-  cache:
-    enabled: true
+jairouter:
+  response-cache:
+    enabled: true   # 精确响应缓存（opt-in）
     ttl: 300s
     max-size: 1000
 ```
