@@ -123,14 +123,13 @@
     },
     "docs/en/configuration/application-config.md": {
       "FilePath": "docs/en/configuration/application-config.md",
-      "Version": "1.0.8",
-      "LastModified": "2026-11-17T18:20:51.784277",
-      "ContentHash": "b67e5ddd3b6e7bd7",
-      "GitCommit": "3509988c",
+      "Version": "1.0.9",
+      "LastModified": "2026-12-11T17:38:37.204110",
+      "ContentHash": "ae4b1c43adfae4ad",
+      "GitCommit": "175e6787",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-12-12T00:02:13.313416"
+      "Dependencies": []
     },
     "docs/en/configuration/circuit-breaker.md": {
       "FilePath": "docs/en/configuration/circuit-breaker.md",
@@ -244,14 +243,13 @@
     },
     "docs/en/configuration/modular-config.md": {
       "FilePath": "docs/en/configuration/modular-config.md",
-      "Version": "1.0.8",
-      "LastModified": "2026-11-17T18:20:51.840135",
-      "ContentHash": "6566e90bdfa0af6a",
-      "GitCommit": "3509988c",
+      "Version": "1.0.9",
+      "LastModified": "2026-12-11T17:38:37.263689",
+      "ContentHash": "5dcfffb7566d1c18",
+      "GitCommit": "175e6787",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-12-12T00:02:13.313416"
+      "Dependencies": []
     },
     "docs/en/configuration/quota.md": {
       "FilePath": "docs/en/configuration/quota.md",
@@ -482,10 +480,10 @@
     },
     "docs/en/deployment/multi-replica.md": {
       "FilePath": "docs/en/deployment/multi-replica.md",
-      "Version": "1.0.12",
-      "LastModified": "2026-12-06T04:19:30.409811",
-      "ContentHash": "8a648cd60746a016",
-      "GitCommit": "cfcf9111",
+      "Version": "1.0.13",
+      "LastModified": "2026-12-11T17:38:37.419967",
+      "ContentHash": "ca53fbcf2a91414d",
+      "GitCommit": "51ae9cde",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -632,10 +630,10 @@
     },
     "docs/en/getting-started/quick-start.md": {
       "FilePath": "docs/en/getting-started/quick-start.md",
-      "Version": "1.0.4",
-      "LastModified": "2026-11-08T03:03:50.839924",
-      "ContentHash": "491cffe0ffed249b",
-      "GitCommit": "6df2d86c",
+      "Version": "1.0.5",
+      "LastModified": "2026-12-11T17:38:37.592304",
+      "ContentHash": "6e7c13c8e426cd05",
+      "GitCommit": "175e6787",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -646,8 +644,7 @@
         "docs/en/getting-started/demo.md",
         "docs/en/getting-started/first-steps.md",
         "docs/en/getting-started/installation.md"
-      ],
-      "ReviewedAt": "2026-12-12T00:02:13.313416"
+      ]
     },
     "docs/en/getting-started/web-console.md": {
       "FilePath": "docs/en/getting-started/web-console.md",
@@ -780,10 +777,10 @@
     },
     "docs/en/monitoring/performance.md": {
       "FilePath": "docs/en/monitoring/performance.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-11-07T13:07:03.761601",
-      "ContentHash": "928aaa0687917b5e",
-      "GitCommit": "a52460b9",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-11T17:38:37.671206",
+      "ContentHash": "8eea73bfc327b603",
+      "GitCommit": "175e6787",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -877,18 +874,17 @@
     },
     "docs/en/reference/faq.md": {
       "FilePath": "docs/en/reference/faq.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-11-07T16:47:24.409662",
-      "ContentHash": "d243352f5e2e28ff",
-      "GitCommit": "e831ffdb",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-11T17:38:37.741904",
+      "ContentHash": "1a2507856006391b",
+      "GitCommit": "175e6787",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/development/contributing.md",
         "docs/en/reference/roadmap.md",
         "docs/en/troubleshooting/performance.md"
-      ],
-      "ReviewedAt": "2026-12-12T00:02:13.313416"
+      ]
     },
     "docs/en/reference/glossary.md": {
       "FilePath": "docs/en/reference/glossary.md",
@@ -1015,14 +1011,13 @@
     },
     "docs/en/security/jwt-authentication.md": {
       "FilePath": "docs/en/security/jwt-authentication.md",
-      "Version": "1.0.4",
-      "LastModified": "2026-11-09T15:02:41.509365",
-      "ContentHash": "55da22d6befa5c22",
-      "GitCommit": "f425da6b",
+      "Version": "1.0.5",
+      "LastModified": "2026-12-11T17:38:37.819801",
+      "ContentHash": "c10b825d8b12ee65",
+      "GitCommit": "175e6787",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-12-12T00:02:13.313416"
+      "Dependencies": []
     },
     "docs/en/security/rbac-permissions.md": {
       "FilePath": "docs/en/security/rbac-permissions.md",
@@ -1209,10 +1204,10 @@
     },
     "docs/en/troubleshooting/performance.md": {
       "FilePath": "docs/en/troubleshooting/performance.md",
-      "Version": "1.0.10",
-      "LastModified": "2026-11-07T17:22:49.431879",
-      "ContentHash": "5287d1227cf57c35",
-      "GitCommit": "e4149f98",
+      "Version": "1.0.11",
+      "LastModified": "2026-12-11T17:38:37.946318",
+      "ContentHash": "08cb84342a477648",
+      "GitCommit": "175e6787",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1312,14 +1307,13 @@
     },
     "docs/zh/configuration/application-config.md": {
       "FilePath": "docs/zh/configuration/application-config.md",
-      "Version": "1.0.8",
-      "LastModified": "2026-11-17T18:20:52.628450",
-      "ContentHash": "405067cb20c49d2f",
-      "GitCommit": "3509988c",
+      "Version": "1.0.9",
+      "LastModified": "2026-12-11T17:38:37.992000",
+      "ContentHash": "7813a05a3c596041",
+      "GitCommit": "175e6787",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-12-12T00:02:13.313416"
+      "Dependencies": []
     },
     "docs/zh/configuration/circuit-breaker.md": {
       "FilePath": "docs/zh/configuration/circuit-breaker.md",
@@ -1432,14 +1426,13 @@
     },
     "docs/zh/configuration/modular-config.md": {
       "FilePath": "docs/zh/configuration/modular-config.md",
-      "Version": "1.0.8",
-      "LastModified": "2026-11-17T18:20:52.682962",
-      "ContentHash": "4a9df6f3589d0007",
-      "GitCommit": "3509988c",
+      "Version": "1.0.9",
+      "LastModified": "2026-12-11T17:38:38.051278",
+      "ContentHash": "7834b1cd1c6fa024",
+      "GitCommit": "175e6787",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-12-12T00:02:13.313416"
+      "Dependencies": []
     },
     "docs/zh/configuration/quota.md": {
       "FilePath": "docs/zh/configuration/quota.md",
@@ -1668,10 +1661,10 @@
     },
     "docs/zh/deployment/multi-replica.md": {
       "FilePath": "docs/zh/deployment/multi-replica.md",
-      "Version": "1.0.12",
-      "LastModified": "2026-12-06T04:19:31.361693",
-      "ContentHash": "5a749a73903c5415",
-      "GitCommit": "cfcf9111",
+      "Version": "1.0.13",
+      "LastModified": "2026-12-11T17:38:38.193357",
+      "ContentHash": "7130c1a2fef833bc",
+      "GitCommit": "51ae9cde",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1820,10 +1813,10 @@
     },
     "docs/zh/getting-started/quick-start.md": {
       "FilePath": "docs/zh/getting-started/quick-start.md",
-      "Version": "1.0.5",
-      "LastModified": "2026-11-08T03:03:51.681223",
-      "ContentHash": "db925c02d4275697",
-      "GitCommit": "6df2d86c",
+      "Version": "1.0.6",
+      "LastModified": "2026-12-11T17:38:38.355489",
+      "ContentHash": "521b169c23dccd2e",
+      "GitCommit": "175e6787",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1835,8 +1828,7 @@
         "docs/zh/getting-started/first-steps.md",
         "docs/zh/getting-started/installation.md",
         "docs/zh/troubleshooting/index.md"
-      ],
-      "ReviewedAt": "2026-12-12T00:02:13.313416"
+      ]
     },
     "docs/zh/getting-started/web-console.md": {
       "FilePath": "docs/zh/getting-started/web-console.md",
@@ -1973,10 +1965,10 @@
     },
     "docs/zh/monitoring/performance.md": {
       "FilePath": "docs/zh/monitoring/performance.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-11-07T13:07:04.554625",
-      "ContentHash": "06cb35f1b7f5c0f1",
-      "GitCommit": "a52460b9",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-11T17:38:38.434163",
+      "ContentHash": "ceba62e8b3b1501b",
+      "GitCommit": "175e6787",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2070,18 +2062,17 @@
     },
     "docs/zh/reference/faq.md": {
       "FilePath": "docs/zh/reference/faq.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-11-07T16:47:24.970324",
-      "ContentHash": "9cd53a802edf7b54",
-      "GitCommit": "e831ffdb",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-11T17:38:38.506335",
+      "ContentHash": "bab7a9dd924cc330",
+      "GitCommit": "175e6787",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/development/contributing.md",
         "docs/zh/reference/roadmap.md",
         "docs/zh/troubleshooting/performance.md"
-      ],
-      "ReviewedAt": "2026-12-12T00:02:13.313416"
+      ]
     },
     "docs/zh/reference/glossary.md": {
       "FilePath": "docs/zh/reference/glossary.md",
@@ -2209,14 +2200,13 @@
     },
     "docs/zh/security/jwt-authentication.md": {
       "FilePath": "docs/zh/security/jwt-authentication.md",
-      "Version": "1.0.4",
-      "LastModified": "2026-11-09T15:02:42.224639",
-      "ContentHash": "dc894f81f25987e0",
-      "GitCommit": "f425da6b",
+      "Version": "1.0.5",
+      "LastModified": "2026-12-11T17:38:38.585099",
+      "ContentHash": "68269da85ec91633",
+      "GitCommit": "175e6787",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-12-12T00:02:13.313416"
+      "Dependencies": []
     },
     "docs/zh/security/rbac-permissions.md": {
       "FilePath": "docs/zh/security/rbac-permissions.md",
@@ -2403,10 +2393,10 @@
     },
     "docs/zh/troubleshooting/performance.md": {
       "FilePath": "docs/zh/troubleshooting/performance.md",
-      "Version": "1.0.10",
-      "LastModified": "2026-11-07T17:22:50.373898",
-      "ContentHash": "820e512b96c0ce81",
-      "GitCommit": "e4149f98",
+      "Version": "1.0.11",
+      "LastModified": "2026-12-11T17:38:38.711822",
+      "ContentHash": "6d5e8dbf6b5f9ced",
+      "GitCommit": "175e6787",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -10400,7 +10390,135 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-11T15:27:33.985505",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/application-config.md",
+      "OldVersion": "1.0.8",
+      "NewVersion": "1.0.9",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-11T17:38:37.204123",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/modular-config.md",
+      "OldVersion": "1.0.8",
+      "NewVersion": "1.0.9",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-11T17:38:37.263698",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/deployment/multi-replica.md",
+      "OldVersion": "1.0.12",
+      "NewVersion": "1.0.13",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-11T17:38:37.419977",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/getting-started/quick-start.md",
+      "OldVersion": "1.0.4",
+      "NewVersion": "1.0.5",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-11T17:38:37.592315",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/performance.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-11T17:38:37.671217",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/faq.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-11T17:38:37.741913",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/security/jwt-authentication.md",
+      "OldVersion": "1.0.4",
+      "NewVersion": "1.0.5",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-11T17:38:37.819810",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/troubleshooting/performance.md",
+      "OldVersion": "1.0.10",
+      "NewVersion": "1.0.11",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-11T17:38:37.946329",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/application-config.md",
+      "OldVersion": "1.0.8",
+      "NewVersion": "1.0.9",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-11T17:38:37.992011",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/modular-config.md",
+      "OldVersion": "1.0.8",
+      "NewVersion": "1.0.9",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-11T17:38:38.051289",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/deployment/multi-replica.md",
+      "OldVersion": "1.0.12",
+      "NewVersion": "1.0.13",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-11T17:38:38.193368",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/getting-started/quick-start.md",
+      "OldVersion": "1.0.5",
+      "NewVersion": "1.0.6",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-11T17:38:38.355499",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/performance.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-11T17:38:38.434173",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/faq.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-11T17:38:38.506344",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/security/jwt-authentication.md",
+      "OldVersion": "1.0.4",
+      "NewVersion": "1.0.5",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-11T17:38:38.585108",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/troubleshooting/performance.md",
+      "OldVersion": "1.0.10",
+      "NewVersion": "1.0.11",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-11T17:38:38.711834",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-12T00:02:13.315418"
+  "last_updated": "2026-12-11T17:38:38.862292"
 }
