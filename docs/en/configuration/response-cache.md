@@ -180,6 +180,7 @@ Current version boundaries:
 - **Distributed**: the cache is in-process Caffeine; each instance is independent. A shared / Redis cache is planned for a later version
 - **Semantic matching**: when the exact lookup misses, an optional SimHash approximation can be used (see "Semantic Cache" below). Off by default, since a hit skips the upstream call and is only safe for requests judged deterministic
 - Binary services (image / TTS / STT) never enter the cache
+- **Semantic cache candidate reads**: a semantic lookup loads the whole candidate set for that model/scope and compares entry by entry, so latency and memory grow with the entry count; a rework of the read path is scheduled ([#1708](https://github.com/Lincoln-cn/JAiRouter/issues/1708)).
 
 ## Semantic Cache (optional)
 
