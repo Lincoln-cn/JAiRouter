@@ -269,10 +269,10 @@
     },
     "docs/en/configuration/rate-limiting.md": {
       "FilePath": "docs/en/configuration/rate-limiting.md",
-      "Version": "1.0.10",
-      "LastModified": "2026-11-29T09:51:16.397987",
-      "ContentHash": "b99b1a24a2696274",
-      "GitCommit": "7af0126e",
+      "Version": "1.0.11",
+      "LastModified": "2026-12-11T15:06:13.634012",
+      "ContentHash": "c0dfec191869e8a9",
+      "GitCommit": "4680d0d2",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -287,10 +287,10 @@
     },
     "docs/en/configuration/response-cache.md": {
       "FilePath": "docs/en/configuration/response-cache.md",
-      "Version": "1.0.4",
-      "LastModified": "2026-12-01T18:37:25.767253",
-      "ContentHash": "2230ed7f17766754",
-      "GitCommit": "3fecd9dc",
+      "Version": "1.0.5",
+      "LastModified": "2026-12-11T15:06:13.636346",
+      "ContentHash": "4c946e585aa0a966",
+      "GitCommit": "0d30832e",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -961,10 +961,10 @@
     },
     "docs/en/security/blacklist-management.md": {
       "FilePath": "docs/en/security/blacklist-management.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-12-02T11:59:46.876416",
-      "ContentHash": "b6103ff92cbf5264",
-      "GitCommit": "5a7ba9d3",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-11T15:06:14.318098",
+      "ContentHash": "6c7709ae2ee06f5f",
+      "GitCommit": "37fa0c3f",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1451,10 +1451,10 @@
     },
     "docs/zh/configuration/rate-limiting.md": {
       "FilePath": "docs/zh/configuration/rate-limiting.md",
-      "Version": "1.0.10",
-      "LastModified": "2026-11-29T09:51:17.210776",
-      "ContentHash": "8f4cbef5e98a84a2",
-      "GitCommit": "7af0126e",
+      "Version": "1.0.11",
+      "LastModified": "2026-12-11T15:06:14.669129",
+      "ContentHash": "dc8fd569d3a0ed60",
+      "GitCommit": "4680d0d2",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1469,10 +1469,10 @@
     },
     "docs/zh/configuration/response-cache.md": {
       "FilePath": "docs/zh/configuration/response-cache.md",
-      "Version": "1.0.4",
-      "LastModified": "2026-12-01T18:37:26.524800",
-      "ContentHash": "345fe4ae8032de8b",
-      "GitCommit": "3fecd9dc",
+      "Version": "1.0.5",
+      "LastModified": "2026-12-11T15:06:14.671497",
+      "ContentHash": "764d85610a3e1907",
+      "GitCommit": "0d30832e",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2149,10 +2149,10 @@
     },
     "docs/zh/security/blacklist-management.md": {
       "FilePath": "docs/zh/security/blacklist-management.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-12-02T11:59:47.765790",
-      "ContentHash": "42d156c719e9c739",
-      "GitCommit": "5a7ba9d3",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-11T15:06:15.331755",
+      "ContentHash": "68cfa1d3ee737618",
+      "GitCommit": "37fa0c3f",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -10320,7 +10320,55 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-10T17:00:01.945281",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/rate-limiting.md",
+      "OldVersion": "1.0.10",
+      "NewVersion": "1.0.11",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-11T15:06:13.634023",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/response-cache.md",
+      "OldVersion": "1.0.4",
+      "NewVersion": "1.0.5",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-11T15:06:13.636351",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/security/blacklist-management.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-11T15:06:14.318108",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/rate-limiting.md",
+      "OldVersion": "1.0.10",
+      "NewVersion": "1.0.11",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-11T15:06:14.669139",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/response-cache.md",
+      "OldVersion": "1.0.4",
+      "NewVersion": "1.0.5",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-11T15:06:14.671502",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/security/blacklist-management.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-11T15:06:15.331765",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-10T17:00:02.115780"
+  "last_updated": "2026-12-11T15:06:15.527549"
 }
