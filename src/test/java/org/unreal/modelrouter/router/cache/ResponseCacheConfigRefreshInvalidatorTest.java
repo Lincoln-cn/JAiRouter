@@ -50,9 +50,19 @@ class ResponseCacheConfigRefreshInvalidatorTest {
     }
 
     @Test
-    @DisplayName("INSTANCE_UPDATE 不触发整体失效（由实例管理器处理）")
-    void instanceUpdateDoesNotInvalidate() {
+    @DisplayName("INSTANCE_UPDATE 触发整体失效（实例/模型配置变更后旧输出不得继续回放）")
+    void instanceUpdateInvalidates() {
+        when(responseCacheService.invalidateAll()).thenReturn(true);
+
         invalidator.onConfigSync(ConfigSyncEvent.instanceUpdate(Map.of(), "chat"));
+
+        verify(responseCacheService).invalidateAll();
+    }
+
+    @Test
+    @DisplayName("MIGRATE 不影响已返回内容，不触发失效")
+    void migrateDoesNotInvalidate() {
+        invalidator.onConfigSync(new ConfigSyncEvent("MIGRATE", Map.of(), "chat", java.time.Instant.now()));
 
         verify(responseCacheService, never()).invalidateAll();
     }
