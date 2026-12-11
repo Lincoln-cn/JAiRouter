@@ -292,15 +292,19 @@ model:
 ### File: `config/base/monitoring-base.yml`
 
 ```yaml
-jairouter:
-  monitoring:
-    enabled: true
-    prefix: "jairouter"                 # Metric prefix
-    collection-interval: "PT30S"        # Collection interval
-    enabled-categories:
-      - request
-      - system
-      - custom
+# config/base/monitoring-base.yml (excerpt; the file is authoritative)
+monitoring:
+  enabled: true                       # master switch
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true                 # Kubernetes liveness/readiness probe groups
 ```
 
 ---
@@ -312,11 +316,13 @@ jairouter:
 ```yaml
 jairouter:
   tracing:
-    enabled: false
-    sampling-rate: 1.0                  # Sampling rate (0.0 - 1.0)
-    export-enabled: false
-    exporter-type: "otlp"               # otlp, jaeger, zipkin
-    endpoint: "http://localhost:4317"
+    enabled: true
+    service-name: "gateway"
+    sampling:
+      strategy: ratio                 # ratio / rule / adaptive
+      ratio: 0.1                      # 10% by default since v2.7.9 (was 1.0)
+    open-telemetry:
+      enabled: true
 ```
 
 ---
@@ -328,13 +334,17 @@ jairouter:
 ```yaml
 jairouter:
   persistence:
-    enabled: true
-    primary-storage: "h2"               # h2, redis, memory
-    fallback-storage: "memory"
-    cleanup:
+    redis:
+      enabled: false                  # Tier 1: enable for shared state across replicas
+    h2:
+      enabled: true                   # Tier 2: default fallback
+    file:
+      enabled: true                   # Tier 3: last-resort file storage
+    recovery:
       enabled: true
-      schedule: "0 */5 * * * ?"         # Every 5 minutes
-      retention-days: 7
+      auto-on-startup: true
+    fallback:
+      auto-detect: true
 ```
 
 ---

@@ -274,15 +274,21 @@ jairouter:
 #### 数据脱敏配置（`config/auth/sanitization.yml`）
 
 ```yaml
+# config/auth/sanitization.yml（节选，完整键以文件为准）
 jairouter:
   security:
     sanitization:
-      enabled: true                     # 启用数据脱敏
-      mask-sensitive-fields:            # 需要脱敏的字段
-        - "password"
-        - "secret"
-        - "token"
-        - "api-key"
+      response:
+        enabled: false                # 响应脱敏开关（prod/staging 单独打开）
+        sensitive-words:              # 敏感词（按单词命中，含词边界）
+          - "password"
+          - "account"
+          - "secret"
+          - "token"
+        masking-char: "*"
+        scope:
+          mode: exclude               # exclude / include
+          patterns: []
 ```
 
 ---
@@ -324,10 +330,11 @@ jairouter:
   tracing:
     enabled: false
     service-name: "jairouter"
-    sampling-rate: 1.0                  # 采样率（0.0 - 1.0）
-    export-enabled: false
-    exporter-type: "otlp"               # otlp, jaeger, zipkin
-    endpoint: "http://localhost:4317"
+    sampling:
+      strategy: ratio                 # ratio / rule / adaptive
+      ratio: 0.1                      # 默认采样率 10%
+    open-telemetry:
+      enabled: true
 ```
 
 ---
@@ -339,13 +346,17 @@ jairouter:
 ```yaml
 jairouter:
   persistence:
-    enabled: true
-    primary-storage: "h2"               # h2, redis, memory
-    fallback-storage: "memory"
-    cleanup:
+    redis:
+      enabled: false                  # Tier 1：多副本共享状态时开启
+    h2:
+      enabled: true                   # Tier 2：默认退坡层
+    file:
+      enabled: true                   # Tier 3：兜底文件存储
+    recovery:
       enabled: true
-      schedule: "0 */5 * * * ?"         # 每 5 分钟执行
-      retention-days: 7
+      auto-on-startup: true
+    fallback:
+      auto-detect: true
 ```
 
 ---
