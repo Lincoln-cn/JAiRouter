@@ -2,10 +2,12 @@ package org.unreal.modelrouter.auth.security.service.impl;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import com.github.benmanes.caffeine.cache.Cache;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.unreal.modelrouter.common.dto.AddBlacklistRequest;
@@ -16,9 +18,11 @@ import org.unreal.modelrouter.persistence.jpa.entity.SecurityBlacklistEntity.Bla
 import org.unreal.modelrouter.persistence.jpa.entity.SecurityBlacklistEntity.RiskLevel;
 import org.unreal.modelrouter.persistence.jpa.repository.SecurityBlacklistRepository;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -149,5 +153,22 @@ class SecurityBlacklistServiceImplCacheTest {
                 .status(BlacklistStatus.ACTIVE)
                 .source(BlacklistSource.MANUAL)
                 .build();
+    }
+
+    @Test
+    @DisplayName("判定缓存默认 TTL 为 60 秒（issue #1653 第 4 条）")
+    void cacheTtlDefaultsTo60Seconds() {
+        @SuppressWarnings("unchecked")
+        Cache<String, Boolean> cache = (Cache<String, Boolean>) ReflectionTestUtils.invokeMethod(service, "ipCache");
+        assertEquals(Duration.ofSeconds(60), cache.policy().expireAfterWrite().get().getExpiresAfter());
+    }
+
+    @Test
+    @DisplayName("判定缓存 TTL 可由配置覆盖")
+    void cacheTtlIsConfigurable() {
+        ReflectionTestUtils.setField(service, "ipCacheTtlSeconds", 5L);
+        @SuppressWarnings("unchecked")
+        Cache<String, Boolean> cache = (Cache<String, Boolean>) ReflectionTestUtils.invokeMethod(service, "ipCache");
+        assertEquals(Duration.ofSeconds(5), cache.policy().expireAfterWrite().get().getExpiresAfter());
     }
 }
