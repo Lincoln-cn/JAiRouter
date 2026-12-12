@@ -134,6 +134,23 @@
       "noDataDescription": "No request exceeded {threshold} ms in this range, so response times stayed within the threshold. Lower the threshold to see more records."
     },
     "tokenUsage": {
+      "dimension": {
+        "title": "Usage Composition",
+        "hint": "Token share split by API key, caller and upstream; each bar is normalised against the largest value within its own tab",
+        "apiKeyTab": "By API Key",
+        "userTab": "By Caller",
+        "providerTab": "By Upstream",
+        "name": "Name",
+        "requests": "Requests",
+        "tokens": "Tokens",
+        "share": "Share",
+        "apiKeyEmpty": "No usage recorded per API key in this period",
+        "userEmpty": "No usage recorded per caller in this period",
+        "providerEmpty": "No usage recorded per upstream in this period",
+        "unknownKey": "Key not recorded",
+        "unknownUser": "Caller not recorded",
+        "unknownProvider": "Upstream not recorded"
+      },
       "pageTitle": "Token Usage Statistics",
       "pageDescription": "Inspect token consumption, request volume and latency trends over time, plus the most recent usage records.",
       "loadFailed": "Failed to load statistics: {message}",

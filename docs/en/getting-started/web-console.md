@@ -237,7 +237,7 @@ On the **Quota Usage Monitoring** page you can:
 |------|------|-----------------|
 | Call History Dashboard | `/call-history/dashboard` | Overall call volume trend, success/failure rate overview |
 | Call List | `/call-history/list` | Detailed record of every request (time, service, status code, latency) |
-| Token Usage | `/call-history/token-usage` | Token consumption per model/service |
+| Token Usage | `/call-history/token-usage` | Token consumption and cost per model, service, API key, caller and upstream |
 | Slow Calls | `/call-history/slow-calls` | Which requests took too long |
 | Slow SQL | `/monitoring/slow-queries` | Deep analysis of slow requests (requires `monitoring:slowquery:read`) |
 | Quota Usage Monitoring | `/monitoring/quota` | Quota consumption details |
