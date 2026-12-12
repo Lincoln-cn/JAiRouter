@@ -1,8 +1,8 @@
 # Changelog
 
 <!-- 版本信息 -->
-> **Document Version**: 3.9.4
-> **Last Updated**: 2026-12-11
+> **Document Version**: 3.10.0
+> **Last Updated**: 2026-12-13
 > **Git Commit**: -
 > **Author**: Lincoln
 <!-- /版本信息 -->
@@ -20,6 +20,61 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 - **Patch Version**: Backward-compatible bug fixes
 
 ## Version History
+
+### [3.10.0] - 2026-12-13 - Cost attribution loop, cost-aware load balancing and tenant/routing isolation
+
+#### Cost and business metrics
+
+- New model price table (migration V28): `model_pricing` stores per-million-token input/output prices keyed by `provider + modelName + effectiveFrom`, with a cached lookup entry point in `ModelPricingService` (#1725)
+- Usage writes now settle cost using the price in effect at that moment (migration V29 adds `cost_amount` / `cost_currency` to `token_usage`); changing a price does not rewrite past records (#1726)
+- Usage statistics gain a per-currency cost summary (`byCostCurrency`, priced/unpriced request counts), surfaced as cost cards on the usage page (#1727, #1733)
+- Prices can be declared in `jairouter.cost.pricing.models` and imported at startup; invalid or failing entries are skipped without blocking startup (#1728)
+- The token usage page gains API Key / caller / upstream dimensions (#1738)
+- New console page for model prices (`/config/pricing`) with list, create and delete; prices are entered per million tokens
+
+#### Load balancing
+
+- New `cost-aware` strategy: picks the cheapest eligible instance from a weighted input/output price, with a configurable weight for unpriced instances (#1729)
+- The console strategy catalog and filters show the new strategy
+
+#### Caching and tenant isolation
+
+- New `jairouter.response-cache.user-isolation` (`off` / `optional` / `strict`; the default `optional` matches previous behaviour): under `strict`, requests without caller identity are not cached, fixing cross-user response mixing in the shared tier (#1730)
+- Semantic cache candidate reads now separate metadata from body and fetch the body by id after a hit, cutting repeated reads of large responses (#1708)
+- Instance and model configuration changes invalidate the response cache (#1654)
+
+#### Routing and security
+
+- Request-level tag headers gain an admission switch and namespace isolation: only `x-`-prefixed client tags participate in routing, and the setting is readable/writable from the console (#1734)
+- The global concurrency cap returns 429 and distinguishes the rejection source in its message (#1654, #1717)
+- Rate limiting gains a fail-closed switch for storage failures (default remains fail-open) (#1653)
+- The IP blacklist decision cache TTL is configurable (#1653)
+- Data masking exclusion now matches on exact paths and separator boundaries (#1716)
+- New permission codes `config:routing:read|write` and `config:pricing:read|write`, wired into role templates and URL rules (100 rules)
+
+#### Adapters
+
+- New Cohere v2 adapter (`/v2/chat`, streaming and non-streaming) with unified error mapping (#1731)
+
+#### Maintainability and configuration honesty
+
+- Audit retention days collapse to a single definition, and the single-source guard recognizes lax spellings (#1721)
+- Blocking scheduled tasks move to a dedicated scheduler pool so long jobs no longer starve each other (#1722)
+- Removed two configuration keys under JWT persistence monitoring that had no readers (#1715)
+- The admin console can be disabled; when disabled `/admin` returns 404 (#1653)
+- Documentation configuration examples are aligned with real keys, and three missing sections were added to the Chinese API reference (#1701, #1713)
+
+#### CI
+
+- The documentation version workflow gained a concurrency group and push retries to avoid race failures when writing back to master (#1743)
+- The sitemap workflow no longer turns a failed push into a green run (#1744)
+
+#### Upgrade notes
+
+- New migrations **V28** (`model_pricing`) and **V29** (`token_usage.cost_amount` / `cost_currency`) are additive and backward compatible; **no** `flyway repair` is needed
+- Cost features start not configured: without prices, usage cost stays NULL and the statistics cost cards report unpriced usage
+- `cost-aware` must be enabled explicitly in the load balancer configuration; `user-isolation` defaults to `optional` — set `strict` for real isolation
+- The Cohere adapter requires an `api-key` and a configured instance before use
 
 ### [3.9.4] - 2026-12-11 - Seven-round audit fixes, single-source configuration and dependency upgrade
 
