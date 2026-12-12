@@ -134,6 +134,23 @@
       "noDataDescription": "当前阈值 {threshold} ms 下没有慢调用记录，说明这段时间的响应时间都在阈值以内；可下调阈值查看更多记录。"
     },
     "tokenUsage": {
+      "dimension": {
+        "title": "用量构成",
+        "hint": "按 API Key、调用方与上游拆分的 Token 占比；占比以本维度最大值为基准",
+        "apiKeyTab": "按 API Key",
+        "userTab": "按调用方",
+        "providerTab": "按上游",
+        "name": "名称",
+        "requests": "请求数",
+        "tokens": "Token",
+        "share": "占比",
+        "apiKeyEmpty": "这段时间没有按 API Key 的用量记录",
+        "userEmpty": "这段时间没有按调用方的用量记录",
+        "providerEmpty": "这段时间没有按上游的用量记录",
+        "unknownKey": "未记录密钥",
+        "unknownUser": "未记录调用方",
+        "unknownProvider": "未记录上游"
+      },
       "pageTitle": "Token 使用统计",
       "pageDescription": "按时间范围查看 Token 消耗、请求量与响应时延的分布趋势，以及最近的用量明细。",
       "loadFailed": "加载统计数据失败：{message}",

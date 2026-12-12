@@ -237,7 +237,7 @@ export INITIAL_ADMIN_PASSWORD="YourStr0ngPassword#2026"
 |------|------|-------------|
 | 调用历史仪表盘 | `/call-history/dashboard` | 整体调用量趋势、成功率/失败率概览 |
 | 调用列表 | `/call-history/list` | 每一笔请求的详细记录（时间、服务、状态码、耗时） |
-| Token 统计 | `/call-history/token-usage` | 各模型/服务的 Token 消耗量 |
+| Token 统计 | `/call-history/token-usage` | 各模型/服务/API Key/调用方/上游的 Token 消耗量与成本 |
 | 慢调用 | `/call-history/slow-calls` | 哪些请求耗时过长 |
 | 慢 SQL | `/monitoring/slow-queries` | 慢请求的深度分析（需 `monitoring:slowquery:read` 权限） |
 | 配额用量监控 | `/monitoring/quota` | 配额消耗明细 |

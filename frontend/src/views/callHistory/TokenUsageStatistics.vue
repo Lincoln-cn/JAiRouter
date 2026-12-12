@@ -129,6 +129,63 @@
       </el-col>
     </el-row>
 
+    <!-- 用量构成（按 API Key / 调用方 / 上游）：后端 /statistics 已提供这三个维度，这里只做展示 -->
+    <el-card shadow="hover">
+      <template #header>
+        <div class="cost-header">
+          <span class="chart-title">{{ t('callHistory.tokenUsage.dimension.title') }}</span>
+          <span class="cost-hint">{{ t('callHistory.tokenUsage.dimension.hint') }}</span>
+        </div>
+      </template>
+      <el-tabs v-model="activeDimension">
+        <el-tab-pane
+          v-for="tab in dimensionTabs"
+          :key="tab.name"
+          :label="tab.label"
+          :name="tab.name"
+        >
+          <EmptyState
+            v-if="!loading && tab.rows.length === 0"
+            :title="tab.emptyTitle"
+            :description="emptyDescription"
+          />
+          <el-table v-else :data="tab.rows" border stripe :max-height="360">
+            <el-table-column
+              :label="t('callHistory.tokenUsage.dimension.name')"
+              prop="name"
+              min-width="200"
+              show-overflow-tooltip
+            />
+            <el-table-column
+              :label="t('callHistory.tokenUsage.dimension.requests')"
+              width="120"
+              align="right"
+            >
+              <template #default="scope">{{ formatNumber(scope.row.requestCount) }}</template>
+            </el-table-column>
+            <el-table-column
+              :label="t('callHistory.tokenUsage.dimension.tokens')"
+              width="160"
+              align="right"
+            >
+              <template #default="scope">
+                <el-tag type="success" size="small">{{ formatNumber(scope.row.totalTokens) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column :label="t('callHistory.tokenUsage.dimension.share')" width="200">
+              <template #default="scope">
+                <el-progress
+                  :percentage="scope.row.share"
+                  :stroke-width="8"
+                  :show-text="false"
+                />
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
+      </el-tabs>
+    </el-card>
+
     <!-- 成本（按币种）：空列表表示「这段时间没有能算出成本的用量」，不是「成本为 0」 -->
     <el-card shadow="hover">
       <template #header>
@@ -226,6 +283,7 @@ import type {
   TokenUsageRecord
 } from '@/types/tokenUsage'
 import { formatCost, formatNumber as formatNumberBase } from '@/utils/format'
+import { withShare } from '@/utils/dimensionShare'
 import { useChartAutoRefresh } from '@/composables/useChartAutoRefresh'
 import { useChartSkin } from '@/composables/useChartSkin'
 import ListPageLayout from '@/components/ListPageLayout.vue'
@@ -305,6 +363,47 @@ const formatCostText = (amount?: number): string =>
  *
  * 不提供「总计」行 —— 不同币种的金额不可相加，跨币种合计没有意义。
  */
+const activeDimension = ref<'apiKey' | 'user' | 'provider'>('apiKey')
+
+const dimensionTabs = computed(() => [
+  {
+    name: 'apiKey',
+    label: t('callHistory.tokenUsage.dimension.apiKeyTab'),
+    emptyTitle: t('callHistory.tokenUsage.dimension.apiKeyEmpty'),
+    rows: withShare(
+      (statistics.value.byApiKey || []).map(item => ({
+        name: item.apiKeyId || t('callHistory.tokenUsage.dimension.unknownKey'),
+        requestCount: item.requestCount || 0,
+        totalTokens: item.totalTokens || 0
+      }))
+    )
+  },
+  {
+    name: 'user',
+    label: t('callHistory.tokenUsage.dimension.userTab'),
+    emptyTitle: t('callHistory.tokenUsage.dimension.userEmpty'),
+    rows: withShare(
+      (statistics.value.byUser || []).map(item => ({
+        name: item.userId || t('callHistory.tokenUsage.dimension.unknownUser'),
+        requestCount: item.requestCount || 0,
+        totalTokens: item.totalTokens || 0
+      }))
+    )
+  },
+  {
+    name: 'provider',
+    label: t('callHistory.tokenUsage.dimension.providerTab'),
+    emptyTitle: t('callHistory.tokenUsage.dimension.providerEmpty'),
+    rows: withShare(
+      (statistics.value.byProvider || []).map(item => ({
+        name: item.provider || t('callHistory.tokenUsage.dimension.unknownProvider'),
+        requestCount: item.requestCount || 0,
+        totalTokens: item.totalTokens || 0
+      }))
+    )
+  }
+])
+
 const costRows = computed(() =>
   [...(statistics.value.byCostCurrency || [])]
     .filter((row) => !!row.currency)
