@@ -59,6 +59,15 @@ public final class ResponseCacheKeyBuilder {
     /** 分隔符（与键段拼接一致） */
     private static final char DELIMITER = '|';
 
+    /** 租户内 user 隔离粒度：与既往行为一致（#1730） */
+    public static final String ISOLATION_OPTIONAL = "optional";
+
+    /** 租户内 user 隔离粒度：必须带 user 才缓存（#1730） */
+    public static final String ISOLATION_STRICT = "strict";
+
+    /** 租户内 user 隔离粒度：忽略 user，同租户键共享（#1730） */
+    public static final String ISOLATION_OFF = "off";
+
     private ResponseCacheKeyBuilder() {
         // 工具类，禁止实例化
     }
@@ -76,9 +85,25 @@ public final class ResponseCacheKeyBuilder {
      */
     public static String build(final String tenantKey, final ServiceType serviceType,
                                final Object requestDto) {
+        return build(tenantKey, serviceType, requestDto, ISOLATION_OPTIONAL);
+    }
+
+    /**
+     * 构建响应缓存键（带租户内 user 隔离粒度，#1730）.
+     *
+     * @param tenantKey   租户键（apiKeyId，缺省回退 clientIp，由调用方解析）
+     * @param serviceType 服务类型（仅 P0 三种可缓存）
+     * @param requestDto  原始请求 DTO
+     * @param isolation   隔离粒度，见 {@link #ISOLATION_OPTIONAL} / {@link #ISOLATION_STRICT} /
+     *                    {@link #ISOLATION_OFF}；{@code null}、空白或未知值按 optional 处理
+     * @return 三段式缓存键；不可缓存（类型不支持/cacheSalt 绕过/入参缺失/strict 下缺 user）时返回 null
+     */
+    public static String build(final String tenantKey, final ServiceType serviceType,
+                               final Object requestDto, final String isolation) {
         if (tenantKey == null || tenantKey.isBlank() || serviceType == null || requestDto == null) {
             return null;
         }
+        final String effectiveIsolation = normalizeIsolation(isolation);
         Map<String, Object> body = normalizeBody(serviceType, requestDto);
         if (body == null) {
             return null;
@@ -88,9 +113,14 @@ public final class ResponseCacheKeyBuilder {
         // SHA-256 段: 纯哈希内容，无前缀
         StringBuilder input = new StringBuilder(tenantKey.trim());
         input.append(DELIMITER);
-        String user = extractUser(requestDto);
-        if (user != null && !user.isBlank()) {
-            input.append(user.trim()).append(DELIMITER);
+        if (!ISOLATION_OFF.equals(effectiveIsolation)) {
+            String user = extractUser(requestDto);
+            if (user != null && !user.isBlank()) {
+                input.append(user.trim()).append(DELIMITER);
+            } else if (ISOLATION_STRICT.equals(effectiveIsolation)) {
+                // strict：没有 user 就不写不读，避免同租户内不同终端用户共享缓存。
+                return null;
+            }
         }
         input.append(serviceType.name()).append(DELIMITER);
         input.append(modelSegment).append(DELIMITER);
@@ -279,6 +309,23 @@ public final class ResponseCacheKeyBuilder {
     /**
      * 提取 user 段（chat/embedding；仅非空入键，空则退化为 apiKey 粒度）.
      */
+    /**
+     * 归一隔离粒度：{@code null}/空白/未知值一律回落到 {@link #ISOLATION_OPTIONAL}。
+     *
+     * <p>缓存处于请求热路径，写错的隔离档位不应该让请求失败；用 debug 之外的级别也不合适
+     * （每个请求都会走），因此静默回落 —— 配置正确性由绑定守卫测试兜住。</p>
+     */
+    static String normalizeIsolation(final String isolation) {
+        if (isolation == null || isolation.isBlank()) {
+            return ISOLATION_OPTIONAL;
+        }
+        final String normalized = isolation.trim().toLowerCase(java.util.Locale.ROOT);
+        return switch (normalized) {
+            case ISOLATION_OFF, ISOLATION_STRICT -> normalized;
+            default -> ISOLATION_OPTIONAL;
+        };
+    }
+
     private static String extractUser(final Object requestDto) {
         if (requestDto instanceof ChatDTO.Request request) {
             return request.user();

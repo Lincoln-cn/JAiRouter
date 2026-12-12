@@ -44,4 +44,21 @@ public final class ResponseCacheProperties {
      * 跳过流式请求（默认 true；P0 仅支持非流式缓存）
      */
     private boolean skipStreaming = true;
+
+    /**
+     * 租户内 user 隔离粒度（#1730，默认 {@code optional}）：
+     * <ul>
+     *   <li>{@code optional} —— 键含「租户键 + 请求体 {@code user}（存在时）」，
+     *       即既往行为：同 Key 下带 {@code user} 的请求互相隔离，不带的共享</li>
+     *   <li>{@code strict} —— 必须带 {@code user} 才缓存，缺失直接不缓存（更严格）</li>
+     *   <li>{@code off} —— 忽略 {@code user}，同 Key 下全部共享（更宽松）</li>
+     * </ul>
+     *
+     * <p>注意这是<b>新增开关</b>，默认值与改动前逐字节一致 —— 改了它才会改变命中面。
+     * 非法值按 {@code optional} 处理（缓存处于请求热路径，不因写错配置报错）。</p>
+     *
+     * <p>键名用 {@code user-isolation} 而不是 {@code scope}，是为避免与本仓语义缓存里的
+     * {@code scope}（L1/L2/L3 匹配层级，见 {@code SemanticCacheScope}）混淆 —— 两者含义无关。</p>
+     */
+    private String userIsolation = "optional";
 }

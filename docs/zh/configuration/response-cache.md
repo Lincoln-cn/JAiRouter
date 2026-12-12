@@ -34,8 +34,11 @@ jairouter:
 | `max-size` | `10000` | 最大缓存条目数，超出后由 Caffeine 按容量淘汰策略自动淘汰 |
 | `only-deterministic` | `true` | 仅缓存确定性请求（见下节） |
 | `skip-streaming` | `true` | 跳过流式请求；设为 `false` 可启用流式缓存（v2.9.10+） |
+| `user-isolation` | `optional` | 租户内 `user` 隔离粒度（v3.9.5+）：`optional` 同租户内按请求体 `user` 隔离（与既往行为一致）；`strict` 必须带 `user` 才缓存；`off` 忽略 `user` 全部共享。非法值按 `optional` 处理，改动默认值会改变命中面 |
 
 开启即生效，无需重启或额外配置；缓存为**纯增量能力**，未命中请求的转发行为与关闭时一致。
+
+> `user-isolation` 只影响缓存键里的 `user` 段。它不改变租户维度：租户键始终是 API Key ID（缺失时回退客户端 IP），见下文「缓存键与租户隔离」。
 
 ## 适用请求
 
@@ -78,7 +81,7 @@ SHA-256(tenantKey | [user?] | serviceType | model | canonicalJson(requestBody))
 ```
 
 - **租户隔离（tenant isolation）**：`tenantKey` = API Key ID（`apiKeyId`），缺省（无 API Key）时回退客户端 IP（`clientIp`）。不同租户的相同请求键不同、互不共享缓存，防止跨租户数据泄漏
-- **user 可选入键**：chat / embedding 请求携带可选 `user` 时，非空则作为键段参与计算；为空时缓存退化为 API Key（租户）粒度
+- **user 可选入键**（由 `user-isolation` 决定，v3.9.5+）：chat / embedding 请求携带可选 `user` 时，非空则作为键段参与计算；为空时缓存退化为 API Key（租户）粒度。`user-isolation` 三档：`optional`（默认，即上述行为）/ `strict`（必须带 `user`，否则不写不读）/ `off`（忽略 `user`，同租户共享）
 - **规范化请求体**：字段固定顺序序列化、字符串去空白、嵌套对象字典序、列表保序——键序或空白差异不会产生缓存碎片
 - **cacheSalt 绕过位**：chat / embedding 请求在 `options.cacheSalt` 传入非空值时，本次请求**既不读也不写**缓存，直接走下游（用于需要强制新鲜结果的场景）
 - **会话语义**：网关无 sessionId 概念，会话历史由客户端全量携带在 `messages` 中——`messages` 完整参与键计算，天然区分不同上下文：
