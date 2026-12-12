@@ -1,0 +1,17 @@
+{
+  "routing": {
+    "pageTitle": "Routing Behavior",
+    "pageDescription": "Controls whether clients take part in instance selection. The tags-header switch decides if a client may supply X-JAiRouter-Tags.",
+    "sectionTitle": "Tags Header Admission",
+    "enabledLabel": "Allow clients to take part in routing through the tags header",
+    "immediateHint": "applies immediately",
+    "allowedPrefixLabel": "Allowed tag prefix",
+    "allowedPrefixPlaceholder": "for example x-",
+    "allowedPrefixHint": "Clients may only submit tags that start with this prefix; leave it empty to accept any prefix.",
+    "scopeHintTitle": "Precedence",
+    "scopeHintDescription": "Tags carried by the instance itself still win; the header is only a fallback when instance tags do not match.",
+    "notReadyTitle": "Routing configuration unavailable",
+    "notReadyDescription": "The backend did not return the tags-header admission settings; check the service and refresh.",
+    "saveSuccess": "Routing behavior saved"
+  }
+}

@@ -40,17 +40,14 @@
 
     <p class="pricing-hint">{{ t('modelPricing.queryHint') }}</p>
 
-    <el-alert
-      v-if="!loading && rows.length === 0 && !hasFilters"
-      :title="t('modelPricing.notReadyTitle')"
-      :description="t('modelPricing.notReadyDescription')"
-      type="info"
-      :closable="false"
-      show-icon
-      style="margin-bottom: 16px"
-    />
-
-    <el-table v-loading="loading" :data="rows" border stripe style="width: 100%">
+    <el-table
+      v-if="loading || rows.length > 0 || hasFilters"
+      v-loading="loading"
+      :data="rows"
+      border
+      stripe
+      style="width: 100%"
+    >
       <el-table-column prop="provider" :label="t('modelPricing.table.provider')" min-width="120" />
       <el-table-column prop="modelName" :label="t('modelPricing.table.modelName')" min-width="160" />
       <el-table-column :label="t('modelPricing.table.inputPrice')" min-width="150" align="right">
