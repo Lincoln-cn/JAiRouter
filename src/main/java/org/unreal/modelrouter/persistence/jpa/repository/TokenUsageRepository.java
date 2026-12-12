@@ -268,4 +268,20 @@ public interface TokenUsageRepository extends JpaRepository<TokenUsageEntity, Lo
      */
     @Query("SELECT COALESCE(SUM(t.totalTokens), 0) FROM TokenUsageEntity t")
     long sumAllTokens();
+    /**
+     * 按币种汇总指定时间范围内的成本。
+     *
+     * <p>只汇总算出了金额的行：没有配价格的用量与 V29 之前落库的历史行 {@code cost_amount} 为
+     * {@code NULL}，不参与；币种为空的行同样排除，避免把「未知」当成一个币种混进结果。</p>
+     *
+     * @return 每行 {@code [currency, totalCost]}，按币种升序
+     */
+    @Query("SELECT t.costCurrency, SUM(t.costAmount) "
+           + "FROM TokenUsageEntity t "
+           + "WHERE t.occurredAt BETWEEN :startTime AND :endTime "
+           + "AND t.costAmount IS NOT NULL AND t.costCurrency IS NOT NULL "
+           + "GROUP BY t.costCurrency ORDER BY t.costCurrency")
+    List<Object[]> sumCostByCurrencyByTimeRange(
+            @Param("startTime") LocalDateTime startTime,
+            @Param("endTime") LocalDateTime endTime);
 }

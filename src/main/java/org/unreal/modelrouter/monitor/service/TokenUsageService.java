@@ -288,6 +288,20 @@ public class TokenUsageService {
         }
         dto.setByUser(userStats);
 
+        // 按币种汇总成本：只有配了价格的模型才有金额，历史行与未配价的用量是 NULL，不计入
+        List<Object[]> byCurrency =
+                tokenUsageRepository.sumCostByCurrencyByTimeRange(effectiveStartTime, effectiveEndTime);
+        List<TokenUsageStatisticsDTO.CostByCurrencyStats> costStats = new ArrayList<>();
+        if (byCurrency != null) {
+            for (Object[] row : byCurrency) {
+                String currency = (String) row[0];
+                BigDecimal totalCost = row[1] instanceof BigDecimal
+                        ? (BigDecimal) row[1] : BigDecimal.ZERO;
+                costStats.add(new TokenUsageStatisticsDTO.CostByCurrencyStats(currency, totalCost));
+            }
+        }
+        dto.setByCostCurrency(costStats);
+
         return dto;
     }
 
