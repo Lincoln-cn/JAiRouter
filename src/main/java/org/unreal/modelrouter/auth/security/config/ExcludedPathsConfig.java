@@ -121,21 +121,22 @@ public class ExcludedPathsConfig {
         //     （SseResponseSanitizer，response.sanitize-sse 可关），不再属于「不脱敏」面；
         //  3) 管理台 /api/** 全部排除 —— 管理接口返回配置/密钥元数据时不得被掩码破坏（原裁决不变）；
         //  4) 运维端点（/actuator/**、/health、/metrics）、API 文档与静态资源继续排除。
+        // issue #1716：条目一律不带尾斜杠，子路径由 isDataMaskExcluded 的分隔符边界判定覆盖。
         DATA_MASKING_EXCLUDED_PATHS = Set.of(
-            "/actuator/",
+            "/actuator",
             "/health",
             "/metrics",
-            "/swagger-ui/",
+            "/swagger-ui",
             "/v3/api-docs",
             "/favicon.ico",
             "/.well-known",
-            "/static/",
-            "/css/",
-            "/js/",
-            "/images/",
+            "/static",
+            "/css",
+            "/js",
+            "/images",
             "/admin",
             // 管理台与配置 API：管理控制台需要看到真实配置值（/api/v1/** 也由本前缀覆盖）
-            "/api/"
+            "/api"
         );
 
         // 数据脱敏排除路径模式（Ant 风格，补充前缀集合未覆盖的形态）
@@ -180,6 +181,9 @@ public class ExcludedPathsConfig {
      * 但不命中 {@code /healthz}、{@code /health-detail}。issue #834 之前这里用的是裸
      * {@code startsWith}，于是任何以 {@code /health} 开头的新端点都会被静默排除在认证链之外
      * （当前没有现实端点被误命中，属设计脆弱）。</p>
+     *
+     * <p>issue #1716 起数据脱敏侧（{@link #isDataMaskExcluded(String)}）也复用本方法，
+     * 两侧对同一条清单给出相同判定。</p>
      */
     private static boolean matchesExactOrChild(final String path, final String excludedPath) {
         return path.equals(excludedPath) || path.startsWith(excludedPath + "/");
@@ -200,9 +204,10 @@ public class ExcludedPathsConfig {
      * @return 如果路径应排除数据脱敏则返回true，否则返回false
      */
     public static boolean isDataMaskExcluded(final String path) {
-        // 检查精确匹配和前缀匹配
-        if (DATA_MASKING_EXCLUDED_PATHS.stream().anyMatch(excludedPath ->
-            path.equals(excludedPath) || path.startsWith(excludedPath))) {
+        // issue #1716：与 isAuthExcluded 统一为「精确匹配 + 分隔符边界」。
+        // 旧实现是裸 path.startsWith("/health")，会顺带把 /healthz、/health-detail 这类同前缀
+        // 端点一并排除出脱敏面（静默返回明文）；而清单里的 /health、/metrics 本就是精确端点。
+        if (DATA_MASKING_EXCLUDED_PATHS.stream().anyMatch(excludedPath -> matchesExactOrChild(path, excludedPath))) {
             return true;
         }
 

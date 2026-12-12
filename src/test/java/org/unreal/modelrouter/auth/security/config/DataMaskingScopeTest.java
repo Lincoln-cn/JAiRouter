@@ -54,9 +54,12 @@ class DataMaskingScopeTest {
                     path + " 与历史判定不一致");
         }
 
-        // 与历史实现的唯一有意差异：`/api/**` 现在也命中 `/api` 本身。AntPathMatcher 不把
-        // `/api/**` 匹配到 `/api`，这里显式补了基路径；`/api` 只可能是管理台基地址，排除比脱敏安全。
+        // `/api` 本身也要排除：AntPathMatcher 不把 `/api/**` 匹配到 `/api`，这里显式补了基路径。
+        // issue #1716 之后 `ExcludedPathsConfig` 侧同样命中（条目改为不带尾斜杠 + 分隔符边界），
+        // 两侧不再有「有意差异」。
         assertFalse(scope.shouldSanitize("/api"));
+        assertEquals(ExcludedPathsConfig.isDataMaskExcluded("/api"), !scope.shouldSanitize("/api"),
+                "/api 的判定两侧必须一致（issue #1716）");
 
         final String[] included = {
                 "/v1/chat/completions",
@@ -67,6 +70,24 @@ class DataMaskingScopeTest {
             assertTrue(scope.shouldSanitize(path), path + " 应进入脱敏");
             assertEquals(ExcludedPathsConfig.isDataMaskExcluded(path), !scope.shouldSanitize(path),
                     path + " 与历史判定不一致");
+        }
+
+        // issue #1716：内置默认集合里的条目不带尾斜杠，子路径靠分隔符边界命中；
+        // 「同前缀但不是子路径」的形态必须两个判定器给出同一个答案（都要脱敏）。
+        final String[] lookalikes = {
+                "/healthz",
+                "/health-deep",
+                "/healthcheck",
+                "/metrics-x",
+                "/.well-knownx",
+                "/v3/api-docsy",
+                "/administrator",
+                "/adminx"
+        };
+        for (final String path : lookalikes) {
+            assertTrue(scope.shouldSanitize(path), path + " 不是分隔符子路径，应进入脱敏");
+            assertEquals(ExcludedPathsConfig.isDataMaskExcluded(path), !scope.shouldSanitize(path),
+                    path + " 与脱敏侧判定不一致（issue #1716）");
         }
     }
 

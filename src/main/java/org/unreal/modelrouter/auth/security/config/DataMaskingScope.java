@@ -93,8 +93,12 @@ public final class DataMaskingScope {
     /**
      * 命中的那条 pattern；未命中返回 {@code null}。
      *
-     * <p>匹配规则与历史实现保持一致：带通配符的按 Ant 风格匹配，不带通配符的按<b>前缀</b>匹配
-     * （旧实现里 {@code "/api/"} 这类条目就是靠前缀命中的）。</p>
+     * <p>匹配规则：带通配符的按 Ant 风格匹配，不带通配符的按<b>前缀</b>匹配 —— 这条对
+     * {@code scope.patterns} 里用户配置的条目保持不变（{@code "/api/"} 仍覆盖 {@code "/api/anything"}）。</p>
+     *
+     * <p>例外是内置默认集合（{@link #isUsingBuiltInDefaults()}）：它的条目是固定的端点清单，
+     * 按<b>精确匹配 + 分隔符边界</b>判定，与 {@code ExcludedPathsConfig#isAuthExcluded(String)}
+     * 同口径（issue #1716）。旧实现用裸前缀，{@code "/health"} 会命中 {@code "/healthz"}。</p>
      *
      * @param path 请求路径
      * @return 命中的 pattern 或 {@code null}
@@ -104,11 +108,25 @@ public final class DataMaskingScope {
             return null;
         }
         for (final String pattern : patterns) {
-            if (matches(pattern, path)) {
+            if (usingBuiltInDefaults ? matchesBuiltIn(pattern, path) : matches(pattern, path)) {
                 return pattern;
             }
         }
         return null;
+    }
+
+    /**
+     * 内置默认集合的匹配：无通配符条目按「精确匹配 + 分隔符边界」，其余仍按 Ant 风格。
+     *
+     * @param pattern 内置条目
+     * @param path    请求路径
+     * @return 是否命中
+     */
+    private static boolean matchesBuiltIn(final String pattern, final String path) {
+        if (pattern.indexOf('*') < 0 && pattern.indexOf('?') < 0) {
+            return path.equals(pattern) || path.startsWith(pattern + "/");
+        }
+        return matches(pattern, path);
     }
 
     private static boolean matches(final String pattern, final String path) {
@@ -118,7 +136,8 @@ public final class DataMaskingScope {
         if (PATH_MATCHER.match(pattern, path)) {
             return true;
         }
-        // "/api/**" 这类模式在 AntPathMatcher 下不匹配 "/api" 本身，但旧集合里的 "/api/" 前缀语义覆盖它。
+        // "/api/**" 这类模式在 AntPathMatcher 下不匹配 "/api" 本身，这里显式补上基路径
+        // （内置默认集合里的 "/api" 条目也由上面的精确匹配分支覆盖）。
         if (pattern.endsWith("/**")) {
             final String base = pattern.substring(0, pattern.length() - 3);
             return path.equals(base);
