@@ -1,48 +1,46 @@
 {
-  "pageTitle": "模型价格表",
-  "pageDescription": "按每百万 token 配置各模型的上行/下行单价。单价在写入用量时算定成本，历史记录不随改价回溯。",
-  "notReadyTitle": "暂无可读价格",
-  "notReadyDescription": "当前账号有读权限但没有可展示的价格行；可用「新增价格」录入第一条。",
-  "emptyFilteredTitle": "没有匹配的价格",
-  "emptyFilteredDescription": "当前筛选条件下没有价格行，可清空筛选后重试。",
-  "query": "查询",
-  "queryHint": "同时填写供应商与模型可查看该组合的价格历史",
-  "reset": "重置",
-  "add": "新增价格",
-  "refresh": "刷新",
-  "sectionTitle": "价格行",
-  "formTitle": "价格行",
-  "save": "保存",
-  "cancel": "取消",
-  "delete": "删除",
-  "deleteConfirm": "确认删除这条价格？",
-  "deleteConfirmHint": "删除后该模型将按「无价格」处理，用量成本记为未定价；历史用量不受影响。",
-  "deleteConfirmTitle": "确认删除 {model} 的价格？",
-  "deleteSuccess": "已删除",
-  "saveSuccess": "已保存",
-  "table": {
-    "provider": "供应商",
-    "modelName": "模型",
-    "inputPrice": "输入单价",
-    "outputPrice": "输出单价",
-    "currency": "币种",
-    "effectiveFrom": "生效时间",
-    "actions": "操作"
-  },
-  "form": {
-    "provider": "供应商",
-    "modelName": "模型",
-    "inputPrice": "输入单价（每百万 token）",
-    "outputPrice": "输出单价（每百万 token）",
-    "currency": "币种",
-    "effectiveFrom": "生效时间",
-    "effectiveFromHint": "留空表示按基线时间（1970-01-01）写入，即「一直生效」的最低价行",
-    "required": "必填",
-    "invalidPrice": "必须是不小于 0 的数字"
-  },
-  "metric": {
-    "total": "价格条目",
-    "currencies": "币种",
-    "effective": "当前生效"
+  "modelPricing": {
+    "pageTitle": "模型价格表",
+    "pageDescription": "按每百万 token 配置各模型的上行/下行单价。单价在写入用量时算定成本，历史记录不随改价回溯。",
+    "notReadyTitle": "暂无可读价格",
+    "notReadyDescription": "当前账号有读权限但没有可展示的价格行；可用「新增价格」录入第一条。",
+    "emptyFilteredTitle": "没有匹配的价格",
+    "emptyFilteredDescription": "当前筛选条件下没有价格行，可清空筛选后重试。",
+    "query": "查询",
+    "queryHint": "同时填写供应商与模型可查看该组合的价格历史",
+    "reset": "重置",
+    "add": "新增价格",
+    "formTitle": "价格行",
+    "save": "保存",
+    "cancel": "取消",
+    "delete": "删除",
+    "deleteSuccess": "已删除",
+    "saveSuccess": "已保存",
+    "table": {
+      "provider": "供应商",
+      "modelName": "模型",
+      "inputPrice": "输入单价",
+      "outputPrice": "输出单价",
+      "currency": "币种",
+      "effectiveFrom": "生效时间",
+      "actions": "操作"
+    },
+    "form": {
+      "provider": "供应商",
+      "modelName": "模型",
+      "inputPrice": "输入单价（每百万 token）",
+      "outputPrice": "输出单价（每百万 token）",
+      "currency": "币种",
+      "effectiveFrom": "生效时间",
+      "effectiveFromHint": "留空表示按基线时间（1970-01-01）写入，即「一直生效」的最低价行",
+      "required": "必填",
+      "invalidPrice": "必须是不小于 0 的数字"
+    },
+    "metric": {
+      "total": "价格条目",
+      "currencies": "币种",
+      "effective": "当前生效"
+    },
+    "deleteConfirmTitle": "确定删除 {model} 的价格记录？"
   }
 }
