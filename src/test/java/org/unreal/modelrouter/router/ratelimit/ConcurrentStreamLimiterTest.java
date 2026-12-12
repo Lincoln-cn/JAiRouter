@@ -109,6 +109,8 @@ class ConcurrentStreamLimiterTest {
         final ConcurrentStreamLimiter.Lease granted = limiter.acquire("key-a");
         final ConcurrentStreamLimiter.Lease rejected = limiter.acquire("key-a");
         assertFalse(rejected.granted());
+        assertEquals(ConcurrentStreamLimiter.Lease.RejectReason.PER_CALLER, rejected.rejectReason(),
+                "单调用方超限的拒绝来源必须是 PER_CALLER（issue #1717）");
 
         rejected.close();
 
@@ -128,6 +130,8 @@ class ConcurrentStreamLimiterTest {
 
         final ConcurrentStreamLimiter.Lease second = limiter.acquire("key-b");
         assertFalse(second.granted(), "全站名额已满时必须拒绝，即使该主体自己的名额还空着");
+        assertEquals(ConcurrentStreamLimiter.Lease.RejectReason.GLOBAL, second.rejectReason(),
+                "全站名额拒绝的拒绝来源必须是 GLOBAL（issue #1717）");
         assertEquals(0, limiter.activeCount("key-b"), "被拒绝的申请不能留下主体占位");
         assertEquals(1, limiter.rejectedTotal());
 

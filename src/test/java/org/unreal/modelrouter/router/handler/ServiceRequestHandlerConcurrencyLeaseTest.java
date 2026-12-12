@@ -9,6 +9,7 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.http.ResponseEntity;
 import org.unreal.modelrouter.router.ratelimit.ConcurrentStreamLimiter;
 import reactor.core.publisher.Flux;
@@ -71,6 +72,45 @@ class ServiceRequestHandlerConcurrencyLeaseTest {
         ((Flux<?>) wrapped.getBody()).subscribe();
 
         assertEquals(0, limiter.activeCount("key-a"));
+    }
+
+    @Test
+    @DisplayName("全站上限拒绝时 429 文案指向 max-concurrent-streams，且不出现 per-key 键名")
+    void globalRejectionMessagePointsToGlobalKey() {
+        final ConcurrentStreamLimiter limiter = new ConcurrentStreamLimiter(5);
+        ReflectionTestUtils.setField(limiter, "maxConcurrentStreams", 1);
+        assertTrue(limiter.acquire("key-a").granted());
+
+        final ConcurrentStreamLimiter.Lease rejected = limiter.acquire("key-b");
+        assertFalse(rejected.granted());
+        assertEquals(ConcurrentStreamLimiter.Lease.RejectReason.GLOBAL, rejected.rejectReason());
+
+        final String message = ServiceRequestHandler.concurrencyRejectionMessage(rejected,
+                limiter.maxConcurrentPerKey(), limiter.maxConcurrentStreams());
+
+        assertTrue(message.contains("max-concurrent-streams"),
+                "全站超限的文案必须点名真实瓶颈：" + message);
+        assertFalse(message.contains("max-concurrent-per-key"),
+                "全站超限的文案不得再指向单调用方键：" + message);
+        assertTrue(message.contains("=" + limiter.maxConcurrentStreams()),
+                "文案里应带上全站上限的实际取值：" + message);
+    }
+
+    @Test
+    @DisplayName("单调用方超限时 429 文案仍指向 max-concurrent-per-key")
+    void perCallerRejectionMessagePointsToPerKey() {
+        final ConcurrentStreamLimiter limiter = new ConcurrentStreamLimiter(1);
+        assertTrue(limiter.acquire("key-a").granted());
+
+        final ConcurrentStreamLimiter.Lease rejected = limiter.acquire("key-a");
+        assertFalse(rejected.granted());
+        assertEquals(ConcurrentStreamLimiter.Lease.RejectReason.PER_CALLER, rejected.rejectReason());
+
+        final String message = ServiceRequestHandler.concurrencyRejectionMessage(rejected,
+                limiter.maxConcurrentPerKey(), limiter.maxConcurrentStreams());
+
+        assertTrue(message.contains("max-concurrent-per-key"), message);
+        assertFalse(message.contains("max-concurrent-streams"), message);
     }
 
     @Test

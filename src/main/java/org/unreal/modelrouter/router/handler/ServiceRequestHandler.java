@@ -459,9 +459,9 @@ public class ServiceRequestHandler {
                 }
                 return Mono.error(new ResponseStatusException(
                         HttpStatus.TOO_MANY_REQUESTS,
-                        "Too many concurrent requests for this caller: at most "
-                                + concurrentStreamLimiter.maxConcurrentPerKey()
-                                + " may be in flight at once (jairouter.ratelimit.max-concurrent-per-key)"));
+                        concurrencyRejectionMessage(concurrencyLease,
+                                concurrentStreamLimiter.maxConcurrentPerKey(),
+                                concurrentStreamLimiter.maxConcurrentStreams())));
             }
 
             return Mono.defer(() -> handleWithInstanceAdapterSync(
@@ -488,6 +488,31 @@ public class ServiceRequestHandler {
      * @param lease    进入时申请到的租约，可为 {@code null}（未注入限制器）
      * @return 原响应，或把正文包了一层终止回调的响应
      */
+    /**
+     * 并发拒绝时下发给客户端的 429 文案（issue #1717）。
+     *
+     * <p>单调用方超限与全站超限此前共用一条指向 {@code max-concurrent-per-key} 的文案，
+     * 全站名额打满时会把运维引到一个与该次拒绝无关的配置键上。这里按租约携带的拒绝来源
+     * 分别给出对应的键名与限值。</p>
+     *
+     * @param lease             被拒绝的租约，可为 {@code null}
+     * @param maxConcurrentPerKey 单调用方上限
+     * @param maxConcurrentStreams 全站上限
+     * @return 给人看的拒绝原因
+     */
+    static String concurrencyRejectionMessage(final ConcurrentStreamLimiter.Lease lease,
+                                              final int maxConcurrentPerKey,
+                                              final int maxConcurrentStreams) {
+        if (lease != null
+                && lease.rejectReason() == ConcurrentStreamLimiter.Lease.RejectReason.GLOBAL) {
+            return "网关同时处理的请求数已达全站上限（jairouter.ratelimit.max-concurrent-streams="
+                    + maxConcurrentStreams + "），请稍后重试";
+        }
+        return "Too many concurrent requests for this caller: at most "
+                + maxConcurrentPerKey
+                + " may be in flight at once (jairouter.ratelimit.max-concurrent-per-key)";
+    }
+
     static ResponseEntity<?> releaseConcurrencyAfter(
             final ResponseEntity<?> response, final ConcurrentStreamLimiter.Lease lease) {
         if (lease == null) {
