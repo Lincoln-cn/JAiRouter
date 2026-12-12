@@ -1028,6 +1028,15 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/enzh/security/rbac-permissions"/>
   </url>
   <url>
+    <loc>https://jairouter.comzh/monitoring/cost-accounting</loc>
+    <lastmod>2026-12-12</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="canonical" href="https://jairouter.comzh/monitoring/cost-accounting"/>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://jairouter.comzh/monitoring/cost-accounting"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/enzh/monitoring/cost-accounting"/>
+  </url>
+  <url>
     <loc>https://jairouter.comzh/monitoring/performance</loc>
     <lastmod>2026-12-12</lastmod>
     <changefreq>weekly</changefreq>
@@ -1251,6 +1260,15 @@
     <xhtml:link rel="canonical" href="https://jairouter.comen/security/rbac-permissions"/>
     <xhtml:link rel="alternate" hreflang="zh" href="https://jairouter.comen/security/rbac-permissions"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/enen/security/rbac-permissions"/>
+  </url>
+  <url>
+    <loc>https://jairouter.comen/monitoring/cost-accounting</loc>
+    <lastmod>2026-12-12</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="canonical" href="https://jairouter.comen/monitoring/cost-accounting"/>
+    <xhtml:link rel="alternate" hreflang="zh" href="https://jairouter.comen/monitoring/cost-accounting"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/enen/monitoring/cost-accounting"/>
   </url>
   <url>
     <loc>https://jairouter.comen/monitoring/performance</loc>
