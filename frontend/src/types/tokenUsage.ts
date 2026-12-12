@@ -46,6 +46,11 @@ export interface TokenUsageStatistics {
   byHour: HourlyStats[]
   byApiKey?: ApiKeyStats[]
   byUser?: UserStats[]
+  /**
+   * 成本统计（按币种分组）。可能为空 —— 空表示这段时间里没有任何一条用量算得出成本
+   * （模型的单价还没配置），不等于「成本为 0」。也不提供跨币种总额：不同币种相加没有意义。
+   */
+  byCostCurrency?: CostByCurrencyStats[]
 }
 
 // 模型 Token 统计
@@ -125,4 +130,12 @@ export interface UserStats {
   userId: string
   totalTokens: number
   requestCount: number
+}
+
+// 按币种的成本统计
+export interface CostByCurrencyStats {
+  /** 币种（ISO 4217，如 USD、CNY） */
+  currency: string
+  /** 该币种下的成本合计（每百万 token 单价 × 用量 / 1e6） */
+  totalCost: number
 }

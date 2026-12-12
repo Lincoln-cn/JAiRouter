@@ -156,7 +156,13 @@
         "hourlyDistributionTitle": "24-Hour Token Usage Distribution",
         "recentUsageTitle": "Recent Token Usage",
         "tokenUsage": "Tokens used",
-        "singleCategoryHint": "Only one model produced token usage in this range, so a share chart would show no comparison. The usage is shown directly instead."
+        "singleCategoryHint": "Only one model produced token usage in this range, so a share chart would show no comparison. The usage is shown directly instead.",
+        "costTitle": "Cost (by currency)",
+        "costCurrency": "Currency",
+        "costAmount": "Total cost",
+        "costEmptyTitle": "No cost data yet",
+        "costEmptyDescription": "No usage in this time range could be costed: no unit price is configured under cost.pricing.",
+        "costHint": "Only models with a configured price are counted; currencies are never summed together."
       }
     }
   }

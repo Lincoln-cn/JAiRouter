@@ -156,7 +156,13 @@
         "hourlyDistributionTitle": "24 小时 Token 使用分布",
         "recentUsageTitle": "最近 Token 使用记录",
         "tokenUsage": "Token 使用量",
-        "singleCategoryHint": "该时间范围内只有一个模型产生了 Token 用量，占比图无法体现对比关系，因此直接显示用量。"
+        "singleCategoryHint": "该时间范围内只有一个模型产生了 Token 用量，占比图无法体现对比关系，因此直接显示用量。",
+        "costTitle": "成本（按币种）",
+        "costCurrency": "币种",
+        "costAmount": "成本合计",
+        "costEmptyTitle": "暂无成本数据",
+        "costEmptyDescription": "这段时间内没有能算出成本的用量：模型的单价还没在 cost.pricing 里配置。",
+        "costHint": "只统计配置了单价的模型；不同币种不做合计。"
       }
     }
   }
