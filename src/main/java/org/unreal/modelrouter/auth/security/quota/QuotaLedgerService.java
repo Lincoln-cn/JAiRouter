@@ -6,6 +6,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 import org.unreal.modelrouter.persistence.jpa.entity.QuotaLedgerEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.QuotaLedgerRepository;
 import reactor.core.publisher.Mono;
@@ -898,7 +899,7 @@ public class QuotaLedgerService {
      *
      * @return 成功落库的槽位数
      */
-    @Scheduled(fixedDelayString = "${jairouter.quota.flush-interval-seconds:60}", timeUnit = TimeUnit.SECONDS)
+    @Scheduled(scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME, fixedDelayString = "${jairouter.quota.flush-interval-seconds:60}", timeUnit = TimeUnit.SECONDS)
     public int flush() {
         if (!isEnabled()) {
             return 0;

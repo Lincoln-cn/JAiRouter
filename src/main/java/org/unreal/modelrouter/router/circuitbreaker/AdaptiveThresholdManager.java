@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.unreal.modelrouter.common.scheduling.ScheduledTaskLock;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 import org.unreal.modelrouter.persistence.jpa.entity.CircuitBreakerMetricsEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.CircuitBreakerMetricsRepository;
 
@@ -147,7 +148,7 @@ public class AdaptiveThresholdManager {
      * 挂在本方法上，会把取锁动作也包进事务，且取锁失败时事务已经开启）。评估整体在一个
      * 事务内完成。锁在 {@code finally} 里释放，评估抛异常同样会释放。</p>
      */
-    @Scheduled(fixedRate = EVALUATE_INTERVAL_MS, initialDelay = 60000)
+    @Scheduled(scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME, fixedRate = EVALUATE_INTERVAL_MS, initialDelay = 60000)
     public void evaluateAndAdjustThresholds() {
         // #1367 后续：所有副本（**含 adaptiveEnabled=false 的**）每轮先从共享存储收敛本地阈值。
         // 这一步必须排在 adaptiveEnabled 判断之前 —— 未开启自适应的副本也要跟着集群的阈值走，

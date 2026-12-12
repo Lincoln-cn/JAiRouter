@@ -8,6 +8,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.common.dto.TokenBlacklistEntry;
 import org.unreal.modelrouter.common.util.JacksonHelper;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
@@ -216,7 +217,7 @@ public class JwtBlacklistCacheManager {
      * </ol>
      * <p>Redis 异常或返回数量不匹配时保留本地条目，与原先的失败语义一致。</p>
      */
-    @Scheduled(fixedRate = 300000) // 每5分钟执行一次
+    @Scheduled(scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME, fixedRate = 300000) // 每5分钟执行一次
     public void syncLocalCacheWithRedis() {
         final long currentTime = System.currentTimeMillis();
         if (currentTime - lastCacheSync <= CACHE_SYNC_INTERVAL) {
