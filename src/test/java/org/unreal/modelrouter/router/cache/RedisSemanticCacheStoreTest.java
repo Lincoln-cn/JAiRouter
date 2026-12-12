@@ -8,6 +8,7 @@ import org.mockito.stubbing.Answer;
 import org.springframework.data.redis.core.ReactiveHashOperations;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;
 import org.springframework.data.redis.core.ScanOptions;
+import org.springframework.data.redis.core.ReactiveValueOperations;
 import org.unreal.modelrouter.monitor.callhistory.crypto.RecordContentCipher;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -24,6 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -78,6 +80,7 @@ class RedisSemanticCacheStoreTest {
                                 .computeIfAbsent(key, k -> new ConcurrentHashMap<>())
                                 .put(args[1], args[2]));
                         case "size" -> Mono.just((long) redis.getOrDefault(key, Map.of()).size());
+                        case "keys" -> Flux.fromIterable(redis.getOrDefault(key, Map.of()).keySet());
                         case "remove" -> {
                             final Object[] fields;
                             if (args.length == 2 && args[1] instanceof Object[] arr) {
@@ -100,12 +103,29 @@ class RedisSemanticCacheStoreTest {
                 });
 
         @SuppressWarnings("unchecked")
+        final ReactiveValueOperations<String, String> valueOps =
+                Mockito.mock(ReactiveValueOperations.class, (Answer<Object>) inv -> {
+                    final String method = inv.getMethod().getName();
+                    final Object[] args = inv.getArguments();
+                    final String key = args[0] == null ? null : String.valueOf(args[0]);
+                    return switch (method) {
+                        // 正文键用同一个 map 承载：value 放在保留 field 下，避免与 hash 形状混淆
+                        case "set" -> Mono.fromRunnable(() -> redis
+                                .computeIfAbsent(key, k -> new ConcurrentHashMap<>())
+                                .put("__body__", args[1]));
+                        case "get" -> Mono.justOrEmpty(redis.getOrDefault(key, Map.of()).get("__body__"));
+                        default -> throw new IllegalStateException("unexpected value op: " + method);
+                    };
+                });
+
+        @SuppressWarnings("unchecked")
         final ReactiveRedisTemplate<String, String> template =
                 Mockito.mock(ReactiveRedisTemplate.class, (Answer<Object>) inv -> {
                     final String method = inv.getMethod().getName();
                     final Object[] args = inv.getArguments();
                     return switch (method) {
                         case "opsForHash" -> hashOps;
+                        case "opsForValue" -> valueOps;
                         case "delete" -> Mono.just(redis.remove(String.valueOf(args[0])) != null);
                         case "expire" -> Mono.just(true);
                         // #1625：put 现在先读 TTL，仅当键无敌期才设置；这里模拟「已有 TTL」
@@ -131,6 +151,12 @@ class RedisSemanticCacheStoreTest {
         storeB = new RedisSemanticCacheStore(template, new tools.jackson.databind.ObjectMapper(), properties, cipher);
     }
 
+    /** #1708：候选只带元数据，正文按需取。 */
+    private static Object bodyOf(final RedisSemanticCacheStore store, final String scope,
+                                 final SemanticCacheEntry candidate) {
+        return store.loadResponse(scope, candidate).orElse(null);
+    }
+
     private static SemanticCacheEntry entry(final String response) {
         return new SemanticCacheEntry(42L, 10, response, System.currentTimeMillis() + 60_000);
     }
@@ -142,7 +168,9 @@ class RedisSemanticCacheStoreTest {
 
         final List<SemanticCacheEntry> candidates = storeB.candidates(SCOPE_A);
         assertEquals(1, candidates.size());
-        assertEquals("hello world", candidates.get(0).response());
+        assertNull(candidates.get(0).response(), "#1708：候选集不应携带响应正文");
+        assertNotNull(candidates.get(0).id(), "#1708：候选应带后端标识，命中后按 id 取正文");
+        assertEquals("hello world", bodyOf(storeB, SCOPE_A, candidates.get(0)));
     }
 
     @Test
@@ -154,7 +182,7 @@ class RedisSemanticCacheStoreTest {
 
         final List<SemanticCacheEntry> candidates = storeB.candidates(SCOPE_A);
         assertEquals(1, candidates.size());
-        final Object response = candidates.get(0).response();
+        final Object response = bodyOf(storeB, SCOPE_A, candidates.get(0));
         assertNotNull(response);
         assertTrue(response instanceof CachedStreamingResponse, "应还原为 CachedStreamingResponse，实际: " + response.getClass());
         assertEquals(List.of("data: a", "data: b"), ((CachedStreamingResponse) response).chunks());
@@ -181,7 +209,7 @@ class RedisSemanticCacheStoreTest {
 
         // B 的 scope 拉不到 A 的条目
         assertTrue(storeB.candidates(SCOPE_B).stream()
-                .noneMatch(e -> "tenant A secret".equals(e.response())));
+                .noneMatch(e -> "tenant A secret".equals(bodyOf(storeB, SCOPE_B, e))));
 
         // 清 tenantA 只删 A 的 L2，不动 tenantB 与公共池
         final int removed = storeB.evictTenant("tenantA");
@@ -199,7 +227,7 @@ class RedisSemanticCacheStoreTest {
 
         final List<SemanticCacheEntry> candidates = storeB.candidates(SCOPE_A);
         assertEquals(1, candidates.size());
-        assertEquals("fresh", candidates.get(0).response());
+        assertEquals("fresh", bodyOf(storeB, SCOPE_A, candidates.get(0)));
     }
 
     @Test
@@ -213,7 +241,7 @@ class RedisSemanticCacheStoreTest {
         assertEquals(1, storeA.size(), "第二次写入前应已删除过期 field，只剩新条目");
         final List<SemanticCacheEntry> candidates = storeB.candidates(SCOPE_A);
         assertEquals(1, candidates.size());
-        assertEquals("fresh", candidates.get(0).response());
+        assertEquals("fresh", bodyOf(storeB, SCOPE_A, candidates.get(0)));
     }
 
     @Test
@@ -227,7 +255,7 @@ class RedisSemanticCacheStoreTest {
         storeA.put(SCOPE_A, new SemanticCacheEntry(3L, 1, "third", t + 2));
 
         final List<String> responses = storeB.candidates(SCOPE_A).stream()
-                .map(e -> String.valueOf(e.response())).toList();
+                .map(e -> String.valueOf(bodyOf(storeB, SCOPE_A, e))).toList();
         assertEquals(2, responses.size());
         assertFalse(responses.contains("first"), "最旧的应被淘汰: " + responses);
     }
@@ -260,5 +288,46 @@ class RedisSemanticCacheStoreTest {
         final java.util.Optional<Object> hit = serviceB.find(SCOPE_A, "介绍一下北京的著名景点");
         assertTrue(hit.isPresent(), "B 进程应命中 A 进程写的语义缓存");
         assertEquals("北京有故宫、天坛、颐和园……", hit.get());
+    }
+
+    @Test
+    @DisplayName("#1708 同一 scope 条目多时，候选读取不携带正文（成本与正文大小解耦）")
+    void candidatesCarryMetadataOnly() {
+        for (int i = 0; i < 20; i++) {
+            storeA.put(SCOPE_A, new SemanticCacheEntry(i, 1, "x".repeat(512), System.currentTimeMillis() + 60_000));
+        }
+
+        final List<SemanticCacheEntry> candidates = storeB.candidates(SCOPE_A);
+        assertEquals(20, candidates.size());
+        assertTrue(candidates.stream().allMatch(e -> e.response() == null && e.id() != null),
+                "所有候选都只应带元数据");
+        final long metaBytes = redis.get("jairouter:semantic-cache:" + SCOPE_A).values().stream()
+                .mapToLong(v -> String.valueOf(v).length()).sum();
+        assertTrue(metaBytes < 20 * 512, "元数据总量应远小于正文总量，实际: " + metaBytes);
+    }
+
+    @Test
+    @DisplayName("#1708 升级前的完整条目格式仍可读取（正文随候选返回）")
+    void legacyFullEntryStillReadable() {
+        final long expireAt = System.currentTimeMillis() + 60_000;
+        redis.computeIfAbsent("jairouter:semantic-cache:" + SCOPE_A, k -> new ConcurrentHashMap<>())
+                .put("legacy-field", "{\"f\":1,\"t\":1,\"e\":" + expireAt + ",\"ps\":0,\"rt\":\"s\",\"r\":\"legacy body\"}");
+
+        final List<SemanticCacheEntry> candidates = storeB.candidates(SCOPE_A);
+        assertEquals(1, candidates.size());
+        assertEquals("legacy body", candidates.get(0).response());
+    }
+
+    @Test
+    @DisplayName("#1708 正文键不参与 size()/全清（避免被当成空 hash 或者漏清）")
+    void bodyKeysDoNotPolluteSizeAndEvict() {
+        storeA.put(SCOPE_A, entry("payload"));
+        assertEquals(1, storeA.size(), "正文键不应被当成条目");
+        assertTrue(redis.keySet().stream().anyMatch(k -> k.startsWith("jairouter:semantic-cache:body:")),
+                "正文应单独成键");
+
+        assertEquals(1, storeA.evict(SCOPE_A));
+        assertTrue(redis.keySet().stream().noneMatch(k -> k.startsWith("jairouter:semantic-cache:body:")),
+                "清除 scope 时应一并删除正文键");
     }
 }

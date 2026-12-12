@@ -25,6 +25,21 @@ public interface SemanticCacheStore {
     List<SemanticCacheEntry> candidates(String scope);
 
     /**
+     * 取回候选条目的响应正文（issue #1708）。
+     *
+     * <p>Redis 后端的候选集只含元数据（{@code response == null}），命中后由这里按
+     * {@link SemanticCacheEntry#id()} 取正文，避免每次查找都传输/解码整个 scope 的响应体。
+     * 内存后端与旧格式条目的正文就在条目里，默认实现直接返回它。</p>
+     *
+     * @param scope     scope
+     * @param candidate 候选条目
+     * @return 响应正文；正文已过期或被清除时返回 {@link java.util.Optional#empty()}
+     */
+    default java.util.Optional<Object> loadResponse(final String scope, final SemanticCacheEntry candidate) {
+        return java.util.Optional.ofNullable(candidate.response());
+    }
+
+    /**
      * 写入一个条目（容量与 TTL 淘汰由实现方负责）。
      *
      * @param scope 缓存 scope
