@@ -264,6 +264,64 @@ curl -X POST http://localhost:8080/v1/chat/completions \
   -d '{"model": "qwen2.5:7b", "messages": [{"role": "user", "content": "你好！"}]}'
 ```
 
+## API 版本化
+
+JAiRouter 沿用 OpenAI 的 API 版本化方式：
+
+- 当前版本：`v1`
+- 所有端点都以 `/v1/` 为前缀
+- 未来版本只做增量、并保持向后兼容
+
+## 分页
+
+结果集可能无限增长的端点采用分页，其余端点返回纯数组。两个分页示例：
+
+```http
+GET /api/config/circuit-breaker/history?page=0&size=20
+GET /api/security/blacklist/list?page=0&size=20
+```
+
+`page` 默认 `0`、`size` 默认 `20`。返回体仍是常见的 `RouterResponse` 信封，`data` 里是
+**扁平的** Spring Data `Page` —— 分页字段与 `content` 同级，**没有**嵌套的 `page` 对象：
+
+**响应：**（字段取自真实调用）
+```json
+{
+  "success": true,
+  "message": "...",
+  "data": {
+    "content": [ ],
+    "empty": true,
+    "first": true,
+    "last": true,
+    "number": 0,
+    "numberOfElements": 0,
+    "size": 20,
+    "pageable": { },
+    "sort": { },
+    "totalElements": 0,
+    "totalPages": 0
+  },
+  "timestamp": "2026-10-13 17:31:28"
+}
+```
+
+⚠️ 不是所有列表端点都分页。`GET /api/config/instance/{serviceType}`（实例管理）返回**完整数组**，
+会忽略 `page`/`size`，返回形状见[管理 API](management-api.md#instance-management)。
+
+## CORS 支持
+
+跨源访问**没有**全局开启。全局安全链显式关闭了它
+（`SecurityConfiguration#securityWebFilterChain`：`cors(cors -> cors.disable())`），实际生效的是各控制器上的
+`@CrossOrigin(origins = "*")` 注解，这些注解位于路由/管理控制器（`Adapter*Controller`、`PoolConfigController`、
+`RuleConfigController`、`RuleTemplateController`、`ModelInfoController`、`ModelCallStatsController`、
+`ModelStatsController`、`ServiceTypeController`）。
+
+⇒ 只有这些端点会带 `Access-Control-Allow-Origin: *`。没有该注解的端点（例如
+`ServiceTypeInstanceController` 的 `/api/config/instance/**`、认证端点、`/actuator/**`）不返回 CORS 头，
+其他源的浏览器无法直接调用它们。（这也是控制台采用同源部署的原因；确实需要跨源时，请加反向代理
+或显式添加注解。）
+
 ## 健康检查
 
 检查 API 健康状态：
