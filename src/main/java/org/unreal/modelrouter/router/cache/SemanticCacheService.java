@@ -145,8 +145,13 @@ public class SemanticCacheService {
             final long paramsSignature = paramsSignature(text);
             for (final SemanticCacheEntry entry : store.candidates(scope)) {
                 if (isSimilar(entry, fingerprint, tokens, paramsSignature)) {
-                    countHit();
-                    return Optional.of(entry.response());
+                    // issue #1708：Redis 后端的候选集只有元数据，命中后才取一次正文；
+                    // 正文已过期/丢失时跳过该候选（不能当作命中返回 null）。
+                    final Object response = store.loadResponse(scope, entry).orElse(null);
+                    if (response != null) {
+                        countHit();
+                        return Optional.of(response);
+                    }
                 }
             }
             countMiss();
