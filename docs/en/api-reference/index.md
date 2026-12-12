@@ -21,7 +21,7 @@ The unified entry point for AI services (OpenAI-compatible plus audio, image and
 - Compatible with OpenAI SDKs and tools (the path prefix is `/api/v1`)
 - Consistent request/response format
 
-> There is also a small set of OpenAI-native paths under `/v1/*`, covering only `models`, `chat/completions`, `embeddings` and `rerank`; the audio and image endpoints exist only under `/api/v1/*`.
+> There is also a set of OpenAI-native paths under `/v1/*` that return the downstream JSON directly (no `RouterResponse` wrapper), so `http://localhost:8080/v1` works as an OpenAI SDK `base_url`. Besides `models`, `chat/completions`, `embeddings` and `rerank`, the audio (`audio/speech`, `audio/transcriptions`) and image (`images/generations`, `images/edits`) endpoints are available here too, and the Anthropic entry points share the same prefix (`/v1/messages`, `/v1/messages/count_tokens`). `/v1/debug/*` is only wired when `jairouter.debug.endpoints.enabled=true`.
 
 ### 2. Management APIs (`/api/*`)
 
@@ -295,7 +295,7 @@ curl -X POST http://localhost:8080/v1/chat/completions \
 JAiRouter follows OpenAI's API versioning:
 
 - Current version: `v1`
-- All endpoints are prefixed with `/v1/`
+- The AI call surface uses `/v1/` (native) and `/api/v1/` (unified, wrapped in `RouterResponse`); the management surface is `/api/*` and the monitoring surface is `/actuator/*`, each versioned independently
 - Future versions will be additive and backward-compatible
 
 ## Pagination
@@ -340,18 +340,22 @@ returns the **full array** of instances and ignores `page`/`size`. See
 
 ## CORS Support
 
-Cross-origin access is **not** enabled globally. The global chain explicitly disables it
-(`SecurityConfiguration#securityWebFilterChain`: `cors(cors -> cors.disable())`) and the per-controller
-`@CrossOrigin(origins = "*")` annotations are what actually apply. Those annotations sit on the
-router/management controllers (`Adapter*Controller`, `PoolConfigController`, `RuleConfigController`,
-`RuleTemplateController`, `ModelInfoController`, `ModelCallStatsController`, `ModelStatsController`,
-`ServiceTypeController`).
+Cross-origin access is **not** enabled globally by default: while `jairouter.security.cors.allowed-origins`
+is empty the global chain disables CORS (`SecurityConfiguration#securityWebFilterChain`:
+`cors(cors -> cors.disable())`), and the per-controller `@CrossOrigin(origins = "*")` annotations are what
+actually apply. Those annotations sit on the router/management controllers (`Adapter*Controller`,
+`PoolConfigController`, `RuleConfigController`, `RuleTemplateController`, `ModelInfoController`,
+`ModelCallStatsController`, `ModelStatsController`, `ServiceTypeController`).
 
 ⇒ Responses carry `Access-Control-Allow-Origin: *` only for those endpoints. Endpoints **without** the
 annotation — e.g. `ServiceTypeInstanceController` (`/api/config/instance/**`), the auth endpoints and
 `/actuator/**` — send no CORS headers, so a browser on another origin cannot call them directly.
-(That is why the console is served from the same origin; add a reverse proxy or an explicit annotation if
-you need cross-origin access.)
+
+For a split frontend/backend deployment, put the comma-separated full origins into
+`jairouter.security.cors.allowed-origins` (for example `"http://localhost:5173,https://console.example.com"`):
+the chain then uses them as the global CORS configuration and answers preflight `OPTIONS` for every endpoint
+(the default lives in `config/security/security-base.yml`). If only a few endpoints need cross-origin access,
+a reverse proxy or explicit annotations stay the safer option.
 
 ## Health Checks
 

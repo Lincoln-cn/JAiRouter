@@ -21,7 +21,7 @@ AI 服务的统一入口（含 OpenAI 兼容端点与多模态端点）：
 - 与 OpenAI SDK 和工具兼容（路径前缀为 `/api/v1`）
 - 一致的请求/响应格式
 
-> 另有一组 OpenAI 原生路径 `/v1/*`，只覆盖 `models`、`chat/completions`、`embeddings`、`rerank` 四个端点；音频与图像端点只在 `/api/v1/*` 下提供。
+> 另有一组 OpenAI 原生路径 `/v1/*`，响应是下游原生 JSON（不经 `RouterResponse` 包裹），可直接作为 OpenAI SDK 的 `base_url`。除 `models`、`chat/completions`、`embeddings`、`rerank` 外，音频（`audio/speech`、`audio/transcriptions`）与图像（`images/generations`、`images/edits`）端点在这里同样提供；Anthropic 协议入口也在同一前缀下（`/v1/messages`、`/v1/messages/count_tokens`）。`/v1/debug/*` 仅在 `jairouter.debug.endpoints.enabled=true` 时装配。
 
 ### 2. 管理 API (`/api/*`)
 
@@ -269,7 +269,7 @@ curl -X POST http://localhost:8080/v1/chat/completions \
 JAiRouter 沿用 OpenAI 的 API 版本化方式：
 
 - 当前版本：`v1`
-- 所有端点都以 `/v1/` 为前缀
+- AI 调用面以 `/v1/`（原生）与 `/api/v1/`（统一面，`RouterResponse` 包裹）为前缀；管理面是 `/api/*`、监控面是 `/actuator/*`，三者版本策略相互独立
 - 未来版本只做增量、并保持向后兼容
 
 ## 分页
@@ -311,7 +311,7 @@ GET /api/security/blacklist/list?page=0&size=20
 
 ## CORS 支持
 
-跨源访问**没有**全局开启。全局安全链显式关闭了它
+跨源访问默认**没有**全局开启：`jairouter.security.cors.allowed-origins` 留空时，全局安全链关闭 CORS
 （`SecurityConfiguration#securityWebFilterChain`：`cors(cors -> cors.disable())`），实际生效的是各控制器上的
 `@CrossOrigin(origins = "*")` 注解，这些注解位于路由/管理控制器（`Adapter*Controller`、`PoolConfigController`、
 `RuleConfigController`、`RuleTemplateController`、`ModelInfoController`、`ModelCallStatsController`、
@@ -319,8 +319,12 @@ GET /api/security/blacklist/list?page=0&size=20
 
 ⇒ 只有这些端点会带 `Access-Control-Allow-Origin: *`。没有该注解的端点（例如
 `ServiceTypeInstanceController` 的 `/api/config/instance/**`、认证端点、`/actuator/**`）不返回 CORS 头，
-其他源的浏览器无法直接调用它们。（这也是控制台采用同源部署的原因；确实需要跨源时，请加反向代理
-或显式添加注解。）
+其他源的浏览器无法直接调用它们。
+
+前后端分离部署时，把逗号分隔的完整来源写进
+`jairouter.security.cors.allowed-origins`（例如 `"http://localhost:5173,https://console.example.com"`）——
+此时安全链改用这组来源作为全局 CORS 配置，并放行预检 `OPTIONS`，对所有端点生效（默认值见
+`config/security/security-base.yml`）。如果只是个别端点需要跨源，反向代理或显式注解更稳妥。
 
 ## 健康检查
 

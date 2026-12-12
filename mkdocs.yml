@@ -126,6 +126,7 @@ plugins:
             性能监控: Performance Monitoring
             错误追踪: Error Tracking
             监控测试: Monitoring Testing
+            成本核算与对账: Cost Accounting and Reconciliation
             分布式追踪: Distributed Tracing
             追踪概述: Tracing Overview
             快速入门: Quick Start
@@ -250,6 +251,7 @@ nav:
     - 性能监控: zh/monitoring/performance.md
     - 错误追踪: zh/monitoring/error-tracking.md
     - 监控测试: zh/monitoring/testing.md
+    - 成本核算与对账: zh/monitoring/cost-accounting.md
     - 故障排除: zh/monitoring/troubleshooting.md
   - 分布式追踪:
     - zh/tracing/index.md
