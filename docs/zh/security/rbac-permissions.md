@@ -11,7 +11,7 @@
 
 JAiRouter 自 **v2.9.8** 起提供**数据驱动的 RBAC（基于角色的访问控制）**体系：以 `module:resource:action` 权限码为唯一权限原子，将「权限码 → 角色 → JWT → URL 权限矩阵 → 菜单」串成一条完整链路：
 
-1. **权限码**：78 个 `module:resource:action` 权限码（`action` ∈ `read` / `write` / `manage` / `full-content`），同时驱动后端 URL 访问判定与前端菜单/路由可见性。
+1. **权限码**：82 个 `module:resource:action` 权限码（`action` ∈ `read` / `write` / `manage` / `full-content`），同时驱动后端 URL 访问判定与前端菜单/路由可见性。
 2. **角色模板**：启动时自动在 `role_permissions` 表种入 6 个内置角色模板（ADMIN / OPERATOR / USER / VIEWER / SLA_READONLY / SLA_OPERATOR），每个角色对应一组权限码（表为空则全量播种；表非空则执行只增不删的增量收敛，见「角色模板」一节）。
 3. **JWT 内嵌**：登录成功后，服务端按角色从 `role_permissions` 查询权限码并写入 JWT 的 `permissions` claim（角色仍保留在 `roles` claim；权限码无 `ROLE_` 前缀）。
 4. **URL 权限矩阵**：`PermissionRuleRegistry` 登记 75 条「{HTTP 方法, URL 模式} → 权限码」规则，`PermissionAuthorizationManager` 在网关层对每个 `/api/**` 请求完成权限判定。
@@ -47,7 +47,7 @@ JAiRouter 自 **v2.9.8** 起提供**数据驱动的 RBAC（基于角色的访问
 | `view` | 查看 | 历史动作后缀；`callhistory:view` 已拆为 `callhistory:read` + `callhistory:full-content`，当前已无权限码使用该动作 |
 | `full-content` | 正文打开 | 敏感正文的解密/打开权限（`callhistory:full-content`）；与同资源 `:read` 并列，`read` 仅给元数据与摘要，`full-content` 才打开正文 |
 
-### 全量权限码清单（78 个）
+### 全量权限码清单（82 个）
 
 | 模块 | 权限码 | 说明 |
 |------|--------|------|
@@ -63,6 +63,7 @@ JAiRouter 自 **v2.9.8** 起提供**数据驱动的 RBAC（基于角色的访问
 | config | `config:callhistory:read` / `config:callhistory:write` | 调用历史配置读/写 |
 | config | `config:cache:read` / `config:cache:write` | 响应缓存状态查询 / 失效管理（read v2.10.2；write v2.9.10） |
 | config | `config:routing:read` / `config:routing:write` | 调用方标签头准入配置查询 / 更新（v3.10.0） |
+| config | `config:pricing:read` / `config:pricing:write` | 模型价格表查询 / 新增与删除（v3.10.0） |
 | config | `config:quota:read` / `config:quota:write` | 配额账本配置读/写 |
 | config | `config:ratelimit:read` / `config:ratelimit:write` | 限流运行时配置读/写（API Key 级与终端用户级开关、阈值；v3.8.6 新增） |
 | config | `config:cluster:read` / `config:cluster:write` | 集群设置读/写（模式、成员、同步、健康判定） |
@@ -76,15 +77,18 @@ JAiRouter 自 **v2.9.8** 起提供**数据驱动的 RBAC（基于角色的访问
 | rl | `rl:monitoring:read` | 限流监控 |
 | callhistory | `callhistory:read` | 调用历史查看（列表 / 统计 / 链路 / 错误 / 慢调用；不含正文解密） |
 | callhistory | `callhistory:full-content` | 调用历史正文解密（仅 FULL 级别记录；每次解密记 `FULL_CONTENT_ACCESS` 审计） |
+| callhistory | `callhistory:self:read` | 仅本人调用记录（不含正文解密；由属主过滤保证，不放开他人数据） |
 | monitoring | `monitoring:metrics:read` | 指标监控（读） |
 | monitoring | `monitoring:metrics:write` | 指标注册/更新/删除（写；`#455` 新增，避免写操作只靠默认拒绝兜住） |
 | monitoring | `monitoring:slowquery:read` | 慢查询分析 |
 | monitoring | `monitoring:slowquery:write` | 慢查询统计重置（写；`#468` 新增，此前该前缀只有 GET 规则） |
 | monitoring | `monitoring:tokenusage:read` | Token 用量统计 |
+| monitoring | `monitoring:tokenusage:self:read` | 仅本人 Token 用量 |
 | monitoring | `monitoring:modelstats:read` | 模型统计 |
 | monitoring | `monitoring:routing:read` | 路由监控 |
 | monitoring | `monitoring:quota:read` | 配额监控 |
 | monitoring | `monitoring:exceptions:read` | 异常事件查看 |
+| monitoring | `monitoring:exceptions:self:read` | 仅本人异常事件 |
 | monitoring | `monitoring:exceptions:write` | 异常事件处理 |
 | monitoring | `monitoring:console:read` | 控制台操作记录查看 |
 | monitoring | `monitoring:config:read` | 监控配置页与应急操作影响面预览（读） |
@@ -115,7 +119,7 @@ JAiRouter 自 **v2.9.8** 起提供**数据驱动的 RBAC（基于角色的访问
 
 说明：
 
-- 合计 78 个：config 模块 15 个资源全部 read/write 成对 = 30 码；callhistory 拆为 `read` + `full-content` 两码；monitoring 的 `config` 资源补 `read`（#1173，监控配置页与应急影响面预览的读码，与 `config:write` 成对）；system 的 `sla` 资源成对（`#1174`，SLA 接入页：读码看账号与凭据状态，管理码签发一次性令牌/吊销）；其余模块见上表。
+- 合计 82 个：config 模块 17 个资源全部 read/write 成对 = 34 码；另有 3 个 `self:read` 码（本人调用记录 / 本人 Token 用量 / 本人异常事件）只允许看见自己那条数据；callhistory 拆为 `read` + `full-content` 两码；monitoring 的 `config` 资源补 `read`（#1173，监控配置页与应急影响面预览的读码，与 `config:write` 成对）；system 的 `sla` 资源成对（`#1174`，SLA 接入页：读码看账号与凭据状态，管理码签发一次性令牌/吊销）；其余模块见上表。
 - 上表顺序即全量列表（`GET /api/security/permissions`）与权限管理 UI 权限树的展示顺序。
 - `#567` 起，原先只挂写/管理码的 8 个资源补齐了 `:read` 码（`lb:config:read`、`tracing:config:read`、`security:apikeys:read`、`security:jwttokens:read`、`security:blacklist:read`、`security:sanitization:read`、`system:accounts:read`、`system:permissions:read`），并各有一条 GET 规则挂在该码上；因此除 `callhistory:full-content`、`ai:playground:use` 这类按资源语义单独定义的码外，权限码均已按方法拆分（读面 `:read`、写/管理面 `:write` / `:manage`）。
 - `callhistory:read` 与 `callhistory:full-content` 由 **URL 规则 + 控制器内裁剪** 两层共同实现：`/api/call-history/**` 的读规则挂 `callhistory:read`，而「是否解密正文」由 `ApiCallHistoryController` 逐个主体判定 —— 无 `callhistory:full-content` 时列表与详情都只返回摘要列（加密字段被清空），详情仍可打开但看不到正文。
@@ -279,7 +283,7 @@ API-Key 调用方要点（外部集成方必读）：
 
 | 方法 | 路径 | 说明 | 所需权限 |
 |------|------|------|----------|
-| GET | `/api/security/permissions` | 全部权限码（78 个，按清单顺序） | `system:permissions:manage` |
+| GET | `/api/security/permissions` | 全部权限码（82 个，按清单顺序） | `system:permissions:manage` |
 | GET | `/api/security/permissions/roles` | 全部角色及其权限码（角色名 → 权限码列表） | `system:permissions:manage` |
 | PUT | `/api/security/permissions/roles/{roleName}` | 整体替换指定角色的权限码集合 | `system:permissions:manage` |
 | GET | `/api/auth/permissions` | 当前登录用户权限码（ADMIN 返回全量 76 码） | 任意已登录用户（豁免清单） |
@@ -303,7 +307,7 @@ curl http://localhost:8080/api/security/permissions \
      -H "X-Jairouter-Token: {token}"
 ```
 
-响应 `data` 为 78 个权限码数组（顺序与全量清单一致）。
+响应 `data` 为 82 个权限码数组（顺序与全量清单一致）。
 
 ### 3. 查询角色权限
 
@@ -341,7 +345,7 @@ ADMIN 直接返回全量 76 码；其他角色返回其 JWT `permissions` claim 
 「访问与身份 → 权限管理」页面（路由 `/system/permissions`，需 `system:permissions:manage`）提供图形化权限配置：
 
 1. **角色下拉**：选择 ADMIN / OPERATOR / USER / VIEWER，自动加载该角色当前权限码并回显勾选。
-2. **权限码树**：78 个权限码按模块分组的树形勾选（叶子为权限码，父节点自动联动）。
+2. **权限码树**：82 个权限码按模块分组的树形勾选（叶子为权限码，父节点自动联动）。
 3. **保存权限**：点击「保存权限」调用 `PUT /api/security/permissions/roles/{roleName}`，整体替换该角色权限。
 4. **生效说明**：保存成功后提示「权限变更后需重新登录方可生效」——权限内嵌于 JWT；服务端角色权限缓存约 5 分钟过期（仅影响后续登录的令牌签发）。
 

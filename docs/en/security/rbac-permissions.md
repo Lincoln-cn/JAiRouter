@@ -47,7 +47,7 @@ A permission code has the format `module:resource:action`:
 | `view` | View | Historical action suffix; `callhistory:view` has been split into `callhistory:read` + `callhistory:full-content`, so no permission code uses this action today |
 | `full-content` | Open content | Permission to decrypt/open sensitive bodies (`callhistory:full-content`); it sits alongside the resource's `:read` code — `read` covers metadata and summaries, `full-content` opens the body itself |
 
-### Full Permission Code List (76)
+### Full Permission Code List (82)
 
 | Module | Permission code | Description |
 |--------|-----------------|-------------|
@@ -63,6 +63,7 @@ A permission code has the format `module:resource:action`:
 | config | `config:callhistory:read` / `config:callhistory:write` | Call history configuration read/write |
 | config | `config:cache:read` / `config:cache:write` | Response cache status query / invalidation (read v2.10.2; write v2.9.10) |
 | config | `config:routing:read` / `config:routing:write` | Caller tag header admission config query / update (v3.10.0) |
+| config | `config:pricing:read` / `config:pricing:write` | Model price table query / create and delete (v3.10.0) |
 | config | `config:quota:read` / `config:quota:write` | Quota ledger configuration read/write |
 | config | `config:ratelimit:read` / `config:ratelimit:write` | Rate-limit runtime configuration read/write (API Key level and end-user level switches and thresholds; added in v3.8.6) |
 | config | `config:cluster:read` / `config:cluster:write` | Cluster settings read/write (mode, members, sync, health quorum) |
@@ -76,15 +77,18 @@ A permission code has the format `module:resource:action`:
 | rl | `rl:monitoring:read` | Rate limiter monitoring |
 | callhistory | `callhistory:read` | Call history view (list / statistics / traces / errors / slow calls; no body decryption) |
 | callhistory | `callhistory:full-content` | Call history body decryption (FULL-level records only; each decryption is audited as `FULL_CONTENT_ACCESS`) |
+| callhistory | `callhistory:self:read` | Own call records only (no body decryption; guaranteed by owner filtering) |
 | monitoring | `monitoring:metrics:read` | Metrics monitoring (read) |
 | monitoring | `monitoring:metrics:write` | Register/update/delete metrics (write; added by `#455`) |
 | monitoring | `monitoring:slowquery:read` | Slow query analysis |
 | monitoring | `monitoring:slowquery:write` | Reset slow-query statistics (write; added by `#468`; this prefix previously had only a GET rule) |
 | monitoring | `monitoring:tokenusage:read` | Token usage statistics |
+| monitoring | `monitoring:tokenusage:self:read` | Own token usage only |
 | monitoring | `monitoring:modelstats:read` | Model statistics |
 | monitoring | `monitoring:routing:read` | Routing monitor |
 | monitoring | `monitoring:quota:read` | Quota monitoring |
 | monitoring | `monitoring:exceptions:read` | Exception events view |
+| monitoring | `monitoring:exceptions:self:read` | Own exception events only |
 | monitoring | `monitoring:exceptions:write` | Exception events handling |
 | monitoring | `monitoring:console:read` | Console operation records view |
 | monitoring | `monitoring:config:read` | Monitoring config page and emergency-action impact preview (read) |
@@ -115,7 +119,7 @@ A permission code has the format `module:resource:action`:
 
 Notes:
 
-- 78 codes in total: the config module contributes 15 resources × read/write = 30 codes, callhistory is split into `read` + `full-content`, the monitoring `config` resource gains `read` (#1173, the read code for the monitoring config page and emergency impact preview, paired with `config:write`), and the remaining modules are shown above.
+- 82 codes in total: the config module contributes 17 resources × read/write = 34 codes, plus 3 `self:read` codes (own call records / own token usage / own exception events) that only expose the caller's own rows; callhistory is split into `read` + `full-content`, the monitoring `config` resource gains `read` (#1173, the read code for the monitoring config page and emergency impact preview, paired with `config:write`), and the remaining modules are shown above.
 - The order above is the order used by the full list (`GET /api/security/permissions`) and the permission tree in the permission management UI.
 - Since `#567`, the 8 resources that previously had only a write/manage code also carry a `:read` code (`lb:config:read`, `tracing:config:read`, `security:apikeys:read`, `security:jwttokens:read`, `security:blacklist:read`, `security:sanitization:read`, `system:accounts:read`, `system:permissions:read`), each bound to a GET rule. Apart from codes defined by resource semantics rather than a method split (such as `callhistory:full-content` and `ai:playground:use`), the catalogue now splits by method: `:read` for read surfaces, `:write` / `:manage` for write and management surfaces.
 - `callhistory:read` and `callhistory:full-content` are enforced in two layers: the URL rule on `/api/call-history/**` requires `callhistory:read`, while `ApiCallHistoryController` decides per caller whether bodies are decrypted — without `callhistory:full-content`, both list and detail responses keep only the summary columns (the encrypted fields are stripped), so the detail page opens but shows no body.
@@ -334,14 +338,14 @@ curl http://localhost:8080/api/auth/permissions \
      -H "X-Jairouter-Token: {token}"
 ```
 
-ADMIN receives the full 78 codes; other roles receive the codes from their JWT `permissions` claim.
+ADMIN receives the full 82 codes; other roles receive the codes from their JWT `permissions` claim.
 
 ## Permission Management UI
 
 The "Access & Identity → Permission Management" page (route `/system/permissions`, requires `system:permissions:manage`) provides graphical permission configuration:
 
 1. **Role dropdown**: select ADMIN / OPERATOR / USER / VIEWER; the role's current permission codes are loaded and reflected in the tree.
-2. **Permission code tree**: 78 codes grouped by module as a checkable tree (leaf nodes are permission codes; parent nodes toggle automatically).
+2. **Permission code tree**: 82 codes grouped by module as a checkable tree (leaf nodes are permission codes; parent nodes toggle automatically).
 3. **Save permissions**: clicking "Save" calls `PUT /api/security/permissions/roles/{roleName}` to replace the role's permissions wholesale.
 4. **Effect notice**: after saving, the UI reminds you that "permission changes take effect only after re-login" — permissions are embedded in the JWT; the server-side role-permission cache expires in about 5 minutes (it only affects tokens issued by later logins).
 
