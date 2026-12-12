@@ -94,7 +94,7 @@
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2026-12-13T01:26:34.462669"
     },
     "docs/en/api-reference/universal-api.md": {
       "FilePath": "docs/en/api-reference/universal-api.md",
@@ -107,7 +107,7 @@
       "Dependencies": [
         "docs/en/api-reference/error-codes.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2026-12-13T01:26:34.462669"
     },
     "docs/en/configuration/adapter-config.md": {
       "FilePath": "docs/en/configuration/adapter-config.md",
@@ -1278,7 +1278,7 @@
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2026-12-13T01:26:34.462669"
     },
     "docs/zh/api-reference/universal-api.md": {
       "FilePath": "docs/zh/api-reference/universal-api.md",
@@ -1291,7 +1291,7 @@
       "Dependencies": [
         "docs/zh/api-reference/error-codes.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2026-12-13T01:26:34.462669"
     },
     "docs/zh/configuration/adapter-config.md": {
       "FilePath": "docs/zh/configuration/adapter-config.md",
@@ -10801,5 +10801,5 @@
       "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-12T16:33:24.803289"
+  "last_updated": "2026-12-13T01:26:34.463669"
 }

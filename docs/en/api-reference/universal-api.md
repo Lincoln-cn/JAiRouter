@@ -10,6 +10,41 @@
 
 
 
+## Important changes (v2.0.0)
+
+### DTO restructuring
+
+To make the API easier to maintain and extend, the request DTOs were restructured:
+
+**Before**: every parameter sat at the same level, which bloated the parameter dictionary (`ChatDTO` had 56 fields).
+
+**After**:
+- **Core fields**: only required and commonly used parameters (`ChatDTO` has 11).
+- **Extension options**: adapter-specific parameters moved into the `options` object (`ChatDTO` has 29).
+
+**Benefits**:
+- Core parameters stay clear and quick to learn.
+- Extension parameters are used on demand and do not affect simple scenarios.
+- Backwards compatible: existing requests remain valid.
+- New parameters are easy to add later.
+
+**Example**:
+```json
+{
+  "model": "qwen3:4b",
+  "messages": [{"role": "user", "content": "hello"}],
+  "temperature": 0.7,
+  "options": {
+    "repeat_penalty": 1.1,
+    "seed": 42
+  }
+}
+```
+
+> **Note**: the field counts above are the v2.0.0 snapshot; the current field definition lives in
+> `src/main/java/org/unreal/modelrouter/common/dto/ChatDTO.java`.
+
+
 JAiRouter provides a unified API interface compatible with OpenAI format, supporting multiple AI model services. The OpenAI-compatible surface lives under `/v1`; TTS / STT / image endpoints are exposed **only on the console surface** `/api/v1/**` (see the table below).
 
 ## Two entry surfaces (since v3.1)
