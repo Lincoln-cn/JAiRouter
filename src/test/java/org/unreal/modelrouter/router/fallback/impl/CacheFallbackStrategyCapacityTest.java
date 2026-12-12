@@ -91,7 +91,7 @@ class CacheFallbackStrategyCapacityTest {
     @Test
     @DisplayName("890-004 配置缺省的策略字段不抛异常，按默认策略 / 默认容量处理")
     void componentFactoryToleratesNullOrBlankFallbackFields() {
-        final ComponentFactory factory = new ComponentFactory(null, null);
+        final ComponentFactory factory = new ComponentFactory(null, null, null);
 
         final org.unreal.modelrouter.router.model.ModelRouterProperties.FallbackConfig noStrategy =
                 new org.unreal.modelrouter.router.model.ModelRouterProperties.FallbackConfig();

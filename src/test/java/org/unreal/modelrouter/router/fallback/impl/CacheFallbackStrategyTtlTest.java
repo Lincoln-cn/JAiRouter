@@ -80,7 +80,7 @@ class CacheFallbackStrategyTtlTest {
     void factoryWiresConfiguredTtl() {
         final org.unreal.modelrouter.router.factory.ComponentFactory factory =
                 new org.unreal.modelrouter.router.factory.ComponentFactory(
-                        new org.unreal.modelrouter.config.core.ConfigurationValidator(), null);
+                        new org.unreal.modelrouter.config.core.ConfigurationValidator(), null, null);
         final org.unreal.modelrouter.router.model.ModelRouterProperties.FallbackConfig config =
                 new org.unreal.modelrouter.router.model.ModelRouterProperties.FallbackConfig();
         config.setEnabled(true);

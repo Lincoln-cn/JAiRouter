@@ -45,7 +45,8 @@ public class ConfigurationValidator {
      * 语义与「加权随机」一致，工厂里已为它显式建了分支。</p>
      */
     public static final Set<String> SUPPORTED_LOAD_BALANCER_TYPES = Set.of(
-            "random", "weighted", "round-robin", "least-connections", "ip-hash", "consistent-hash", "latency");
+            "random", "weighted", "round-robin", "least-connections", "ip-hash", "consistent-hash", "latency",
+            "cost-aware");
 
     /**
      * 限流算法白名单（#1258），与 {@code ComponentFactory#createRateLimiter} 的 switch 分支一致。

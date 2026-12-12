@@ -30,6 +30,7 @@ Global policy lives in `config/base/model-services-base.yml`; each service keeps
 | **Least Connections** | Minimum connections | Automatically balances load | Large differences in request processing time |
 | **IP Hash** | Client IP hash | Session persistence | Client stickiness required |
 | **Latency** (v2.9.3+) | EWMA latency-aware | Weights instances by historical latency; lower latency = higher probability | Cross-region / mixed hardware, significant latency variance |
+| **Cost-aware** (v3.9.5+) | Compares model unit prices | Prefers the cheapest per-million-token instances, then spreads ties by least connections | Multi-provider deployments with visible price gaps, cost-sensitive tenants |
 
 > Candidate instances can first be narrowed by **instance tags** (tag routing, v2.9.7+); the load balancing strategy then picks from the narrowed set. See [Routing Rules Configuration](routing-rules.md).
 
@@ -527,6 +528,55 @@ model:
 - **Features**: automatically senses instance latency changes and adjusts traffic; fair exploration for unsampled instances; converges smoothly on latency shifts
 - **Use cases**: cross-region deployments, mixed hardware, time-varying instance load
 - **Note**: latency data comes from call history (not active probing); convergence takes about one request cycle at high concurrency. Duration passthrough works with Sticky routing.
+
+### 6. Cost-aware Strategy (v3.9.5+)
+
+Compares instances by model price and prefers those in the **cheapest per-million-token tier**; ties are spread by least connections, so cost priority and load distribution are both preserved.
+
+#### How it works
+
+- Cost comes from the instance's `tags` entries `provider` and `model` (case insensitive) and uses the price **currently in effect** in the `jairouter.cost.pricing` table: cost = input price + output price (per million tokens, equally weighted)
+- Instances without those tags, or without a matching price row, are treated as "cost unknown": they rank after every priced instance but **stay in the candidate set**, so a missing price never turns into a 404
+- A single cheapest instance is returned directly; several at the same price are handed to `least-connections`
+- When every candidate has unknown cost (no price table, or no tags), the strategy falls back to `least-connections` entirely
+- Price lookup failures are treated as "cost unknown" with a debug log; the request is never blocked
+
+#### Configuration example
+
+```yaml
+# Global configuration
+model:
+  load-balance:
+    type: cost-aware      # cost-aware strategy
+
+# Service-level configuration (overrides global)
+model:
+  services:
+    chat:
+      load-balance:
+        type: cost-aware
+      instances:
+        # Only instances declaring provider / model take part in price comparison
+        - name: gpt-4o-mini
+          base-url: https://api.openai.com
+          tags:
+            provider: openai
+            model: gpt-4o-mini
+        - name: deepseek-chat
+          base-url: https://api.deepseek.com
+          tags:
+            provider: deepseek
+            model: deepseek-chat
+```
+
+The price table itself lives in `config/router/pricing.yml`; see [Application Configuration](application-config.md) for the fields.
+
+#### Features and use cases
+
+- **Features**: picks up new prices automatically (prices are cached for 60 seconds); still spreads load within the cheapest tier; never drops unpriced instances
+- **Use cases**: one capability served by several providers with clearly different prices; cost-sensitive multi-tenant deployments
+- **Note**: the cost dimension only honours `provider`/`model` tags declared by operators in `services.yml` — the `X-JAiRouter-Tags` request header accepts only `x-`-prefixed keys, so clients cannot inject either key
+
 
 ## Performance Tuning
 
