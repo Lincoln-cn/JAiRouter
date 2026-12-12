@@ -73,10 +73,14 @@ changelog; one source of truth is the only version that stays true.
 #### Implemented ✅ (cont.)
 - ✅ Latency-Aware (`LatencyAwareLoadBalancer`)
 - ✅ Sticky (`StickyLoadBalancer`)
+- ✅ Cost-based (`CostAwareLoadBalancer`)
 
 #### Planned 📋
-- 📋 Cost-based
 - 📋 Model Capability-based
+
+> **2026-12-12**: Cost-based is implemented (`CostAwareLoadBalancer`, v3.9.5+). Cost comes from the
+> `jairouter.cost.pricing` price table and an instance must declare `provider`/`model` in its `tags`;
+> instances with unknown cost are neither compared for the cheapest tier nor dropped.
 
 > **Audit correction, 2026-10-16**: latency-based balancing is **already implemented** (`LatencyAwareLoadBalancer`) and was
 > listed as planned; sticky sessions were missing from the list and are added here.

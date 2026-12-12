@@ -71,10 +71,14 @@ JAiRouter 致力于成为最优秀的开源 AI 模型服务路由网关，为用
 #### 已实现 ✅（续）
 - ✅ Latency-Aware（延迟感知，`LatencyAwareLoadBalancer`）
 - ✅ Sticky（会话粘滞，`StickyLoadBalancer`）
+- ✅ Cost-based (成本优先，`CostAwareLoadBalancer`)
 
 #### 计划实现 📋
-- 📋 Cost-based (成本优先)
 - 📋 Model Capability-based (能力匹配)
+
+> **2026-12-12**：Cost-based 已实现（`CostAwareLoadBalancer`，v3.9.5+）。成本取
+> `jairouter.cost.pricing` 价格表，实例需在 `tags` 里声明 `provider`/`model`；成本未知的实例
+> 不参与最低价比较，也不会被剔除。
 
 > **2026-10-16 审计更正**：延迟优先其实**已实现**（`LatencyAwareLoadBalancer`），原先被列在「计划实现」里；
 > 会话粘滞此前未列出，一并补上。

@@ -98,6 +98,9 @@ LOADBALANCER_LABELS: Dict[str, Dict[str, List[str]]] = {
     "ConsistentHashLoadBalancer": {"zh": ["Consistent Hash"], "en": ["Consistent Hash"]},
     "LatencyAwareLoadBalancer": {"zh": ["Latency-Aware"], "en": ["Latency-Aware"]},
     "StickyLoadBalancer": {"zh": ["Sticky"], "en": ["Sticky"]},
+    # #1729：成本优先策略。定价来自 jairouter.cost.pricing 价格表，实例需在 tags 里声明
+    # provider/model 才可算成本；路线图展示名沿用「Cost-based」。
+    "CostAwareLoadBalancer": {"zh": ["Cost-based"], "en": ["Cost-based"]},
 }
 
 # 限流实现类 → 展示名。`客户端维度限流` 落到 RedisSlidingWindowRateLimiter —— 该类是「按客户端
