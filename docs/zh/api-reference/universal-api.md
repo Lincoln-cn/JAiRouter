@@ -40,6 +40,8 @@
 
 
 
+> **说明**：以上字段数为 v2.0.0 时的结构快照；当前字段定义以 `src/main/java/org/unreal/modelrouter/common/dto/ChatDTO.java` 为准。
+
 JAiRouter 提供兼容 OpenAI 格式的统一 API 接口，支持多种 AI 模型服务。OpenAI 兼容面在 `/v1` 下；TTS / STT / 图像接口**只在控制台面** `/api/v1/**` 暴露（见下表）。
 
 ## 两个入口面（v3.1 起）

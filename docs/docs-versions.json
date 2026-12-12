@@ -45,7 +45,7 @@
     "docs/en/api-reference/index.md": {
       "FilePath": "docs/en/api-reference/index.md",
       "Version": "1.0.4",
-      "LastModified": "2026-12-12T17:25:39.601818",
+      "LastModified": "2026-12-12T17:37:01.060341",
       "ContentHash": "7ea496aae06fcc83",
       "GitCommit": "7c6bb673",
       "Author": "Leo Lin",
@@ -93,20 +93,20 @@
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2026-12-13T01:47:17.901335"
     },
     "docs/en/api-reference/universal-api.md": {
       "FilePath": "docs/en/api-reference/universal-api.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-10-30T15:24:45.959087",
-      "ContentHash": "7c1a6478d684f89a",
-      "GitCommit": "51b84ed6",
-      "Author": "Leo Lin",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-12T17:37:01.079923",
+      "ContentHash": "335a4296b7847f12",
+      "GitCommit": "b0658240",
+      "Author": "Lincoln",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/api-reference/error-codes.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2026-12-13T01:47:17.901335"
     },
     "docs/en/configuration/adapter-config.md": {
       "FilePath": "docs/en/configuration/adapter-config.md",
@@ -1229,7 +1229,7 @@
     "docs/zh/api-reference/index.md": {
       "FilePath": "docs/zh/api-reference/index.md",
       "Version": "1.0.5",
-      "LastModified": "2026-12-12T17:25:40.442432",
+      "LastModified": "2026-12-12T17:37:01.805404",
       "ContentHash": "e94f83f9f5e548c3",
       "GitCommit": "7c6bb673",
       "Author": "Leo Lin",
@@ -1277,20 +1277,20 @@
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2026-12-13T01:47:17.901335"
     },
     "docs/zh/api-reference/universal-api.md": {
       "FilePath": "docs/zh/api-reference/universal-api.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-10-30T15:24:49.145187",
-      "ContentHash": "a8585e1296343fa5",
-      "GitCommit": "51b84ed6",
-      "Author": "Leo Lin",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-12T17:37:01.827025",
+      "ContentHash": "f0b2faf5172b2f18",
+      "GitCommit": "b0658240",
+      "Author": "Lincoln",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/api-reference/error-codes.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2026-12-13T01:47:17.901335"
     },
     "docs/zh/configuration/adapter-config.md": {
       "FilePath": "docs/zh/configuration/adapter-config.md",
@@ -2528,7 +2528,7 @@
     "docs/en/monitoring/cost-accounting.md": {
       "FilePath": "docs/en/monitoring/cost-accounting.md",
       "Version": "1.0.0",
-      "LastModified": "2026-12-12T17:25:40.090869",
+      "LastModified": "2026-12-12T17:37:01.486217",
       "ContentHash": "8fb80d7479be17e6",
       "GitCommit": "7c6bb673",
       "Author": "Leo Lin",
@@ -2538,7 +2538,7 @@
     "docs/zh/monitoring/cost-accounting.md": {
       "FilePath": "docs/zh/monitoring/cost-accounting.md",
       "Version": "1.0.0",
-      "LastModified": "2026-12-12T17:25:40.918106",
+      "LastModified": "2026-12-12T17:37:02.232358",
       "ContentHash": "e49de13259bedf14",
       "GitCommit": "7c6bb673",
       "Author": "Leo Lin",
@@ -10824,7 +10824,15 @@
       "OldVersion": "1.0.3",
       "NewVersion": "1.0.4",
       "ChangeType": "MODIFIED",
-      "Timestamp": "2026-12-12T17:25:39.601826",
+      "Timestamp": "2026-12-12T17:37:01.060352",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/api-reference/universal-api.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-12T17:37:01.079930",
       "Description": "文档modified"
     },
     {
@@ -10832,7 +10840,7 @@
       "OldVersion": "",
       "NewVersion": "1.0.0",
       "ChangeType": "CREATED",
-      "Timestamp": "2026-12-12T17:25:40.090881",
+      "Timestamp": "2026-12-12T17:37:01.486230",
       "Description": "文档created"
     },
     {
@@ -10840,7 +10848,15 @@
       "OldVersion": "1.0.4",
       "NewVersion": "1.0.5",
       "ChangeType": "MODIFIED",
-      "Timestamp": "2026-12-12T17:25:40.442442",
+      "Timestamp": "2026-12-12T17:37:01.805416",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/api-reference/universal-api.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-12T17:37:01.827034",
       "Description": "文档modified"
     },
     {
@@ -10848,9 +10864,9 @@
       "OldVersion": "",
       "NewVersion": "1.0.0",
       "ChangeType": "CREATED",
-      "Timestamp": "2026-12-12T17:25:40.918116",
+      "Timestamp": "2026-12-12T17:37:02.232372",
       "Description": "文档created"
     }
   ],
-  "last_updated": "2026-12-12T17:25:41.267317"
+  "last_updated": "2026-12-13T01:47:17.902342"
 }
