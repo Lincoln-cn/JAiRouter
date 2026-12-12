@@ -51,9 +51,9 @@ changelog; one source of truth is the only version that stays true.
 | Tencent Hunyuan | Chat | ✅ |
 | Baidu Cloud | Chat | ✅ |
 | Google Gemini | Chat/Embedding | ✅ |
+| Cohere | Chat | ✅ |
 
 #### Planned 📋
-- 📋 Cohere API (version TBD)
 - 📋 AWS Bedrock (version TBD)
 
 > **Audit correction, 2026-10-16**: `Google Gemini` is **already implemented** — it is registered as

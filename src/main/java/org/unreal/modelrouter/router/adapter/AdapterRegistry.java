@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Configuration;
 import org.unreal.modelrouter.router.adapter.config.AdapterDefinitionProperties;
 import org.unreal.modelrouter.router.adapter.impl.ClaudeAdapter;
+import org.unreal.modelrouter.router.adapter.impl.CohereAdapter;
 import org.unreal.modelrouter.router.adapter.impl.ConfigurableAdapter;
 import org.unreal.modelrouter.router.adapter.impl.ExtendedAdapter;
 import org.unreal.modelrouter.router.adapter.impl.OllamaConfigurableAdapter;
@@ -91,6 +92,7 @@ public class AdapterRegistry {
                 openAiRequestTransformer, openAiResponseTransformer));
         adapters.put("gemini", new GeminiAdapter(context, requestSupport, resilienceSupport,
                 openAiRequestTransformer, openAiResponseTransformer));
+        adapters.put("cohere", new CohereAdapter(context, requestSupport, resilienceSupport));
         adapters.put("gpustack", new GpuStackAdapter(context, requestSupport, resilienceSupport));
         adapters.put("ollama", new OllamaAdapter(context, requestSupport, resilienceSupport));
         adapters.put("vllm", new VllmAdapter(context, requestSupport, resilienceSupport));

@@ -49,9 +49,9 @@ JAiRouter 致力于成为最优秀的开源 AI 模型服务路由网关，为用
 | 腾讯云混元 | Chat | ✅ |
 | 百度智能云 | Chat | ✅ |
 | Google Gemini | Chat/Embedding | ✅ |
+| Cohere | Chat | ✅ |
 
 #### 计划支持 📋
-- 📋 Cohere API（版本待定）
 - 📋 AWS Bedrock（版本待定）
 
 > **2026-10-16 审计更正**：`Google Gemini` 已实现 —— `AdapterRegistry` 里注册为
