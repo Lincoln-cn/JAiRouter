@@ -12,11 +12,13 @@ import org.unreal.modelrouter.persistence.jpa.repository.ModelPricingRepository;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -233,6 +235,84 @@ class ModelPricingServiceTest {
         assertThat(captor.getValue().getOutputPricePerMillion()).isEqualByComparingTo("19.99");
 
         // 缓存已被 invalidate：再查一次库
+        service.lookupCurrent("openai", "gpt-4o");
+        verify(pricingRepository, times(2))
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        any(), any(), any(LocalDateTime.class));
+    }
+
+
+    @Test
+    @DisplayName("管理面 listAll：实体映射成带 id 与生效时间的视图")
+    void listAllMapsEntitiesToViews() {
+        final ModelPricingEntity row = ModelPricingEntity.builder()
+                .id(11L)
+                .provider("openai")
+                .modelName("gpt-4o")
+                .inputPricePerMillion(new BigDecimal("2.50"))
+                .outputPricePerMillion(new BigDecimal("10.00"))
+                .currency("USD")
+                .effectiveFrom(LocalDateTime.of(2026, 1, 1, 0, 0))
+                .enabled(true)
+                .build();
+        when(pricingRepository.findAllByOrderByProviderAscModelNameAscEffectiveFromDesc())
+                .thenReturn(List.of(row));
+
+        final List<ModelPricingView> views = service.listAll();
+
+        assertThat(views).hasSize(1);
+        assertThat(views.get(0).id()).isEqualTo(11L);
+        assertThat(views.get(0).provider()).isEqualTo("openai");
+        assertThat(views.get(0).modelName()).isEqualTo("gpt-4o");
+        assertThat(views.get(0).inputPricePerMillion()).isEqualByComparingTo("2.50");
+        assertThat(views.get(0).effectiveFrom()).isEqualTo(LocalDateTime.of(2026, 1, 1, 0, 0));
+    }
+
+    @Test
+    @DisplayName("管理面 historyOf：按 provider + model 查历史")
+    void historyOfDelegatesToRepository() {
+        when(pricingRepository
+                .findByProviderIgnoreCaseAndModelNameIgnoreCaseOrderByEffectiveFromDesc("openai", "gpt-4o"))
+                .thenReturn(List.of());
+
+        assertThat(service.historyOf("openai", "gpt-4o")).isEmpty();
+        verify(pricingRepository)
+                .findByProviderIgnoreCaseAndModelNameIgnoreCaseOrderByEffectiveFromDesc("openai", "gpt-4o");
+    }
+
+    @Test
+    @DisplayName("删除不存在的行返回 false 且不落删除")
+    void deleteMissingRowReturnsFalse() {
+        when(pricingRepository.findById(9L)).thenReturn(Optional.empty());
+
+        assertThat(service.delete(9L)).isFalse();
+        verify(pricingRepository, never()).delete(any(ModelPricingEntity.class));
+    }
+
+    @Test
+    @DisplayName("删除存在的行后失效该组合的查价缓存")
+    void deleteExistingRowInvalidatesCache() {
+        final LocalDateTime effective = LocalDateTime.of(2026, 1, 1, 0, 0);
+        final ModelPricingEntity row = ModelPricingEntity.builder()
+                .id(5L)
+                .provider("openai")
+                .modelName("gpt-4o")
+                .inputPricePerMillion(new BigDecimal("2.50"))
+                .outputPricePerMillion(new BigDecimal("10.00"))
+                .currency("USD")
+                .effectiveFrom(effective)
+                .enabled(true)
+                .build();
+        when(pricingRepository.findById(5L)).thenReturn(Optional.of(row));
+        when(pricingRepository
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        eq("openai"), eq("gpt-4o"), any(LocalDateTime.class)))
+                .thenReturn(Optional.of(row));
+        service.lookupCurrent("openai", "gpt-4o");
+
+        assertThat(service.delete(5L)).isTrue();
+
+        verify(pricingRepository).delete(row);
         service.lookupCurrent("openai", "gpt-4o");
         verify(pricingRepository, times(2))
                 .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(

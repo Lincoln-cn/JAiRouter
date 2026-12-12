@@ -89,12 +89,12 @@ class RolePermissionSeederTest {
             // #1173：monitoring:config:read 与 write 配对（MANAGE_PAIRED_READ_TO_WRITE）⇒
             // OPERATOR 持 write 故保留 read（+1 ⇒ 55），VIEWER 不持写码故被排除 ⇒ 仍 31
             // #1305：security:audit:write 从运维默认集移除（审计写入/造数端点不给运维）⇒ 55-1 = 54
-            assertEquals(54L, counts.get("OPERATOR"));
+            assertEquals(58L, counts.get("OPERATOR"));
             // 2026-11-20：USER 模板按「控制台里有入口的码」收窄，34 ⇒ 9。
             // 原先持有的 config:*:read 与全局观测码在信息架构治理后已无任何页面可用，
             // 留着只会让权限管理页显示一串用不上的条目（用户裁定：收窄码表与菜单一致）。
             assertEquals(9L, counts.get("USER"));
-            assertEquals(32L, counts.get("VIEWER"));
+            assertEquals(34L, counts.get("VIEWER"));
             // #1174：系统里第一组「不是人」的角色模板。SLA_READONLY = 35 个只读码（不含
             // callhistory:full-content、security:*:manage、system:*）；SLA_OPERATOR 再加 18 个
             // 控制面写码（config 15 个 write + lb:config:write + tracing:config:manage +
@@ -102,8 +102,8 @@ class RolePermissionSeederTest {
             // 给自己续凭据。
             // #1183：AUDITOR 给第三方审计用，最小三码；任何加码都要单独评审
             assertEquals(3L, counts.get("AUDITOR"));
-            assertEquals(35L, counts.get("SLA_READONLY"));
-            assertEquals(53L, counts.get("SLA_OPERATOR"));
+            assertEquals(37L, counts.get("SLA_READONLY"));
+            assertEquals(57L, counts.get("SLA_OPERATOR"));
         }
 
         @Test
@@ -176,11 +176,11 @@ class RolePermissionSeederTest {
         }
 
         @Test
-        @DisplayName("VIEWER 仅含 :read 权限码（32 个），排除 view/write/manage/use")
+        @DisplayName("VIEWER 仅含 :read 权限码（34 个），排除 view/write/manage/use")
         void viewerContainsOnlyReadCodes() {
             List<String> codes = codesOf("VIEWER");
 
-            assertEquals(32, codes.size());
+            assertEquals(34, codes.size());
             assertTrue(codes.stream().allMatch(code -> code.endsWith(":read")));
             assertTrue(codes.contains(PermissionCodes.SECURITY_AUDIT_READ));
             assertTrue(codes.contains(PermissionCodes.CALLHISTORY_READ),

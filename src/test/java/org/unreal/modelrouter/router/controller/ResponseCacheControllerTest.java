@@ -214,7 +214,7 @@ class ResponseCacheControllerTest {
         snapshot.put("misses", 0L);
         snapshot.put("hitRatio", null);
         when(responseCacheService.updateRuntimeConfig(
-                eq(false), eq(null), eq(null), eq(null)))
+                eq(false), eq(null), eq(null), eq(null), eq(null)))
                 .thenReturn(snapshot);
 
         RuntimeConfigUpdateRequest request = new RuntimeConfigUpdateRequest();
@@ -227,14 +227,14 @@ class ResponseCacheControllerTest {
         assertTrue(response.getBody().isSuccess());
         assertEquals("缓存配置已更新", response.getBody().getMessage());
         assertEquals(false, response.getBody().getData().get("enabled"));
-        verify(responseCacheService).updateRuntimeConfig(false, null, null, null);
+        verify(responseCacheService).updateRuntimeConfig(false, null, null, null, null);
     }
 
     @Test
     @DisplayName("PUT /response/config 非法 ttlSeconds → 400")
     void putInvalidTtlReturnsBadRequest() {
         when(responseCacheService.updateRuntimeConfig(
-                any(), any(), any(), eq(0L)))
+                any(), any(), any(), eq(0L), any()))
                 .thenThrow(new ClientFacingException(
                         "ttlSeconds 超出范围 [1, 604800]: 0"));
 
@@ -254,7 +254,7 @@ class ResponseCacheControllerTest {
     @DisplayName("PUT /response/config 全 null 请求体 → 400")
     void putAllNullReturnsBadRequest() {
         when(responseCacheService.updateRuntimeConfig(
-                eq(null), eq(null), eq(null), eq(null)))
+                eq(null), eq(null), eq(null), eq(null), eq(null)))
                 .thenThrow(new ClientFacingException("至少需要指定一个配置参数"));
 
         RuntimeConfigUpdateRequest request = new RuntimeConfigUpdateRequest();
@@ -269,9 +269,45 @@ class ResponseCacheControllerTest {
     }
 
     @Test
+    @DisplayName("PUT /response/config 透传 userIsolation 档位")
+    void putUserIsolationPassesThrough() {
+        when(responseCacheService.updateRuntimeConfig(
+                eq(null), eq(null), eq(null), eq(null), eq("strict")))
+                .thenReturn(new LinkedHashMap<>());
+
+        RuntimeConfigUpdateRequest request = new RuntimeConfigUpdateRequest();
+        request.userIsolation = "strict";
+
+        ResponseEntity<RouterResponse<Map<String, Object>>> response =
+                controller.updateRuntimeConfig(request);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        verify(responseCacheService).updateRuntimeConfig(null, null, null, null, "strict");
+    }
+
+    @Test
+    @DisplayName("PUT /response/config 非法 userIsolation → 400")
+    void putInvalidUserIsolationReturnsBadRequest() {
+        when(responseCacheService.updateRuntimeConfig(
+                eq(null), eq(null), eq(null), eq(null), eq("bogus")))
+                .thenThrow(new ClientFacingException(
+                        "userIsolation 只能是 off / optional / strict: bogus"));
+
+        RuntimeConfigUpdateRequest request = new RuntimeConfigUpdateRequest();
+        request.userIsolation = "bogus";
+
+        ResponseEntity<RouterResponse<Map<String, Object>>> response =
+                controller.updateRuntimeConfig(request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertFalse(response.getBody().isSuccess());
+        assertTrue(response.getBody().getMessage().contains("userIsolation"));
+    }
+
+    @Test
     @DisplayName("PUT /response/config 非校验异常不上浮为 400，也不外显原文（#1197）")
     void putUnexpectedFailureIsNotExposedAsBadRequest() {
-        when(responseCacheService.updateRuntimeConfig(any(), any(), any(), any()))
+        when(responseCacheService.updateRuntimeConfig(any(), any(), any(), any(), any()))
                 .thenThrow(new IllegalStateException(
                         "java.sql.SQLException: jdbc:postgresql://db.internal/prod?password=s3cret"));
 

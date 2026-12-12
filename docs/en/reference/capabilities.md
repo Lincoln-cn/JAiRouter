@@ -104,7 +104,7 @@ This section lays out the current facts so a commercial split can be decided wit
 | Quota and rate limiting | **Yes** | Three-layer limiting plus multi-window quota |
 | Observability | **Yes** | Prometheus + tracing + console |
 | Shared state across replicas | **Yes** (switch required) | Three Redis switches; the semantic cache pool is still per-process |
-| Fine-grained RBAC | **Yes** | 53 permission codes plus URL rules |
+| Fine-grained RBAC | **Yes** | 55 permission codes plus URL rules |
 | SSO / OIDC | **No** | Username/password plus JWT only |
 | High-availability orchestration | **No** | K8s examples only, no operational orchestration |
 | SLA and paid support | **No** | An open-source project makes no SLA commitment |

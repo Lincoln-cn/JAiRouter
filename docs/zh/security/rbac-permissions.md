@@ -62,6 +62,7 @@ JAiRouter 自 **v2.9.8** 起提供**数据驱动的 RBAC（基于角色的访问
 | config | `config:circuitbreaker:read` / `config:circuitbreaker:write` | 熔断器配置读/写 |
 | config | `config:callhistory:read` / `config:callhistory:write` | 调用历史配置读/写 |
 | config | `config:cache:read` / `config:cache:write` | 响应缓存状态查询 / 失效管理（read v2.10.2；write v2.9.10） |
+| config | `config:routing:read` / `config:routing:write` | 调用方标签头准入配置查询 / 更新（v3.10.0） |
 | config | `config:quota:read` / `config:quota:write` | 配额账本配置读/写 |
 | config | `config:ratelimit:read` / `config:ratelimit:write` | 限流运行时配置读/写（API Key 级与终端用户级开关、阈值；v3.8.6 新增） |
 | config | `config:cluster:read` / `config:cluster:write` | 集群设置读/写（模式、成员、同步、健康判定） |
@@ -358,7 +359,7 @@ ADMIN 直接返回全量 76 码；其他角色返回其 JWT `permissions` claim 
 | 模型与实例 | 4 | 适配器管理 / 服务管理 / 实例管理 / 版本管理（对应 `config:adapters|services|instances|versions:read`） |
 | 安全 | 6 | API 密钥管理（`security:apikeys:read` / `security:apikeys:manage`）/ JWT 令牌管理（`security:jwttokens:read` / `security:jwttokens:manage`）/ 黑名单管理（`security:blacklist:read` / `security:blacklist:manage`）/ PII 脱敏管理（`security:sanitization:read` / `security:sanitization:manage`）/ 记录治理（`config:callhistory:read` / `config:callhistory:write`）/ 登录保护（`security:loginguard:read` / `security:loginguard:manage`） |
 | 访问与身份 | 3 | 账户管理（`system:accounts:read` / `system:accounts:manage`）/ 权限管理（`system:permissions:read` / `system:permissions:manage`）/ SLA 接入（`system:sla:read`；签发/吊销按钮另挂 `system:sla:manage`） |
-| 平台设置 | 8 | **运行时配置**：监控配置（监控配置 ｜ 运行时与应急，`monitoring:config:read`；写按钮另挂 `monitoring:config:write`）、追踪配置（`tracing:config:read` / `tracing:config:manage`）、响应缓存管理（`config:cache:read` / `config:cache:write`）、配额运行时配置（`config:quota:read`）；**部署与基础设施**：状态持久化（`config:persistence:read`）、集群设置（`config:cluster:read` / `config:cluster:write`）、健康探针设置（`config:health:read` / `config:health:write`）；**审计**：操作记录（`monitoring:console:read`） |
+| 平台设置 | 9 | **运行时配置**：监控配置（监控配置 ｜ 运行时与应急，`monitoring:config:read`；写按钮另挂 `monitoring:config:write`）、追踪配置（`tracing:config:read` / `tracing:config:manage`）、响应缓存管理（`config:cache:read` / `config:cache:write`）、路由行为配置（`config:routing:read` / `config:routing:write`）、配额运行时配置（`config:quota:read`）；**部署与基础设施**：状态持久化（`config:persistence:read`）、集群设置（`config:cluster:read` / `config:cluster:write`）、健康探针设置（`config:health:read` / `config:health:write`）；**审计**：操作记录（`monitoring:console:read`） |
 | 开发工具 | 2 | AI 试验场（对话测试 / 向量生成 / 重排序 / 语音服务 / 图像服务，均为 `ai:playground:use`）/ 客户端接入指南（无权限码，所有已登录用户可见） |
 
 可见性控制机制：

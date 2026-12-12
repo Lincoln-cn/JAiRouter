@@ -175,6 +175,18 @@ const router = createRouter({
           meta: { titleKey: 'route.responseCacheManagement', icon: 'coin', permissions: ['config:cache:read', 'config:cache:write'] }
         },
         {
+          path: 'routing',
+          name: 'routing-behavior-management',
+          component: () => import('../views/config/RoutingBehaviorManagement.vue'),
+          meta: { titleKey: 'route.routingBehaviorManagement', icon: 'set-up', permissions: ['config:routing:read', 'config:routing:write'] }
+        },
+        {
+          path: 'pricing',
+          name: 'model-pricing-management',
+          component: () => import('../views/config/ModelPricingManagement.vue'),
+          meta: { titleKey: 'route.modelPricingManagement', icon: 'money', permissions: ['config:pricing:read', 'config:pricing:write'] }
+        },
+        {
           path: 'quota',
           name: 'quota-config-management',
           component: () => import('../views/config/QuotaConfigManagement.vue'),

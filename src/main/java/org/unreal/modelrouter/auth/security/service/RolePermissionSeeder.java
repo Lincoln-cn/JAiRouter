@@ -121,6 +121,8 @@ public class RolePermissionSeeder implements ApplicationRunner {
                     PermissionCodes.CONFIG_CIRCUITBREAKER_READ,
                     PermissionCodes.CONFIG_CALLHISTORY_READ,
                     PermissionCodes.CONFIG_CACHE_READ,
+                PermissionCodes.CONFIG_ROUTING_READ,
+                PermissionCodes.CONFIG_PRICING_READ,
                     PermissionCodes.CONFIG_VALIDATION_READ,
                     PermissionCodes.LB_CONFIG_READ,
                     PermissionCodes.LB_CONFIG_WRITE,
@@ -414,6 +416,8 @@ public class RolePermissionSeeder implements ApplicationRunner {
                 PermissionCodes.CONFIG_CIRCUITBREAKER_READ,
                 PermissionCodes.CONFIG_CALLHISTORY_READ,
                 PermissionCodes.CONFIG_CACHE_READ,
+                PermissionCodes.CONFIG_ROUTING_READ,
+                PermissionCodes.CONFIG_PRICING_READ,
                 PermissionCodes.CONFIG_VALIDATION_READ,
                 PermissionCodes.CONFIG_QUOTA_READ,
                 PermissionCodes.CONFIG_RATELIMIT_READ,
@@ -458,6 +462,8 @@ public class RolePermissionSeeder implements ApplicationRunner {
         codes.add(PermissionCodes.CONFIG_POOLS_WRITE);
         codes.add(PermissionCodes.CONFIG_CIRCUITBREAKER_WRITE);
         codes.add(PermissionCodes.CONFIG_CACHE_WRITE);
+        codes.add(PermissionCodes.CONFIG_ROUTING_WRITE);
+        codes.add(PermissionCodes.CONFIG_PRICING_WRITE);
         codes.add(PermissionCodes.CONFIG_QUOTA_WRITE);
         codes.add(PermissionCodes.CONFIG_RATELIMIT_WRITE);
         codes.add(PermissionCodes.CONFIG_CLUSTER_WRITE);
