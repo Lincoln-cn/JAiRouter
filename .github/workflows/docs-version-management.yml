@@ -42,6 +42,14 @@ on:
         default: '90'
         type: string
 
+concurrency:
+  # issue #1740：本 workflow 会向 master 回写 docs-versions.json，与人工推送/其它 workflow
+  # 并发写同一 ref 时 git push 会被拒（fetch first / non-fast-forward）。组名带 ref 让同 ref 的
+  # 多次触发串行排队；cancel-in-progress=false 保证不相互取消（否则正在跑的那次被取消 =
+  # 版本信息丢失且 job 变红）。
+  group: docs-version-management-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   version-management:
     runs-on: ubuntu-latest
@@ -198,7 +206,30 @@ jobs:
         
         git commit -m "docs: 更新文档版本信息 [skip ci] - 扫描了文档版本信息 - 发现 ${{ steps.scan.outputs.changes_count }} 个变更 - 自动更新版本标识和依赖关系 Co-authored-by: github-actions[bot] <github-actions[bot]@users.noreply.github.com>"
         
-        git push
+        # issue #1740：裸 `git push` 在有人同时写 master 时会被拒
+        # （`! [rejected] master -> master (fetch first)`）；重跑时基线仍是旧的 head，
+        # 于是退化成 `non-fast-forward`，永远推不上去。这里改为「推送失败 → 变基到远端 → 重试」，
+        # 三次都失败才让 job 变红，避免这次扫描到的版本信息被静默丢弃。
+        pushed=false
+        for attempt in 1 2 3; do
+          if git push; then
+            echo "第 ${attempt} 次推送成功"
+            pushed=true
+            break
+          fi
+          echo "第 ${attempt} 次推送被拒，变基到 origin/${GITHUB_REF_NAME} 后重试"
+          if ! git pull --rebase --autostash origin "${GITHUB_REF_NAME}"; then
+            git rebase --abort || true
+            echo "变基失败：本次改动与远端在同一文件同一区域冲突（已知边界，本 workflow 不自动解决）" >&2
+            echo "处理方式：本地合并后手动推送，或用 `gh workflow run 文档版本管理` 触发一次新运行（新运行基于最新 head 重新生成）" >&2
+            exit 1
+          fi
+          sleep $((attempt * 5))
+        done
+        if [ "${pushed}" != "true" ]; then
+          echo "连续 3 次推送失败，放弃本次版本信息更新" >&2
+          exit 1
+        fi
     
     - name: 检测 docs/ 目录下重复文件
       id: duplicates
