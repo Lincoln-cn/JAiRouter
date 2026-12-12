@@ -9,6 +9,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 import org.unreal.modelrouter.config.event.CircuitBreakerStateChangeEvent;
 import org.unreal.modelrouter.router.adapter.metrics.UpstreamFormatAnomalyDetector;
 import org.unreal.modelrouter.router.circuitbreaker.monitor.CircuitBreakerMonitorService;
@@ -674,7 +675,7 @@ public class CircuitBreakerManager {
      * <p><b>fail-open</b>：Redis 缺失、异常或数据非法时保持本地判定不变，只告警一次
      * （60s 内不重复刷），恢复后自动重新收敛。</p>
      */
-    @Scheduled(fixedDelay = SHARED_RECONCILE_INTERVAL_MS, initialDelay = 15000)
+    @Scheduled(scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME, fixedDelay = SHARED_RECONCILE_INTERVAL_MS, initialDelay = 15000)
     void reconcileSharedOpenStates() {
         if (!sharedStateEnabled) {
             return;

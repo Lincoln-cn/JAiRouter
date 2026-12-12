@@ -11,6 +11,7 @@ import org.unreal.modelrouter.auth.security.service.JwtBlacklistService;
 import org.unreal.modelrouter.auth.security.service.JwtCleanupService;
 import org.unreal.modelrouter.auth.security.service.JwtPersistenceService;
 import org.unreal.modelrouter.common.exception.ClientErrors;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 import org.unreal.modelrouter.persistence.store.StoreManager;
 import reactor.core.publisher.Mono;
 
@@ -79,7 +80,7 @@ public final class JwtCleanupServiceImpl implements JwtCleanupService {
     /**
      * 定时清理任务 - 每天凌晨2点执行
      */
-    @Scheduled(cron = "${jairouter.security.jwt.persistence.cleanup.schedule:0 0 2 * * ?}")
+    @Scheduled(scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME, cron = "${jairouter.security.jwt.persistence.cleanup.schedule:0 0 2 * * ?}")
     public void performScheduledCleanup() {
         // #1624：多副本下每副本都会触发；同一时刻只允许一个副本执行，完成即释放。
         // 租约 TTL 必须短于调度周期（默认 1 天），否则当天释放失败会让次日这一轮被误跳过。
