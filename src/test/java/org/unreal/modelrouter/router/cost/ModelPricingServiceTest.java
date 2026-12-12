@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.unreal.modelrouter.persistence.jpa.entity.ModelPricingEntity;
@@ -181,6 +182,61 @@ class ModelPricingServiceTest {
                 eq("openai"), eq("gpt-4o"), any(LocalDateTime.class));
         verify(pricingRepository).findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
                 eq("openai"), eq("gpt-4o"), eq(history));
+    }
+
+    @Test
+    @DisplayName("写入新价格时插一行，未给生效时间用基线时间")
+    void upsertInsertsNewPrice() {
+        when(pricingRepository
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEffectiveFrom(
+                        eq("openai"), eq("gpt-4o"), eq(ModelPricingService.BASELINE_EFFECTIVE_FROM)))
+                .thenReturn(Optional.empty());
+
+        service.upsert("openai", "gpt-4o", new BigDecimal("2.50"), new BigDecimal("10.00"), "USD", null);
+
+        final ArgumentCaptor<ModelPricingEntity> captor = ArgumentCaptor.forClass(ModelPricingEntity.class);
+        verify(pricingRepository).save(captor.capture());
+        final ModelPricingEntity saved = captor.getValue();
+        assertThat(saved.getId()).isNull();
+        assertThat(saved.getEffectiveFrom()).isEqualTo(ModelPricingService.BASELINE_EFFECTIVE_FROM);
+        assertThat(saved.getInputPricePerMillion()).isEqualByComparingTo("2.50");
+        assertThat(saved.getCurrency()).isEqualTo("USD");
+        assertThat(saved.isEnabled()).isTrue();
+    }
+
+    @Test
+    @DisplayName("同键重复写入只改价不新增行，并让缓存失效")
+    void upsertOverwritesExistingPriceAndInvalidatesCache() {
+        final LocalDateTime effective = LocalDateTime.of(2026, 1, 1, 0, 0);
+        final ModelPricingEntity existing = ModelPricingEntity.builder()
+                .id(7L)
+                .provider("openai")
+                .modelName("gpt-4o")
+                .inputPricePerMillion(new BigDecimal("2.50"))
+                .outputPricePerMillion(new BigDecimal("10.00"))
+                .currency("USD")
+                .effectiveFrom(effective)
+                .enabled(true)
+                .build();
+        when(pricingRepository
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEffectiveFrom(
+                        eq("openai"), eq("gpt-4o"), eq(effective)))
+                .thenReturn(Optional.of(existing));
+        service.lookupCurrent("openai", "gpt-4o");
+
+        service.upsert("openai", "gpt-4o", new BigDecimal("9.99"), new BigDecimal("19.99"), "USD", effective);
+
+        final ArgumentCaptor<ModelPricingEntity> captor = ArgumentCaptor.forClass(ModelPricingEntity.class);
+        verify(pricingRepository).save(captor.capture());
+        assertThat(captor.getValue().getId()).isEqualTo(7L);
+        assertThat(captor.getValue().getInputPricePerMillion()).isEqualByComparingTo("9.99");
+        assertThat(captor.getValue().getOutputPricePerMillion()).isEqualByComparingTo("19.99");
+
+        // 缓存已被 invalidate：再查一次库
+        service.lookupCurrent("openai", "gpt-4o");
+        verify(pricingRepository, times(2))
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        any(), any(), any(LocalDateTime.class));
     }
 
 }

@@ -4,9 +4,11 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.unreal.modelrouter.persistence.jpa.entity.ModelPricingEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.ModelPricingRepository;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Locale;
@@ -37,6 +39,12 @@ public class ModelPricingService {
 
     /** 判定「这次写入是否就是现在」的窗口：此窗口内走缓存，之外按时间点直查。 */
     private static final Duration RECENT_WINDOW = Duration.ofSeconds(60);
+
+    /**
+     * 导入配置时未指定生效时间所用的基线：语义是「这条价格从很早以前就有效」，
+     * 重复启动不会因为「现在」不同而不断新增行。改价请显式给出新的 {@code effectiveFrom}。
+     */
+    static final LocalDateTime BASELINE_EFFECTIVE_FROM = LocalDateTime.of(1970, 1, 1, 0, 0);
 
     private static final int CACHE_MAX_SIZE = 2048;
 
@@ -79,6 +87,43 @@ public class ModelPricingService {
             return Optional.empty();
         }
         return queryPrice(provider, modelName, at);
+    }
+
+    /**
+     * 写入或更新一条价格。
+     *
+     * <p>以 {@code provider + modelName + effectiveFrom} 为唯一键：同一个键重复导入只覆盖价格，
+     * 不新增行；要「改价而不改历史」必须换一个 {@code effectiveFrom}。
+     *</p>
+     *
+     * @param provider             供应商
+     * @param modelName            模型名
+     * @param inputPricePerMillion 输入单价（每百万 token）
+     * @param outputPricePerMillion 输出单价（每百万 token）
+     * @param currency             币种
+     * @param effectiveFrom        生效时间；为 {@code null} 时用基线时间
+     */
+    @Transactional
+    public void upsert(final String provider, final String modelName,
+                       final BigDecimal inputPricePerMillion,
+                       final BigDecimal outputPricePerMillion,
+                       final String currency, final LocalDateTime effectiveFrom) {
+        final LocalDateTime effective = effectiveFrom != null ? effectiveFrom : BASELINE_EFFECTIVE_FROM;
+        final ModelPricingEntity entity = pricingRepository
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEffectiveFrom(
+                        provider, modelName, effective)
+                .orElseGet(() -> ModelPricingEntity.builder()
+                        .provider(provider)
+                        .modelName(modelName)
+                        .effectiveFrom(effective)
+                        .enabled(true)
+                        .build());
+        entity.setInputPricePerMillion(inputPricePerMillion);
+        entity.setOutputPricePerMillion(outputPricePerMillion);
+        entity.setCurrency(currency);
+        entity.setEnabled(true);
+        pricingRepository.save(entity);
+        invalidate(provider, modelName);
     }
 
     /**

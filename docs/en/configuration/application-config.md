@@ -44,6 +44,7 @@ config/
 │   ├── pools.yml        # Resource pool configuration
 │   ├── rules.yml        # Routing rule configuration
 │   ├── guard.yml        # Streaming guard rules
+│   ├── pricing.yml      # Model prices (cost attribution)
 │   └── services.yml     # Service instance configuration
 ├── auth/                # Authentication service
 │   ├── jwt.yml          # JWT authentication configuration
@@ -96,6 +97,7 @@ spring:
 - classpath:config/router/health-check.yml
       - classpath:config/router/circuitbreaker.yml
       - classpath:config/router/fallback.yml
+      - classpath:config/router/pricing.yml
       - classpath:config/router/services.yml
 
       # auth module
@@ -117,6 +119,37 @@ spring:
       # persistence module
       - classpath:config/persistence/state-persistence-base.yml
 ```
+
+### Cost Prices (cost.pricing)
+
+When usage is persisted, the cost is computed from the price that was in effect at the time of
+the call and stored in the `cost_amount` and `cost_currency` columns of `token_usage`. Prices come
+from `jairouter.cost.pricing.models` in `config/router/pricing.yml` and are imported into the
+`model_pricing` table on startup.
+
+```yaml
+jairouter:
+  cost:
+    pricing:
+      models:
+        - provider: openai
+          model-name: gpt-4o
+          input-per-million: 2.50
+          output-per-million: 10.00
+          currency: USD
+          effective-from: 2026-01-01T00:00:00
+```
+
+- Prices are **per million tokens**, matching vendor price lists; `currency` is an ISO 4217 code.
+- The unique key is `provider + model-name + effective-from`: importing the same key again only
+  overwrites the prices, it does not add a row.
+- **Price changes are not backdated**: supply a new `effective-from` when changing prices, so
+  historical usage keeps its old price. Changing only the price silently rewrites that baseline row.
+- With nothing configured the table is empty, every usage cost is `NULL` (unknown) and the
+  `byCostCurrency` list of the statistics endpoint is empty too - that is the expected "cost not
+  enabled" state, not a fault.
+- A failed import only logs a warning and never blocks startup: missing cost data is an analytics
+  gap that must not keep the gateway from starting.
 
 ### Configuration Priority
 
