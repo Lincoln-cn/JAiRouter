@@ -8,6 +8,7 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
+import org.unreal.modelrouter.router.cost.ModelPricingService;
 import org.unreal.modelrouter.ModelRouterApplication;
 import org.unreal.modelrouter.monitor.service.TokenUsageRecorder;
 import org.unreal.modelrouter.monitor.service.TokenUsageService;
@@ -20,6 +21,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import static org.mockito.Mockito.mock;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -53,7 +55,7 @@ class TokenUsageServiceTypeTest {
 
     @BeforeEach
     void setUp() {
-        final TokenUsageService service = new TokenUsageService(tokenUsageRepository);
+        final TokenUsageService service = new TokenUsageService(tokenUsageRepository, mock(ModelPricingService.class));
         final TokenUsageRecorder recorder = new TokenUsageRecorder(service);
         extractor = new TokenUsageExtractor(new ObjectMapper(), recorder, null, null, null);
     }

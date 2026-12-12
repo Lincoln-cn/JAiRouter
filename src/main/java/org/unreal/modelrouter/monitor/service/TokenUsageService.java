@@ -10,7 +10,11 @@ import org.unreal.modelrouter.monitor.dto.TokenUsageStatisticsDTO;
 import org.unreal.modelrouter.persistence.jpa.entity.TokenUsageEntity;
 import org.unreal.modelrouter.auth.security.permission.DataScope;
 import org.unreal.modelrouter.persistence.jpa.repository.TokenUsageRepository;
+import org.unreal.modelrouter.router.cost.CostCalculator;
+import org.unreal.modelrouter.router.cost.ModelPrice;
+import org.unreal.modelrouter.router.cost.ModelPricingService;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.stream.Collectors;
@@ -43,6 +47,8 @@ public class TokenUsageService {
 
     private final TokenUsageRepository tokenUsageRepository;
 
+    private final ModelPricingService modelPricingService;
+
     /**
      * 记录 Token 使用量
      *
@@ -51,6 +57,17 @@ public class TokenUsageService {
     @Transactional
     public void recordTokenUsage(TokenUsageRecordDTO record) {
         try {
+            final LocalDateTime occurredAt = record.getOccurredAt() != null
+                    ? record.getOccurredAt() : LocalDateTime.now();
+            // 成本在这里按「用量发生那一刻生效的价格」算定并存下来，查询时不再回算：
+            // 之后调整价格不会改写已落库的历史成本。没配价格的模型算出 null（未知），
+            // 与 0（真的免费）区分开。
+            final ModelPrice price = modelPricingService
+                    .lookupForRecord(record.getProvider(), record.getModelName(), occurredAt)
+                    .orElse(null);
+            final BigDecimal cost = CostCalculator.compute(
+                    record.getPromptTokens(), record.getCompletionTokens(), price);
+
             TokenUsageEntity entity = TokenUsageEntity.builder()
                     .traceId(record.getTraceId())
                     .serviceType(record.getServiceType())
@@ -68,7 +85,9 @@ public class TokenUsageService {
                     .errorCode(record.getErrorCode())
                     .errorMessage(record.getErrorMessage())
                     .responseTimeMs(record.getResponseTimeMs())
-                    .occurredAt(record.getOccurredAt() != null ? record.getOccurredAt() : LocalDateTime.now())
+                    .occurredAt(occurredAt)
+                    .costAmount(cost)
+                    .costCurrency(cost == null ? null : price.currency())
                     .estimated(record.getEstimated() != null && record.getEstimated())
                     .metadata(record.getMetadata())
                     .build();
