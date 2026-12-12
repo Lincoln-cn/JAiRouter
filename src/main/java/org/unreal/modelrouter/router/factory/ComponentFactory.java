@@ -10,7 +10,9 @@ import org.unreal.modelrouter.router.fallback.FallbackStrategy;
 import org.unreal.modelrouter.router.fallback.impl.CacheFallbackStrategy;
 import org.unreal.modelrouter.router.fallback.impl.DefaultFallbackStrategy;
 import org.unreal.modelrouter.router.loadbalancer.LoadBalancer;
+import org.unreal.modelrouter.router.cost.ModelPricingService;
 import org.unreal.modelrouter.router.loadbalancer.impl.ConsistentHashLoadBalancer;
+import org.unreal.modelrouter.router.loadbalancer.impl.CostAwareLoadBalancer;
 import org.unreal.modelrouter.router.loadbalancer.impl.IpHashLoadBalancer;
 import org.unreal.modelrouter.router.loadbalancer.impl.LatencyAwareLoadBalancer;
 import org.unreal.modelrouter.router.loadbalancer.impl.LeastConnectionsLoadBalancer;
@@ -31,12 +33,19 @@ public class ComponentFactory {
     
     private final ConfigurationValidator configurationValidator;
     private final TracingWrapperFactory tracingWrapperFactory;
+    /**
+     * 成本价格表（issue #1729）。成本感知策略需要它；未启用成本的部署里可以为 null，
+     * 此时 cost-aware 退化为最少连接，不影响服务可用性。
+     */
+    private final ModelPricingService modelPricingService;
 
     @Autowired
     public ComponentFactory(final ConfigurationValidator configurationValidator,
-                           @Autowired(required = false) final TracingWrapperFactory tracingWrapperFactory) {
+                           @Autowired(required = false) final TracingWrapperFactory tracingWrapperFactory,
+                           @Autowired(required = false) final ModelPricingService modelPricingService) {
         this.configurationValidator = configurationValidator;
         this.tracingWrapperFactory = tracingWrapperFactory;
+        this.modelPricingService = modelPricingService;
         
         if (tracingWrapperFactory != null) {
             logger.info("追踪包装器工厂已启用，将为组件添加追踪功能");
@@ -65,6 +74,8 @@ public class ComponentFactory {
             case "consistent-hash" -> new ConsistentHashLoadBalancer(
                     config.getVirtualNodes() != null ? config.getVirtualNodes() : 150);
             case "latency" -> new LatencyAwareLoadBalancer(config.getEwmaAlpha());
+            // #1729：成本感知 —— 先按 jairouter.cost.pricing 价格表比价，同价档内交给最少连接。
+            case "cost-aware" -> createCostAwareLoadBalancer();
             default -> {
                 logger.warn("Unsupported load balancer: {}, fallback to random", config.getType());
                 yield new RandomLoadBalancer();
@@ -72,6 +83,22 @@ public class ComponentFactory {
         };
         
         return wrapWithTracing(loadBalancer);
+    }
+
+    /**
+     * 构造成本感知负载均衡器（#1729）。
+     *
+     * <p>价格表服务缺失（未装配）时退化为纯最少连接，并打一条 warn ——
+     * 让配了 {@code cost-aware} 的部署在缺少成本功能时仍能正常选实例，
+     * 而不是启动失败或全部请求 5xx。</p>
+     */
+    private LoadBalancer createCostAwareLoadBalancer() {
+        if (modelPricingService == null) {
+            logger.warn("cost-aware 负载均衡需要成本价格表，但 ModelPricingService 未装配，退化为 least-connections");
+        } else {
+            logger.info("已启用 cost-aware 负载均衡（同价档内使用 least-connections）");
+        }
+        return new CostAwareLoadBalancer(new LeastConnectionsLoadBalancer(), modelPricingService);
     }
 
     /* ---------------- RateLimiter Core ---------------- */

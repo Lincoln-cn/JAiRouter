@@ -25,7 +25,8 @@ public class LoadBalancerManager {
 
     /** 受支持的策略名，与 {@code ComponentFactory.createLoadBalancer} 的 switch 分支保持一致（#1461）。 */
     private static final Set<String> SUPPORTED_STRATEGIES = Set.of(
-            "random", "weighted", "round-robin", "least-connections", "ip-hash", "consistent-hash", "latency");
+            "random", "weighted", "round-robin", "least-connections", "ip-hash", "consistent-hash", "latency",
+            "cost-aware");
 
     /**
      * 服务类型 → 负载均衡器。

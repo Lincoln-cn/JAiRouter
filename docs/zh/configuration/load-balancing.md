@@ -30,6 +30,7 @@ JAiRouter 提供四种负载均衡策略，支持全局、服务级别和实例�
 | **Least Connections** | 最少连接数 | 自动平衡负载 | 请求处理时间差异大 |
 | **IP Hash** | 客户端IP哈希 | 会话保持 | 需要客户端粘性 |
 | **Latency**（v2.9.3+） | EWMA 延迟感知 | 按历史调用延迟加权，延迟越低概率越高 | 跨地域/混合硬件，实例延迟差异显著 |
+| **Cost-aware**（v3.9.5+） | 按模型单价比较 | 优先选每百万 token 成本最低的实例，同价档内再按最少连接分散 | 多家供应商单价差异明显、成本敏感的多租户部署 |
 
 > 候选实例可先按**实例标签**圈选（标签路由，v2.9.7+），再由负载均衡策略从中选择，详见 [路由规则配置](routing-rules.md)。
 
@@ -527,6 +528,55 @@ model:
 - **特点**：自动感知实例延迟变化并动态调整流量分配；无样本实例公平探索；延迟波动时逐步收敛
 - **适用场景**：跨地域部署、混合硬件环境、实例负载随时间波动
 - **注意**：延迟数据来自调用历史（非主动探测），高并发下约 1 个请求周期的收敛时间；与 Sticky 粘性路由配合时 duration 数据透传已打通
+
+### 6. Cost-aware（成本感知策略，v3.9.5+）
+
+按模型价格表比价，在候选实例中优先选择**每百万 token 成本最低**的那一档，同一档内交给最少连接策略分配，兼顾成本优先与负载分散。
+
+#### 工作原理
+
+- 成本来自实例 `tags` 的 `provider` 与 `model`（键名大小写不敏感），按 `jairouter.cost.pricing` 价格表中**当前生效**的价格计算：成本 = 输入单价 + 输出单价（每百万 token，两者等权）
+- 缺少 `provider`/`model` 标签、或价格表没有对应行的实例视为「成本未知」，排在所有有价实例之后**但仍留在候选内** —— 漏配价格不会造成 404
+- 最低价档只有一个实例时直接选中；同价多实例时交给 `least-connections` 决定
+- 全部候选成本未知（未配置价格表、或都没打标签）时整体退化为 `least-connections` 的选择结果
+- 查价异常按「成本未知」处理并打 debug 日志，不影响请求
+
+#### 配置示例
+
+```yaml
+# 全局配置
+model:
+  load-balance:
+    type: cost-aware      # 成本感知策略
+
+# 服务级配置（覆盖全局）
+model:
+  services:
+    chat:
+      load-balance:
+        type: cost-aware
+      instances:
+        # 只有声明了 provider / model 的实例才参与比价
+        - name: gpt-4o-mini
+          base-url: https://api.openai.com
+          tags:
+            provider: openai
+            model: gpt-4o-mini
+        - name: deepseek-chat
+          base-url: https://api.deepseek.com
+          tags:
+            provider: deepseek
+            model: deepseek-chat
+```
+
+价格表本身在 `config/router/pricing.yml`，字段说明见 [应用配置](application-config.md)。
+
+#### 特点和适用场景
+
+- **特点**：改价后自动按新价格选择（价格缓存 60 秒）；同价档内仍然分散负载；无价实例不会被剔除
+- **适用场景**：同一能力接了多家供应商且单价差异明显；成本敏感的多租户部署
+- **注意**：成本维度只认管理员在 `services.yml` 里声明的 `provider`/`model` 标签 —— 请求头 `X-JAiRouter-Tags` 只接受 `x-` 前缀的键，客户端无法注入这两个键
+
 
 
 

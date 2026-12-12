@@ -20,7 +20,7 @@ import java.util.List;
  * <h3>校验规则（与实现逐条对齐；取值集合见各 {@code validate*} 方法）：</h3>
  * <ul>
  *   <li>服务器端口：1-65535 范围（否则错误）；{@code < 1024} 记警告（特权端口）</li>
- *   <li>负载均衡类型：round-robin, weighted, least-connections, ip-hash, random</li>
+ *   <li>负载均衡类型：round-robin, weighted, least-connections, ip-hash, random, latency, consistent-hash, cost-aware</li>
  *   <li>限流算法（{@code model.rate-limit.enabled=true} 时）：token-bucket, leaky-bucket, sliding-window, warm-up</li>
  *   <li>熔断器（{@code model.circuit-breaker.enabled=true} 时）：failureThreshold &gt; 0（&gt; 100 记警告）、
  *       timeout &gt; 0（&gt; 300000ms 记警告）</li>
