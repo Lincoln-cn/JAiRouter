@@ -44,10 +44,10 @@
     },
     "docs/en/api-reference/index.md": {
       "FilePath": "docs/en/api-reference/index.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-11-26T23:35:30.789433",
-      "ContentHash": "8dfd67faa740efab",
-      "GitCommit": "1130ed56",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-12T17:25:39.601818",
+      "ContentHash": "7ea496aae06fcc83",
+      "GitCommit": "7c6bb673",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -55,8 +55,7 @@
         "docs/en/api-reference/monitoring-api.md",
         "docs/en/api-reference/openapi-spec.md",
         "docs/en/api-reference/universal-api.md"
-      ],
-      "ReviewedAt": "2026-12-12T00:00:00"
+      ]
     },
     "docs/en/api-reference/management-api.md": {
       "FilePath": "docs/en/api-reference/management-api.md",
@@ -1229,10 +1228,10 @@
     },
     "docs/zh/api-reference/index.md": {
       "FilePath": "docs/zh/api-reference/index.md",
-      "Version": "1.0.4",
-      "LastModified": "2026-12-12T12:49:17.220762",
-      "ContentHash": "b285195f0c50ce9f",
-      "GitCommit": "84eadfc3",
+      "Version": "1.0.5",
+      "LastModified": "2026-12-12T17:25:40.442432",
+      "ContentHash": "e94f83f9f5e548c3",
+      "GitCommit": "7c6bb673",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2525,6 +2524,26 @@
       "ChangeSummary": "",
       "Dependencies": [],
       "ReviewedAt": "2026-12-12T00:02:13.313416"
+    },
+    "docs/en/monitoring/cost-accounting.md": {
+      "FilePath": "docs/en/monitoring/cost-accounting.md",
+      "Version": "1.0.0",
+      "LastModified": "2026-12-12T17:25:40.090869",
+      "ContentHash": "8fb80d7479be17e6",
+      "GitCommit": "7c6bb673",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": []
+    },
+    "docs/zh/monitoring/cost-accounting.md": {
+      "FilePath": "docs/zh/monitoring/cost-accounting.md",
+      "Version": "1.0.0",
+      "LastModified": "2026-12-12T17:25:40.918106",
+      "ContentHash": "e49de13259bedf14",
+      "GitCommit": "7c6bb673",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": []
     }
   },
   "changes": [
@@ -10799,7 +10818,39 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-12T16:33:24.621677",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/api-reference/index.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-12T17:25:39.601826",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/cost-accounting.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2026-12-12T17:25:40.090881",
+      "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/zh/api-reference/index.md",
+      "OldVersion": "1.0.4",
+      "NewVersion": "1.0.5",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-12T17:25:40.442442",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/cost-accounting.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2026-12-12T17:25:40.918116",
+      "Description": "文档created"
     }
   ],
-  "last_updated": "2026-12-12T16:33:24.803289"
+  "last_updated": "2026-12-12T17:25:41.267317"
 }
