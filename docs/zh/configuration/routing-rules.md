@@ -354,23 +354,36 @@ model:
 不带规则时，可直接通过请求 header 圈选实例：
 
 ```
-X-JAiRouter-Tags: gpu_type=a100,region=cn-north
+X-JAiRouter-Tags: x-gpu_type=a100,x-region=cn-north
 ```
 
 ```bash
 curl http://localhost:8080/v1/chat/completions \
   -H "Content-Type: application/json" \
-  -H "X-JAiRouter-Tags: gpu_type=a100,region=cn-north" \
+  -H "X-JAiRouter-Tags: x-gpu_type=a100,x-region=cn-north" \
   -d '{"model": "gpt-4", "messages": [{"role": "user", "content": "hi"}]}'
 ```
 
 - 逗号分隔多个键值对，多键为 **AND 语义**
-- 容忍空格与空项（如 `gpu_type=a100, region=cn-north ,,`）
+- 容忍空格与空项（如 `x-gpu_type=a100, x-region=cn-north ,,`）
+- **键必须带 `x-` 前缀**，前缀在匹配前被剥掉：`x-gpu_type=a100` 匹配实例标签 `gpu_type: a100`。不带前缀的键被忽略 —— 网关内部维度（`provider`、`model` 等）因此无法由调用方圈选，只对管理员配置的规则 `TARGET_TAGS` 可见
 - header 缺失、空白或解析后为空时不圈选，走原路由逻辑
+
+该 header 的准入由 `jairouter.routing.tags-header` 控制：
+
+```yaml
+jairouter:
+  routing:
+    tags-header:
+      enabled: true        # 关闭后整条 header 不参与选路
+      allowed-prefix: x-   # 置空表示不做命名空间隔离（仅建议内网使用）
+```
+
+> 规则侧不受前缀限制：`TARGET_TAGS` 是管理员配置，`tags` 里可以写任意键（含 `provider`、`model` 这类内部维度）。
 
 ### 优先级与空候选语义
 
-- **TARGET_TAGS 优先于请求 header**：命中 `TARGET_TAGS` 规则时以规则 tags 为准，忽略请求 header；无规则提供标签时才解析 `X-JAiRouter-Tags`
+- **TARGET_TAGS 优先于请求 header**：命中 `TARGET_TAGS` 规则时以规则 tags 为准，忽略请求 header；无规则提供标签时才解析 `X-JAiRouter-Tags`（规则 tags 不受 `x-` 前缀限制，header 受）
 - **TARGET_INSTANCE 锁定 > 标签过滤**：实例锁定先按 instanceId/name 圈定，标签过滤在其基础上进一步收窄（锁定动作本身不产生标签要求）
 - **空候选 404**：标签过滤后无匹配实例返回 `404 Not Found`（与 TARGET_INSTANCE 无目标实例时一致）
 - 未配置任何标签圈选时，行为与未启用该功能完全一致

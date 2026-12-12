@@ -23,6 +23,7 @@ import org.unreal.modelrouter.router.loadbalancer.monitor.RoutingMonitorService;
 import org.unreal.modelrouter.router.model.ModelRouterProperties;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 import org.unreal.modelrouter.router.model.ServiceRuntimeConfig;
+import org.unreal.modelrouter.router.model.TagsHeaderProperties;
 import org.unreal.modelrouter.router.model.WebClientCacheManager;
 import org.unreal.modelrouter.router.ratelimit.RateLimitManager;
 import org.unreal.modelrouter.router.rule.model.RuleDefinition;
@@ -189,7 +190,7 @@ class ModelServiceRegistryTagRoutingIntegrationTest {
         @Test
         @DisplayName("TAG-INTEG-004: header 单键圈选实例")
         void testHeaderTags_filtersInstances() {
-            Map<String, String> headers = Map.of("X-JAiRouter-Tags", "gpu_type=a100");
+            Map<String, String> headers = Map.of("X-JAiRouter-Tags", "x-gpu_type=a100");
 
             ModelRouterProperties.ModelInstance selected =
                     registry.selectInstance(ModelServiceRegistry.ServiceType.chat, "gpt-4", "1.1.1.1", headers);
@@ -201,7 +202,7 @@ class ModelServiceRegistryTagRoutingIntegrationTest {
         @Test
         @DisplayName("TAG-INTEG-005: header 多标签、容忍空格与空项")
         void testHeaderTags_multipleWithSpaces() {
-            Map<String, String> headers = Map.of("X-JAiRouter-Tags", "gpu_type=a100, region=cn-north ,,");
+            Map<String, String> headers = Map.of("X-JAiRouter-Tags", "x-gpu_type=a100, x-region=cn-north ,,");
 
             ModelRouterProperties.ModelInstance selected =
                     registry.selectInstance(ModelServiceRegistry.ServiceType.chat, "gpt-4", "1.1.1.1", headers);
@@ -213,7 +214,7 @@ class ModelServiceRegistryTagRoutingIntegrationTest {
         @Test
         @DisplayName("TAG-INTEG-006: header 标签无匹配实例抛 404")
         void testHeaderTags_noMatch_throws404() {
-            Map<String, String> headers = Map.of("X-JAiRouter-Tags", "region=eu-central");
+            Map<String, String> headers = Map.of("X-JAiRouter-Tags", "x-region=eu-central");
 
             ResponseStatusException ex = assertThrows(ResponseStatusException.class,
                     () -> registry.selectInstance(ModelServiceRegistry.ServiceType.chat, "gpt-4", "1.1.1.1", headers));
@@ -257,6 +258,72 @@ class ModelServiceRegistryTagRoutingIntegrationTest {
         }
     }
 
+    // ==================== 请求级标签准入（issue #1734）====================
+
+    @Nested
+    @DisplayName("请求级标签准入")
+    class TagsHeaderAdmissionTests {
+
+        private void configure(final boolean enabled, final String prefix) {
+            TagsHeaderProperties p = new TagsHeaderProperties();
+            p.setEnabled(enabled);
+            p.setAllowedPrefix(prefix);
+            registry.setTagsHeaderProperties(p);
+        }
+
+        @Test
+        @DisplayName("TAG-ADMIT-001: 带前缀的键剥前缀后匹配实例标签")
+        void prefixedKeyMatchesStrippedName() {
+            configure(true, "x-");
+            Map<String, String> headers = Map.of("X-JAiRouter-Tags", "x-region=cn-north");
+
+            ModelRouterProperties.ModelInstance selected =
+                    registry.selectInstance(ModelServiceRegistry.ServiceType.chat, "gpt-4", "1.1.1.1", headers);
+
+            assertEquals("inst-gpt", selected.getInstanceId(), "x-region 应剥掉前缀后匹配实例标签 region");
+        }
+
+        @Test
+        @DisplayName("TAG-ADMIT-002: 未带前缀的键被忽略，退化为不过滤")
+        void unprefixedKeyIgnored() {
+            configure(true, "x-");
+            // 旧行为下该键会要求 provider=openai，而两个实例都没有该标签 → 404；
+            // 准入生效后键被忽略，退回按 modelName 选路
+            Map<String, String> headers = Map.of("X-JAiRouter-Tags", "provider=openai");
+
+            ModelRouterProperties.ModelInstance selected =
+                    registry.selectInstance(ModelServiceRegistry.ServiceType.chat, "gpt-4", "1.1.1.1", headers);
+
+            assertEquals("inst-gpt", selected.getInstanceId(), "无前缀键不应参与选路");
+        }
+
+        @Test
+        @DisplayName("TAG-ADMIT-003: 总闸关闭时整条 header 不参与选路")
+        void disabledIgnoresHeader() {
+            configure(false, "x-");
+            // 与 TAG-ADMIT-002 同一输入，唯一差别是总闸：开启时会按标签过滤，关闭时完全忽略
+            Map<String, String> headers = Map.of("X-JAiRouter-Tags", "provider=openai");
+
+            ModelRouterProperties.ModelInstance selected =
+                    registry.selectInstance(ModelServiceRegistry.ServiceType.chat, "gpt-4", "1.1.1.1", headers);
+
+            assertEquals("inst-gpt", selected.getInstanceId(), "总闸关闭后 header 应被完全忽略");
+        }
+
+        @Test
+        @DisplayName("TAG-ADMIT-004: 前缀置空表示不隔离，旧式无前缀键恢复生效")
+        void blankPrefixRestoresLegacyBehavior() {
+            configure(true, "");
+            Map<String, String> headers = Map.of("X-JAiRouter-Tags", "provider=openai");
+
+            ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                    () -> registry.selectInstance(ModelServiceRegistry.ServiceType.chat, "gpt-4", "1.1.1.1", headers));
+
+            assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode(),
+                    "不隔离时无前缀键应参与过滤，且无实例满足 provider=openai");
+        }
+    }
+
     // ==================== 触发来源优先级 ====================
 
     @Nested
@@ -273,7 +340,7 @@ class ModelServiceRegistryTagRoutingIntegrationTest {
             ruleEngine.reloadRules(List.of(r));
 
             // header 指向 inst-claude(region=us-west),但规则要求 region=cn-north → 应选 inst-gpt
-            Map<String, String> headers = Map.of("X-JAiRouter-Tags", "region=us-west");
+            Map<String, String> headers = Map.of("X-JAiRouter-Tags", "x-region=us-west");
 
             ModelRouterProperties.ModelInstance selected =
                     registry.selectInstance(ModelServiceRegistry.ServiceType.chat, "gpt-4", "1.1.1.1", headers);
