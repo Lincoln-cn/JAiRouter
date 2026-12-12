@@ -188,4 +188,50 @@ class ExcludedPathsConfigTest {
         assertFalse(ExcludedPathsConfig.isAuthExcluded(path),
                 path + " 不是 /health、/metrics 的分隔符子路径，必须走认证链（issue #834）");
     }
+
+    // ------------------------------------------------------------------ issue #1716
+
+    @ParameterizedTest(name = "[{index}] 同前缀路径不得被排除出脱敏面: {0}")
+    @ValueSource(strings = {
+            "/healthz",
+            "/health-deep",
+            "/healthcheck",
+            "/metrics-x",
+            "/metricsx",
+            "/.well-knownx",
+            "/v3/api-docsy",
+            "/administrator",
+            "/adminx"
+    })
+    void prefixLookalikes_mustNotBeDataMaskExcluded(String path) {
+        // issue #1716：脱敏侧旧实现用裸 startsWith("/health")，这些路径会被误排除出脱敏面，
+        // 响应里的 PII 因而原样返回客户端。判定必须与认证侧同为「精确匹配 + 分隔符边界」。
+        assertFalse(ExcludedPathsConfig.isDataMaskExcluded(path),
+                path + " 不是清单条目的分隔符子路径，不得被排除出脱敏面（issue #1716）");
+    }
+
+    @ParameterizedTest(name = "[{index}] 精确端点与其子路径仍排除脱敏: {0}")
+    @ValueSource(strings = {
+            "/health",
+            "/health/deep",
+            "/metrics",
+            "/metrics/prometheus",
+            "/.well-known/jwks.json",
+            "/v3/api-docs",
+            "/v3/api-docs/swagger-config",
+            "/admin",
+            "/admin/dashboard",
+            "/swagger-ui/index.html",
+            "/actuator/health",
+            "/api/v1/models",
+            "/static/app.js",
+            "/css/app.css",
+            "/js/app.js",
+            "/images/logo.png",
+            "/favicon.ico"
+    })
+    void exactAndChildPaths_stayDataMaskExcluded(String path) {
+        assertTrue(ExcludedPathsConfig.isDataMaskExcluded(path),
+                path + " 是清单条目的精确路径或分隔符子路径，必须保持排除脱敏（issue #1716）");
+    }
 }
