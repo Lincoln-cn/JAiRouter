@@ -100,7 +100,7 @@ public class CohereAdapter extends BaseAdapter {
             try {
                 final String converted = toOpenAiResponse(objectMapper.writeValueAsString(response));
                 return objectMapper.readValue(converted, Object.class);
-            } catch (Exception e) {
+            } catch (tools.jackson.core.JacksonException e) {
                 LOGGER.warn("Cohere 响应转换失败，原样透传: {}", e.getMessage());
                 return response;
             }
@@ -226,7 +226,7 @@ public class CohereAdapter extends BaseAdapter {
         final JsonNode root;
         try {
             root = objectMapper.readTree(cohereBody);
-        } catch (Exception e) {
+        } catch (tools.jackson.core.JacksonException e) {
             return cohereBody;
         }
         final JsonNode message = root.path("message");
@@ -317,7 +317,7 @@ public class CohereAdapter extends BaseAdapter {
             final JsonNode event;
             try {
                 event = mapper.readTree(chunk);
-            } catch (Exception e) {
+            } catch (tools.jackson.core.JacksonException e) {
                 return null;
             }
             final String type = event.path("type").asText("");
