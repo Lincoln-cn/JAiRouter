@@ -233,6 +233,52 @@ class ModelServiceRegistryTagRoutingIntegrationTest {
             assertNotNull(selected);
             assertEquals("inst-gpt", selected.getInstanceId(), "空 header 应走原逻辑");
         }
+
+        @Test
+        @DisplayName("TAG-INTEG-008: 未带允许前缀的标签键被忽略，不参与圈选")
+        void testHeaderTags_withoutPrefixKey_ignored() {
+            // issue #1734：region=eu-central 只可能筛出空集（若被误采信则 404），
+            // 故该值可区分「键被忽略」与「键被采信」两种行为
+            Map<String, String> headers = Map.of("X-JAiRouter-Tags", "region=eu-central");
+
+            ModelRouterProperties.ModelInstance selected =
+                    registry.selectInstance(ModelServiceRegistry.ServiceType.chat, "gpt-4", "1.1.1.1", headers);
+
+            assertNotNull(selected);
+            assertEquals("inst-gpt", selected.getInstanceId(), "无前缀键应被忽略，等价于未指定标签");
+        }
+
+        @Test
+        @DisplayName("TAG-INTEG-009: 允许前缀为空时不做命名空间隔离（键原样参与匹配）")
+        void testHeaderTags_emptyPrefix_noNamespace() {
+            TagsHeaderProperties props = new TagsHeaderProperties();
+            props.setAllowedPrefix("");
+            registry.setTagsHeaderProperties(props);
+            // 前缀为空 ⇒ 键不剥前缀 ⇒ x-gpu_type 无人匹配 ⇒ 空候选 404
+            Map<String, String> headers = Map.of("X-JAiRouter-Tags", "x-gpu_type=a100");
+
+            ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                    () -> registry.selectInstance(ModelServiceRegistry.ServiceType.chat, "gpt-4", "1.1.1.1", headers));
+
+            assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode(), "空前缀时键应原样匹配，x- 前缀不再是命名空间");
+        }
+
+        @Test
+        @DisplayName("TAG-INTEG-010: 总闸关闭时忽略调用方标签")
+        void testHeaderTags_disabled_ignored() {
+            TagsHeaderProperties props = new TagsHeaderProperties();
+            props.setEnabled(false);
+            registry.setTagsHeaderProperties(props);
+            // 若总闸失效而采信该标签，会筛出空集并 404
+            Map<String, String> headers = Map.of("X-JAiRouter-Tags", "x-region=eu-central");
+
+            ModelRouterProperties.ModelInstance selected =
+                    registry.selectInstance(ModelServiceRegistry.ServiceType.chat, "gpt-4", "1.1.1.1", headers);
+
+            assertNotNull(selected);
+            assertEquals("inst-gpt", selected.getInstanceId(), "总闸关闭时不得按调用方标签圈选");
+        }
+
     }
 
     // ==================== 无 tags 走原逻辑 ====================
