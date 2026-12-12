@@ -107,7 +107,8 @@
         "leastConnections": "Least Connections",
         "ipHash": "IP Hash",
         "consistentHash": "Consistent Hash",
-        "latency": "Latency-Aware"
+        "latency": "Latency-Aware",
+        "costAware": "Cost-Aware"
       },
       "strategyDescriptions": {
         "random": "Selects instances by weight at random, ideal for stateless request scenarios",
@@ -115,7 +116,8 @@
         "leastConnections": "Selects the instance with the fewest active connections, ideal for long-lived connections",
         "ipHash": "Selects an instance by hashing the client IP, suitable for session-affinity scenarios",
         "consistentHash": "Selects an instance through a consistent hash ring, suitable for distributed caching",
-        "latency": "Dynamically selects the lowest-latency instance using EWMA-based latency estimates, ideal when backend latency varies significantly"
+        "latency": "Dynamically selects the lowest-latency instance using EWMA-based latency estimates, ideal when backend latency varies significantly",
+        "costAware": "Selects the lowest-cost instance using model pricing and token usage; instances must carry provider/model tags, ideal for cost-sensitive workloads"
       },
       "messages": {
         "loadFailed": "Failed to load service configurations",

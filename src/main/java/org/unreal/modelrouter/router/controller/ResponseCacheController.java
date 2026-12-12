@@ -172,7 +172,7 @@ public class ResponseCacheController {
      */
     @PutMapping("/response/config")
     @Operation(summary = "运行时更新响应缓存配置",
-            description = "部分更新 enabled/skipStreaming/onlyDeterministic/ttlSeconds，null 字段不修改")
+            description = "部分更新 enabled/skipStreaming/onlyDeterministic/ttlSeconds/userIsolation，null 字段不修改")
     public ResponseEntity<RouterResponse<Map<String, Object>>> updateRuntimeConfig(
             @RequestBody final RuntimeConfigUpdateRequest request) {
         if (request == null) {
@@ -182,7 +182,8 @@ public class ResponseCacheController {
         try {
             Map<String, Object> snapshot = responseCacheService.updateRuntimeConfig(
                     request.enabled, request.skipStreaming,
-                    request.onlyDeterministic, request.ttlSeconds);
+                    request.onlyDeterministic, request.ttlSeconds,
+                    request.userIsolation);
             logger.info("Response cache runtime config updated: {}", snapshot);
             return ResponseEntity.ok(RouterResponse.success(snapshot, "缓存配置已更新"));
         } catch (ClientFacingException e) {
@@ -203,5 +204,7 @@ public class ResponseCacheController {
         public Boolean onlyDeterministic;
         /** 缓存 TTL（秒），范围 [1, 604800] */
         public Long ttlSeconds;
+        /** 用户隔离档位：off / optional / strict（缺省不修改） */
+        public String userIsolation;
     }
 }

@@ -377,7 +377,7 @@ class ResponseCacheServiceTest {
     void updateRuntimeConfigPartialUpdateEnabled() {
         assertTrue(properties.isEnabled());
 
-        Map<String, Object> snap = service.updateRuntimeConfig(false, null, null, null);
+        Map<String, Object> snap = service.updateRuntimeConfig(false, null, null, null, null);
 
         assertFalse(properties.isEnabled());
         assertEquals(false, snap.get("enabled"));
@@ -388,7 +388,7 @@ class ResponseCacheServiceTest {
     void updateRuntimeConfigPartialUpdateTtl() {
         assertEquals(Duration.ofMinutes(5), properties.getTtl());
 
-        Map<String, Object> snap = service.updateRuntimeConfig(null, null, null, 120L);
+        Map<String, Object> snap = service.updateRuntimeConfig(null, null, null, 120L, null);
 
         assertEquals(Duration.ofSeconds(120), properties.getTtl());
         assertEquals(120L, snap.get("ttlSeconds"));
@@ -400,7 +400,7 @@ class ResponseCacheServiceTest {
         // #1197：全 null / 越界属于「用户输入的取值要求」，消息由 Service 显式声明
         // 为 ClientFacingException（对外可见）；非 client-facing 异常一律固定文案。
         final ClientFacingException allNull = assertThrows(ClientFacingException.class,
-                () -> service.updateRuntimeConfig(null, null, null, null));
+                () -> service.updateRuntimeConfig(null, null, null, null, null));
         assertTrue(allNull.getMessage().contains("至少需要指定一个配置参数"),
                 "业务校验话术仍应对调用方可见: " + allNull.getMessage());
     }
@@ -409,7 +409,7 @@ class ResponseCacheServiceTest {
     @DisplayName("updateRuntimeConfig ttlSeconds 超下界 → ClientFacingException（消息对调用方可见）")
     void updateRuntimeConfigTtlTooLowThrows() {
         final ClientFacingException tooLow = assertThrows(ClientFacingException.class,
-                () -> service.updateRuntimeConfig(null, null, null, 0L));
+                () -> service.updateRuntimeConfig(null, null, null, 0L, null));
         assertTrue(tooLow.getMessage().contains("ttlSeconds 超出范围"),
                 "业务校验话术仍应对调用方可见: " + tooLow.getMessage());
     }
@@ -418,7 +418,7 @@ class ResponseCacheServiceTest {
     @DisplayName("updateRuntimeConfig ttlSeconds 超上界 → ClientFacingException（消息对调用方可见）")
     void updateRuntimeConfigTtlTooHighThrows() {
         final ClientFacingException tooHigh = assertThrows(ClientFacingException.class,
-                () -> service.updateRuntimeConfig(null, null, null, 604_801L));
+                () -> service.updateRuntimeConfig(null, null, null, 604_801L, null));
         assertTrue(tooHigh.getMessage().contains("ttlSeconds 超出范围"),
                 "业务校验话术仍应对调用方可见: " + tooHigh.getMessage());
     }
@@ -426,17 +426,17 @@ class ResponseCacheServiceTest {
     @Test
     @DisplayName("updateRuntimeConfig ttlSeconds 边界值 1 和 604800 合法")
     void updateRuntimeConfigTtlBoundaryValues() {
-        service.updateRuntimeConfig(null, null, null, 1L);
+        service.updateRuntimeConfig(null, null, null, 1L, null);
         assertEquals(Duration.ofSeconds(1), properties.getTtl());
 
-        service.updateRuntimeConfig(null, null, null, 604_800L);
+        service.updateRuntimeConfig(null, null, null, 604_800L, null);
         assertEquals(Duration.ofSeconds(604_800), properties.getTtl());
     }
 
     @Test
     @DisplayName("updateRuntimeConfig 多字段同时更新")
     void updateRuntimeConfigMultipleFields() {
-        Map<String, Object> snap = service.updateRuntimeConfig(false, false, false, 60L);
+        Map<String, Object> snap = service.updateRuntimeConfig(false, false, false, 60L, null);
 
         assertFalse(properties.isEnabled());
         assertFalse(properties.isSkipStreaming());
@@ -455,5 +455,43 @@ class ResponseCacheServiceTest {
         return new ChatDTO.Request("gpt-4",
                 List.of(new ChatDTO.Message("user", content, null)),
                 false, 100, temperature, null, null, null, null, null, null, options);
+    }
+
+    @Test
+    @DisplayName("运行时更新可切换用户隔离档位并反映到快照")
+    void updateRuntimeConfigSwitchesUserIsolation() {
+        Map<String, Object> snap = service.updateRuntimeConfig(null, null, null, null, "strict");
+
+        assertEquals("strict", properties.getUserIsolation());
+        assertEquals("strict", snap.get("userIsolation"));
+
+        service.updateRuntimeConfig(null, null, null, null, "off");
+        assertEquals("off", properties.getUserIsolation());
+    }
+
+    @Test
+    @DisplayName("运行时更新归一化档位大小写")
+    void updateRuntimeConfigNormalizesUserIsolationCase() {
+        service.updateRuntimeConfig(null, null, null, null, "  STRICT ");
+
+        assertEquals("strict", properties.getUserIsolation(), "大小写与空白应被归一化");
+    }
+
+    @Test
+    @DisplayName("运行时更新拒绝非法用户隔离档位")
+    void updateRuntimeConfigRejectsUnknownUserIsolation() {
+        ClientFacingException ex = assertThrows(ClientFacingException.class,
+                () -> service.updateRuntimeConfig(null, null, null, null, "per-tenant"));
+
+        assertTrue(ex.getMessage().contains("userIsolation"), "报错需指明非法字段");
+        assertEquals("optional", properties.getUserIsolation(), "非法值不得改动配置");
+    }
+
+    @Test
+    @DisplayName("仅传 userIsolation 也视为有效更新")
+    void updateRuntimeConfigAcceptsUserIsolationOnly() {
+        Map<String, Object> snap = service.updateRuntimeConfig(null, null, null, null, "off");
+
+        assertEquals("off", snap.get("userIsolation"));
     }
 }

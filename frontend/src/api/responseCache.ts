@@ -22,6 +22,8 @@ export interface CacheStatus {
   misses: number
   /** 命中率 0~1 小数，无请求时为 null */
   hitRatio: number | null
+  /** 用户隔离档位：off / optional / strict */
+  userIsolation: string
 }
 
 /** 运行时配置更新载荷（Boolean/Long 包装类型，传 null 表示不改） */
@@ -30,6 +32,8 @@ export interface CacheConfigPayload {
   skipStreaming?: boolean
   onlyDeterministic?: boolean
   ttlSeconds?: number
+  /** 用户隔离档位：off（全共享）/ optional（缺 user 时共享，默认）/ strict（必须带 user） */
+  userIsolation?: 'off' | 'optional' | 'strict'
 }
 
 /** 失效结果 */

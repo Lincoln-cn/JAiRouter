@@ -66,7 +66,9 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       'config:ratelimit:read', 'config:ratelimit:write',
       'config:cluster:read', 'config:cluster:write',
       'config:health:read', 'config:health:write',
-      'config:validation:read', 'config:validation:write'
+      'config:validation:read', 'config:validation:write',
+      'config:routing:read', 'config:routing:write',
+      'config:pricing:read', 'config:pricing:write'
     ]
   },
   {

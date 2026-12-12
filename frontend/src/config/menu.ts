@@ -445,6 +445,28 @@ export const menuGroups: MenuGroup[] = [
         ],
       },
       {
+        path: '/config/routing',
+        title: 'menu.routingBehavior',
+        object: 'routing',
+        section: 'menu.sections.runtime',
+        permission: ['config:routing:read', 'config:routing:write'],
+        audience: ['admin', 'maintainer'],
+        tabs: [
+          { key: 'config-routing', labelKey: 'menu.routingBehavior', to: '/config/routing' },
+        ],
+      },
+      {
+        path: '/config/pricing',
+        title: 'menu.modelPricing',
+        object: 'pricing',
+        section: 'menu.sections.runtime',
+        permission: ['config:pricing:read', 'config:pricing:write'],
+        audience: ['admin', 'maintainer'],
+        tabs: [
+          { key: 'config-pricing', labelKey: 'menu.modelPricing', to: '/config/pricing' },
+        ],
+      },
+      {
         path: '/config/quota',
         title: 'menu.quotaConfig',
         object: 'quotaruntime',

@@ -342,7 +342,8 @@ public class LoadBalancerManagementController {
                 new StrategyInfo("least-connections", "最少连接策略", "选择当前连接数最少的实例，适合长连接场景"),
                 new StrategyInfo("ip-hash", "IP Hash策略", "基于客户端IP哈希选择实例，适合会话保持场景"),
                 new StrategyInfo("consistent-hash", "一致性哈希策略", "使用一致性哈希环选择实例，适合分布式缓存场景"),
-                new StrategyInfo("latency", "延迟感知策略", "基于EWMA延迟估算动态选择延迟最低的实例，适合后端延迟差异显著的场景")
+                new StrategyInfo("latency", "延迟感知策略", "基于EWMA延迟估算动态选择延迟最低的实例，适合后端延迟差异显著的场景"),
+                new StrategyInfo("cost-aware", "成本感知策略", "按模型价格与 token 用量选择成本最低的实例，实例需带 provider/model 标签，适合成本敏感场景")
         );
 
         return ResponseEntity.ok(RouterResponse.success(strategies));

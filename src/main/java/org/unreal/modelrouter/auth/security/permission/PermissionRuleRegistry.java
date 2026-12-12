@@ -174,6 +174,10 @@ public class PermissionRuleRegistry {
                 // ===== 响应缓存配置（v2.9.10） =====
                 PermissionRule.get("/api/config/cache/response", PermissionCodes.CONFIG_CACHE_READ),
                 PermissionRule.write("/api/config/cache/**", PermissionCodes.CONFIG_CACHE_WRITE),
+                PermissionRule.get("/api/config/routing/**", PermissionCodes.CONFIG_ROUTING_READ),
+                PermissionRule.write("/api/config/routing/**", PermissionCodes.CONFIG_ROUTING_WRITE),
+                PermissionRule.get("/api/config/cost/**", PermissionCodes.CONFIG_PRICING_READ),
+                PermissionRule.write("/api/config/cost/**", PermissionCodes.CONFIG_PRICING_WRITE),
 
                 // ===== B2b 渐进补齐：API Key 管理（ApiKeyManagementController → 菜单「安全管理-API Key」） =====
                 // #567：GET（列表/详情/导出/配额）走 security:apikeys:read，写与轮换仍走 :manage。

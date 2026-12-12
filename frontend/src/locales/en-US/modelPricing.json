@@ -1,0 +1,48 @@
+{
+  "pageTitle": "Model Pricing",
+  "pageDescription": "Configure input/output prices per million tokens for each model. Prices are applied when usage is recorded; changing a price does not rewrite past records.",
+  "notReadyTitle": "No readable prices",
+  "notReadyDescription": "Your account can read prices but there are no rows to show yet. Use \"Add price\" to create the first one.",
+  "emptyFilteredTitle": "No matching prices",
+  "emptyFilteredDescription": "No price rows match the current filters. Clear the filters and try again.",
+  "query": "Query",
+  "queryHint": "Fill both provider and model to inspect that pair's price history",
+  "reset": "Reset",
+  "add": "Add price",
+  "refresh": "Refresh",
+  "sectionTitle": "Price rows",
+  "formTitle": "Price row",
+  "save": "Save",
+  "cancel": "Cancel",
+  "delete": "Delete",
+  "deleteConfirm": "Delete this price?",
+  "deleteConfirmHint": "After deletion this model counts as unpriced; usage recorded so far keeps its cost.",
+  "deleteConfirmTitle": "Delete the price of {model}?",
+  "deleteSuccess": "Deleted",
+  "saveSuccess": "Saved",
+  "table": {
+    "provider": "Provider",
+    "modelName": "Model",
+    "inputPrice": "Input price",
+    "outputPrice": "Output price",
+    "currency": "Currency",
+    "effectiveFrom": "Effective from",
+    "actions": "Actions"
+  },
+  "form": {
+    "provider": "Provider",
+    "modelName": "Model",
+    "inputPrice": "Input price (per million tokens)",
+    "outputPrice": "Output price (per million tokens)",
+    "currency": "Currency",
+    "effectiveFrom": "Effective from",
+    "effectiveFromHint": "Leave empty to write with the baseline time (1970-01-01), i.e. the always-effective row",
+    "required": "Required",
+    "invalidPrice": "Must be a number greater than or equal to 0"
+  },
+  "metric": {
+    "total": "Price rows",
+    "currencies": "Currencies",
+    "effective": "Currently effective"
+  }
+}

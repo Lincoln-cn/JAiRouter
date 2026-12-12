@@ -37,6 +37,8 @@ public class ResponseCacheService {
 
     /** TTL 合理下界（秒） */
     private static final long TTL_MIN_SECONDS = 1;
+    /** 用户隔离三档：off（全共享）/ optional（缺 user 时共享，默认）/ strict（必须带 user） */
+    private static final java.util.Set<String> USER_ISOLATION_LEVELS = java.util.Set.of("off", "optional", "strict");
     /** TTL 合理上界（秒，7 天） */
     private static final long TTL_MAX_SECONDS = 604_800;
 
@@ -258,6 +260,7 @@ public class ResponseCacheService {
         snap.put("size", size());
         snap.put("skipStreaming", properties.isSkipStreaming());
         snap.put("onlyDeterministic", properties.isOnlyDeterministic());
+        snap.put("userIsolation", properties.getUserIsolation());
         snap.put("hits", h);
         snap.put("misses", m);
         snap.put("hitRatio", hitRatio);
@@ -285,9 +288,11 @@ public class ResponseCacheService {
     public Map<String, Object> updateRuntimeConfig(final Boolean enabled,
                                                    final Boolean skipStreaming,
                                                    final Boolean onlyDeterministic,
-                                                   final Long ttlSeconds) {
+                                                   final Long ttlSeconds,
+                                                   final String userIsolation) {
         if (enabled == null && skipStreaming == null
-                && onlyDeterministic == null && ttlSeconds == null) {
+                && onlyDeterministic == null && ttlSeconds == null
+                && userIsolation == null) {
             throw new ClientFacingException("至少需要指定一个配置参数");
         }
 
@@ -306,6 +311,15 @@ public class ResponseCacheService {
         }
         if (onlyDeterministic != null) {
             properties.setOnlyDeterministic(onlyDeterministic);
+        }
+
+        if (userIsolation != null) {
+            final String normalized = userIsolation.trim().toLowerCase(java.util.Locale.ROOT);
+            if (!USER_ISOLATION_LEVELS.contains(normalized)) {
+                throw new ClientFacingException(
+                        "userIsolation 只能是 off / optional / strict: " + userIsolation);
+            }
+            properties.setUserIsolation(normalized);
         }
 
         return snapshot();

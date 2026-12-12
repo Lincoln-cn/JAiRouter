@@ -11,6 +11,7 @@ import org.unreal.modelrouter.persistence.jpa.repository.ModelPricingRepository;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -165,6 +166,54 @@ public class ModelPricingService {
     /**
      * 清空全部价格缓存。
      */
+    /**
+     * 管理面：全部价格行（按供应商、模型、生效时间倒序）。
+     *
+     * @return 价格行视图列表
+     */
+    public List<ModelPricingView> listAll() {
+        return pricingRepository.findAllByOrderByProviderAscModelNameAscEffectiveFromDesc()
+                .stream()
+                .map(ModelPricingView::of)
+                .toList();
+    }
+
+    /**
+     * 管理面：某供应商某模型的价格历史。
+     *
+     * @param provider  供应商
+     * @param modelName 模型名
+     * @return 价格行视图列表
+     */
+    public List<ModelPricingView> historyOf(final String provider, final String modelName) {
+        return pricingRepository
+                .findByProviderIgnoreCaseAndModelNameIgnoreCaseOrderByEffectiveFromDesc(provider, modelName)
+                .stream()
+                .map(ModelPricingView::of)
+                .toList();
+    }
+
+    /**
+     * 管理面：删除一行价格。
+     *
+     * <p>删除后立即失效该供应商+模型的查价缓存，否则被删价格还能在缓存里活 60 秒。</p>
+     *
+     * @param id 行 id
+     * @return 是否真的删掉了一行
+     */
+    @Transactional
+    public boolean delete(final long id) {
+        final Optional<ModelPricingEntity> entity = pricingRepository.findById(id);
+        if (entity.isEmpty()) {
+            return false;
+        }
+        final ModelPricingEntity row = entity.get();
+        pricingRepository.delete(row);
+        invalidate(row.getProvider(), row.getModelName());
+        log.info("删除价格行 id={} provider={} model={}", id, row.getProvider(), row.getModelName());
+        return true;
+    }
+
     public void invalidateAll() {
         currentPriceCache.invalidateAll();
     }

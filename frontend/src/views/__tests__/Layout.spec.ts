@@ -145,7 +145,7 @@ describe('Layout 菜单可见性（权限码是唯一门控）', () => {
     wrapper.unmount()
   })
 
-  it('ADMIN 视角：八组齐全，安全 6 项、访问与身份 3 项与平台设置 5 项都在（反证不是整栏都没渲染）', async () => {
+  it('ADMIN 视角：八组齐全，安全 6 项、访问与身份 3 项与平台设置 7 项都在（反证不是整栏都没渲染）', async () => {
     const wrapper = await mountAt('/system/cluster', [], ['ADMIN'])
 
     const groups = sidebarGroups(wrapper)
@@ -173,7 +173,7 @@ describe('Layout 菜单可见性（权限码是唯一门控）', () => {
       'SLA 接入',
       '页面访问热度'
     ])
-    expect(groups.find(group => group.title === '平台设置')?.items).toHaveLength(5)
+    expect(groups.find(group => group.title === '平台设置')?.items).toHaveLength(7)
     // 平台设置组两节，各出现一次（观测组与流量治理组的小节也会渲染，这里只比对集合）
     const sectionTitles = wrapper.findAll('.menu-section-title').map(node => node.text())
     expect(sectionTitles).toContain('运行时配置')

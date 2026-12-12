@@ -44,6 +44,10 @@
         <el-option :label="t('service.loadBalance.random')" value="random" />
         <el-option :label="t('service.loadBalance.roundRobin')" value="round-robin" />
         <el-option :label="t('service.loadBalance.leastConnections')" value="least-connections" />
+        <el-option :label="t('service.loadBalance.ipHash')" value="ip-hash" />
+        <el-option :label="t('service.loadBalance.consistentHash')" value="consistent-hash" />
+        <el-option :label="t('service.loadBalance.latency')" value="latency" />
+        <el-option :label="t('service.loadBalance.costAware')" value="cost-aware" />
       </el-select>
 
       <el-select

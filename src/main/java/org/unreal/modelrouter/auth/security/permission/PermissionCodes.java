@@ -70,6 +70,14 @@ public final class PermissionCodes {
     public static final String CONFIG_CACHE_READ = "config:cache:read";
     /** 响应缓存配置-写 */
     public static final String CONFIG_CACHE_WRITE = "config:cache:write";
+    /** 路由行为配置-读 */
+    public static final String CONFIG_ROUTING_READ = "config:routing:read";
+    /** 成本价格配置-读 */
+    public static final String CONFIG_PRICING_READ = "config:pricing:read";
+    /** 成本价格配置-写 */
+    public static final String CONFIG_PRICING_WRITE = "config:pricing:write";
+    /** 路由行为配置-写 */
+    public static final String CONFIG_ROUTING_WRITE = "config:routing:write";
     /** 配置校验-读 */
     public static final String CONFIG_VALIDATION_READ = "config:validation:read";
     /** 配置校验-写 */
@@ -256,6 +264,8 @@ public final class PermissionCodes {
             CONFIG_CIRCUITBREAKER_READ, CONFIG_CIRCUITBREAKER_WRITE,
             CONFIG_CALLHISTORY_READ, CONFIG_CALLHISTORY_WRITE,
             CONFIG_CACHE_READ, CONFIG_CACHE_WRITE,
+            CONFIG_ROUTING_READ, CONFIG_ROUTING_WRITE,
+            CONFIG_PRICING_READ, CONFIG_PRICING_WRITE,
             CONFIG_VALIDATION_READ, CONFIG_VALIDATION_WRITE,
             CONFIG_QUOTA_READ, CONFIG_QUOTA_WRITE,
             CONFIG_RATELIMIT_READ, CONFIG_RATELIMIT_WRITE,

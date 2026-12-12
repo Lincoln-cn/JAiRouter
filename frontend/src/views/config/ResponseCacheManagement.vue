@@ -70,6 +70,19 @@
             />
             <span class="unit">{{ t('responseCache.ttlUnit') }}</span>
           </div>
+          <div class="config-switch-item">
+            <span class="config-switch-label">{{ t('responseCache.userIsolationLabel') }}</span>
+            <el-select
+              :model-value="form.userIsolation"
+              :disabled="!canWrite"
+              style="width: 180px"
+              @update:model-value="onUserIsolationChange"
+            >
+              <el-option :label="t('responseCache.userIsolationOff')" value="off" />
+              <el-option :label="t('responseCache.userIsolationOptional')" value="optional" />
+              <el-option :label="t('responseCache.userIsolationStrict')" value="strict" />
+            </el-select>
+          </div>
         </div>
 
         <p class="config-hint">
@@ -289,6 +302,7 @@ interface RuntimeForm {
   skipStreaming: boolean
   onlyDeterministic: boolean
   ttlSeconds: number
+  userIsolation: string
 }
 
 const form = reactive<RuntimeForm>({
@@ -296,6 +310,7 @@ const form = reactive<RuntimeForm>({
   skipStreaming: true,
   onlyDeterministic: true,
   ttlSeconds: 300,
+  userIsolation: 'optional',
 })
 
 const baseline = reactive<RuntimeForm>({ ...form })
@@ -310,6 +325,7 @@ const applyStatus = (snapshot: CacheStatus, keepTtlDraft = false): void => {
   form.enabled = snapshot.enabled
   form.skipStreaming = snapshot.skipStreaming
   form.onlyDeterministic = snapshot.onlyDeterministic
+  form.userIsolation = snapshot.userIsolation ?? 'optional'
   baseline.enabled = snapshot.enabled
   baseline.skipStreaming = snapshot.skipStreaming
   baseline.onlyDeterministic = snapshot.onlyDeterministic
@@ -346,6 +362,16 @@ const submitEnabled = (next: boolean): Promise<void> => submitSwitch({ enabled: 
 const submitSkipStreaming = (next: boolean): Promise<void> => submitSwitch({ skipStreaming: next })
 const submitOnlyDeterministic = (next: boolean): Promise<void> =>
   submitSwitch({ onlyDeterministic: next })
+
+const onUserIsolationChange = async (next: string): Promise<void> => {
+  const previous = form.userIsolation
+  form.userIsolation = next
+  try {
+    await submitSwitch({ userIsolation: next as 'off' | 'optional' | 'strict' })
+  } catch {
+    form.userIsolation = previous
+  }
+}
 
 // ── 草稿保存（TTL） ──
 

@@ -255,7 +255,7 @@ class LoadBalancerManagementControllerTest {
             assertEquals(HttpStatus.OK, result.getStatusCode());
             assertTrue(result.getBody().isSuccess());
             assertNotNull(result.getBody().getData());
-            assertEquals(6, result.getBody().getData().size());
+            assertEquals(7, result.getBody().getData().size());
 
             // 验证策略名称
             List<String> strategyNames = result.getBody().getData().stream()
@@ -267,6 +267,7 @@ class LoadBalancerManagementControllerTest {
             assertTrue(strategyNames.contains("ip-hash"));
             assertTrue(strategyNames.contains("consistent-hash"));
             assertTrue(strategyNames.contains("latency"));
+            assertTrue(strategyNames.contains("cost-aware"), "策略清单必须包含成本感知策略，否则控制台无法选择");
         }
     }
 

@@ -183,7 +183,7 @@ suite; the technical list, including what is deliberately not implemented, is in
   health-probe settings take effect on save; the ones that need a restart say so on the page.
 - **Production startup gate** — a weak JWT secret or the factory-default admin password refuses to
   start outside the dev profile.
-- **Console** — 53 pages, one task per page, zh-CN and EN, light and dark, plus an AI playground
+- **Console** — 55 pages, one task per page, zh-CN and EN, light and dark, plus an AI playground
   (chat, embeddings, rerank, speech, image) and a client access guide you can hand to a team.
 
 ## Quick start
@@ -421,7 +421,7 @@ The console is a Vue 3 SPA served at `/admin/` from the same Spring Boot jar —
 frontend container, no extra port to expose. It is bilingual (zh-CN / en-US) and ships light and
 dark themes.
 
-The sidebar is **8 groups, 39 menu items, 53 pages**: pages that belong to one menu item are
+The sidebar is **8 groups, 41 menu items, 55 pages**: pages that belong to one menu item are
 folded into tabs, and no group holds more than 8 items — so fifty-odd pages never become
 fifty-odd rows. Menu visibility is driven by permission codes: a missing code removes the entry
 instead of failing with a 403 after it is clicked.

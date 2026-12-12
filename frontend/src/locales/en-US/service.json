@@ -39,7 +39,10 @@
       "random": "Random",
       "roundRobin": "Round Robin",
       "leastConnections": "Least Connections",
-      "ipHash": "IP Hash"
+      "ipHash": "IP Hash",
+      "consistentHash": "Consistent Hash",
+      "latency": "Latency-Aware",
+      "costAware": "Cost-Aware"
     },
     "edit": "Edit",
     "delete": "Delete",
