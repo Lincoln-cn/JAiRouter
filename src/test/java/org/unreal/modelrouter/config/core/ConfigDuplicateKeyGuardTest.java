@@ -25,6 +25,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>本守卫扫描 classpath 上所有 {@code config/**}{@code /*.yml}，按「完整属性名」分组，
  * 断言同一个键只出现在一个文件里。{@code application-*.yml} 是 profile 覆盖，天然允许
  * 同名键，不参与本守卫。</p>
+ *
+ * <p><b>按规范名分组（#1721）</b>：{@link YamlPropertySourceLoader} 给出的属性名是字面写法，
+ * 而 Spring 绑定做宽松匹配（{@code retentionDays} / {@code retention-days} / {@code retention_days}
+ * 落到同一个字段）。按字面名分组会把这类重复判成两个键 —— 本守卫因此先把每段驼峰归一为
+ * kebab 再比较。</p>
  */
 class ConfigDuplicateKeyGuardTest {
 
@@ -51,7 +56,7 @@ class ConfigDuplicateKeyGuardTest {
                         continue;
                     }
                     for (String name : enumerable.getPropertyNames()) {
-                        owners.computeIfAbsent(name, ignored -> new ArrayList<>()).add(filename);
+                        owners.computeIfAbsent(canonicalName(name), ignored -> new ArrayList<>()).add(filename);
                     }
                 }
             }
@@ -72,5 +77,39 @@ class ConfigDuplicateKeyGuardTest {
                         发现重复：%s
                         """, duplicates)
                 .isEmpty();
+    }
+
+    /**
+     * 把宽松写法归一到 Spring 绑定时使用的规范名（kebab-case）。
+     *
+     * <p>{@code ConfigurationPropertyName.adapt} 在这里不可用 —— 实测它会把点号一起吞掉
+     * （{@code jairouter.security.audit.retentionDays} 归一成 {@code jairoutersecurityauditretentiondays}），
+     * 反而让所有键都「看起来不同」。这里按宽松绑定规则自己归一：下划线视为连字符、驼峰处断开、统一小写。</p>
+     */
+    static String canonicalName(final String name) {
+        final StringBuilder out = new StringBuilder(name.length() + 8);
+        boolean pendingSeparator = false;
+        for (int i = 0; i < name.length(); i++) {
+            final char c = name.charAt(i);
+            if (c == '-' || c == '_') {
+                pendingSeparator = out.length() > 0;
+                continue;
+            }
+            if (Character.isUpperCase(c)) {
+                final char prev = i > 0 ? name.charAt(i - 1) : '\0';
+                if (out.length() > 0 && (Character.isLowerCase(prev) || Character.isDigit(prev))) {
+                    out.append('-');
+                }
+                out.append(Character.toLowerCase(c));
+                pendingSeparator = false;
+                continue;
+            }
+            if (pendingSeparator) {
+                out.append('-');
+                pendingSeparator = false;
+            }
+            out.append(c);
+        }
+        return out.toString();
     }
 }
