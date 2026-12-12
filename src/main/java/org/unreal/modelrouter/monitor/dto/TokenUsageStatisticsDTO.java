@@ -133,6 +133,14 @@ public final class TokenUsageStatisticsDTO {
      */
     @JsonProperty("byUser")
     private List<UserStats> byUser;
+    /**
+     * 成本统计（按币种分组）。
+     *
+     * <p>只有配置了价格的模型才产生金额，所以这里可能为空列表 —— 空表示「这段时间里没有
+     * 任何一条用量算得出成本」，不等于「成本为 0」。也不给跨币种的单一总额：不同币种的
+     * 金额相加没有意义。</p>
+     */
+    private List<CostByCurrencyStats> byCostCurrency;
 
     /**
      * 模型 Token 统计
@@ -256,5 +264,18 @@ public final class TokenUsageStatisticsDTO {
         private String userId;
         private Long totalTokens;
         private Long requestCount;
+    }
+
+    /**
+     * 按币种的成本汇总
+     */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static final class CostByCurrencyStats {
+        /** 币种（ISO 4217，如 USD、CNY） */
+        private String currency;
+        /** 该币种下的成本合计 */
+        private java.math.BigDecimal totalCost;
     }
 }
