@@ -90,7 +90,7 @@ public class ResponseCacheService {
         if (!isCacheEligible(serviceType, requestDto)) {
             return null;
         }
-        return ResponseCacheKeyBuilder.build(tenantKey, serviceType, requestDto);
+        return ResponseCacheKeyBuilder.build(tenantKey, serviceType, requestDto, properties.getUserIsolation());
     }
 
     /**

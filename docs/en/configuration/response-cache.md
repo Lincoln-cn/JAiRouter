@@ -34,8 +34,11 @@ jairouter:
 | `max-size` | `10000` | Maximum number of cached entries; beyond that, Caffeine's capacity policy evicts entries automatically |
 | `only-deterministic` | `true` | Cache only deterministic requests (see below) |
 | `skip-streaming` | `true` | Skip streaming requests; set to `false` to enable streaming caching (v2.9.10+) |
+| `user-isolation` | `optional` | Tenant-internal `user` isolation granularity (v3.9.5+): `optional` isolates by request-body `user` within a tenant (identical to previous behavior); `strict` caches only requests that carry a `user`; `off` ignores `user` and shares everything. Invalid values fall back to `optional`; changing the default changes the hit surface |
 
 It takes effect as soon as it is enabled — no restart or extra setup needed. The cache is a **purely additive capability**: non-hit requests behave exactly as when it is off.
+
+> `user-isolation` only affects the `user` segment of the cache key. It does not change the tenant dimension: the tenant key is always the API Key ID (falling back to the client IP when absent), see "Cache Key and Tenant Isolation" below.
 
 ## Eligible Requests
 
@@ -78,7 +81,7 @@ cache key = SHA-256(tenantKey | [user?] | serviceType | model | canonicalJson(re
 ```
 
 - **Tenant isolation**: `tenantKey` = API Key ID (`apiKeyId`), falling back to the client IP (`clientIp`) when there is no API key. Identical requests from different tenants get different keys and never share cache entries — preventing cross-tenant leakage
-- **Optional `user` segment**: chat / embedding requests carrying an optional `user` join the key when it is non-empty; when empty, caching degrades to API-key (tenant) granularity
+- **Optional `user` segment** (governed by `user-isolation`, v3.9.5+): chat / embedding requests carrying an optional `user` join the key when it is non-empty; when empty, caching degrades to API-key (tenant) granularity. Three `user-isolation` levels: `optional` (default, i.e. the behavior above) / `strict` (a `user` is required, otherwise neither read nor write) / `off` (ignore `user`, share within the tenant)
 - **Normalized request body**: fields serialized in a fixed order, strings trimmed of whitespace, nested objects sorted, lists kept in order — key ordering or whitespace differences do not fragment the cache
 - **cacheSalt bypass**: when chat / embedding requests pass a non-empty `options.cacheSalt`, the request **neither reads nor writes** the cache and goes straight downstream (for cases that need a forced-fresh result)
 - **Conversation semantics**: the gateway has no sessionId — clients carry the full conversation history in `messages`, which fully participates in the cache key, so different contexts are distinguished naturally:
