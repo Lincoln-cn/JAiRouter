@@ -1,0 +1,37 @@
+# ========================================
+# 模型价格（成本归属）
+# ========================================
+#
+# 这里的条目在启动时导入 model_pricing 表，之后每次用量写入就按「发生时间当时生效的
+# 价格」把成本算定并落库。不做任何配置时表为空，所有用量的成本都是 NULL（未知），
+# 统计接口的 byCostCurrency 也会是空列表 —— 这是「没开成本」的预期形态，不是故障。
+#
+# 单价口径：每百万 token，与厂商报价一致。currency 用 ISO 4217 代码（USD / CNY ...）。
+#
+# 改价纪律：唯一键是 provider + model-name + effective-from。
+#   - 同键重复导入只覆盖单价，不新增行；
+#   - 要让改价不追溯历史，必须同时给出新的 effective-from（旧用量仍按旧的价算）。
+#
+# 配置示例（取消注释后按需修改）：
+#
+# jairouter:
+#   cost:
+#     pricing:
+#       models:
+#         - provider: openai
+#           model-name: gpt-4o
+#           input-per-million: 2.50
+#           output-per-million: 10.00
+#           currency: USD
+#           effective-from: 2026-01-01T00:00:00
+#         - provider: deepseek
+#           model-name: deepseek-chat
+#           input-per-million: 0.27
+#           output-per-million: 1.10
+#           currency: USD
+#
+# 默认不导入任何价格：
+jairouter:
+  cost:
+    pricing:
+      models: []

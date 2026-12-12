@@ -46,4 +46,10 @@ public interface ModelPricingRepository extends JpaRepository<ModelPricingEntity
      * @return 全部价格行
      */
     List<ModelPricingEntity> findAllByOrderByProviderAscModelNameAscEffectiveFromDesc();
+
+    /**
+     * 按唯一键（provider + modelName + effectiveFrom）查一行，用于导入时判断是否存在。
+     */
+    Optional<ModelPricingEntity> findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEffectiveFrom(
+            String provider, String modelName, LocalDateTime effectiveFrom);
 }

@@ -44,6 +44,7 @@ config/
 │   ├── pools.yml        # 资源池配置
 │   ├── rules.yml        # 路由规则配置
 │   ├── guard.yml        # 流式护栏规则
+│   ├── pricing.yml      # 模型价格（成本归属）
 │   └── services.yml     # 服务实例配置
 ├── auth/                # 认证服务
 │   ├── jwt.yml          # JWT 认证配置
@@ -96,6 +97,7 @@ spring:
 - classpath:config/router/health-check.yml
       - classpath:config/router/circuitbreaker.yml
       - classpath:config/router/fallback.yml
+      - classpath:config/router/pricing.yml
       - classpath:config/router/services.yml
 
       # auth 模块
@@ -117,6 +119,33 @@ spring:
       # persistence 模块
       - classpath:config/persistence/state-persistence-base.yml
 ```
+
+### 成本价格（cost.pricing）
+
+用量落库时按「发生时间当时生效的价格」把成本算定，写进 `token_usage` 的 `cost_amount` 与
+`cost_currency` 两列。价格来源是 `config/router/pricing.yml` 的 `jairouter.cost.pricing.models`，
+启动时导入 `model_pricing` 表。
+
+```yaml
+jairouter:
+  cost:
+    pricing:
+      models:
+        - provider: openai
+          model-name: gpt-4o
+          input-per-million: 2.50
+          output-per-million: 10.00
+          currency: USD
+          effective-from: 2026-01-01T00:00:00
+```
+
+- 单价口径是**每百万 token**，与厂商报价一致；`currency` 用 ISO 4217 代码（`USD`、`CNY` 等）。
+- 唯一键是 `provider + model-name + effective-from`：同一个键重复导入只覆盖单价，不新增行。
+- **改价不追溯历史**：改价时同时给出新的 `effective-from`，历史用量仍按旧价计算；只改单价而不改
+  生效时间，等于覆写那条基线价格的金额。
+- 不配置时表为空，所有用量的成本是 `NULL`（未知），统计接口的 `byCostCurrency` 也是空列表 —— 这是
+  「没开成本」的预期形态，不是故障。
+- 导入失败只打日志、不阻断启动：成本算不出来属于分析数据缺失，不应该让网关起不来。
 
 ### 配置优先级
 
