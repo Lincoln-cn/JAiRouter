@@ -1,0 +1,155 @@
+package org.unreal.modelrouter.router.cost;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.unreal.modelrouter.persistence.jpa.entity.ModelPricingEntity;
+import org.unreal.modelrouter.persistence.jpa.repository.ModelPricingRepository;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * 查价服务的行为测试。
+ *
+ * <p>守四件事：命中能转成 {@link ModelPrice}、未配置返回空、缓存只查一次库、
+ * 查价异常不把异常抛给调用方（成本算不出来不能连累主请求）。</p>
+ */
+@ExtendWith(MockitoExtension.class)
+class ModelPricingServiceTest {
+
+    @Mock
+    private ModelPricingRepository pricingRepository;
+
+    private ModelPricingService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new ModelPricingService(pricingRepository);
+    }
+
+    @Test
+    @DisplayName("命中价格时转成模型价格快照")
+    void mapsEntityToPrice() {
+        when(pricingRepository
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        eq("openai"), eq("gpt-4o"), any(LocalDateTime.class)))
+                .thenReturn(Optional.of(entity("openai", "gpt-4o", "2.50", "10.00", "USD")));
+
+        final Optional<ModelPrice> price = service.lookupCurrent("openai", "gpt-4o");
+
+        assertThat(price).isPresent();
+        assertThat(price.orElseThrow().inputPricePerMillion()).isEqualByComparingTo("2.50");
+        assertThat(price.orElseThrow().outputPricePerMillion()).isEqualByComparingTo("10.00");
+        assertThat(price.orElseThrow().currency()).isEqualTo("USD");
+    }
+
+    @Test
+    @DisplayName("未配置价格时返回空，而不是造一个 0 价")
+    void returnsEmptyWhenNotConfigured() {
+        when(pricingRepository
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        any(), any(), any(LocalDateTime.class)))
+                .thenReturn(Optional.empty());
+
+        assertThat(service.lookupCurrent("openai", "unknown-model")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("同一模型重复查价只打一次库（缓存生效）")
+    void cachesCurrentPrice() {
+        when(pricingRepository
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        any(), any(), any(LocalDateTime.class)))
+                .thenReturn(Optional.of(entity("openai", "gpt-4o", "2.50", "10.00", "USD")));
+
+        service.lookupCurrent("openai", "gpt-4o");
+        service.lookupCurrent("openai", "gpt-4o");
+
+        verify(pricingRepository, times(1))
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        any(), any(), any(LocalDateTime.class));
+    }
+
+    @Test
+    @DisplayName("invalidate 之后重新查库，价格改动立即生效")
+    void invalidateForcesReload() {
+        when(pricingRepository
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        any(), any(), any(LocalDateTime.class)))
+                .thenReturn(Optional.of(entity("openai", "gpt-4o", "2.50", "10.00", "USD")));
+
+        service.lookupCurrent("openai", "gpt-4o");
+        service.invalidate("openai", "gpt-4o");
+        service.lookupCurrent("openai", "gpt-4o");
+
+        verify(pricingRepository, times(2))
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        any(), any(), any(LocalDateTime.class));
+    }
+
+    @Test
+    @DisplayName("查库抛异常时降级为空，不把异常抛给调用方")
+    void degradesOnRepositoryFailure() {
+        when(pricingRepository
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        any(), any(), any(LocalDateTime.class)))
+                .thenThrow(new IllegalStateException("db down"));
+
+        assertThat(service.lookupCurrent("openai", "gpt-4o")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("lookupAt 不吃缓存，每次都按传入时间点查库")
+    void lookupAtAlwaysQueriesDatabase() {
+        final LocalDateTime at = LocalDateTime.of(2025, 1, 1, 0, 0);
+        when(pricingRepository
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        eq("openai"), eq("gpt-4o"), eq(at)))
+                .thenReturn(Optional.of(entity("openai", "gpt-4o", "1.00", "2.00", "USD")));
+
+        service.lookupAt("openai", "gpt-4o", at);
+        service.lookupAt("openai", "gpt-4o", at);
+
+        verify(pricingRepository, times(2))
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        eq("openai"), eq("gpt-4o"), eq(at));
+    }
+
+    @Test
+    @DisplayName("供应商或模型为空时直接返回空，不查库")
+    void blankInputSkipsQuery() {
+        assertThat(service.lookupCurrent(null, "gpt-4o")).isEmpty();
+        assertThat(service.lookupCurrent("openai", "  ")).isEmpty();
+        assertThat(service.lookupAt("openai", "gpt-4o", null)).isEmpty();
+
+        verify(pricingRepository, times(0))
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        any(), any(), any());
+    }
+
+    private static ModelPricingEntity entity(final String provider, final String model,
+                                             final String input, final String output, final String currency) {
+        return ModelPricingEntity.builder()
+                .id(1L)
+                .provider(provider)
+                .modelName(model)
+                .inputPricePerMillion(new BigDecimal(input))
+                .outputPricePerMillion(new BigDecimal(output))
+                .currency(currency)
+                .effectiveFrom(LocalDateTime.now().minusDays(1))
+                .enabled(true)
+                .build();
+    }
+}

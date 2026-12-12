@@ -1,0 +1,134 @@
+package org.unreal.modelrouter.router.cost;
+
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.unreal.modelrouter.persistence.jpa.entity.ModelPricingEntity;
+import org.unreal.modelrouter.persistence.jpa.repository.ModelPricingRepository;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.Locale;
+import java.util.Optional;
+
+/**
+ * 模型查价服务。
+ *
+ * <p>两个入口的差别很关键：</p>
+ * <ul>
+ *   <li>{@link #lookupCurrent} —— 现在生效的价，带 60 秒缓存。写入路径（记录用量时算成本）
+ *       走这里，避免每次调用都查库。</li>
+ *   <li>{@link #lookupAt} —— 指定时间点的价，<b>不缓存</b>。回算历史成本时用，缓存会把
+ *       「按当时的价」变成「按缓存里的价」。</li>
+ * </ul>
+ *
+ * <p>降级语义：查价失败（库不可用、价格行脏数据）一律返回 {@link Optional#empty()} 并打
+ * warn —— 成本算不出来不能连累主请求。</p>
+ *
+ * @author JAiRouter Team
+ */
+@Slf4j
+@Service
+public class ModelPricingService {
+
+    /** 价格缓存有效期。价格是低频变更的配置，60 秒的滞后可以接受。 */
+    private static final Duration CACHE_TTL = Duration.ofSeconds(60);
+
+    private static final int CACHE_MAX_SIZE = 2048;
+
+    private final ModelPricingRepository pricingRepository;
+
+    private final Cache<String, Optional<ModelPrice>> currentPriceCache = Caffeine.newBuilder()
+            .expireAfterWrite(CACHE_TTL)
+            .maximumSize(CACHE_MAX_SIZE)
+            .build();
+
+    public ModelPricingService(final ModelPricingRepository pricingRepository) {
+        this.pricingRepository = pricingRepository;
+    }
+
+    /**
+     * 查询某模型现在生效的价格（带缓存）。
+     *
+     * @param provider  供应商
+     * @param modelName 模型名
+     * @return 生效价格；未配置或查询失败时为空
+     */
+    public Optional<ModelPrice> lookupCurrent(final String provider, final String modelName) {
+        if (isBlank(provider) || isBlank(modelName)) {
+            return Optional.empty();
+        }
+        final String key = cacheKey(provider, modelName);
+        return currentPriceCache.get(key, ignored -> queryPrice(provider, modelName, LocalDateTime.now()));
+    }
+
+    /**
+     * 查询某模型在指定时间点生效的价格（不缓存）。
+     *
+     * @param provider  供应商
+     * @param modelName 模型名
+     * @param at        时间点
+     * @return 生效价格；未配置、时间点为空或查询失败时为空
+     */
+    public Optional<ModelPrice> lookupAt(final String provider, final String modelName, final LocalDateTime at) {
+        if (isBlank(provider) || isBlank(modelName) || at == null) {
+            return Optional.empty();
+        }
+        return queryPrice(provider, modelName, at);
+    }
+
+    /**
+     * 清掉某模型的价格缓存。价格被修改后调用，让改动立即生效。
+     *
+     * @param provider  供应商
+     * @param modelName 模型名
+     */
+    public void invalidate(final String provider, final String modelName) {
+        if (isBlank(provider) || isBlank(modelName)) {
+            return;
+        }
+        currentPriceCache.invalidate(cacheKey(provider, modelName));
+    }
+
+    /**
+     * 清空全部价格缓存。
+     */
+    public void invalidateAll() {
+        currentPriceCache.invalidateAll();
+    }
+
+    private Optional<ModelPrice> queryPrice(final String provider, final String modelName, final LocalDateTime at) {
+        try {
+            return pricingRepository
+                    .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                            provider, modelName, at)
+                    .flatMap(entity -> Optional.ofNullable(toPrice(entity)));
+        } catch (RuntimeException ex) {
+            log.warn("查询模型价格失败，按「无价格」处理：provider={}, model={}, at={}, error={}",
+                    provider, modelName, at, ex.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private static ModelPrice toPrice(final ModelPricingEntity entity) {
+        if (entity.getInputPricePerMillion() == null || entity.getOutputPricePerMillion() == null) {
+            // 列是 NOT NULL，能读到 null 只可能是脏数据；宁可当「无价格」也不算出 0
+            log.warn("价格行缺少单价，按「无价格」处理：id={}, provider={}, model={}",
+                    entity.getId(), entity.getProvider(), entity.getModelName());
+            return null;
+        }
+        return new ModelPrice(
+                entity.getInputPricePerMillion(),
+                entity.getOutputPricePerMillion(),
+                entity.getCurrency());
+    }
+
+    private static String cacheKey(final String provider, final String modelName) {
+        return (provider.trim() + '\u0000' + modelName.trim()).toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean isBlank(final String value) {
+        return value == null || value.trim().isEmpty();
+    }
+}
