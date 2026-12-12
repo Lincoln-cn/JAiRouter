@@ -302,14 +302,13 @@
     },
     "docs/en/configuration/routing-rules.md": {
       "FilePath": "docs/en/configuration/routing-rules.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-10-30T00:17:54.127427",
-      "ContentHash": "1443ba1df0638d45",
-      "GitCommit": "3a02eda1",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-12T10:17:44.301755",
+      "ContentHash": "e872b1d706229522",
+      "GitCommit": "f67d0d09",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "Dependencies": []
     },
     "docs/en/configuration/state-persistence.md": {
       "FilePath": "docs/en/configuration/state-persistence.md",
@@ -1485,14 +1484,13 @@
     },
     "docs/zh/configuration/routing-rules.md": {
       "FilePath": "docs/zh/configuration/routing-rules.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-10-30T00:17:54.758699",
-      "ContentHash": "de26a6fd334f5330",
-      "GitCommit": "3a02eda1",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-12T10:17:45.216731",
+      "ContentHash": "c0edc811d52fb4fa",
+      "GitCommit": "f67d0d09",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "Dependencies": []
     },
     "docs/zh/configuration/state-persistence.md": {
       "FilePath": "docs/zh/configuration/state-persistence.md",
@@ -10566,7 +10564,23 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-12T09:14:38.144062",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/routing-rules.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-12T10:17:44.301768",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/routing-rules.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-12T10:17:45.216743",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-12T09:14:38.312918"
+  "last_updated": "2026-12-12T10:17:45.965316"
 }
