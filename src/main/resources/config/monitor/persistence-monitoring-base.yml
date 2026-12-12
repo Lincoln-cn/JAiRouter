@@ -25,23 +25,6 @@ jairouter:
           # StorageHealthMetricsService#checkStorageHealth 内联实现。
           enabled: true
           check-interval: 60  # 秒
-        # ========================================
-        # 监控数据导出配置
-        # ========================================
-        export:
-          prometheus:
-            include-labels:
-              - environment
-              - storage_type
-              - operation_type
-              
-        # ========================================
-        # 调试和诊断配置
-        # ========================================
-        diagnostics:
-          # 性能分析配置
-          profiling:
-            include-operations:
-              - token-validation
-              - blacklist-check
-              
+        # issue #1715：原先这里还有 export.prometheus.include-labels 与
+        # diagnostics.profiling.include-operations 两块，全仓无任何读取方（该前缀也没有
+        # @ConfigurationProperties 绑定类），改它们不会有任何效果，已随该 issue 删除。
