@@ -354,23 +354,36 @@ On match, instances are selected by `tags` (an instance must contain every key-v
 Without a rule, select instances directly via the request header:
 
 ```
-X-JAiRouter-Tags: gpu_type=a100,region=cn-north
+X-JAiRouter-Tags: x-gpu_type=a100,x-region=cn-north
 ```
 
 ```bash
 curl http://localhost:8080/v1/chat/completions \
   -H "Content-Type: application/json" \
-  -H "X-JAiRouter-Tags: gpu_type=a100,region=cn-north" \
+  -H "X-JAiRouter-Tags: x-gpu_type=a100,x-region=cn-north" \
   -d '{"model": "gpt-4", "messages": [{"role": "user", "content": "hi"}]}'
 ```
 
 - Comma-separated key-value pairs; multiple keys are **AND semantics**
-- Spaces and empty items are tolerated (e.g. `gpu_type=a100, region=cn-north ,,`)
+- Spaces and empty items are tolerated (e.g. `x-gpu_type=a100, x-region=cn-north ,,`)
+- **Keys must carry the `x-` prefix**, which is stripped before matching: `x-gpu_type=a100` matches the instance tag `gpu_type: a100`. Keys without the prefix are ignored — internal dimensions (`provider`, `model`, and so on) are therefore not available to callers and stay visible only to `TARGET_TAGS` rules
 - A missing, blank, or empty-after-parse header skips selection and keeps the original routing logic
+
+Admission for this header is controlled by `jairouter.routing.tags-header`:
+
+```yaml
+jairouter:
+  routing:
+    tags-header:
+      enabled: true        # false ignores the header entirely
+      allowed-prefix: x-   # blank removes namespace isolation (internal networks only)
+```
+
+> Rules are exempt from the prefix: `TARGET_TAGS` is administrator configuration, so its `tags` may use any key, including internal dimensions such as `provider` and `model`.
 
 ### Priority and Empty-Candidate Semantics
 
-- **TARGET_TAGS takes priority over the request header**: when a `TARGET_TAGS` rule matches, its tags win and the header is ignored; `X-JAiRouter-Tags` is only parsed when no rule provides tags
+- **TARGET_TAGS takes priority over the request header**: when a `TARGET_TAGS` rule matches, its tags win and the header is ignored; `X-JAiRouter-Tags` is only parsed when no rule provides tags (rule tags are exempt from the `x-` prefix; the header is not)
 - **TARGET_INSTANCE lock > tag filter**: instance locking narrows candidates by instanceId/name first; the tag filter narrows further on top (the lock action itself imposes no tag requirement)
 - **Empty candidates → 404**: `404 Not Found` when no instance matches the tags after filtering (same as TARGET_INSTANCE with no target instance)
 - With no tag selection configured, behavior is identical to not enabling the feature

@@ -12,7 +12,9 @@
 #         gpu_type: a100
 #         region: cn-north
 #         tier: premium
-#   请求级圈选: header X-JAiRouter-Tags: "gpu_type=a100,region=cn-north"
+#   请求级圈选: header X-JAiRouter-Tags: "x-gpu_type=a100,x-region=cn-north"
+#     调用方键须带 x- 前缀(匹配前剥掉)，内部维度(provider/model 等)不对调用方开放；
+#     准入见 jairouter.routing.tags-header.{enabled,allowed-prefix}(issue #1734)
 #
 # 上游地址（issue #804）：所有实例的 base-url 统一写成
 #   ${MODEL_UPSTREAM_BASE_URL:http://localhost:11434}

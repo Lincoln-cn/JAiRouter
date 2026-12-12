@@ -65,6 +65,9 @@ public class ModelServiceRegistry {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ModelServiceRegistry.class);
 
+    /** issue #1734：未注入配置时的默认准入（开启、x- 前缀），只读共享。 */
+    private static final TagsHeaderProperties DEFAULT_TAGS_HEADER_PROPERTIES = new TagsHeaderProperties();
+
     /** v2.9.7: 请求级标签路由 header,值格式 key=value,key2=value2(逗号分隔,容忍空格,空项跳过) */
     private static final String TAGS_HEADER = "X-JAiRouter-Tags";
 
@@ -92,6 +95,9 @@ public class ModelServiceRegistry {
 
     // v2.7.7: 实例选择优化器
     private final SelectInstanceOptimizer selectInstanceOptimizer;
+
+    /** issue #1734：请求级标签 header 的准入配置；未注入时按默认值（开启 + x- 前缀）处理。 */
+    private TagsHeaderProperties tagsHeaderProperties;
 
     // v2.7.20: WebClient缓存管理器
     private final WebClientCacheManager webClientCacheManager;
@@ -188,6 +194,17 @@ public class ModelServiceRegistry {
     @Autowired(required = false)
     public void setPoolSelector(final PoolSelector poolSelector) {
         this.poolSelector = poolSelector;
+    }
+
+    /**
+     * issue #1734：请求级标签 header 的准入配置。
+     *
+     * <p>required=false 是为了让直接 new 出来的单测实例保持可构造；未注入时
+     * {@link #effectiveTagsHeaderProperties()} 回落到默认值，与线上装配后的行为一致。</p>
+     */
+    @Autowired(required = false)
+    public void setTagsHeaderProperties(final TagsHeaderProperties tagsHeaderProperties) {
+        this.tagsHeaderProperties = tagsHeaderProperties;
     }
 
     public ModelServiceRegistry(final ModelRouterProperties properties,
@@ -681,6 +698,7 @@ public class ModelServiceRegistry {
         }
 
         // v2.9.7: 标签过滤 — 规则 TARGET_TAGS 优先,否则解析请求 header X-JAiRouter-Tags;
+        // issue #1734: header 侧受 jairouter.routing.tags-header 准入控制(总闸 + x- 前缀)，规则侧不受限;
         // 过滤后空候选与 TARGET_INSTANCE 一致抛 404;池路由(池名显式圈选)不受 tags 影响
         Map<String, String> requiredTags = ruleDecision != null ? ruleDecision.getTargetTags() : null;
         if (requiredTags == null) {
@@ -1111,6 +1129,11 @@ public class ModelServiceRegistry {
         if (headers == null) {
             return null;
         }
+        // issue #1734：总闸关闭时不接受调用方标签，选路只看规则与服务配置
+        final TagsHeaderProperties config = effectiveTagsHeaderProperties();
+        if (!config.isEnabled()) {
+            return null;
+        }
         String headerValue = headers.entrySet().stream()
                 .filter(e -> e.getKey() != null && e.getKey().equalsIgnoreCase(TAGS_HEADER))
                 .map(Map.Entry::getValue)
@@ -1119,6 +1142,9 @@ public class ModelServiceRegistry {
         if (headerValue == null || headerValue.isBlank()) {
             return null;
         }
+        // issue #1734：命名空间隔离 —— 调用方只能用带前缀的键，前缀在匹配前剥掉，
+        // 内部维度（provider/model 等）因此不会出现在调用方可圈选的范围内
+        final String prefix = normalizeTagsPrefix(config.getAllowedPrefix());
         Map<String, String> tags = new HashMap<>();
         for (String item : headerValue.split(",")) {
             if (item == null || item.isBlank()) {
@@ -1134,9 +1160,35 @@ public class ModelServiceRegistry {
             if (key.isEmpty() || value.isEmpty()) {
                 continue;
             }
+            if (!prefix.isEmpty()) {
+                if (key.length() <= prefix.length()
+                        || !key.regionMatches(true, 0, prefix, 0, prefix.length())) {
+                    LOGGER.debug("忽略未带 [{}] 前缀的请求级标签键: {}", prefix, key);
+                    continue;
+                }
+                key = key.substring(prefix.length());
+                if (key.isEmpty()) {
+                    continue;
+                }
+            }
             tags.put(key, value);
         }
         return tags.isEmpty() ? null : tags;
+    }
+
+    /**
+     * issue #1734：未注入配置时回落到默认值，使直接 new 出来的实例与线上装配后的行为一致。
+     * 默认实例不可变（只读字段），因此可安全共享，避免每个请求都新建。
+     */
+    private TagsHeaderProperties effectiveTagsHeaderProperties() {
+        return tagsHeaderProperties != null ? tagsHeaderProperties : DEFAULT_TAGS_HEADER_PROPERTIES;
+    }
+
+    /**
+     * issue #1734：前缀归一化 —— 空串表示不做命名空间隔离。
+     */
+    private static String normalizeTagsPrefix(final String rawPrefix) {
+        return rawPrefix == null ? "" : rawPrefix.trim();
     }
 
     /**
