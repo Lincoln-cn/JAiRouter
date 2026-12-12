@@ -107,7 +107,8 @@
         "leastConnections": "最少连接策略",
         "ipHash": "IP Hash策略",
         "consistentHash": "一致性哈希策略",
-        "latency": "延迟感知策略"
+        "latency": "延迟感知策略",
+        "costAware": "成本感知策略"
       },
       "strategyDescriptions": {
         "random": "按权重随机选择实例，适合无状态的请求场景",
@@ -115,7 +116,8 @@
         "leastConnections": "选择当前连接数最少的实例，适合长连接场景",
         "ipHash": "基于客户端IP哈希选择实例，适合会话保持场景",
         "consistentHash": "使用一致性哈希环选择实例，适合分布式缓存场景",
-        "latency": "基于EWMA延迟估算动态选择延迟最低的实例，适合后端延迟差异显著的场景"
+        "latency": "基于EWMA延迟估算动态选择延迟最低的实例，适合后端延迟差异显著的场景",
+        "costAware": "按模型价格与 token 用量选择成本最低的实例，实例需带 provider/model 标签，适合成本敏感场景"
       },
       "messages": {
         "loadFailed": "加载服务配置失败",

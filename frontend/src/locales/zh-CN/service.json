@@ -39,7 +39,10 @@
       "random": "随机",
       "roundRobin": "轮询",
       "leastConnections": "最少连接",
-      "ipHash": "IP 哈希"
+      "ipHash": "IP 哈希",
+      "consistentHash": "一致性哈希",
+      "latency": "延迟感知",
+      "costAware": "成本感知"
     },
     "edit": "编辑",
     "delete": "删除",
