@@ -79,6 +79,7 @@ ADAPTER_LABELS: Dict[str, Dict[str, List[str]]] = {
                "en": ["OpenAI", "Azure OpenAI", "Alibaba Bailian", "Tencent Hunyuan", "Baidu Cloud"]},
     "claude": {"zh": ["Anthropic Claude"], "en": ["Anthropic Claude"]},
     "gemini": {"zh": ["Google Gemini"], "en": ["Google Gemini"]},
+    "cohere": {"zh": ["Cohere"], "en": ["Cohere"]},
     "gpustack": {"zh": ["GPUStack"], "en": ["GPUStack"]},
     "ollama": {"zh": ["Ollama"], "en": ["Ollama"]},
     "vllm": {"zh": ["vLLM"], "en": ["vLLM"]},

@@ -522,6 +522,8 @@ public class ServerChecker {
             return "xinference";
         } else if (baseUrl.contains("localai")) {
             return "localai";
+        } else if (baseUrl.contains("cohere")) {
+            return "cohere";
         } else {
             return "normal";
         }
