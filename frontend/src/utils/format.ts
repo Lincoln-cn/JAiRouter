@@ -84,3 +84,20 @@ export function formatDuration(seconds: number | null | undefined): string {
   const rm = m % 60
   return rm ? `${h}h ${rm}m` : `${h}h`
 }
+
+/**
+ * 金额（locale 感知，最少 2 位、最多 6 位小数）。
+ *
+ * 单价口径是「每百万 token」，因此单条成本常小到 `0.000125`：固定 2 位会显示成 `0.00`，
+ * 故下限 2 位、上限 6 位。币种不进本函数，由调用方按列展示。
+ * 仅对有限数值生效；其它输入原样返回（与 formatNumber 的降级口径一致）。
+ */
+export function formatCost(value: number | string | null | undefined): string {
+  if (value === null || value === undefined || value === '') return ''
+  const num = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(num)) return String(value)
+  return new Intl.NumberFormat(currentLocale() === 'zh-CN' ? 'zh-CN' : 'en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 6
+  }).format(num)
+}

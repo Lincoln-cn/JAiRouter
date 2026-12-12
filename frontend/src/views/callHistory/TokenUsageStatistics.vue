@@ -129,6 +129,30 @@
       </el-col>
     </el-row>
 
+    <!-- 成本（按币种）：空列表表示「这段时间没有能算出成本的用量」，不是「成本为 0」 -->
+    <el-card shadow="hover">
+      <template #header>
+        <div class="cost-header">
+          <span class="chart-title">{{ t('callHistory.tokenUsage.chart.costTitle') }}</span>
+          <span class="cost-hint">{{ t('callHistory.tokenUsage.chart.costHint') }}</span>
+        </div>
+      </template>
+      <EmptyState
+        v-if="!loading && costRows.length === 0"
+        :title="t('callHistory.tokenUsage.chart.costEmptyTitle')"
+        :description="t('callHistory.tokenUsage.chart.costEmptyDescription')"
+      />
+      <el-table v-else :data="costRows" border stripe>
+        <el-table-column :label="t('callHistory.tokenUsage.chart.costCurrency')" prop="currency" width="160" />
+        <el-table-column :label="t('callHistory.tokenUsage.chart.costAmount')" align="right">
+          <template #default="scope">
+            <span class="cost-amount">{{ formatCostText(scope.row.totalCost) }}</span>
+            <span class="cost-currency">{{ scope.row.currency }}</span>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
     <!-- 最近使用记录 -->
     <el-card shadow="hover">
       <template #header>
@@ -201,7 +225,7 @@ import type {
   TokenUsageStatistics,
   TokenUsageRecord
 } from '@/types/tokenUsage'
-import { formatNumber as formatNumberBase } from '@/utils/format'
+import { formatCost, formatNumber as formatNumberBase } from '@/utils/format'
 import { useChartAutoRefresh } from '@/composables/useChartAutoRefresh'
 import { useChartSkin } from '@/composables/useChartSkin'
 import ListPageLayout from '@/components/ListPageLayout.vue'
@@ -243,7 +267,8 @@ const statistics = ref<TokenUsageStatistics>({
   byMonth: [],
   byHour: [],
   byApiKey: [],
-  byUser: []
+  byUser: [],
+  byCostCurrency: []
 })
 
 // 最近使用记录
@@ -270,6 +295,21 @@ const formatNumber = (num?: number): string => {
   if (!num && num !== 0) return '0'
   return formatNumberBase(num)
 }
+
+/** 金额（委托共享 format.ts；2~6 位小数，避免小额成本被显示成 0.00）。缺值显示为 `-`。 */
+const formatCostText = (amount?: number): string =>
+  amount === null || amount === undefined ? '-' : formatCost(amount)
+
+/**
+ * 成本行：按金额降序；币种为空的行直接丢弃（没有币种就无法展示口径）。
+ *
+ * 不提供「总计」行 —— 不同币种的金额不可相加，跨币种合计没有意义。
+ */
+const costRows = computed(() =>
+  [...(statistics.value.byCostCurrency || [])]
+    .filter((row) => !!row.currency)
+    .sort((a, b) => (b.totalCost || 0) - (a.totalCost || 0))
+)
 
 // 空态文案：区分「无数据」与「筛选无结果」——选了时间范围即视为筛选
 const hasFilter = computed(() => !!dateRange.value)
@@ -846,6 +886,30 @@ onBeforeUnmount(() => {
 .chart-container {
   width: 100%;
   height: 100%;
+}
+
+/* 成本卡：标题 + 口径说明同排；金额右对齐、币种弱化 */
+.cost-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.cost-hint {
+  font-size: 12px;
+  color: var(--ja-ink-3);
+  line-height: 1.4;
+}
+
+.cost-amount {
+  font-variant-numeric: tabular-nums;
+  margin-right: 4px;
+}
+
+.cost-currency {
+  font-size: 12px;
+  color: var(--ja-ink-3);
 }
 
 /* 单类数据：大数字 + 说明（替代无意义的单圈环形图） */
