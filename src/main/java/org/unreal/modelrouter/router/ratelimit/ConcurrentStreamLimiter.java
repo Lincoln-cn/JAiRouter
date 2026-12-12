@@ -214,7 +214,7 @@ public class ConcurrentStreamLimiter {
         if (current == null || current < 0) {
             final long rejected = rejectedTotal.incrementAndGet();
             warnThrottled(callerId, maxConcurrentPerKey, rejected);
-            return Lease.rejected(maxConcurrentPerKey);
+            return Lease.rejectedPerCaller();
         }
         return Lease.distributed(() -> releaseRemote(template, redisKey));
     }
@@ -254,7 +254,7 @@ public class ConcurrentStreamLimiter {
                                 + "如需放行更多并发调高 jairouter.ratelimit.max-concurrent-streams，设为 0 表示不限制",
                         maxConcurrentStreams, rejected);
             }
-            return Lease.rejected(maxConcurrentStreams);
+            return Lease.rejectedGlobal();
         }
         return perKeyLease.withExtraRelease(slots::release);
     }
@@ -287,7 +287,7 @@ public class ConcurrentStreamLimiter {
         counter.decrementAndGet();
         final long rejected = rejectedTotal.incrementAndGet();
         warnThrottled(callerId, current - 1, rejected);
-        return Lease.rejected(current - 1);
+        return Lease.rejectedPerCaller();
     }
 
     /** 配置里的上限；{@code <= 0} 表示不限制。供健康检查与测试读取。 */
@@ -335,21 +335,42 @@ public class ConcurrentStreamLimiter {
      */
     public static final class Lease {
 
-        private static final Lease UNLIMITED = new Lease(null, null, null, true);
-        private static final Lease REJECTED = new Lease(null, null, null, false);
+        /** 拒绝来源，供主链路选择 429 文案（issue #1717）。 */
+        public enum RejectReason {
+            /** 拿到了名额。 */
+            NONE,
+            /** 单个调用方超出 {@code jairouter.ratelimit.max-concurrent-per-key}。 */
+            PER_CALLER,
+            /** 全站超出 {@code jairouter.ratelimit.max-concurrent-streams}。 */
+            GLOBAL
+        }
+
+        private static final Lease UNLIMITED = new Lease(null, null, null, true, RejectReason.NONE);
+        private static final Lease REJECTED_PER_CALLER =
+                new Lease(null, null, null, false, RejectReason.PER_CALLER);
+        private static final Lease REJECTED_GLOBAL =
+                new Lease(null, null, null, false, RejectReason.GLOBAL);
 
         private final AtomicInteger counter;
         private final Runnable remoteRelease;
         private final Runnable extraRelease;
         private final boolean granted;
+        private final RejectReason rejectReason;
         private final AtomicBoolean released = new AtomicBoolean(false);
 
         private Lease(final AtomicInteger counter, final Runnable remoteRelease,
                       final Runnable extraRelease, final boolean granted) {
+            this(counter, remoteRelease, extraRelease, granted, RejectReason.NONE);
+        }
+
+        private Lease(final AtomicInteger counter, final Runnable remoteRelease,
+                      final Runnable extraRelease, final boolean granted,
+                      final RejectReason rejectReason) {
             this.counter = counter;
             this.remoteRelease = remoteRelease;
             this.extraRelease = extraRelease;
             this.granted = granted;
+            this.rejectReason = rejectReason;
         }
 
         /** 不占名额、关闭无副作用的租约（不限额或调用主体为空）。 */
@@ -357,8 +378,12 @@ public class ConcurrentStreamLimiter {
             return UNLIMITED;
         }
 
-        static Lease rejected(final int ignoredActive) {
-            return REJECTED;
+        static Lease rejectedPerCaller() {
+            return REJECTED_PER_CALLER;
+        }
+
+        static Lease rejectedGlobal() {
+            return REJECTED_GLOBAL;
         }
 
         static Lease local(final AtomicInteger counter) {
@@ -377,6 +402,11 @@ public class ConcurrentStreamLimiter {
         /** 是否拿到了名额。 */
         public boolean granted() {
             return granted;
+        }
+
+        /** 拒绝来源；拿到名额时为 {@link RejectReason#NONE}（issue #1717）。 */
+        public RejectReason rejectReason() {
+            return rejectReason;
         }
 
         /** 归还名额；重复调用无副作用，未拿到名额时也不做任何事。 */
