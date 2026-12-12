@@ -14,6 +14,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
@@ -111,6 +112,21 @@ public class TokenUsageEntity {
     @Column(name = "estimated", nullable = false)
     @Builder.Default
     private boolean estimated = false;
+
+    /**
+     * 本次调用的成本金额。
+     *
+     * <p>写入时按「发生时间当时生效的价格」算定并落库，查询时不再回算 —— 改价不追溯历史。
+     * 为 {@code null} 表示该模型没有配置价格、算不出来，与 {@code 0}（真的免费）区分开。
+     */
+    @Column(name = "cost_amount", precision = 18, scale = 8)
+    private BigDecimal costAmount;
+
+    /**
+     * 成本币种（ISO 4217，如 USD、CNY）；无价格时为 {@code null}。
+     */
+    @Column(name = "cost_currency", length = 8)
+    private String costCurrency;
 
     /**
      * API Key ID (如果使用了 API Key 认证)

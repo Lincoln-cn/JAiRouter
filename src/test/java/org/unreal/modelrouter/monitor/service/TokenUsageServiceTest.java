@@ -12,6 +12,7 @@ import org.unreal.modelrouter.monitor.dto.TokenUsageRecordDTO;
 import org.unreal.modelrouter.monitor.dto.TokenUsageStatisticsDTO;
 import org.unreal.modelrouter.persistence.jpa.entity.TokenUsageEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.TokenUsageRepository;
+import org.unreal.modelrouter.router.cost.ModelPricingService;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
@@ -35,6 +36,9 @@ class TokenUsageServiceTest {
 
     @Mock
     private TokenUsageRepository tokenUsageRepository;
+
+    @Mock
+    private ModelPricingService modelPricingService;
 
     @InjectMocks
     private TokenUsageService tokenUsageService;

@@ -152,4 +152,35 @@ class ModelPricingServiceTest {
                 .enabled(true)
                 .build();
     }
+    @Test
+    @DisplayName("近实时用量走缓存：连着写两条只查一次库")
+    void lookupForRecordUsesCacheForRecentUsage() {
+        when(pricingRepository.findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                eq("openai"), eq("gpt-4o"), any(LocalDateTime.class)))
+                .thenReturn(Optional.of(entity("openai", "gpt-4o", "2.50", "10.00", "USD")));
+
+        service.lookupForRecord("openai", "gpt-4o", LocalDateTime.now());
+        service.lookupForRecord("openai", "gpt-4o", LocalDateTime.now());
+
+        verify(pricingRepository, times(1)).findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                eq("openai"), eq("gpt-4o"), any(LocalDateTime.class));
+    }
+
+    @Test
+    @DisplayName("补录历史用量：按发生时间直查，不吃「现在」的缓存")
+    void lookupForRecordQueriesByTimestampForBackfill() {
+        when(pricingRepository.findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                eq("openai"), eq("gpt-4o"), any(LocalDateTime.class)))
+                .thenReturn(Optional.of(entity("openai", "gpt-4o", "2.50", "10.00", "USD")));
+        final LocalDateTime history = LocalDateTime.now().minusDays(30);
+
+        service.lookupCurrent("openai", "gpt-4o");
+        service.lookupForRecord("openai", "gpt-4o", history);
+
+        verify(pricingRepository, times(2)).findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                eq("openai"), eq("gpt-4o"), any(LocalDateTime.class));
+        verify(pricingRepository).findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                eq("openai"), eq("gpt-4o"), eq(history));
+    }
+
 }

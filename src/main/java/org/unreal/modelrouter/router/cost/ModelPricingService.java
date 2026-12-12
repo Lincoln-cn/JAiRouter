@@ -35,6 +35,9 @@ public class ModelPricingService {
     /** 价格缓存有效期。价格是低频变更的配置，60 秒的滞后可以接受。 */
     private static final Duration CACHE_TTL = Duration.ofSeconds(60);
 
+    /** 判定「这次写入是否就是现在」的窗口：此窗口内走缓存，之外按时间点直查。 */
+    private static final Duration RECENT_WINDOW = Duration.ofSeconds(60);
+
     private static final int CACHE_MAX_SIZE = 2048;
 
     private final ModelPricingRepository pricingRepository;
@@ -76,6 +79,29 @@ public class ModelPricingService {
             return Optional.empty();
         }
         return queryPrice(provider, modelName, at);
+    }
+
+    /**
+     * 记录用量时的查价入口。
+     *
+     * <p>绝大多数写入的 {@code at} 就是「刚才」，走带缓存的 {@link #lookupCurrent} 避免每条用量
+     * 都打一次库；只有补录历史区间（{@code at} 明显早于现在）才按时间点直查，保证按当时的价算。
+     *
+     * @param provider  供应商
+     * @param modelName 模型名
+     * @param at        用量发生时间；为空时按现在处理
+     * @return 生效价格；未配置时为空
+     */
+    public Optional<ModelPrice> lookupForRecord(final String provider, final String modelName,
+                                              final LocalDateTime at) {
+        if (at == null) {
+            return lookupCurrent(provider, modelName);
+        }
+        final Duration distance = Duration.between(at, LocalDateTime.now()).abs();
+        if (distance.compareTo(RECENT_WINDOW) <= 0) {
+            return lookupCurrent(provider, modelName);
+        }
+        return lookupAt(provider, modelName, at);
     }
 
     /**
