@@ -41,7 +41,7 @@ describe('isMenuItemView（点菜单是否原地不动）', () => {
 })
 
 describe('menu.ts 信息架构', () => {
-  it('8 组 39 项，组顺序与设计文档一致', () => {
+  it('8 组 41 项，组顺序与设计文档一致', () => {
     expect(menuGroups.map(g => g.index)).toEqual([
       'dashboard',
       'observability',
@@ -52,8 +52,8 @@ describe('menu.ts 信息架构', () => {
       'platform',
       'dev-tools'
     ])
-    expect(menuGroups.map(g => g.children.length)).toEqual([4, 6, 5, 3, 6, 4, 5, 6])
-    expect(menuGroups.reduce((total, g) => total + g.children.length, 0)).toBe(39)
+    expect(menuGroups.map(g => g.children.length)).toEqual([4, 6, 5, 3, 6, 4, 7, 6])
+    expect(menuGroups.reduce((total, g) => total + g.children.length, 0)).toBe(41)
   })
 
   it('每组 ≤8 项（数量预算，防止再次膨胀）', () => {
@@ -73,10 +73,10 @@ describe('menu.ts 信息架构', () => {
       }
     }
     const routes = items.flatMap(item => item.tabs.map(tab => tab.to))
-    // 39 个菜单项承载 53 个页面：同一对象的多视图合并为一项、AI 试验场 5 个工具各占一项、
+    // 41 个菜单项承载 55 个页面：同一对象的多视图合并为一项、AI 试验场 5 个工具各占一项、
     // 概览组按角色各占一项，URL 一个都没少（改结构不能丢页面）。
-    expect(routes.length).toBe(53)
-    expect(items.length).toBe(39)
+    expect(routes.length).toBe(55)
+    expect(items.length).toBe(41)
     expect(new Set(routes).size).toBe(routes.length)
   })
 
@@ -100,7 +100,7 @@ describe('menu.ts 信息架构', () => {
     expect(multi.map(item => item.path).sort()).toEqual(expectedMulti.sort())
     // 单视图项必须真的只有一个页面（防「为了少点一次把不相关页面塞进来」）
     const single = items.filter(item => item.tabs.length === 1)
-    expect(single.length).toBe(39 - expectedMulti.length)
+    expect(single.length).toBe(41 - expectedMulti.length)
     // AI 试验场是 5 个并列工具，不该被当成「一个对象的多个视图」
     expect(items.filter(item => item.path.startsWith('/playground/')).map(item => item.tabs.length)).toEqual([1, 1, 1, 1, 1])
   })
@@ -136,7 +136,7 @@ describe('menu.ts 信息架构', () => {
         }
       }
     }
-    expect(Object.keys(ROUTE_TO_MENU)).toHaveLength(53)
+    expect(Object.keys(ROUTE_TO_MENU)).toHaveLength(55)
   })
 
   it('深链未命中回退 route.path；异常详情归到异常；合并页归到所属项', () => {
@@ -149,10 +149,10 @@ describe('menu.ts 信息架构', () => {
     expect(findMenuEntry('/monitoring/quota')?.item.title).toBe('menu.usage')
   })
 
-  it('53 个页面全部能从菜单反查到所属项（合并后不漏页）', () => {
+  it('55 个页面全部能从菜单反查到所属项（合并后不漏页）', () => {
     const items = menuGroups.flatMap(group => group.children)
     const allTabs = items.flatMap(item => item.tabs.map(tab => tab.to))
-    expect(allTabs).toHaveLength(53)
+    expect(allTabs).toHaveLength(55)
     for (const to of allTabs) {
       expect(findMenuEntry(to), to).toBeTruthy()
       expect(ROUTE_TO_MENU[to], to).toBeTruthy()
@@ -176,9 +176,9 @@ describe('menu.ts 权限码白名单（#567）', () => {
     return codes
   }
 
-  it('白名单自身 = 78 个互不重复的权限码', () => {
-    expect(KNOWN_PERMISSION_CODES).toHaveLength(78)
-    expect(new Set(KNOWN_PERMISSION_CODES).size).toBe(78)
+  it('白名单自身 = 82 个互不重复的权限码', () => {
+    expect(KNOWN_PERMISSION_CODES).toHaveLength(82)
+    expect(new Set(KNOWN_PERMISSION_CODES).size).toBe(82)
   })
 
   it('menu.ts 里出现的权限码全部在白名单内', () => {

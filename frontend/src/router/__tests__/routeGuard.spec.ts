@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import router from '@/router'
 import { useUserStore } from '@/stores/user'
@@ -25,7 +25,10 @@ describe('路由守卫：权限码门控', () => {
     // 从无权限码要求的页面出发：同路径 push 会被 vue-router 当成重复导航跳过
     await router.push('/tools/client-access')
     await router.push('/system/cluster')
-    expect(router.currentRoute.value.path).toBe('/system/cluster')
+    await vi.waitFor(
+      () => expect(router.currentRoute.value.path).toBe('/system/cluster'),
+      { timeout: 8000, interval: 50 },
+    )
   }, 20000)
 
   it('没有 security:apikeys:read 时被挡回本角色首页（OPERATOR → 运营看板）', async () => {
@@ -34,27 +37,39 @@ describe('路由守卫：权限码门控', () => {
     asUser(['overview:dashboard:read', 'config:cluster:read'])
     await router.push('/tools/client-access')
     await router.push('/security/api-keys')
-    expect(router.currentRoute.value.path).toBe('/dashboard/operations')
+    await vi.waitFor(
+      () => expect(router.currentRoute.value.path).toBe('/dashboard/operations'),
+      { timeout: 8000, interval: 50 },
+    )
   }, 20000)
 
   it('USER 直接访问治理指挥台会被挡回「我的用量」', async () => {
     asUser(['overview:dashboard:read', 'callhistory:self:read'], ['USER'])
     await router.push('/tools/client-access')
     await router.push('/dashboard/main')
-    expect(router.currentRoute.value.path).toBe('/dashboard/mine')
+    await vi.waitFor(
+      () => expect(router.currentRoute.value.path).toBe('/dashboard/mine'),
+      { timeout: 8000, interval: 50 },
+    )
   }, 20000)
 
   it('AUDITOR 没有概览位，落到审计日志而不是仪表板', async () => {
     asUser(['overview:dashboard:read', 'security:audit:read', 'monitoring:console:read'], ['AUDITOR'])
     await router.push('/tools/client-access')
     await router.push('/dashboard/main')
-    expect(router.currentRoute.value.path).toBe('/security/audit-logs')
+    await vi.waitFor(
+      () => expect(router.currentRoute.value.path).toBe('/security/audit-logs'),
+      { timeout: 8000, interval: 50 },
+    )
   }, 20000)
 
   it('连仪表板权限都没有时放行落地页，而不是无限重定向', async () => {
     asUser(['config:cluster:read'])
     await router.push('/tools/client-access')
     await router.push('/system/cluster')
-    expect(router.currentRoute.value.path).toBe('/system/cluster')
+    await vi.waitFor(
+      () => expect(router.currentRoute.value.path).toBe('/system/cluster'),
+      { timeout: 8000, interval: 50 },
+    )
   }, 20000)
 })

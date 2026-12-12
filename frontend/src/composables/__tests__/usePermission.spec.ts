@@ -42,13 +42,13 @@ describe('usePermission 菜单过滤', () => {
     expect(groups.map(group => group.index)).toEqual(['dev-tools'])
   })
 
-  it('ADMIN 拥有全部权限且命中全部 audience ⇒ 8 组 39 项全在', () => {
+  it('ADMIN 拥有全部权限且命中全部 audience ⇒ 8 组 41 项全在', () => {
     // 概览组虽然只有 1 项对 ADMIN 显示，但它的四个首页项互斥，
-    // 因此 ADMIN 的可见总数是 39 - 3 = 36；这里断言「组数」与「全局项数」两个口径。
+    // 因此 ADMIN 的可见总数是 41 - 3 = 38；这里断言「组数」与「全局项数」两个口径。
     const { filterMenuByPermission } = setup([], ['ADMIN'])
     const groups = filterMenuByPermission(menuGroups)
     expect(groups).toHaveLength(8)
-    expect(groups.reduce((total, group) => total + group.children.length, 0)).toBe(36)
+    expect(groups.reduce((total, group) => total + group.children.length, 0)).toBe(38)
   })
 
   it('ADMIN 同时挂着 USER（jwt.yml 的 admin 就是 ADMIN + USER）⇒ 概览只给 admin 首页', () => {
@@ -58,7 +58,7 @@ describe('usePermission 菜单过滤', () => {
     const groups = filterMenuByPermission(menuGroups)
     const overview = groups.find(group => group.index === 'dashboard')
     expect(overview?.children.map(item => item.path)).toEqual(['/dashboard/main'])
-    expect(groups.reduce((total, group) => total + group.children.length, 0)).toBe(36)
+    expect(groups.reduce((total, group) => total + group.children.length, 0)).toBe(38)
   })
 
   it('无 permission 声明的菜单项（客户端接入）对所有已登录用户可见', () => {

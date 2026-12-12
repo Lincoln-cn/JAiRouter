@@ -478,6 +478,8 @@ README 只保留四组主截图（指挥中心、服务与实例、观测与记�
 | 平台设置 | 追踪配置 | `/tracing/management` |
 | 平台设置 | 监控配置 | 监控配置 `/monitoring/config` ｜ 运行时与应急 `/monitoring/config/runtime` |
 | 平台设置 | 响应缓存管理 | `/config/cache` |
+| 平台设置 | 路由行为配置 | `/config/routing` |
+| 平台设置 | 模型价格管理 | `/config/pricing` |
 | 平台设置 | 配额运行时配置 | `/config/quota` |
 | 平台设置 | 状态持久化 | `/config/state-persistence` |
 | 平台设置 | 集群设置 | `/system/cluster` |

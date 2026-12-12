@@ -78,10 +78,10 @@ describe('前端权限码白名单与后端 PermissionCodes 一致', () => {
     expect(dangling, 'ALL_PERMISSION_CODES 引用了未定义的常量').toEqual([])
   })
 
-  it('后端权威全集恰好 78 个且无重复', () => {
+  it('后端权威全集恰好 82 个且无重复', () => {
     const values = listedNames.map(name => byName.get(name)!)
-    expect(values).toHaveLength(78)
-    expect(new Set(values).size).toBe(78)
+    expect(values).toHaveLength(82)
+    expect(new Set(values).size).toBe(82)
   })
 
   it('前端白名单与后端全集集合相等（少了或多了都会红）', () => {

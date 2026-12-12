@@ -460,6 +460,8 @@ One toggle in the top bar switches to dark without a separate build and without 
 | Traffic Governance | Rate Limiting | Rate Limit Monitor `/rate-limiters/monitoring` ｜ Rate-limit Config `/rate-limiters/config` |
 | Traffic Governance | Circuit Breakers | Circuit Monitoring `/circuit-breakers/monitoring` ｜ Circuit History `/circuit-breakers/history` ｜ Global Config `/circuit-breakers/global-config` |
 | Platform Settings | Response Cache Management | `/config/cache` |
+| Platform Settings | Routing Behavior Config | `/config/routing` |
+| Platform Settings | Model Pricing Management | `/config/pricing` |
 | Traffic Governance | Quota Runtime Config | `/config/quota` |
 | Traffic Governance | Resource Pools | `/config/pools` |
 | Model & Instances | Adapters | `/config/adapters` |

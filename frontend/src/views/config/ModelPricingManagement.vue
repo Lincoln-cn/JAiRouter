@@ -1,12 +1,22 @@
 <template>
-  <ConfigPageShell
-    :title="t('modelPricing.pageTitle')"
-    :description="t('modelPricing.pageDescription')"
-    :loading="loading"
-    :can-write="canWrite"
-    :show-actions="false"
-    @refresh="loadRows"
-  >
+  <PageSkeleton>
+    <template #title>
+      <h2>{{ t('modelPricing.pageTitle') }}</h2>
+      <p class="pricing-description">{{ t('modelPricing.pageDescription') }}</p>
+    </template>
+
+    <template #actions>
+      <el-button v-if="canWrite" v-permission="'config:pricing:write'" type="primary" @click="openDrawer">
+        <el-icon><Plus /></el-icon>
+        {{ t('modelPricing.add') }}
+      </el-button>
+    </template>
+
+    <template #stats>
+      <!-- 价格条目指标：总数 / 币种 / 生效中；只有「生效中 < 总数」属状态色 -->
+      <MetricStrip :items="metricItems" :loading="loading" :columns="3" />
+    </template>
+
     <template #toolbar>
       <div class="pricing-toolbar">
         <el-input
@@ -25,16 +35,13 @@
           {{ t('modelPricing.query') }}
         </el-button>
         <el-button @click="handleReset">{{ t('modelPricing.reset') }}</el-button>
-        <el-button v-if="canWrite" v-permission="'config:pricing:write'" @click="openCreate">
-          {{ t('modelPricing.add') }}
-        </el-button>
       </div>
     </template>
 
     <p class="pricing-hint">{{ t('modelPricing.queryHint') }}</p>
 
     <el-alert
-      v-if="!loading && rows.length === 0"
+      v-if="!loading && rows.length === 0 && !hasFilters"
       :title="t('modelPricing.notReadyTitle')"
       :description="t('modelPricing.notReadyDescription')"
       type="info"
@@ -56,14 +63,45 @@
       <el-table-column prop="effectiveFrom" :label="t('modelPricing.table.effectiveFrom')" min-width="180" />
       <el-table-column v-if="canWrite" :label="t('modelPricing.table.actions')" width="120" fixed="right">
         <template #default="{ row }">
-          <el-button v-permission="'config:pricing:write'" link type="danger" @click="handleDelete(row)">
-            {{ t('modelPricing.delete') }}
-          </el-button>
+          <!-- 删除二次确认统一走 ConfirmAction（气泡文案带模型名） -->
+          <ConfirmAction
+            v-permission="'config:pricing:write'"
+            :title="t('modelPricing.deleteConfirmTitle', { model: row.provider + ' / ' + row.modelName })"
+            :confirm-text="t('modelPricing.delete')"
+            :cancel-text="t('modelPricing.cancel')"
+            type="danger"
+            @confirm="handleDelete(row)"
+          >
+            <el-button link type="danger" :title="t('modelPricing.delete')" :aria-label="t('modelPricing.delete')">
+              {{ t('modelPricing.delete') }}
+            </el-button>
+          </ConfirmAction>
         </template>
       </el-table-column>
     </el-table>
 
-    <el-dialog v-model="dialogVisible" :title="t('modelPricing.formTitle')" width="560px">
+    <EmptyState
+      v-if="!loading && rows.length === 0"
+      icon="PriceTag"
+      :title="hasFilters ? t('modelPricing.emptyFilteredTitle') : t('modelPricing.notReadyTitle')"
+      :description="hasFilters ? t('modelPricing.emptyFilteredDescription') : t('modelPricing.notReadyDescription')"
+    >
+      <template #actions>
+        <el-button v-if="canWrite" v-permission="'config:pricing:write'" type="primary" @click="openDrawer">
+          <el-icon><Plus /></el-icon>&nbsp;{{ t('modelPricing.add') }}
+        </el-button>
+      </template>
+    </EmptyState>
+
+    <!-- 新增价格条目：整页只保留这一个抽屉实例 -->
+    <el-drawer
+      v-model="drawerVisible"
+      direction="rtl"
+      :title="t('modelPricing.formTitle')"
+      size="560px"
+      :close-on-click-modal="false"
+      destroy-on-close
+    >
       <el-form :model="form" label-width="180px">
         <el-form-item :label="t('modelPricing.form.provider')" required>
           <el-input v-model="form.provider" :placeholder="t('modelPricing.form.provider')" />
@@ -91,20 +129,25 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">{{ t('modelPricing.cancel') }}</el-button>
+        <el-button @click="drawerVisible = false">{{ t('modelPricing.cancel') }}</el-button>
         <el-button type="primary" :loading="saving" @click="handleSubmit">
           {{ t('modelPricing.save') }}
         </el-button>
       </template>
-    </el-dialog>
-  </ConfigPageShell>
+    </el-drawer>
+  </PageSkeleton>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import ConfigPageShell from '@/components/config/ConfigPageShell.vue'
+import { ElMessage } from 'element-plus'
+import { Plus } from '@element-plus/icons-vue'
+import PageSkeleton from '@/components/PageSkeleton.vue'
+import MetricStrip from '@/components/MetricStrip.vue'
+import ConfirmAction from '@/components/ConfirmAction.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import type { MetricStripItem } from '@/components/MetricStrip.vue'
 import { usePermission } from '@/composables/usePermission'
 import {
   deletePricing,
@@ -122,8 +165,10 @@ const canWrite = computed(() => hasPermission('config:pricing:write'))
 const rows = ref<ModelPricingRow[]>([])
 const loading = ref(false)
 const saving = ref(false)
-const dialogVisible = ref(false)
+const drawerVisible = ref(false)
 const filters = reactive({ provider: '', modelName: '' })
+
+const hasFilters = computed(() => filters.provider.trim() !== '' || filters.modelName.trim() !== '')
 
 const form = reactive({
   provider: '',
@@ -132,6 +177,27 @@ const form = reactive({
   outputPerMillion: 0,
   currency: 'USD',
   effectiveFrom: '' as string,
+})
+
+/** 价格条目指标：条目数与币种数都是中性统计，「生效中」少于此前的条目数才算状态 */
+const metricItems = computed<MetricStripItem[]>(() => {
+  const total = rows.value.length
+  const currencies = new Set(rows.value.map(row => row.currency || 'USD'))
+  const now = Date.now()
+  const effective = rows.value.filter((row) => {
+    const at = Date.parse(row.effectiveFrom)
+    return Number.isFinite(at) ? at <= now : false
+  }).length
+  return [
+    { key: 'total', label: t('modelPricing.metric.total'), value: total },
+    { key: 'currencies', label: t('modelPricing.metric.currencies'), value: currencies.size },
+    {
+      key: 'effective',
+      label: t('modelPricing.metric.effective'),
+      value: effective,
+      tone: effective < total ? 'warning' : 'default',
+    },
+  ]
 })
 
 /** 单价展示：保留 4 位小数，避免把 0.00015 显示成 0 */
@@ -166,14 +232,14 @@ const handleReset = (): void => {
   void loadRows()
 }
 
-const openCreate = (): void => {
+const openDrawer = (): void => {
   form.provider = ''
   form.modelName = ''
   form.inputPerMillion = 0
   form.outputPerMillion = 0
   form.currency = 'USD'
   form.effectiveFrom = ''
-  dialogVisible.value = true
+  drawerVisible.value = true
 }
 
 const handleSubmit = async (): Promise<void> => {
@@ -198,7 +264,7 @@ const handleSubmit = async (): Promise<void> => {
   try {
     await upsertPricing(payload)
     ElMessage.success(t('modelPricing.saveSuccess'))
-    dialogVisible.value = false
+    drawerVisible.value = false
     await loadRows()
   } finally {
     saving.value = false
@@ -206,15 +272,6 @@ const handleSubmit = async (): Promise<void> => {
 }
 
 const handleDelete = async (row: ModelPricingRow): Promise<void> => {
-  try {
-    await ElMessageBox.confirm(t('modelPricing.deleteConfirmHint'), t('modelPricing.deleteConfirm'), {
-      type: 'warning',
-      confirmButtonText: t('modelPricing.delete'),
-      cancelButtonText: t('modelPricing.cancel'),
-    })
-  } catch {
-    return
-  }
   await deletePricing(row.id)
   ElMessage.success(t('modelPricing.deleteSuccess'))
   await loadRows()
@@ -226,6 +283,12 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.pricing-description {
+  margin: 4px 0 0;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+}
+
 .pricing-toolbar {
   display: flex;
   flex-wrap: wrap;
