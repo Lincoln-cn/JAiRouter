@@ -227,13 +227,14 @@
     },
     "docs/en/configuration/load-balancing.md": {
       "FilePath": "docs/en/configuration/load-balancing.md",
-      "Version": "1.0.8",
-      "LastModified": "2026-12-04T17:29:23.588542",
-      "ContentHash": "9ba4be6531eaa47c",
-      "GitCommit": "01edeb53",
+      "Version": "1.0.9",
+      "LastModified": "2026-12-12T11:49:58.543690",
+      "ContentHash": "b1445fda6f3790b3",
+      "GitCommit": "5b082f61",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
+        "docs/en/configuration/application-config.md",
         "docs/en/configuration/circuit-breaker.md",
         "docs/en/configuration/rate-limiting.md",
         "docs/en/configuration/routing-rules.md",
@@ -918,10 +919,10 @@
     },
     "docs/en/reference/roadmap.md": {
       "FilePath": "docs/en/reference/roadmap.md",
-      "Version": "1.0.37",
-      "LastModified": "2026-12-12T09:14:37.327889",
-      "ContentHash": "4bff73b0a2c6eb65",
-      "GitCommit": "5f5eb6db",
+      "Version": "1.0.38",
+      "LastModified": "2026-12-12T11:49:59.120863",
+      "ContentHash": "805920d986ce74a2",
+      "GitCommit": "5b082f61",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1409,13 +1410,14 @@
     },
     "docs/zh/configuration/load-balancing.md": {
       "FilePath": "docs/zh/configuration/load-balancing.md",
-      "Version": "1.0.8",
-      "LastModified": "2026-12-04T17:29:24.500511",
-      "ContentHash": "2cf0c562827b210d",
-      "GitCommit": "01edeb53",
+      "Version": "1.0.9",
+      "LastModified": "2026-12-12T11:49:59.404344",
+      "ContentHash": "31939291e8e67846",
+      "GitCommit": "5b082f61",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
+        "docs/zh/configuration/application-config.md",
         "docs/zh/configuration/circuit-breaker.md",
         "docs/zh/configuration/rate-limiting.md",
         "docs/zh/configuration/routing-rules.md",
@@ -2106,10 +2108,10 @@
     },
     "docs/zh/reference/roadmap.md": {
       "FilePath": "docs/zh/reference/roadmap.md",
-      "Version": "1.0.37",
-      "LastModified": "2026-12-12T09:14:38.144053",
-      "ContentHash": "e1d342d6702bc2e8",
-      "GitCommit": "5f5eb6db",
+      "Version": "1.0.38",
+      "LastModified": "2026-12-12T11:49:59.966121",
+      "ContentHash": "0c1300774119ebba",
+      "GitCommit": "5b082f61",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -10596,7 +10598,39 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-12T11:24:12.098095",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/load-balancing.md",
+      "OldVersion": "1.0.8",
+      "NewVersion": "1.0.9",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-12T11:49:58.543701",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/roadmap.md",
+      "OldVersion": "1.0.37",
+      "NewVersion": "1.0.38",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-12T11:49:59.120874",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/load-balancing.md",
+      "OldVersion": "1.0.8",
+      "NewVersion": "1.0.9",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-12T11:49:59.404354",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/roadmap.md",
+      "OldVersion": "1.0.37",
+      "NewVersion": "1.0.38",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-12T11:49:59.966132",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-12T11:24:12.725484"
+  "last_updated": "2026-12-12T11:50:00.143590"
 }
