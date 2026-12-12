@@ -14,6 +14,13 @@ on:
   # Allow manual trigger
   workflow_dispatch:
 
+concurrency:
+  # issue #1742：本 workflow 会向 master 回写 docs/sitemap.xml，与人工推送/其它 workflow
+  # 并发写同一 ref 时 git push 会被拒。同 ref 串行排队，且不相互取消（取消会让本次
+  # sitemap 更新丢失）。
+  group: update-sitemap-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -47,7 +54,45 @@ jobs:
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
           git add docs/sitemap.xml
-          git diff --staged --quiet || (git commit -m "Auto-update sitemap.xml" && git push) || echo "No changes to commit"
+          # issue #1742：原写法把「无变更」与「推送失败」挂在同一个 `|| echo` 上
+          # （`... && git push) || echo "No changes to commit"`）⇒ 推送被拒时 job 仍是绿色、
+          # 文案还说「无变更」，sitemap 实际没上去。这里拆成三条路径：
+          #   无变更     -> 正常结束
+          #   推送被拒   -> 变基后重推
+          #   变基冲突   -> 以远端为准重新生成（sitemap 是纯生成物，丢本地那份不丢信息）
+          if git diff --staged --quiet; then
+            echo "docs/sitemap.xml 无变更，跳过提交"
+            exit 0
+          fi
+          git commit -m "Auto-update sitemap.xml"
+          pushed=false
+          for attempt in 1 2 3; do
+            if git push; then
+              echo "第 ${attempt} 次推送成功"
+              pushed=true
+              break
+            fi
+            echo "第 ${attempt} 次推送被拒，尝试变基到 origin/${GITHUB_REF_NAME}"
+            if git pull --rebase origin "${GITHUB_REF_NAME}"; then
+              continue
+            fi
+            git rebase --abort || true
+            git reset --hard "origin/${GITHUB_REF_NAME}"
+            echo "变基冲突，改以远端为准重新生成 docs/sitemap.xml"
+            python scripts/tools/generate_sitemap.py
+            git add docs/sitemap.xml
+            if git diff --staged --quiet; then
+              echo "重新生成后与远端一致，本次无需更新"
+              pushed=true
+              break
+            fi
+            git commit -m "Auto-update sitemap.xml"
+            sleep $((attempt * 5))
+          done
+          if [ "${pushed}" != "true" ]; then
+            echo "连续 3 次尝试后 sitemap 仍未推送成功" >&2
+            exit 1
+          fi
       
       # Notify about the update
       - name: Notify about sitemap update
