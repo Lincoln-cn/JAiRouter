@@ -123,10 +123,10 @@
     },
     "docs/en/configuration/application-config.md": {
       "FilePath": "docs/en/configuration/application-config.md",
-      "Version": "1.0.9",
-      "LastModified": "2026-12-11T17:38:37.204110",
-      "ContentHash": "ae4b1c43adfae4ad",
-      "GitCommit": "175e6787",
+      "Version": "1.0.10",
+      "LastModified": "2026-12-12T08:09:56.971176",
+      "ContentHash": "50d91d2b6ff69879",
+      "GitCommit": "b15424a7",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -243,10 +243,10 @@
     },
     "docs/en/configuration/modular-config.md": {
       "FilePath": "docs/en/configuration/modular-config.md",
-      "Version": "1.0.9",
-      "LastModified": "2026-12-11T17:38:37.263689",
-      "ContentHash": "5dcfffb7566d1c18",
-      "GitCommit": "175e6787",
+      "Version": "1.0.10",
+      "LastModified": "2026-12-12T08:09:57.052306",
+      "ContentHash": "1bccb36dcabebb01",
+      "GitCommit": "b15424a7",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -1307,10 +1307,10 @@
     },
     "docs/zh/configuration/application-config.md": {
       "FilePath": "docs/zh/configuration/application-config.md",
-      "Version": "1.0.9",
-      "LastModified": "2026-12-11T17:38:37.992000",
-      "ContentHash": "7813a05a3c596041",
-      "GitCommit": "175e6787",
+      "Version": "1.0.10",
+      "LastModified": "2026-12-12T08:09:58.046351",
+      "ContentHash": "d15f1b2417826c71",
+      "GitCommit": "b15424a7",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -1426,10 +1426,10 @@
     },
     "docs/zh/configuration/modular-config.md": {
       "FilePath": "docs/zh/configuration/modular-config.md",
-      "Version": "1.0.9",
-      "LastModified": "2026-12-11T17:38:38.051278",
-      "ContentHash": "7834b1cd1c6fa024",
-      "GitCommit": "175e6787",
+      "Version": "1.0.10",
+      "LastModified": "2026-12-12T08:09:58.125907",
+      "ContentHash": "a50858e7b346dcab",
+      "GitCommit": "b15424a7",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -10518,7 +10518,39 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-11T17:38:38.711834",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/application-config.md",
+      "OldVersion": "1.0.9",
+      "NewVersion": "1.0.10",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-12T08:09:56.971190",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/modular-config.md",
+      "OldVersion": "1.0.9",
+      "NewVersion": "1.0.10",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-12T08:09:57.052318",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/application-config.md",
+      "OldVersion": "1.0.9",
+      "NewVersion": "1.0.10",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-12T08:09:58.046364",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/modular-config.md",
+      "OldVersion": "1.0.9",
+      "NewVersion": "1.0.10",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-12T08:09:58.125918",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-11T17:38:38.862292"
+  "last_updated": "2026-12-12T08:09:59.024523"
 }
