@@ -12,6 +12,8 @@ import org.unreal.modelrouter.common.cluster.ClusterEventBus;
 import org.unreal.modelrouter.router.model.TagsHeaderProperties;
 import reactor.core.Disposable;
 
+import java.util.Objects;
+
 /**
  * 标签头准入配置的跨副本同步（issue #1776）。
  *
@@ -22,10 +24,12 @@ import reactor.core.Disposable;
  * 事件丢失、或 Redis 未启用（{@link ClusterEventBus} 退化为空实现）时，
  * {@code sync-interval-ms} 轮询兜底（默认 30 秒），不会漏更新。</p>
  *
- * <p><b>为什么按 {@code updatedAt} 而不是版本号判断</b>：该 key 走的是
+ * <p><b>为什么不能只按 {@code updatedAt} 判断</b>：该 key 走的是
  * {@link org.unreal.modelrouter.persistence.store.StoreManager#saveConfig}，它更新
- * {@code is_latest} 行、不递增版本号；而记录里自带写入时间戳，比较一次 long 即可，
- * 也不需要依赖具体存储实现的版本语义。</p>
+ * {@code is_latest} 行、不递增版本号，记录里只有一个写入方生成的墙钟时间戳。
+ * 副本时钟有快慢（issue #1806）：写入方时钟落后的副本会生成比本副本水位更小的
+ * {@code updatedAt}，只比较时间戳会让这条更新永远被跳过。因此判定改为
+ * 「内容变了就应用」，{@code updatedAt} 只在内容相同时用来跳过重复日志。</p>
  *
  * @since 3.10.0
  */
@@ -95,11 +99,17 @@ public class TagsHeaderConfigSyncService {
     }
 
     /**
-     * 从存储拉一次：与上次应用的 {@code updatedAt} 相同则跳过.
+     * 从存储拉一次：内容变了就应用，内容相同且时间戳没有前进则跳过.
+     *
+     * <p>「内容变了就应用」是对 #1806 的处置：{@code updatedAt} 是写入方的墙钟，
+     * 副本间时钟有快慢，只比时间戳会让时钟落后副本写入的更新永远被跳过。</p>
      */
     public synchronized void pullFromStore() {
         store.load().ifPresent(snapshot -> {
-            if (snapshot.updatedAt() <= appliedUpdatedAt) {
+            final boolean sameContent = snapshot.enabled() == properties.isEnabled()
+                    && Objects.equals(normalizePrefix(snapshot.allowedPrefix()),
+                            normalizePrefix(properties.getAllowedPrefix()));
+            if (sameContent && snapshot.updatedAt() <= appliedUpdatedAt) {
                 return;
             }
             properties.setEnabled(snapshot.enabled());
@@ -108,6 +118,10 @@ public class TagsHeaderConfigSyncService {
             log.info("标签头配置已同步：enabled={}, allowedPrefix='{}', updatedBy={}",
                     snapshot.enabled(), snapshot.allowedPrefix(), snapshot.updatedBy());
         });
+    }
+
+    private static String normalizePrefix(final String prefix) {
+        return prefix == null ? "" : prefix;
     }
 
     /**
