@@ -23,7 +23,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -51,7 +50,7 @@ class CostPricingControllerTest {
     @Test
     @DisplayName("GET 无过滤条件 → 返回全部价格行")
     void listWithoutFilterReturnsAll() {
-        when(pricingService.listAll()).thenReturn(List.of(view(1L, "openai", "gpt-4o")));
+        when(pricingService.findPrices(null, null)).thenReturn(List.of(view(1L, "openai", "gpt-4o")));
 
         final ResponseEntity<RouterResponse<List<ModelPricingView>>> response =
                 controller().listPricing(null, null);
@@ -64,7 +63,7 @@ class CostPricingControllerTest {
     @Test
     @DisplayName("GET 带 provider + modelName → 返回该组合的历史")
     void listWithFilterReturnsHistory() {
-        when(pricingService.historyOf("openai", "gpt-4o"))
+        when(pricingService.findPrices("openai", "gpt-4o"))
                 .thenReturn(List.of(view(2L, "openai", "gpt-4o"), view(1L, "openai", "gpt-4o")));
 
         final ResponseEntity<RouterResponse<List<ModelPricingView>>> response =
@@ -75,13 +74,16 @@ class CostPricingControllerTest {
     }
 
     @Test
-    @DisplayName("GET 只给一个过滤条件时不查历史，回退到全部（避免半条件语义歧义）")
-    void listWithPartialFilterFallsBackToAll() {
-        when(pricingService.listAll()).thenReturn(List.of());
+    @DisplayName("GET 只给一个过滤条件时按单维过滤，不退化成全量")
+    void listWithPartialFilterFiltersByDimension() {
+        when(pricingService.findPrices("openai", "  ")).thenReturn(List.of(view(3L, "openai", "gpt-4o")));
 
-        controller().listPricing("openai", "  ");
+        final ResponseEntity<RouterResponse<List<ModelPricingView>>> response =
+                controller().listPricing("openai", "  ");
 
-        verify(pricingService).listAll();
+        assertEquals(1, response.getBody().getData().size());
+        verify(pricingService).findPrices("openai", "  ");
+        verify(pricingService, never()).listAll();
         verify(pricingService, never()).historyOf(anyString(), anyString());
     }
 
@@ -136,7 +138,7 @@ class CostPricingControllerTest {
     }
 
     @Test
-    @DisplayName("POST 币种留空按 USD，字段被 trim 后写入")
+    @DisplayName("POST 币种留空按 USD，未给生效时间按现在写入")
     void upsertDefaultsCurrencyAndTrims() {
         final PricingUpsertRequest request = new PricingUpsertRequest();
         request.provider = " openai ";
@@ -148,15 +150,15 @@ class CostPricingControllerTest {
         final ResponseEntity<RouterResponse<Map<String, Object>>> response =
                 controller().upsertPricing(request);
 
+        final ArgumentCaptor<LocalDateTime> effectiveCaptor = ArgumentCaptor.forClass(LocalDateTime.class);
         assertEquals(HttpStatus.OK, response.getStatusCode());
         verify(pricingService).upsert(eq("openai"), eq("gpt-4o"),
                 eq(new BigDecimal("3.0")), eq(new BigDecimal("15.0")),
-                eq("USD"), isNull());
-        // 控制器不做兜底：null 由 ModelPricingService.upsert 归一为基线时间，
-        // 因此这里断言入参为 null，而响应体回显的才是基线。
+                eq("USD"), effectiveCaptor.capture());
+        // 留空不再落到 1970 基线档：按「现在」新增一条当前生效的档，响应体回显同一时间。
+        assertTrue(effectiveCaptor.getValue().isAfter(LocalDateTime.now().minusMinutes(1)));
         assertEquals("USD", response.getBody().getData().get("currency"));
-        assertEquals(ModelPricingService.BASELINE_EFFECTIVE_FROM,
-                response.getBody().getData().get("effectiveFrom"));
+        assertEquals(effectiveCaptor.getValue(), response.getBody().getData().get("effectiveFrom"));
     }
 
     @Test

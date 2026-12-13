@@ -97,11 +97,14 @@ public class ModelPricingService {
      * 不新增行；要「改价而不改历史」必须换一个 {@code effectiveFrom}。
      *</p>
      *
+     * <p>币种在此统一归一（去空白、转大写，留空按 USD），所有写入路径（管理端点、yml 导入）
+     * 都经过这里，保证同一币种不会因为大小写不同而在统计里分成两桶。</p>
+     *
      * @param provider             供应商
      * @param modelName            模型名
      * @param inputPricePerMillion 输入单价（每百万 token）
      * @param outputPricePerMillion 输出单价（每百万 token）
-     * @param currency             币种
+     * @param currency             币种；留空或空白按 USD
      * @param effectiveFrom        生效时间；为 {@code null} 时用基线时间
      */
     @Transactional
@@ -121,10 +124,20 @@ public class ModelPricingService {
                         .build());
         entity.setInputPricePerMillion(inputPricePerMillion);
         entity.setOutputPricePerMillion(outputPricePerMillion);
-        entity.setCurrency(currency);
+        entity.setCurrency(normalizeCurrency(currency));
         entity.setEnabled(true);
         pricingRepository.save(entity);
         invalidate(provider, modelName);
+    }
+
+    /**
+     * 归一币种：去空白、转大写；留空按 USD。
+     *
+     * @param currency 原始币种
+     * @return 归一后的币种，永不为 {@code null}
+     */
+    public static String normalizeCurrency(final String currency) {
+        return isBlank(currency) ? "USD" : currency.trim().toUpperCase(Locale.ROOT);
     }
 
     /**
@@ -176,6 +189,39 @@ public class ModelPricingService {
                 .stream()
                 .map(ModelPricingView::of)
                 .toList();
+    }
+
+    /**
+     * 管理面：按可选条件查询价格行。
+     *
+     * <p>provider 与 modelName 都给出时查该组合的历史；只给一个时按单维过滤
+     * （不会因为另一维为空而退化成「返回全部」）；都不给时返回全部。</p>
+     *
+     * @param provider  供应商，可为空
+     * @param modelName 模型名，可为空
+     * @return 价格行视图列表
+     */
+    public List<ModelPricingView> findPrices(final String provider, final String modelName) {
+        final boolean hasProvider = !isBlank(provider);
+        final boolean hasModel = !isBlank(modelName);
+        if (hasProvider && hasModel) {
+            return historyOf(provider.trim(), modelName.trim());
+        }
+        if (hasProvider) {
+            return pricingRepository
+                    .findByProviderIgnoreCaseOrderByModelNameAscEffectiveFromDesc(provider.trim())
+                    .stream()
+                    .map(ModelPricingView::of)
+                    .toList();
+        }
+        if (hasModel) {
+            return pricingRepository
+                    .findByModelNameIgnoreCaseOrderByProviderAscEffectiveFromDesc(modelName.trim())
+                    .stream()
+                    .map(ModelPricingView::of)
+                    .toList();
+        }
+        return listAll();
     }
 
     /**
