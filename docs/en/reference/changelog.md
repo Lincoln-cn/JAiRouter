@@ -21,6 +21,49 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 
 ## Version History
 
+### [Unreleased] - 2026-12-14
+
+> Records what is merged on master but not yet tagged. On the next PATCH release, move this whole
+> section under the new `### [X.Y.Z]` heading.
+
+#### Cost and statistics
+
+- Restricted (self scope) usage statistics now push the owner filter into SQL and page through results,
+  with a server-side hard cap of 20000 rows (#1811)
+- Price writes: blank normalization, a currency allowlist (USD/CNY/EUR/JPY/GBP, blank means USD),
+  and concurrent unique-key collisions are re-read (#1815, #1816)
+- A failed price lookup no longer caches "no price" for 60 seconds; writes/deletes invalidate before
+  they persist (#1812, #1813)
+- Weekly/monthly keys in restricted statistics are zero-filled and `NULL` rows are skipped; an unknown
+  load-balancer strategy no longer silently becomes random (#1817)
+
+#### Load balancing and observability
+
+- `cost-aware`: the 5% tolerance tier, whole-set delegation for mixed currencies, and unpriced
+  instances joining the fallback pool (#1805 documentation)
+- LB selection counts now carry a per-instance label (#1814)
+- A pool strategy missing from the config falls back to the service-type selector instead of throwing
+  `NullPointerException` (#1810)
+
+#### Cache and configuration
+
+- Tags-header config: fields published as `volatile`, cross-replica updates detected by content change,
+  and the cross-replica event chain now has tests (#1806–#1808)
+- A customized role no longer has its ordinary revoked codes reclaimed unconditionally (#1809)
+
+#### Routing and security
+
+- JWT decoding uses base64url + UTF-8, covering legacy ASCII-only tokens and claims with Chinese text (#1819)
+- 401 clears only the token this request actually sent, so tabs no longer kick each other offline (#1818)
+- Protected routes call `logout()` before redirecting to login (#1822)
+
+#### Console
+
+- The pricing page only accepts the last query's response (#1820); filters/page live in the URL, Enter
+  submits, and paging is sliced client-side (#1804)
+- Cache-management and routing pages distinguish load failure from empty, with a retry (#1822)
+- Release-notes checking script and the corrected v3.10.1 body (#1821)
+
 ### [3.10.1] - 2026-12-13 - Audit round 9 fixes: cost semantics, cache invalidation and routing admission
 
 > Fixes the 26 issues found by the 2026-12-13 audit round 9 (all P2/P3 recorded as issues and closed; #1739 is closed at option B by documenting the boundary). No breaking changes.
