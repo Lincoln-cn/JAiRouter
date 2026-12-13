@@ -385,4 +385,17 @@ class ModelPricingServiceTest {
         verify(pricingRepository).findAllByOrderByProviderAscModelNameAscEffectiveFromDesc();
     }
 
+    @Test
+    @DisplayName("查价异常不缓存「无价格」，恢复后下一次查价立刻能读到（#1813）")
+    void lookupFailureIsNotCached() {
+        when(pricingRepository
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        eq("openai"), eq("gpt-4o"), any(LocalDateTime.class)))
+                .thenThrow(new IllegalStateException("db down"))
+                .thenReturn(Optional.of(entity("openai", "gpt-4o", "2.50", "10.00", "USD")));
+
+        assertThat(service.lookupCurrent("openai", "gpt-4o")).isEmpty();
+        assertThat(service.lookupCurrent("openai", "gpt-4o")).isPresent();
+    }
+
 }
