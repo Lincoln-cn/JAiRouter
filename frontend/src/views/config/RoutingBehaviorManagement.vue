@@ -53,6 +53,15 @@
       </ConfigSectionCard>
 
       <el-alert
+        :title="t('routing.runtimeHintTitle')"
+        :description="t('routing.runtimeHintDescription')"
+        type="warning"
+        :closable="false"
+        show-icon
+        style="margin-top: 16px"
+      />
+
+      <el-alert
         :title="t('routing.scopeHintTitle')"
         :description="t('routing.scopeHintDescription')"
         type="info"

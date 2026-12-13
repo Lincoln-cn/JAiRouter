@@ -10,6 +10,8 @@
     "allowedPrefixHint": "客户端只能提交以该前缀开头的标签；留空表示不限制前缀。",
     "scopeHintTitle": "优先级说明",
     "scopeHintDescription": "实例自身携带的标签仍然优先；标签头只在实例标签匹配不到时作为兜底输入。",
+    "runtimeHintTitle": "该配置属于运行时配置",
+    "runtimeHintDescription": "保存后立即生效，但只作用于当前进程：服务重启或配置刷新后会还原为默认值（总闸恢复开启，前缀恢复为 x-）。需要长期生效请写入配置文件。",
     "notReadyTitle": "无法读取路由配置",
     "notReadyDescription": "后端未返回标签头准入配置，请检查服务状态后刷新。",
     "saveSuccess": "路由行为已保存"
