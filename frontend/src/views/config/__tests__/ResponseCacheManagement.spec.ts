@@ -138,6 +138,32 @@ describe('ResponseCacheManagement 加载态', () => {
     expect(text).not.toContain('缓存状态加载失败')
   })
 
+  it('语义缓存接口 500 不冒充「已禁用」，而是给出读取失败提示（issue #1822）', async () => {
+    apiMock.getCacheStatus.mockResolvedValue(snapshot)
+    apiMock.getSemanticCacheStatus.mockRejectedValue(
+      Object.assign(new Error('boom'), { response: { status: 500 } })
+    )
+
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('语义缓存状态读取失败')
+    expect(wrapper.findAll('.tag').some((tag) => tag.text().trim() === '-')).toBe(true)
+  })
+
+  it('语义缓存接口 404 按「未就绪」显示 -，不显示「已禁用」（issue #1822）', async () => {
+    apiMock.getCacheStatus.mockResolvedValue(snapshot)
+    apiMock.getSemanticCacheStatus.mockRejectedValue(
+      Object.assign(new Error('not found'), { response: { status: 404 } })
+    )
+
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('语义缓存状态读取失败')
+    expect(wrapper.findAll('.tag').some((tag) => tag.text().trim() === '-')).toBe(true)
+  })
+
   it('成功时渲染命中次数、未命中与命中率', async () => {
     apiMock.getCacheStatus.mockResolvedValue(snapshot)
 

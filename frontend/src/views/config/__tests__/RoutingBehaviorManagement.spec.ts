@@ -35,7 +35,7 @@ import zhRouting from '@/locales/zh-CN/routing.json'
 const i18n = createI18n({
   legacy: false,
   locale: 'zh-CN',
-  messages: { 'zh-CN': { routing: zhRouting }, 'en-US': { routing: zhRouting } }
+  messages: { 'zh-CN': zhRouting, 'en-US': zhRouting }
 })
 
 const ShellStub = defineComponent({
@@ -72,8 +72,14 @@ const ElSwitchStub = defineComponent({
     '<button class="el-switch-stub" :disabled="disabled" @click="$emit(\'update:modelValue\', !modelValue)">toggle</button>'
 })
 
-const mountPage = async (snapshot = { enabled: true, allowedPrefix: 'x-' }) => {
-  routingApi.getTagsHeaderConfig.mockResolvedValue(snapshot)
+const mountPage = async (snapshot = { enabled: true, allowedPrefix: 'x-' }, reject = false) => {
+  if (reject) {
+    routingApi.getTagsHeaderConfig.mockRejectedValue(
+      Object.assign(new Error('boom'), { response: { status: 500 } })
+    )
+  } else {
+    routingApi.getTagsHeaderConfig.mockResolvedValue(snapshot)
+  }
   const wrapper = mount(RoutingBehaviorManagement, {
     global: {
       plugins: [i18n],
@@ -81,7 +87,7 @@ const mountPage = async (snapshot = { enabled: true, allowedPrefix: 'x-' }) => {
         ConfigPageShell: ShellStub,
         ConfigSectionCard: SectionStub,
         'el-switch': ElSwitchStub,
-        'el-alert': { template: '<div><slot /></div>' },
+        'el-alert': { props: ['title'], template: '<div>{{ title }}<slot /></div>' },
         'el-divider': true,
         'el-input': { template: '<input />' }
       }
@@ -104,6 +110,11 @@ describe('RoutingBehaviorManagement 标签头总闸', () => {
     const wrapper = await mountPage()
     expect(routingApi.getTagsHeaderConfig).toHaveBeenCalledTimes(1)
     expect(wrapper.findComponent(ElSwitchStub).props('modelValue')).toBe(true)
+  })
+
+  it('读取失败时给出错误条，不静默显示默认值（issue #1822）', async () => {
+    const wrapper = await mountPage(undefined as never, true)
+    expect(wrapper.text()).toContain('标签头配置加载失败')
   })
 
   it('一次拨动只提交一次（回归：旧模板 @@update:model-value 与 :submit 双写）', async () => {

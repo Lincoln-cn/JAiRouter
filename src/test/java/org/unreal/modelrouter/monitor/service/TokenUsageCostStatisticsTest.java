@@ -72,10 +72,10 @@ class TokenUsageCostStatisticsTest {
     @Test
     @DisplayName("受限数据范围同样按币种汇总成本，且只算本人的行")
     void restrictedScopeAlsoAggregatesCost() {
-        when(tokenUsageRepository.findByTimeRange(any(), any())).thenReturn(List.of(
+        // #1811 之后过滤下推到 SQL：返回的已是「本人」的行
+        when(tokenUsageRepository.findByTimeRangeAndScope(any(), any(), any(), any(), any())).thenReturn(List.of(
                 row("alice", "key-a", "CNY", new BigDecimal("12.5")),
                 row("alice", "key-a", "CNY", new BigDecimal("7.5")),
-                row("bob", "key-b", "USD", new BigDecimal("100.00")),
                 row("alice", "key-a", null, null)));
 
         final TokenUsageStatisticsDTO stats = tokenUsageService.getTokenUsageStatistics(
@@ -96,6 +96,46 @@ class TokenUsageCostStatisticsTest {
                 .costCurrency(currency)
                 .isSuccess(true)
                 .totalTokens(10L)
+                .build();
+    }
+
+    @Test
+    @DisplayName("issue #1817：受限视图的周/月键补零后按时间顺序排列，NULL 行不形成桶")
+    void restrictedPeriodKeysSortChronologically() {
+        when(tokenUsageRepository.findByTimeRange(any(), any())).thenReturn(List.of(
+                periodRow(2025, 52, 10),
+                periodRow(2025, 52, 11),
+                periodRow(2025, 52, 12),
+                periodRow(2026, 1, 1),
+                periodRow(2026, 9, 2),
+                periodRow(2026, 10, 3),
+                periodRow(2026, 11, 12),
+                TokenUsageEntity.builder()
+                        .userId("alice").apiKeyId("key-a").isSuccess(true).totalTokens(1L)
+                        .build()));
+
+        final TokenUsageStatisticsDTO stats = tokenUsageService.getTokenUsageStatistics(
+                START, END, DataScope.of("alice").withApiKeyIds(Set.of("key-a")));
+
+        assertEquals(List.of("2025-W52", "2026-W01", "2026-W09", "2026-W10", "2026-W11"),
+                stats.getByWeek().stream().map(TokenUsageStatisticsDTO.WeeklyStats::getWeekLabel).toList(),
+                "周键必须补零再排序；未补零时 \"2026-9\" 会排在 \"2026-10\" 之后");
+        assertEquals(List.of("2025-10", "2025-11", "2025-12", "2026-01", "2026-02", "2026-03", "2026-12"),
+                stats.getByMonth().stream().map(TokenUsageStatisticsDTO.MonthlyStats::getMonthLabel).toList(),
+                "月键必须补零再排序；未补零时 \"2026-9\" 会排在 \"2026-10\" 之后");
+        assertEquals(5, stats.getByWeek().size(), "year/week 为 NULL 的历史行不应形成 \"null-null\" 桶");
+        assertEquals(7, stats.getByMonth().size(), "year/month 为 NULL 的历史行不应形成 \"null-null\" 桶");
+    }
+
+    private static TokenUsageEntity periodRow(final int year, final int week, final int month) {
+        return TokenUsageEntity.builder()
+                .userId("alice")
+                .apiKeyId("key-a")
+                .isSuccess(true)
+                .totalTokens(10L)
+                .year(year)
+                .weekOfYear(week)
+                .month(month)
                 .build();
     }
 

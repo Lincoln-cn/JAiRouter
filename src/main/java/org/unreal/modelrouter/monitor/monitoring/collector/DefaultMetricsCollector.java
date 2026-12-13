@@ -189,12 +189,16 @@ public class DefaultMetricsCollector implements MetricsCollector {
             String prefix = monitoringProperties.getPrefix();
             String metricPrefix = (prefix != null && !prefix.isEmpty()) ? prefix + "_" : "";
             
-            String counterKey = "loadbalancer.selections.total." + service + "." + strategy;
+            // 实例名必须进 key：counters 是进程级 Map，key 只含 service+strategy 时
+            // tag("instance", …) 只会在首次注册时绑定，之后全部累加到第一个实例上（#1814）。
+            String instanceLabel = (selectedInstance == null || selectedInstance.isBlank())
+                    ? "unknown" : selectedInstance;
+            String counterKey = "loadbalancer.selections.total." + service + "." + strategy + "." + instanceLabel;
             Counter counter = counters.computeIfAbsent(counterKey, key ->
                 Counter.builder(metricPrefix + "loadbalancer_selections_total")
                     .tag("service", service)
                     .tag("strategy", strategy)
-                    .tag("instance", selectedInstance)
+                    .tag("instance", instanceLabel)
                     .description("Total number of load balancer selections")
                     .register(meterRegistry)
             );

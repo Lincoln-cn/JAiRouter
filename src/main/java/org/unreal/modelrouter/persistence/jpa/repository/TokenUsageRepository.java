@@ -9,6 +9,7 @@ import org.springframework.stereotype.Repository;
 import org.unreal.modelrouter.persistence.jpa.entity.TokenUsageEntity;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -58,6 +59,49 @@ public interface TokenUsageRepository extends JpaRepository<TokenUsageEntity, Lo
     List<TokenUsageEntity> findByTimeRange(
             @Param("startTime") LocalDateTime startTime,
             @Param("endTime") LocalDateTime endTime);
+
+    /**
+     * 受限视图：时间范围内「本人」的用量（issue #1811）。
+     *
+     * <p>过滤条件下推到 SQL —— 记录 {@code userId} 命中<b>或</b> {@code apiKeyId} 属于本人密钥，
+     * 与 {@code DataScope#owns} 的并集口径一致。调用方必须保证 {@code apiKeyIds} 非空。</p>
+     */
+    @Query("SELECT t FROM TokenUsageEntity t "
+           + "WHERE t.occurredAt BETWEEN :startTime AND :endTime "
+           + "AND (t.userId = :userId OR t.apiKeyId IN :apiKeyIds) "
+           + "ORDER BY t.occurredAt DESC")
+    List<TokenUsageEntity> findByTimeRangeAndScope(
+            @Param("startTime") LocalDateTime startTime,
+            @Param("endTime") LocalDateTime endTime,
+            @Param("userId") String userId,
+            @Param("apiKeyIds") Collection<String> apiKeyIds,
+            Pageable pageable);
+
+    /**
+     * 受限视图：只按 userId 过滤（本人没有可匹配的密钥时）。
+     */
+    @Query("SELECT t FROM TokenUsageEntity t "
+           + "WHERE t.occurredAt BETWEEN :startTime AND :endTime "
+           + "AND t.userId = :userId "
+           + "ORDER BY t.occurredAt DESC")
+    List<TokenUsageEntity> findByTimeRangeAndUserId(
+            @Param("startTime") LocalDateTime startTime,
+            @Param("endTime") LocalDateTime endTime,
+            @Param("userId") String userId,
+            Pageable pageable);
+
+    /**
+     * 受限视图：只按密钥集合过滤（记录没有 userId 时）。
+     */
+    @Query("SELECT t FROM TokenUsageEntity t "
+           + "WHERE t.occurredAt BETWEEN :startTime AND :endTime "
+           + "AND t.apiKeyId IN :apiKeyIds "
+           + "ORDER BY t.occurredAt DESC")
+    List<TokenUsageEntity> findByTimeRangeAndApiKeyIds(
+            @Param("startTime") LocalDateTime startTime,
+            @Param("endTime") LocalDateTime endTime,
+            @Param("apiKeyIds") Collection<String> apiKeyIds,
+            Pageable pageable);
 
     /**
      * 统计时间范围内的 token 使用量

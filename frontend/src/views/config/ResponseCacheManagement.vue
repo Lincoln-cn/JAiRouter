@@ -234,9 +234,18 @@
       <ConfigSectionCard :title="t('responseCache.semanticTitle')">
         <template #actions>
           <el-tag size="small" type="info" effect="plain">
-            {{ semanticStatus?.enabled ? t('responseCache.enabled') : t('responseCache.disabled') }}
+            {{ !semanticStatus ? '-' : semanticStatus.enabled ? t('responseCache.enabled') : t('responseCache.disabled') }}
           </el-tag>
         </template>
+
+        <el-alert
+          v-if="semanticError"
+          :title="t('responseCache.semanticUnavailable')"
+          type="warning"
+          :closable="false"
+          show-icon
+          style="margin-bottom: 12px"
+        />
 
         <el-alert
           v-if="semanticStatus"
@@ -317,6 +326,7 @@ const loading = ref(false)
 const invalidating = ref(false)
 const status = ref<CacheStatus | null>(null)
 const semanticStatus = ref<SemanticCacheStatus | null>(null)
+const semanticError = ref(false)
 const selectedServiceType = ref('')
 const modelName = ref('')
 
@@ -458,9 +468,11 @@ const loadStatus = async (): Promise<void> => {
     if (snapshot) {
       applyStatus(snapshot, true)
     }
-  } catch {
-    // 保存/失效后的刷新失败不覆盖主操作结果，由顶部错误条提示
-    loadError.value = true
+  } catch (error) {
+    // 保存/失效后的刷新失败不覆盖主操作结果；404 与首屏同口径（端点未就绪，不算加载失败）
+    if (!isNotFoundError(error)) {
+      loadError.value = true
+    }
   }
 }
 
@@ -469,8 +481,12 @@ const loadAll = async (): Promise<void> => {
   switchError.value = ''
   invalidateError.value = ''
   loadError.value = false
+  semanticError.value = false
   try {
-    const semantic = await getSemanticCacheStatus().catch(() => null)
+    const semantic = await getSemanticCacheStatus().catch((error: unknown) => {
+      semanticError.value = !isNotFoundError(error)
+      return null
+    })
     semanticStatus.value = semantic
     const snapshot = await getCacheStatus()
     if (snapshot) {
@@ -491,6 +507,10 @@ const loadAll = async (): Promise<void> => {
     loading.value = false
   }
 }
+
+/** 后端未部署该端点时按「未就绪」处理，与首屏口径一致。 */
+const isNotFoundError = (error: unknown): boolean =>
+  (error as { response?: { status?: number } } | undefined)?.response?.status === 404
 
 const handleSave = async (): Promise<void> => {
   if (!status.value) return

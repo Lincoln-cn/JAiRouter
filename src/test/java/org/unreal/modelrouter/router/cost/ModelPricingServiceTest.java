@@ -7,6 +7,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.unreal.modelrouter.persistence.jpa.entity.ModelPricingEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.ModelPricingRepository;
 
@@ -245,6 +246,36 @@ class ModelPricingServiceTest {
 
 
     @Test
+    @DisplayName("issue #1816：并发插入撞唯一约束时重查改更新，不把异常抛给调用方")
+    void upsertRecoversFromConcurrentInsert() {
+        final LocalDateTime effective = ModelPricingService.BASELINE_EFFECTIVE_FROM;
+        final ModelPricingEntity createdByPeer = ModelPricingEntity.builder()
+                .id(9L)
+                .provider("openai")
+                .modelName("gpt-4o")
+                .inputPricePerMillion(new BigDecimal("1.00"))
+                .outputPricePerMillion(new BigDecimal("2.00"))
+                .currency("USD")
+                .effectiveFrom(effective)
+                .enabled(true)
+                .build();
+        when(pricingRepository
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEffectiveFrom(
+                        any(), any(), any()))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(createdByPeer));
+        when(pricingRepository.save(any()))
+                .thenThrow(new DataIntegrityViolationException("uk_model_pricing_provider_model_effective"))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.upsert("openai", "gpt-4o", new BigDecimal("3.00"), new BigDecimal("4.00"), "USD", null);
+
+        verify(pricingRepository, times(2)).save(any());
+        assertThat(createdByPeer.getInputPricePerMillion()).isEqualByComparingTo("3.00");
+        assertThat(createdByPeer.getOutputPricePerMillion()).isEqualByComparingTo("4.00");
+    }
+
+    @Test
     @DisplayName("管理面 listAll：实体映射成带 id 与生效时间的视图")
     void listAllMapsEntitiesToViews() {
         final ModelPricingEntity row = ModelPricingEntity.builder()
@@ -350,6 +381,49 @@ class ModelPricingServiceTest {
         final ArgumentCaptor<ModelPricingEntity> captor = ArgumentCaptor.forClass(ModelPricingEntity.class);
         verify(pricingRepository).save(captor.capture());
         assertThat(captor.getValue().getCurrency()).isEqualTo("CNY");
+    }
+
+    @Test
+    @DisplayName("issue #1815：lookupCurrent 先 trim 再查库，空白差异不分裂缓存桶")
+    void lookupCurrentTrimsInput() {
+        when(pricingRepository
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        any(), any(), any()))
+                .thenReturn(Optional.empty());
+
+        assertThat(service.lookupCurrent(" openai ", " gpt-4 ")).isEmpty();
+        // 第二次用不带空白的入参：若缓存键没归一，会再打一次库
+        assertThat(service.lookupCurrent("openai", "gpt-4")).isEmpty();
+
+        verify(pricingRepository, times(1))
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        eq("openai"), eq("gpt-4"), any());
+    }
+
+    @Test
+    @DisplayName("issue #1815：upsert 拒绝白名单外的币种")
+    void upsertRejectsUnsupportedCurrency() {
+        assertThatThrownBy(() -> service.upsert("openai", "gpt-4",
+                new BigDecimal("1"), new BigDecimal("2"), "XYZ", null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("不支持的币种");
+        verify(pricingRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("issue #1815：upsert 写入前 trim provider/model，避免产生带空白的第二行")
+    void upsertTrimsProviderAndModel() {
+        when(pricingRepository
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEffectiveFrom(any(), any(), any()))
+                .thenReturn(Optional.empty());
+
+        service.upsert(" openai ", " gpt-4 ", new BigDecimal("1"), new BigDecimal("2"), " usd ", null);
+
+        final ArgumentCaptor<ModelPricingEntity> captor = ArgumentCaptor.forClass(ModelPricingEntity.class);
+        verify(pricingRepository).save(captor.capture());
+        assertThat(captor.getValue().getProvider()).isEqualTo("openai");
+        assertThat(captor.getValue().getModelName()).isEqualTo("gpt-4");
+        assertThat(captor.getValue().getCurrency()).isEqualTo("USD");
     }
 
     @Test

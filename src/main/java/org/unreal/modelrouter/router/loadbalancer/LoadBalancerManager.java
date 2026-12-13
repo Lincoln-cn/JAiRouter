@@ -14,7 +14,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -30,6 +32,13 @@ public class LoadBalancerManager {
     private static final Set<String> SUPPORTED_STRATEGIES = Set.of(
             "random", "weighted", "round-robin", "least-connections", "ip-hash", "consistent-hash", "latency",
             "cost-aware");
+
+    /**
+     * 受支持的策略名（权威清单，不含池路由别名），供配置校验器与守卫测试比对（issue #1817）。
+     */
+    public static Set<String> supportedStrategies() {
+        return SUPPORTED_STRATEGIES;
+    }
 
     /**
      * 池路由（{@code PoolDefinition.strategy}）历史沿用的别名（#1766）：{@code weighted-random} 就是
@@ -131,6 +140,7 @@ public class LoadBalancerManager {
      * 获取指定服务类型的负载均衡器
      */
     public LoadBalancer getLoadBalancer(final ModelServiceRegistry.ServiceType serviceType) {
+        Objects.requireNonNull(serviceType, "serviceType must not be null (issue #1810)");
         return loadBalancers.computeIfAbsent(serviceType, type -> {
             logger.warn("No load balancer found for service type: {}, creating default", type);
             return componentFactory.createLoadBalancer(
@@ -258,7 +268,7 @@ public class LoadBalancerManager {
         }
         // #1593：判定函数会 trim+小写，创建分支的 switch 不会 —— 先归一，避免「校验通过但落到默认策略」
         final String normalizedType = loadBalanceConfig.getType() == null
-                ? null : loadBalanceConfig.getType().trim().toLowerCase();
+                ? null : loadBalanceConfig.getType().trim().toLowerCase(Locale.ROOT);
         loadBalanceConfig.setType(normalizedType);
         if (!isSupportedStrategy(normalizedType)) {
             logger.warn("服务 {} 的负载均衡策略不受支持: {}，保留原策略", serviceType, normalizedType);
@@ -300,7 +310,7 @@ public class LoadBalancerManager {
         if (strategy == null) {
             return null;
         }
-        final String normalized = strategy.trim().toLowerCase();
+        final String normalized = strategy.trim().toLowerCase(Locale.ROOT);
         return WEIGHTED_RANDOM_ALIAS.equals(normalized) ? "weighted" : normalized;
     }
 
@@ -323,6 +333,12 @@ public class LoadBalancerManager {
             return null;
         }
         final String normalized = normalizeStrategyName(strategy);
+        // issue #1817：javadoc 声明「未知策略返回 null」，但工厂 default 分支会静默造一个
+        // RandomLoadBalancer 并永久缓存，调用方永远看不到 null。先判支持集，未知直接返回 null，
+        // 让配置错误回落到调用方的兜底（全局策略）而不是静默换随机。
+        if (!isSupportedStrategy(normalized)) {
+            return null;
+        }
         try {
             return strategyLoadBalancers.computeIfAbsent(normalized, this::createLoadBalancerByStrategy);
         } catch (Exception e) {

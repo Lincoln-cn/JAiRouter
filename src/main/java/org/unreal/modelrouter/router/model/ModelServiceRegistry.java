@@ -728,10 +728,7 @@ public class ModelServiceRegistry {
                 ? poolSelector.findPool(serviceType, effectiveModelName) : null;
         if (matchedPool != null) {
             availableInstances = poolSelector.resolveCandidates(matchedPool, runtimeConfig.getInstances());
-            loadBalancer = loadBalancerManager.getLoadBalancerByStrategy(matchedPool.getStrategy());
-            if (loadBalancer == null) {
-                loadBalancer = loadBalancerManager.getLoadBalancer(null);
-            }
+            loadBalancer = resolvePoolLoadBalancer(loadBalancerManager, matchedPool.getStrategy(), serviceType);
         } else {
             if (PoolSelector.AUTO_MODEL.equals(effectiveModelName) && poolSelector != null) {
                 availableInstances = poolSelector.autoFallbackCandidates(
@@ -741,9 +738,6 @@ public class ModelServiceRegistry {
                         candidates, effectiveModelName, serviceType);
             }
             loadBalancer = loadBalancerManager.getLoadBalancer(serviceType);
-            if (loadBalancer == null) {
-                loadBalancer = loadBalancerManager.getLoadBalancer(null);
-            }
             // v2.8.5: 规则指定 LB 策略时覆盖
             if (ruleDecision != null && ruleDecision.getLbStrategy() != null) {
                 LoadBalancer ruleLoadBalancer =
@@ -836,6 +830,18 @@ public class ModelServiceRegistry {
         }
         RuleDecision decision = ruleEngine.evaluate(serviceType, modelName, clientIp, headers);
         return decision != null ? decision.getTargetAdapterName() : null;
+    }
+
+    /**
+     * 资源池命中后选择负载均衡器：策略名缺失/未知时回退到该服务类型的负载均衡器。
+     * <p>issue #1810：旧实现在策略为 null 时回退到 {@code getLoadBalancer(null)}，
+     * {@code ConcurrentHashMap.computeIfAbsent(null, ...)} 抛 NPE，导致该池虚拟模型的全部请求 500。
+     */
+    static LoadBalancer resolvePoolLoadBalancer(final LoadBalancerManager loadBalancerManager,
+                                                final String strategy,
+                                                final ServiceType serviceType) {
+        final LoadBalancer byStrategy = loadBalancerManager.getLoadBalancerByStrategy(strategy);
+        return byStrategy != null ? byStrategy : loadBalancerManager.getLoadBalancer(serviceType);
     }
 
     public String getModelPath(final ServiceType serviceType, final String modelName) {

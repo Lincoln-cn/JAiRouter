@@ -3,6 +3,7 @@ package org.unreal.modelrouter.config.core.validator;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.unreal.modelrouter.config.core.ConfigurationValidator;
+import org.unreal.modelrouter.router.loadbalancer.LoadBalancerManager;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -47,6 +48,15 @@ class LoadBalancerTypeWhitelistGuardTest {
                 new TreeSet<>(factoryCases),
                 "ConfigurationValidator.SUPPORTED_LOAD_BALANCER_TYPES 与 ComponentFactory#createLoadBalancer 的 "
                         + "switch 分支不一致：只在一侧出现的值会导致「校验通过但静默回落」或「校验拒绝导致启动失败」");
+    }
+
+    @Test
+    @DisplayName("issue #1817：LoadBalancerManager 的权威清单 == ConfigurationValidator（第三份不能各说各话）")
+    void managerStrategySetMatchesValidator() {
+        assertEquals(new TreeSet<>(ConfigurationValidator.SUPPORTED_LOAD_BALANCER_TYPES),
+                new TreeSet<>(LoadBalancerManager.supportedStrategies()),
+                "LoadBalancerManager 的权威策略清单必须与 ConfigurationValidator.SUPPORTED_LOAD_BALANCER_TYPES 一致；"
+                        + "只在 manager 一侧新增会让 isSupportedStrategy 放行而配置校验拒绝");
     }
 
     @Test

@@ -5,6 +5,7 @@ import { menuGroups } from '@/config/menu'
 import type { Audience } from '@/config/menu'
 import { usePermission } from '@/composables/usePermission'
 import { i18n } from '@/i18n'
+import { decodeJwtPayload } from '@/utils/jwt'
 
 /**
  * 路由 meta 的具名声明（#521）。
@@ -37,19 +38,15 @@ declare module 'vue-router' {
 
 // 添加JWT解码函数
 function isTokenExpired(token: string): boolean {
-  try {
-    // 解码JWT token
-    const payload = JSON.parse(atob(token.split('.')[1]))
-    // 获取过期时间（以秒为单位）
-    const exp = payload.exp
-    // 获取当前时间（以秒为单位）
-    const currentTime = Math.floor(Date.now() / 1000)
-    // 检查是否过期（提前1分钟过期以确保安全）
-    return exp - currentTime < 60
-  } catch (error) {
-    // 如果解码失败，认为token无效
+  // issue #1819：base64url + UTF-8 解码统一走 decodeJwtPayload，非 ASCII 账号名不再误判
+  const payload = decodeJwtPayload(token)
+  if (!payload || typeof payload.exp !== 'number') {
+    // 解码失败/缺少 exp：认为 token 无效
     return true
   }
+  const currentTime = Math.floor(Date.now() / 1000)
+  // 检查是否过期（提前1分钟过期以确保安全）
+  return payload.exp - currentTime < 60
 }
 
 const router = createRouter({

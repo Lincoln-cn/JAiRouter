@@ -246,4 +246,45 @@ describe('ModelPricingManagement (#1778)', () => {
     release()
     await flushPromises()
   })
+
+  it('先发的慢请求不会覆盖后发的响应（#1820）', async () => {
+    type Row = {
+      id: number
+      provider: string
+      modelName: string
+      inputPricePerMillion: number
+      outputPricePerMillion: number
+      currency: string
+      effectiveFrom: string
+    }
+    type Deferred<T> = { promise: Promise<T>, resolve: (value: T) => void }
+    const deferred = <T,>(): Deferred<T> => {
+      let resolve!: (value: T) => void
+      const promise = new Promise<T>((r) => { resolve = r })
+      return { promise, resolve }
+    }
+    const slow = deferred<Row[]>()
+    const fast = deferred<Row[]>()
+
+    const wrapper = await mountPage([])
+    costApi.listPricing
+      .mockReturnValueOnce(slow.promise)
+      .mockReturnValueOnce(fast.promise)
+
+    const vm = wrapper.vm as unknown as {
+      handleQuery: () => void
+      rows: Row[]
+      loading: boolean
+    }
+    vm.handleQuery()  // 慢请求
+    vm.handleQuery()  // 快请求
+
+    fast.resolve([])
+    await flushPromises()
+    slow.resolve([{ id: 9, provider: 'openai', modelName: 'gpt-4o', inputPricePerMillion: 1, outputPricePerMillion: 2, currency: 'USD', effectiveFrom: '2026-01-01T00:00:00' }])
+    await flushPromises()
+
+    expect(vm.rows).toEqual([])
+    expect(vm.loading).toBe(false)
+  })
 })

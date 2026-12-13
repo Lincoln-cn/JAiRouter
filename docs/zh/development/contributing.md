@@ -536,6 +536,17 @@ python scripts/release/release.py tag --version 3.5.9 --notes release-notes.md -
 脚本**不替你写发布说明**：changelog 的 `### [X.Y.Z]` 段落仍要按「只写本区间变化」手工补，`check` 会因为缺条目报红。
 `tag` 子命令只在 master、工作区干净、版本号与 `pom.xml` 一致时才执行，并提示「Release 创建后才触发镜像构建」。
 
+发布正文（放进 `release-notes.md`）写完后，再跑一次发布说明自检：
+
+```bash
+python scripts/release/check-release-notes.py --self-check
+python scripts/release/check-release-notes.py --from v3.9.0 --to v3.10.0 --notes release-notes.md
+```
+
+它用 `git log --format=%s` 取区间内每个 squash 提交**末尾**的 PR 号，要求正文列全，
+且「N 个 PR」的计数与列表一致。`v3.10.1` 实测踩到过「正文写 19、实际 21、还漏了一个 PR」——
+2026-12-14 已按该脚本修正。区间内纯文档 / 发版提交不进「修复内容」时，用 `--allow-missing` 显式豁免。
+
 
 ### 发布说明的格式
 
