@@ -45,6 +45,7 @@ config/
 │   ├── rules.yml        # 路由规则配置
 │   ├── guard.yml        # 流式护栏规则
 │   ├── pricing.yml      # 模型价格（成本归属）
+│   ├── tags-header.yml  # 标签头准入（持久化键值）
 │   └── services.yml     # 服务实例配置
 ├── auth/                # 认证服务
 │   ├── jwt.yml          # JWT 认证配置
@@ -98,6 +99,7 @@ spring:
       - classpath:config/router/circuitbreaker.yml
       - classpath:config/router/fallback.yml
       - classpath:config/router/pricing.yml
+      - classpath:config/router/tags-header.yml
       - classpath:config/router/services.yml
 
       # auth 模块
