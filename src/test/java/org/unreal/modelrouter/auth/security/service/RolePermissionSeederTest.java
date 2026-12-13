@@ -379,21 +379,45 @@ class RolePermissionSeederTest {
         @Test
         @DisplayName("回收只针对撤销清单里的角色与码，手工定制码与其他角色不动")
         void revocationIsNarrowlyScoped() {
-            repository.seed("USER", PermissionCodes.MONITORING_TOKENUSAGE_READ, "custom:user:extra");
+            repository.seed("USER", PermissionCodes.MONITORING_TOKENUSAGE_READ);
             repository.seed("OPERATOR", PermissionCodes.MONITORING_EXCEPTIONS_READ,
-                    PermissionCodes.SECURITY_AUDIT_WRITE, "custom:ops:extra");
+                    PermissionCodes.SECURITY_AUDIT_WRITE);
 
             seeder.seedIfEmpty();
 
             Set<String> user = repository.codesOf("USER");
             assertFalse(user.contains(PermissionCodes.MONITORING_TOKENUSAGE_READ));
-            assertTrue(user.contains("custom:user:extra"), "手工定制码必须保留");
             assertTrue(repository.codesOf("OPERATOR").contains(PermissionCodes.MONITORING_EXCEPTIONS_READ),
                     "OPERATOR 的撤销清单只有 security:audit:write，其异常读码（模板内）不得被回收");
             // #1305：存量库已发放给运维的审计写入码必须被回收（仅该码，其余不动）
             assertFalse(repository.codesOf("OPERATOR").contains(PermissionCodes.SECURITY_AUDIT_WRITE),
                     "#1305：存量库 OPERATOR 的 security:audit:write 必须被回收");
-            assertTrue(repository.codesOf("OPERATOR").contains("custom:ops:extra"));
+        }
+
+        @Test
+        @DisplayName("手工定制角色持有的普通撤销码不被自动回收（#1809）")
+        void customizedRoleKeepsRetiredCodes() {
+            repository.seed("USER", PermissionCodes.CONFIG_PRICING_READ, "custom:user:extra");
+
+            seeder.seedIfEmpty();
+
+            Set<String> user = repository.codesOf("USER");
+            assertTrue(user.contains(PermissionCodes.CONFIG_PRICING_READ),
+                    "#1809：定制角色的已撤销码不得被无条件删除");
+            assertTrue(user.contains("custom:user:extra"), "手工定制码必须保留");
+        }
+
+        @Test
+        @DisplayName("安全敏感撤销码即使角色被手工定制也强制回收（#1305 不回归）")
+        void mandatoryRetiredCodeIsRevokedOnCustomizedRole() {
+            repository.seed("OPERATOR", PermissionCodes.SECURITY_AUDIT_WRITE, "custom:ops:extra");
+
+            seeder.seedIfEmpty();
+
+            Set<String> operator = repository.codesOf("OPERATOR");
+            assertFalse(operator.contains(PermissionCodes.SECURITY_AUDIT_WRITE),
+                    "#1305：审计写入码无论是否定制都必须回收");
+            assertTrue(operator.contains("custom:ops:extra"), "其余手工定制码不随之删除");
         }
 
         @Test
