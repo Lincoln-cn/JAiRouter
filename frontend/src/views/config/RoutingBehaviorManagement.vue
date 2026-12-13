@@ -32,7 +32,8 @@
               :disabled="!canWrite"
               :immediate-hint="t('routing.immediateHint')"
               :submit="submitEnabled"
-              @update:model-value="onEnabledChange"
+              :confirm-title="t('routing.toggleConfirmTitle')"
+              :confirm-message="t('routing.toggleConfirmMessage')"
             />
           </div>
         </div>
