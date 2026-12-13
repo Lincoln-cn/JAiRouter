@@ -65,6 +65,7 @@
     "ttlInvalid": "TTL 必须是正整数秒",
     "semanticTitle": "语义缓存",
     "semanticHint": "L2 按 API Key + user + 模型隔离；L3 跨租户公共池默认关闭。这些值改了要重启，页面只读。",
+    "semanticUnavailable": "语义缓存状态读取失败（不是「已禁用」）：接口返回了错误，请刷新重试或查看后端日志。",
     "semanticEnabled": "开关",
     "semanticTenantScope": "租户内（L2）",
     "semanticPublicScope": "公共池（L3）",

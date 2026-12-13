@@ -17,6 +17,8 @@
     "runtimeHintTitle": "该配置属于运行时配置",
     "runtimeHintDescription": "保存后立即生效，但只作用于当前进程：服务重启或配置刷新后会还原为默认值（总闸恢复开启，前缀恢复为 x-）。需要长期生效请写入配置文件。",
     "notReadyTitle": "无法读取路由配置",
+    "loadFailedTitle": "标签头配置加载失败",
+    "loadFailedDescription": "请求未能返回标签头配置，页面可能显示的是默认值；可点击右上角刷新重试。",
     "notReadyDescription": "后端未返回标签头准入配置，请检查服务状态后刷新。",
     "saveSuccess": "路由行为已保存"
   }

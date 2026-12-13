@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, onScopeDispose } from 'vue'
 import request from '@/utils/request'
 import { i18n } from '@/i18n'
 import type { ApiResponse, RouterResponse } from '@/types'
@@ -103,11 +103,15 @@ export const useUserStore = defineStore('user', () => {
   // #1780：多标签页共享同一个 admin_token。任一标签页刷新令牌后，其它标签页必须跟随，
   // 否则它们会继续拿内存里的旧令牌去刷新，被后端按「刷新即吊销」判为失败并互相踢下线。
   if (typeof window !== 'undefined') {
-    window.addEventListener('storage', (event) => {
+    const onStorage = (event: StorageEvent): void => {
       if (event.key === 'admin_token') {
         applyToken(event.newValue)
       }
-    })
+    }
+    window.addEventListener('storage', onStorage)
+    // issue #1822：HMR 重载模块或测试逐个 createPinia() 会叠加监听；store 的 effectScope
+    // 销毁时成对解绑（生产下 store 常驻，仅在热更新/测试中触发）。
+    onScopeDispose(() => window.removeEventListener('storage', onStorage))
   }
 
   // 检查是否为管理员

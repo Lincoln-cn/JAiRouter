@@ -65,6 +65,7 @@
     "ttlInvalid": "TTL must be a positive whole number of seconds",
     "semanticTitle": "Semantic cache",
     "semanticHint": "L2 is isolated per API key + user + model; the L3 cross-tenant pool is off by default. Changing these needs a restart, so this card is read-only.",
+    "semanticUnavailable": "Semantic cache status could not be read (this is not \"disabled\"): the request failed. Refresh to retry or check the backend logs.",
     "semanticEnabled": "Enabled",
     "semanticTenantScope": "Tenant scope (L2)",
     "semanticPublicScope": "Public pool (L3)",
