@@ -50,6 +50,13 @@
             style="max-width: 320px"
           />
           <p class="prefix-field-hint">{{ t('routing.allowedPrefixHint') }}</p>
+          <p v-if="config.source" class="prefix-field-hint">
+            {{
+              config.source === 'persisted'
+                ? t('routing.storagePersistedHint')
+                : t('routing.storageDefaultHint')
+            }}
+          </p>
         </div>
       </ConfigSectionCard>
 

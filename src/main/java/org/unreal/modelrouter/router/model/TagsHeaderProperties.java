@@ -24,6 +24,9 @@ import org.springframework.stereotype.Component;
  * <p>规则侧不受本配置影响：{@code TARGET_TAGS} 是管理员配置，前缀与总闸只作用于
  * 调用方自带的 header。</p>
  *
+ * <p>本类同时是运行时配置的载体（issue #1776）：控制台改的 enabled / allowed-prefix
+ * 会持久化到独立 key 并在副本间同步，启动时覆盖本文件的默认值。</p>
+ *
  * @since 3.9.5
  */
 @Component
@@ -41,6 +44,13 @@ public class TagsHeaderProperties {
      */
     private String allowedPrefix = "x-";
 
+    /**
+     * 多副本兜底轮询间隔（毫秒）；集群事件通道未启用、或事件丢失时靠它收敛。
+     *
+     * <p>不是持久化项：它是部署参数，运行时改控制台的配置不会覆盖它。</p>
+     */
+    private long syncIntervalMs = 30_000L;
+
     public boolean isEnabled() {
         return enabled;
     }
@@ -55,5 +65,13 @@ public class TagsHeaderProperties {
 
     public void setAllowedPrefix(final String allowedPrefix) {
         this.allowedPrefix = allowedPrefix;
+    }
+
+    public long getSyncIntervalMs() {
+        return syncIntervalMs;
+    }
+
+    public void setSyncIntervalMs(final long syncIntervalMs) {
+        this.syncIntervalMs = syncIntervalMs;
     }
 }

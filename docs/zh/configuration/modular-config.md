@@ -97,6 +97,7 @@ spring:
       - classpath:config/router/pools.yml
       - classpath:config/router/guard.yml
       - classpath:config/router/pricing.yml
+      - classpath:config/router/tags-header.yml
 
       # auth 模块
       - classpath:config/auth/jwt.yml

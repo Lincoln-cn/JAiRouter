@@ -375,11 +375,18 @@ Admission for this header is controlled by `jairouter.routing.tags-header`:
 jairouter:
   routing:
     tags-header:
-      enabled: true        # false ignores the header entirely
-      allowed-prefix: x-   # blank removes namespace isolation (internal networks only)
+      enabled: true           # false ignores the header entirely
+      allowed-prefix: x-      # blank removes namespace isolation (internal networks only)
+      sync-interval-ms: 30000 # replica fallback poll interval (event channel disabled)
 ```
 
 > Rules are exempt from the prefix: `TARGET_TAGS` is administrator configuration, so its `tags` may use any key, including internal dimensions such as `provider` and `model`.
+
+Changes made in the console (**Config → Routing Behavior**) are **persisted** and broadcast to other replicas via a cluster event;
+when the event channel is disabled (`jairouter.cluster.events.enabled=false`, the default) or the event is lost, the `sync-interval-ms` poll converges.
+After a restart the persisted record wins; `config/router/tags-header.yml` only supplies first-start defaults.
+
+`GET /api/config/routing/tags-header` reports a `source` field: `persisted` when the console has changed the value, `default` while the yml default still applies.
 
 ### Priority and Empty-Candidate Semantics
 
