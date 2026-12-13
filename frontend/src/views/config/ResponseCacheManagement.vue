@@ -13,7 +13,19 @@
   >
 
     <el-alert
-      v-if="!status"
+      v-if="loadError"
+      :title="t('responseCache.loadFailedTitle')"
+      :description="t('responseCache.loadFailedDescription')"
+      type="error"
+      :closable="false"
+      show-icon
+      style="margin-bottom: 16px"
+    >
+      <el-button size="small" @click="loadAll">{{ t('responseCache.retry') }}</el-button>
+    </el-alert>
+
+    <el-alert
+      v-else-if="!status"
       :title="t('responseCache.notReadyTitle')"
       :description="t('responseCache.notReadyDescription')"
       type="warning"
@@ -64,6 +76,7 @@
               :min="1"
               :max="604800"
               :step="60"
+              :precision="0"
               :disabled="!canWrite"
               controls-position="right"
               style="width: 180px"
@@ -83,6 +96,19 @@
               <el-option :label="t('responseCache.userIsolationStrict')" value="strict" />
             </el-select>
           </div>
+        </div>
+
+        <div v-if="status" class="cache-stats">
+          <el-tag :type="status.enabled ? 'success' : 'info'" effect="plain" size="small">
+            {{ status.enabled ? t('responseCache.enabled') : t('responseCache.disabled') }}
+          </el-tag>
+          <span>
+            {{ t('responseCache.currentEntriesLabel') }}: {{ status.size ?? '-' }} /
+            {{ status.maxSize }}
+          </span>
+          <span>{{ t('responseCache.hitsLabel') }}: {{ status.hits }}</span>
+          <span>{{ t('responseCache.missesLabel') }}: {{ status.misses }}</span>
+          <span>{{ t('responseCache.hitRateLabel') }}: {{ formatHitRatio(status.hitRatio) }}</span>
         </div>
 
         <p class="config-hint">
@@ -105,6 +131,7 @@
             <span class="action-label">{{ t('responseCache.invalidateByServiceTypeLabel') }}</span>
             <el-select
               v-model="selectedServiceType"
+              class="service-type-select"
               clearable
               :placeholder="t('responseCache.selectServiceTypePlaceholder')"
               :disabled="!canWrite"
@@ -112,6 +139,9 @@
             >
               <el-option v-for="type in serviceTypes" :key="type" :label="type" :value="type" />
             </el-select>
+            <p class="config-hint service-type-hint">
+              {{ t('responseCache.serviceTypeHint') }}
+            </p>
           </div>
           <ConfirmAction
             :title="serviceTypeConfirmTitle"
@@ -294,8 +324,14 @@ const modelName = ref('')
 const switchError = ref('')
 /** 失效操作失败信息 */
 const invalidateError = ref('')
+/** 状态加载失败（与「服务未就绪」区分：#1769） */
+const loadError = ref(false)
 
-const serviceTypes = ['chat', 'embedding', 'rerank', 'tts', 'stt', 'imgGen', 'imgEdit']
+/**
+ * 缓存键归一化只覆盖 chat / embedding / rerank（ResponseCacheKeyBuilder#buildPrefix）。
+ * 列出其余类型会让「按服务类型失效」按下后静默无效（#1783）。
+ */
+const serviceTypes = ['chat', 'embedding', 'rerank']
 
 interface RuntimeForm {
   enabled: boolean
@@ -339,6 +375,12 @@ const applyStatus = (snapshot: CacheStatus, keepTtlDraft = false): void => {
 const apiMessageOf = (error: unknown, fallback: string): string => {
   const candidate = error as { response?: { data?: { message?: string } }; message?: string }
   return candidate?.response?.data?.message || candidate?.message || fallback
+}
+
+/** hitRatio 是 0~1 小数，null 表示还没有请求 */
+const formatHitRatio = (ratio: number | null | undefined): string => {
+  if (ratio === null || ratio === undefined || !Number.isFinite(ratio)) return '-'
+  return `${(ratio * 100).toFixed(1)}%`
 }
 
 // ── 指标条 ──
@@ -411,9 +453,14 @@ const { saving, savingLabel, errors, dirtyCount, save, clearError } = useConfigD
 // ── 数据加载 ──
 
 const loadStatus = async (): Promise<void> => {
-  const snapshot = await getCacheStatus()
-  if (snapshot) {
-    applyStatus(snapshot, true)
+  try {
+    const snapshot = await getCacheStatus()
+    if (snapshot) {
+      applyStatus(snapshot, true)
+    }
+  } catch {
+    // 保存/失效后的刷新失败不覆盖主操作结果，由顶部错误条提示
+    loadError.value = true
   }
 }
 
@@ -421,6 +468,7 @@ const loadAll = async (): Promise<void> => {
   loading.value = true
   switchError.value = ''
   invalidateError.value = ''
+  loadError.value = false
   try {
     const semantic = await getSemanticCacheStatus().catch(() => null)
     semanticStatus.value = semantic
@@ -429,6 +477,15 @@ const loadAll = async (): Promise<void> => {
       applyStatus(snapshot)
     } else {
       status.value = null
+    }
+  } catch (error) {
+    const httpStatus = (error as { response?: { status?: number } } | undefined)?.response?.status
+    if (httpStatus === 404) {
+      // 端点不存在 = 后端未就绪，保持原有提示语义
+      status.value = null
+    } else {
+      loadError.value = true
+      ElMessage.error(apiMessageOf(error, t('responseCache.loadFailedError')))
     }
   } finally {
     loading.value = false
@@ -573,6 +630,21 @@ onMounted(loadAll)
   border-radius: 3px;
   background: var(--el-fill-color-light);
   font-family: var(--el-font-family-mono, monospace);
+}
+
+.cache-stats {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  color: var(--el-text-color-regular);
+  font-size: 13px;
+}
+
+.service-type-hint {
+  width: 100%;
+  margin-top: 4px;
 }
 
 .invalidate-row {
