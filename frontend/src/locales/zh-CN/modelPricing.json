@@ -38,8 +38,9 @@
       "inputPrice": "输入单价（每百万 token）",
       "outputPrice": "输出单价（每百万 token）",
       "currency": "币种",
+      "currencyHint": "仅支持 USD / CNY / EUR / JPY / GBP；留空按 USD 写入。",
       "effectiveFrom": "生效时间",
-      "effectiveFromHint": "留空表示按基线时间（1970-01-01）写入，即「一直生效」的最低价行",
+      "effectiveFromHint": "留空表示立即生效的新档；填与某条历史档相同的生效时间，则覆写该档的价格。",
       "required": "必填",
       "invalidPrice": "必须是不小于 0 的数字"
     },

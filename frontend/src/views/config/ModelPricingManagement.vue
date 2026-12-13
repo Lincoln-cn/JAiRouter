@@ -24,14 +24,16 @@
           :placeholder="t('modelPricing.table.provider')"
           clearable
           style="max-width: 180px"
+          @keyup.enter="handleQuery"
         />
         <el-input
           v-model="filters.modelName"
           :placeholder="t('modelPricing.table.modelName')"
           clearable
           style="max-width: 200px"
+          @keyup.enter="handleQuery"
         />
-        <el-button type="primary" :loading="loading" @click="loadRows">
+        <el-button type="primary" :loading="loading" @click="handleQuery">
           {{ t('modelPricing.query') }}
         </el-button>
         <el-button @click="handleReset">{{ t('modelPricing.reset') }}</el-button>
@@ -44,7 +46,7 @@
     <el-table
       v-if="loading || rows.length > 0"
       v-loading="loading"
-      :data="rows"
+      :data="pagedRows"
       border
       stripe
       style="width: 100%"
@@ -80,6 +82,19 @@
         </template>
       </el-table-column>
     </el-table>
+
+    <!-- 前端分页：筛选结果全量在内存里，分页只切展示，不发新请求 -->
+    <el-pagination
+      v-if="!loading && rows.length > pageSize"
+      v-model:current-page="page"
+      v-model:page-size="pageSize"
+      class="pricing-pagination"
+      layout="total, sizes, prev, pager, next"
+      :total="rows.length"
+      :page-sizes="[20, 50, 100]"
+      @current-change="syncQueryToUrl"
+      @size-change="handleSizeChange"
+    />
 
     <!-- 读取失败与「确实没有数据」必须分开展示，否则失败会被当成空表并引导重复录入 -->
     <EmptyState
@@ -129,7 +144,10 @@
           <el-input-number v-model="form.outputPerMillion" :min="0" :step="0.01" :precision="4" controls-position="right" />
         </el-form-item>
         <el-form-item :label="t('modelPricing.form.currency')">
-          <el-input v-model="form.currency" maxlength="8" style="max-width: 140px" />
+          <el-select v-model="form.currency" style="max-width: 140px">
+            <el-option v-for="item in currencyOptions" :key="item" :label="item" :value="item" />
+          </el-select>
+          <p class="pricing-form-hint">{{ t('modelPricing.form.currencyHint') }}</p>
         </el-form-item>
         <el-form-item :label="t('modelPricing.form.effectiveFrom')">
           <el-date-picker
@@ -154,6 +172,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import PageSkeleton from '@/components/PageSkeleton.vue'
@@ -175,6 +194,8 @@ import {
 
 const { t } = useI18n()
 const { hasPermission } = usePermission()
+const route = useRoute()
+const router = useRouter()
 
 const canWrite = computed(() => hasPermission('config:pricing:write'))
 
@@ -185,8 +206,19 @@ const saving = ref(false)
 const deletingId = ref<number | null>(null)
 const drawerVisible = ref(false)
 const filters = reactive({ provider: '', modelName: '' })
+const page = ref(1)
+const pageSize = ref(20)
 
 const hasFilters = computed(() => filters.provider.trim() !== '' || filters.modelName.trim() !== '')
+
+/** 前端分页：listPricing 返回筛选后的全量行，分页只切展示，不发新请求 */
+const pagedRows = computed(() => {
+  const start = (page.value - 1) * pageSize.value
+  return rows.value.slice(start, start + pageSize.value)
+})
+
+/** 与后端 PricingCurrencies.SUPPORTED 保持一致（写入端点只接受这五种） */
+const currencyOptions = ['USD', 'CNY', 'EUR', 'JPY', 'GBP']
 
 const form = reactive({
   provider: '',
@@ -230,6 +262,10 @@ const loadRows = async (): Promise<void> => {
       provider: filters.provider.trim(),
       modelName: filters.modelName.trim(),
     })
+    // 行数变少后当前页可能越界，回退到第一页而不是展示空表
+    if (rows.value.length > 0 && (page.value - 1) * pageSize.value >= rows.value.length) {
+      page.value = 1
+    }
   } catch (error) {
     // 失败不清空 rows：已展示的数据比空表更接近真相；错误态与空态在模板里分开渲染
     loadError.value = true
@@ -242,7 +278,38 @@ const loadRows = async (): Promise<void> => {
 const handleReset = (): void => {
   filters.provider = ''
   filters.modelName = ''
+  page.value = 1
+  syncQueryToUrl()
   void loadRows()
+}
+
+/** 查询：回到第一页，并把筛选与分页写进 URL，刷新/分享后可复现 */
+const handleQuery = (): void => {
+  page.value = 1
+  syncQueryToUrl()
+  void loadRows()
+}
+
+const handleSizeChange = (): void => {
+  page.value = 1
+  syncQueryToUrl()
+}
+
+/** 从 URL 恢复筛选与分页（刷新/回退后不丢） */
+const readFiltersFromUrl = (): void => {
+  filters.provider = typeof route.query.provider === 'string' ? route.query.provider : ''
+  filters.modelName = typeof route.query.modelName === 'string' ? route.query.modelName : ''
+  page.value = Math.max(1, Number(route.query.page) || 1)
+  pageSize.value = Number(route.query.size) || 20
+}
+
+const syncQueryToUrl = (): void => {
+  const query: Record<string, string> = {}
+  if (filters.provider.trim()) query.provider = filters.provider.trim()
+  if (filters.modelName.trim()) query.modelName = filters.modelName.trim()
+  if (page.value > 1) query.page = String(page.value)
+  if (pageSize.value !== 20) query.size = String(pageSize.value)
+  void router.replace({ query })
 }
 
 const openDrawer = (): void => {
@@ -302,6 +369,7 @@ const handleDelete = async (row: ModelPricingRow): Promise<void> => {
 }
 
 onMounted(() => {
+  readFiltersFromUrl()
   void loadRows()
 })
 </script>
