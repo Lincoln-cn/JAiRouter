@@ -172,7 +172,10 @@ public class PermissionRuleRegistry {
                 PermissionRule.write("/api/loadbalancer/**", PermissionCodes.LB_CONFIG_WRITE),
 
                 // ===== 响应缓存配置（v2.9.10） =====
+                // #1779：语义缓存状态（GET /api/config/cache/semantic）同样只读配置面，
+                // 之前只有 /response 的读规则，语义缓存状态落到了「无规则即放行」。
                 PermissionRule.get("/api/config/cache/response", PermissionCodes.CONFIG_CACHE_READ),
+                PermissionRule.get("/api/config/cache/semantic", PermissionCodes.CONFIG_CACHE_READ),
                 PermissionRule.write("/api/config/cache/**", PermissionCodes.CONFIG_CACHE_WRITE),
                 PermissionRule.get("/api/config/routing/**", PermissionCodes.CONFIG_ROUTING_READ),
                 PermissionRule.write("/api/config/routing/**", PermissionCodes.CONFIG_ROUTING_WRITE),

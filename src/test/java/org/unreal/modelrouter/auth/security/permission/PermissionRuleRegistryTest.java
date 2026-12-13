@@ -207,6 +207,15 @@ class PermissionRuleRegistryTest {
         assertRuleCode(HttpMethod.GET, "/api/services/chat/ratelimit", PermissionCodes.RL_MONITORING_READ);
     }
 
+    @Test
+    @DisplayName("响应缓存：两个状态查询都要求 config:cache:read，失效操作仍要求写码（#1779）")
+    void responseCacheStatusReadsRequireCacheReadCode() {
+        assertRuleCode(HttpMethod.GET, "/api/config/cache/response", PermissionCodes.CONFIG_CACHE_READ);
+        // #1779：语义缓存状态此前没有读规则，任何已认证主体都能看到隔离开关与条目数。
+        assertRuleCode(HttpMethod.GET, "/api/config/cache/semantic", PermissionCodes.CONFIG_CACHE_READ);
+        assertRuleCode(HttpMethod.DELETE, "/api/config/cache/response", PermissionCodes.CONFIG_CACHE_WRITE);
+    }
+
     /**
      * 只读语义的 POST 端点（用 POST 传查询体，如审计查询 / 导出 / 脱敏试跑）。
      *
