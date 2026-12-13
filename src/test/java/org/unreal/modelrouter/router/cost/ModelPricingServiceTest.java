@@ -319,4 +319,70 @@ class ModelPricingServiceTest {
                         any(), any(), any(LocalDateTime.class));
     }
 
+    @Test
+    @DisplayName("写入时币种留空按 USD")
+    void upsertDefaultsBlankCurrencyToUsd() {
+        when(pricingRepository
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEffectiveFrom(
+                        eq("openai"), eq("gpt-4o"), eq(ModelPricingService.BASELINE_EFFECTIVE_FROM)))
+                .thenReturn(Optional.empty());
+
+        service.upsert("openai", "gpt-4o", new BigDecimal("1"), new BigDecimal("2"), "   ", null);
+
+        final ArgumentCaptor<ModelPricingEntity> captor = ArgumentCaptor.forClass(ModelPricingEntity.class);
+        verify(pricingRepository).save(captor.capture());
+        assertThat(captor.getValue().getCurrency()).isEqualTo("USD");
+    }
+
+    @Test
+    @DisplayName("写入时币种去空白并转大写，避免统计按大小写分成两桶")
+    void upsertNormalizesCurrencyCase() {
+        when(pricingRepository
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEffectiveFrom(
+                        eq("deepseek"), eq("deepseek-chat"), eq(ModelPricingService.BASELINE_EFFECTIVE_FROM)))
+                .thenReturn(Optional.empty());
+
+        service.upsert("deepseek", "deepseek-chat",
+                new BigDecimal("0.5"), new BigDecimal("1.5"), "  cny  ", null);
+
+        final ArgumentCaptor<ModelPricingEntity> captor = ArgumentCaptor.forClass(ModelPricingEntity.class);
+        verify(pricingRepository).save(captor.capture());
+        assertThat(captor.getValue().getCurrency()).isEqualTo("CNY");
+    }
+
+    @Test
+    @DisplayName("findPrices：只给 provider 时按供应商过滤，不退化成全量")
+    void findPricesByProviderOnly() {
+        when(pricingRepository.findByProviderIgnoreCaseOrderByModelNameAscEffectiveFromDesc("openai"))
+                .thenReturn(List.of(entity("openai", "gpt-4o", "2.50", "10.00", "USD")));
+
+        final List<ModelPricingView> views = service.findPrices("openai", null);
+
+        assertThat(views).hasSize(1);
+        verify(pricingRepository, never()).findAllByOrderByProviderAscModelNameAscEffectiveFromDesc();
+    }
+
+    @Test
+    @DisplayName("findPrices：只给 modelName 时按模型过滤，不退化成全量")
+    void findPricesByModelOnly() {
+        when(pricingRepository.findByModelNameIgnoreCaseOrderByProviderAscEffectiveFromDesc("gpt-4o"))
+                .thenReturn(List.of(entity("openai", "gpt-4o", "2.50", "10.00", "USD")));
+
+        final List<ModelPricingView> views = service.findPrices(null, "gpt-4o");
+
+        assertThat(views).hasSize(1);
+        verify(pricingRepository, never()).findAllByOrderByProviderAscModelNameAscEffectiveFromDesc();
+    }
+
+    @Test
+    @DisplayName("findPrices：两个条件都为空才返回全量")
+    void findPricesWithoutFilterReturnsAll() {
+        when(pricingRepository.findAllByOrderByProviderAscModelNameAscEffectiveFromDesc())
+                .thenReturn(List.of(entity("openai", "gpt-4o", "2.50", "10.00", "USD")));
+
+        assertThat(service.findPrices("  ", null)).hasSize(1);
+
+        verify(pricingRepository).findAllByOrderByProviderAscModelNameAscEffectiveFromDesc();
+    }
+
 }

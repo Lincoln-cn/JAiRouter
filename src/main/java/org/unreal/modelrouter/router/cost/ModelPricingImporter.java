@@ -52,7 +52,7 @@ public class ModelPricingImporter {
             try {
                 pricingService.upsert(entry.getProvider(), entry.getModelName(),
                         entry.getInputPerMillion(), entry.getOutputPerMillion(),
-                        entry.getCurrency() == null ? "USD" : entry.getCurrency(),
+                        entry.getCurrency(),
                         entry.getEffectiveFrom());
                 imported++;
             } catch (RuntimeException e) {
