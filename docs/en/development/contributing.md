@@ -516,8 +516,9 @@ Four supporting rules:
 
 ### One-click release script
 
-Seven places carry the version (the `pom.xml` project version, `frontend/package.json`, the facts block of both READMEs,
-the document-version block of both changelogs, and the tag line of both roadmap files). Editing them by hand drifts easily,
+Ten places carry the version (the `pom.xml` project version, `frontend/package.json`, the top two entries of
+`frontend/package-lock.json`, the facts block of both READMEs, the document-version block of both changelogs,
+the tag line of both roadmap files, and the image tag in the two k8s manifests). Editing them by hand drifts easily,
 so use the script — it defaults to dry-run:
 
 ```bash
@@ -530,6 +531,12 @@ python scripts/release/release.py tag --version 3.5.9 --notes release-notes.md -
 The script **does not write release notes**: the `### [X.Y.Z]` section in the changelog is still written by hand
 (only the changes of this range), and `check` fails while that section is missing. `tag` only runs on master,
 with a clean working tree and a version matching `pom.xml`, and reminds you that the image build is triggered by the Release.
+
+**`tag` is not a `Release` (verified 2026-12)**: this repository has no `.github/workflows/release.yml`; the image
+build is triggered by `docker-build-push.yml` on `release: types: [created]` — pushing a tag alone neither creates
+a Release nor produces an image. `release.py tag --yes` creates the Release for you; if you tag by hand, you must
+also run `gh release create` manually, otherwise neither the JAR nor the image is published. The image tag comes
+from the `pom.xml` project version, not from the git tag name.
 
 After the release body (`release-notes.md`) is written, run the release-notes self-check:
 
