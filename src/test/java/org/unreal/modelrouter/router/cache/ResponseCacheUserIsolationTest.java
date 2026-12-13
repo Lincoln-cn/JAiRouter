@@ -14,9 +14,11 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -170,6 +172,20 @@ class ResponseCacheUserIsolationTest {
                 new MapConfigurationPropertySource(Map.of("jairouter.response-cache.user-isolation", "strict")))
                 .bindOrCreate("jairouter.response-cache", ResponseCacheProperties.class);
         assertEquals(ResponseCacheKeyBuilder.ISOLATION_STRICT, bound.getUserIsolation());
+    }
+
+    @Test
+    @DisplayName("键形状是黄金键：rc:{service}:{model}:{64 位小写十六进制}，且不含明文租户/user")
+    void keyShapeIsGolden() {
+        String key = ResponseCacheKeyBuilder.build(TENANT, ServiceType.chat, chat("你好", "user-a"),
+                ResponseCacheKeyBuilder.ISOLATION_OPTIONAL);
+        String prefix = ResponseCacheKeyBuilder.buildPrefix(ServiceType.chat, MODEL);
+
+        assertNotNull(key);
+        assertTrue(key.matches("rc:chat:gpt-4:[0-9a-f]{64}"), "键形状漂移: " + key);
+        assertFalse(key.contains(TENANT), "租户键不应以明文出现在缓存键中: " + key);
+        assertFalse(key.contains("user-a"), "user 应以哈希形式入键: " + key);
+        assertEquals(prefix, key.substring(0, prefix.length()), "前缀必须可由 buildPrefix 复现: " + key);
     }
 
     private ChatDTO.Request chat(final String content, final String user) {
