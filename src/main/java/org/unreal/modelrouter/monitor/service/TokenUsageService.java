@@ -2,6 +2,7 @@ package org.unreal.modelrouter.monitor.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +45,12 @@ public class TokenUsageService {
      * 因此给一个上限，防止极长时间范围把内存打满；超出部分按时间倒序截断（取最近的）。</p>
      */
     private static final int MAX_SCOPED_ROWS = 20_000;
+
+    /** 受限视图分页读取的页大小（测试可注入）。 */
+    private int scopedPageSize = 1000;
+
+    /** 受限视图一次最多聚合的行数（测试可注入）。 */
+    private int maxScopedRows = MAX_SCOPED_ROWS;
 
     private final TokenUsageRepository tokenUsageRepository;
 
@@ -332,11 +339,8 @@ public class TokenUsageService {
         }
         final LocalDateTime effectiveStartTime = startTime != null ? startTime : LocalDateTime.now().minusDays(7);
         final LocalDateTime effectiveEndTime = endTime != null ? endTime : LocalDateTime.now();
-        final List<TokenUsageEntity> rows = tokenUsageRepository
-                .findByTimeRange(effectiveStartTime, effectiveEndTime).stream()
-                .filter(row -> scope.owns(row.getUserId(), row.getApiKeyId()))
-                .limit(MAX_SCOPED_ROWS)
-                .collect(Collectors.toList());
+        final List<TokenUsageEntity> rows = readScopedRows(
+                effectiveStartTime, effectiveEndTime, scope, maxScopedRows);
         return aggregateRestricted(effectiveStartTime, effectiveEndTime, rows);
     }
 
@@ -350,10 +354,62 @@ public class TokenUsageService {
         }
         final int capped = Math.min(Math.max(limit, 1), 100);
         final LocalDateTime since = LocalDateTime.now().minusDays(90);
-        return tokenUsageRepository.findByTimeRange(since, LocalDateTime.now()).stream()
-                .filter(row -> scope.owns(row.getUserId(), row.getApiKeyId()))
-                .limit(capped)
-                .collect(Collectors.toList());
+        return readScopedRows(since, LocalDateTime.now(), scope, capped);
+    }
+
+    /**
+     * 受限视图的分页读取（issue #1811）。
+     *
+     * <p>过滤条件下推到 SQL，按页读取直到凑够 {@code maxRows} 或数据读完 —— 不再把租户全量
+     * 用量拉进内存再过滤（原实现的 OOM 风险就在这一步）。命中上限时保留最近
+     * {@code maxRows} 行并打 warn，口径与原来的「按时间倒序截断」一致。</p>
+     */
+    private List<TokenUsageEntity> readScopedRows(final LocalDateTime startTime,
+                                                  final LocalDateTime endTime,
+                                                  final DataScope scope,
+                                                  final int maxRows) {
+        final List<TokenUsageEntity> rows = new ArrayList<>();
+        if (scope == null || !scope.restricted() || maxRows <= 0) {
+            return rows;
+        }
+        int page = 0;
+        while (rows.size() < maxRows) {
+            final int size = Math.min(scopedPageSize, maxRows - rows.size());
+            final List<TokenUsageEntity> chunk = fetchScopedPage(
+                    startTime, endTime, scope, PageRequest.of(page++, size));
+            if (chunk == null || chunk.isEmpty()) {
+                break;
+            }
+            rows.addAll(chunk);
+            if (chunk.size() < size) {
+                break;
+            }
+        }
+        if (rows.size() >= maxRows) {
+            log.warn("受限用量视图命中上限 {} 行（{} ~ {}），结果按最近用量截断；可缩小时间范围查询",
+                    maxRows, startTime, endTime);
+        }
+        return rows;
+    }
+
+    private List<TokenUsageEntity> fetchScopedPage(final LocalDateTime startTime,
+                                                   final LocalDateTime endTime,
+                                                   final DataScope scope,
+                                                   final Pageable pageable) {
+        if (scope.filterByUser() && scope.filterByKeys()) {
+            return tokenUsageRepository.findByTimeRangeAndScope(startTime, endTime,
+                    scope.userId(), scope.apiKeyIds(), pageable);
+        }
+        if (scope.filterByUser()) {
+            return tokenUsageRepository.findByTimeRangeAndUserId(startTime, endTime,
+                    scope.userId(), pageable);
+        }
+        if (scope.filterByKeys()) {
+            return tokenUsageRepository.findByTimeRangeAndApiKeyIds(startTime, endTime,
+                    scope.apiKeyIds(), pageable);
+        }
+        // restricted 但既无 userId 也无密钥 ⇒ owns 恒 false
+        return List.of();
     }
 
     /**

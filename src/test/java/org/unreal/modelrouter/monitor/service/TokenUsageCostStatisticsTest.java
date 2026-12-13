@@ -72,10 +72,10 @@ class TokenUsageCostStatisticsTest {
     @Test
     @DisplayName("受限数据范围同样按币种汇总成本，且只算本人的行")
     void restrictedScopeAlsoAggregatesCost() {
-        when(tokenUsageRepository.findByTimeRange(any(), any())).thenReturn(List.of(
+        // #1811 之后过滤下推到 SQL：返回的已是「本人」的行
+        when(tokenUsageRepository.findByTimeRangeAndScope(any(), any(), any(), any(), any())).thenReturn(List.of(
                 row("alice", "key-a", "CNY", new BigDecimal("12.5")),
                 row("alice", "key-a", "CNY", new BigDecimal("7.5")),
-                row("bob", "key-b", "USD", new BigDecimal("100.00")),
                 row("alice", "key-a", null, null)));
 
         final TokenUsageStatisticsDTO stats = tokenUsageService.getTokenUsageStatistics(

@@ -9,26 +9,36 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.data.domain.Pageable;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.unreal.modelrouter.auth.security.permission.DataScope;
 import org.unreal.modelrouter.monitor.dto.TokenUsageStatisticsDTO;
 import org.unreal.modelrouter.persistence.jpa.entity.TokenUsageEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.TokenUsageRepository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Token 用量的数据面隔离（issue #1185）。
+ * Token 用量的数据面隔离（issue #1185 / #1811）。
  *
  * <p>只持 {@code monitoring:tokenusage:self:read} 的账号应当只看到自己的用量，
  * 而不是全平台用量；持全局码时口径不变。判定口径与
  * {@link DataScope#owns(String, String)} 一致：userId 命中<b>或</b> apiKeyId 在本人密钥集合里。</p>
+ *
+ * <p>#1811 之后过滤条件下推到 SQL（{@code findByTimeRangeAnd*}），不再先拉全租户再过滤；
+ * 这里的 mock 用「按 scope 过滤后的分页切片」模拟数据库行为，并用 verify 守住
+ * 「没有走全量查询」这一点。</p>
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -43,14 +53,25 @@ class TokenUsageDataScopeTest {
     @InjectMocks
     private TokenUsageService tokenUsageService;
 
+    private List<TokenUsageEntity> allRows;
+
     @BeforeEach
     void setUp() {
-        when(tokenUsageRepository.findByTimeRange(any(), any())).thenReturn(List.of(
+        allRows = List.of(
                 row("alice", "key-a", "gpt-4o", 100L, true),
                 row("alice", null, "gpt-4o-mini", 50L, true),
                 row("bob", "key-b", "gpt-4o", 900L, true),
                 row(null, "key-a", "gpt-4o", 30L, false),
-                row("carol", "key-c", "claude-3", 700L, true)));
+                row("carol", "key-c", "claude-3", 700L, true));
+        when(tokenUsageRepository.findByTimeRangeAndScope(any(), any(), any(), any(), any()))
+                .thenAnswer(invocation -> scopedSlice(invocation.getArgument(2), invocation.getArgument(3),
+                        invocation.getArgument(4)));
+        when(tokenUsageRepository.findByTimeRangeAndUserId(any(), any(), any(), any()))
+                .thenAnswer(invocation -> scopedSlice(invocation.getArgument(2), List.of(),
+                        invocation.getArgument(3)));
+        when(tokenUsageRepository.findByTimeRangeAndApiKeyIds(any(), any(), any(), any()))
+                .thenAnswer(invocation -> scopedSlice(null, invocation.getArgument(2),
+                        invocation.getArgument(3)));
     }
 
     @Test
@@ -98,6 +119,72 @@ class TokenUsageDataScopeTest {
             final boolean own = "alice".equals(row.getUserId()) || "key-a".equals(row.getApiKeyId());
             assertEquals(true, own, "返回了不属于本人的记录");
         });
+    }
+
+    @Test
+    @DisplayName("#1811：过滤条件下推，不再拉全租户")
+    void scopedStatisticsUsesPushedDownQuery() {
+        tokenUsageService.getTokenUsageStatistics(
+                START, END, DataScope.of("alice").withApiKeyIds(Set.of("key-a")));
+
+        verify(tokenUsageRepository, times(1))
+                .findByTimeRangeAndScope(any(), any(), any(), any(), any());
+        verify(tokenUsageRepository, never()).findByTimeRange(any(), any());
+    }
+
+    @Test
+    @DisplayName("#1811：分页读取跨页合并")
+    void scopedStatisticsReadsEveryPage() {
+        ReflectionTestUtils.setField(tokenUsageService, "scopedPageSize", 2);
+
+        TokenUsageStatisticsDTO dto = tokenUsageService.getTokenUsageStatistics(
+                START, END, DataScope.of("alice").withApiKeyIds(Set.of("key-a")));
+
+        assertEquals(3L, dto.getTotalRequests(), "2+1 两页合计");
+        assertEquals(180L, dto.getTotalTokens());
+        verify(tokenUsageRepository, times(2))
+                .findByTimeRangeAndScope(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("#1811：没有密钥时按 userId 单维过滤")
+    void scopeWithoutKeysQueriesByUserId() {
+        TokenUsageStatisticsDTO dto = tokenUsageService.getTokenUsageStatistics(
+                START, END, DataScope.of("alice"));
+
+        assertEquals(2L, dto.getTotalRequests(), "只有 alice 的两行");
+        verify(tokenUsageRepository, times(1))
+                .findByTimeRangeAndUserId(any(), any(), any(), any());
+        verify(tokenUsageRepository, never()).findByTimeRange(any(), any());
+    }
+
+    @Test
+    @DisplayName("#1811：命中上限时保留最近的行（与原截断语义一致）")
+    void scopedStatisticsTruncatesNewestRows() {
+        ReflectionTestUtils.setField(tokenUsageService, "scopedPageSize", 10);
+        ReflectionTestUtils.setField(tokenUsageService, "maxScopedRows", 2);
+
+        TokenUsageStatisticsDTO dto = tokenUsageService.getTokenUsageStatistics(
+                START, END, DataScope.of("alice").withApiKeyIds(Set.of("key-a")));
+
+        assertEquals(2L, dto.getTotalRequests(), "按 SQL 的时间倒序截断取前 2 行");
+        assertEquals(150L, dto.getTotalTokens(), "100 + 50");
+    }
+
+    /**
+     * 模拟数据库：按 scope 并集过滤后，再按 pageable 切片。
+     */
+    private List<TokenUsageEntity> scopedSlice(final String userId, final Collection<String> apiKeyIds,
+                                               final Pageable pageable) {
+        final List<TokenUsageEntity> matched = allRows.stream()
+                .filter(row -> (userId != null && userId.equals(row.getUserId()))
+                        || (row.getApiKeyId() != null && apiKeyIds.contains(row.getApiKeyId())))
+                .toList();
+        final int from = (int) pageable.getOffset();
+        if (from >= matched.size()) {
+            return List.of();
+        }
+        return matched.subList(from, Math.min(matched.size(), from + pageable.getPageSize()));
     }
 
     private static TokenUsageEntity row(final String userId, final String apiKeyId,
