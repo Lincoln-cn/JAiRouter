@@ -92,6 +92,17 @@ public class AsyncMetricsCollector implements MetricsCollector {
     }
 
     @Override
+    public void recordLoadBalancerDelegation(final String service, final String configuredStrategy,
+                                             final String effectiveStrategy) {
+        // 委托是低频信号，直接走同步实现，不为它新增一条异步队列
+        try {
+            fallbackCollector.recordLoadBalancerDelegation(service, configuredStrategy, effectiveStrategy);
+        } catch (RuntimeException e) {
+            logger.warn("Failed to record load balancer delegation metric: {}", e.getMessage());
+        }
+    }
+
+    @Override
     public void recordRateLimit(final String service, final String algorithm, final boolean allowed) {
         try {
             if (shouldUseAsyncProcessing()) {

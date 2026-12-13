@@ -208,6 +208,29 @@ public class DefaultMetricsCollector implements MetricsCollector {
     }
 
     @Override
+    public void recordLoadBalancerDelegation(final String service, final String configuredStrategy,
+                                             final String effectiveStrategy) {
+        try {
+            String prefix = monitoringProperties.getPrefix();
+            String metricPrefix = (prefix != null && !prefix.isEmpty()) ? prefix + "_" : "";
+
+            String counterKey = "loadbalancer.delegations.total." + service + "."
+                    + configuredStrategy + "." + effectiveStrategy;
+            Counter counter = counters.computeIfAbsent(counterKey, key ->
+                Counter.builder(metricPrefix + "loadbalancer_delegations_total")
+                    .tag("service", service)
+                    .tag("configured_strategy", configuredStrategy)
+                    .tag("effective_strategy", effectiveStrategy)
+                    .description("Total number of load balancer selections delegated to another strategy")
+                    .register(meterRegistry)
+            );
+            counter.increment();
+        } catch (Exception e) {
+            logger.warn("Failed to record load balancer delegation metric: {}", e.getMessage());
+        }
+    }
+
+    @Override
     public void recordHealthCheck(final String adapter, final String instance,
                                    final boolean healthy, final long responseTime) {
         try {
