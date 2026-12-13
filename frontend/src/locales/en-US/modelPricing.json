@@ -16,6 +16,12 @@
     "delete": "Delete",
     "deleteSuccess": "Deleted",
     "saveSuccess": "Saved",
+    "loadFailedTitle": "Failed to load prices",
+    "loadFailedDescription": "The request failed — the backend may be unavailable, or your account may lack the config:pricing:read permission. Retry, and contact an administrator if it keeps failing.",
+    "retry": "Retry",
+    "loadFailedError": "Failed to load the price list",
+    "saveFailedError": "Failed to save the price",
+    "deleteFailedError": "Failed to delete the price",
     "table": {
       "provider": "Provider",
       "modelName": "Model",
