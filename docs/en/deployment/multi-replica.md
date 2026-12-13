@@ -13,7 +13,7 @@ degrades each replica into an **isolated single-node instance**:
 | Symptom | Root cause |
 |---|---|
 | A token revoked on replica A is still accepted on replica B | JWT blacklist is maintained per replica |
-| A newly created or revoked API key reaches other replicas only after restart | API key cache has no TTL and no cross-replica invalidation |
+| A newly created or revoked API key reaches other replicas within one refresh interval (60 seconds by default) | The API key cache reloads wholesale on the refresh interval and does not invalidate across replicas |
 | Effective allowed volume is roughly `configured value × replica count` | Quota counters live entirely in the JVM |
 | State diverges across replicas after a rolling restart | State persistence falls back to local H2/file |
 
@@ -36,18 +36,24 @@ deployments have no such gate**, so the startup self-check emits a WARN when it 
 
 ## Required configuration
 
-A multi-replica deployment must enable all seven items below and point them at a shared Redis:
+A multi-replica deployment must enable all six items below and point them at a shared Redis:
 
 | Configuration key | Default | Set to | Consequence if left off |
 |---|---|---|---|
 | `jairouter.security.jwt.blacklist.redis.enabled` | `false` | `true` | Revoked tokens are still accepted on other replicas |
 | `jairouter.security.jwt.persistence.redis.enabled` | `false` | `true` | Token state is per replica; restart may lose issued state |
-| `jairouter.security.cache.redis.enabled` | `false` | `true` | API key cache stays local; revocations and creates do not propagate |
 | `jairouter.quota.distributed.enabled` | `false` | `true` | Quota is counted per replica; allowed volume ≈ configured value × replicas |
 | `jairouter.persistence.redis.enabled` | `false` | `true` | State persistence falls back to local H2/file, never shared |
 | `jairouter.ratelimit.distributed.enabled` | `false` | `true` | End-user rate-limit counting stays per replica; allowed volume ≈ configured value × replicas |
 | `jairouter.semantic-cache.redis.enabled` | `false` | `true` | Semantic-cache entries stay per replica; hit rate is diluted to about 1/N of a single replica |
 
+> **API key convergence across replicas does not go through this table**:
+> `ApiKeyService` reloads its validation cache wholesale from the shared database every
+> `jairouter.security.api-key.cache-refresh-interval-seconds` (60 seconds by default), which bounds
+> convergence for both creates and revocations. It is unrelated to
+> `jairouter.security.cache.redis.enabled`, which only supplies the `ReactiveRedisTemplate` used by
+> concurrent-stream rate limiting. See the "Cross-replica cache convergence" section for details.
+>
 > **Where these two JWT switches live under the production profile (#1502 / #1503)**:
 > `application-prod.yml` declares `jairouter.security.jwt.persistence.enabled` and
 > `...persistence.redis.enabled` as placeholders `${JWT_PERSISTENCE_ENABLED:false}` /

@@ -11,7 +11,7 @@
 | 现象 | 根因 |
 |---|---|
 | 在副本 A 吊销的令牌，请求落到副本 B 仍被放行 | JWT 黑名单各副本各自维护 |
-| 新建或吊销的 API Key 要等副本重启才在其它副本生效 | API Key 缓存无 TTL，且不跨副本失效 |
+| 新建或吊销的 API Key 最长要等一个刷新间隔（默认 60 秒）才在其它副本生效 | API Key 缓存按刷新间隔整表重载，不做跨副本主动失效 |
 | 实际放行量约为 `配置值 × 副本数` | 配额计数全部在 JVM 内 |
 | 滚动重启后各副本状态不一致 | 状态持久化退坡到本机 H2/文件 |
 
@@ -30,18 +30,22 @@
 
 ## 必开配置项
 
-多副本部署需同时开启以下 7 项，并配好 Redis 连接：
+多副本部署需同时开启以下 6 项，并配好 Redis 连接：
 
 | 配置项 | 默认 | 多副本应设为 | 不开的后果 |
 |---|---|---|---|
 | `jairouter.security.jwt.blacklist.redis.enabled` | `false` | `true` | 吊销的令牌在其它副本仍被放行 |
 | `jairouter.security.jwt.persistence.redis.enabled` | `false` | `true` | 令牌状态各副本独立，重启可能丢失已签发状态 |
-| `jairouter.security.cache.redis.enabled` | `false` | `true` | API Key 缓存各副本独立，吊销/新建不跨副本生效 |
 | `jairouter.quota.distributed.enabled` | `false` | `true` | 配额计数每副本一份，放行量约为配置值 × 副本数 |
 | `jairouter.persistence.redis.enabled` | `false` | `true` | 状态持久化退坡到本机 H2/文件，不做跨节点共享 |
 | `jairouter.ratelimit.distributed.enabled` | `false` | `true` | 终端用户限流计数每副本一份，放行量约为配置值 × 副本数 |
 | `jairouter.semantic-cache.redis.enabled` | `false` | `true` | 语义缓存条目各副本独立，命中率约摊薄为单副本的 1/N |
 
+> **API Key 的跨副本收敛不走这张表**：`ApiKeyService` 每
+> `jairouter.security.api-key.cache-refresh-interval-seconds`（默认 60 秒）从共享库整表重载一次
+> 校验缓存，收敛上界就是该间隔（新建与吊销相同），与 `jairouter.security.cache.redis.enabled` 无关
+> —— 后者只提供并发流限流用的 `ReactiveRedisTemplate`。细节见「缓存跨副本收敛」一节。
+>
 > **生产 profile 里这两个 JWT 开关的位置（#1502 / #1503）**：`application-prod.yml` 中
 > `jairouter.security.jwt.persistence.enabled` 与 `...persistence.redis.enabled` 是占位符
 > `${JWT_PERSISTENCE_ENABLED:false}` / `${JWT_PERSISTENCE_REDIS_ENABLED:false}`。Kubernetes 清单
