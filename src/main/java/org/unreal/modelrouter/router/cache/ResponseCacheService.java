@@ -2,6 +2,8 @@ package org.unreal.modelrouter.router.cache;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.unreal.modelrouter.common.dto.ChatDTO;
 import org.unreal.modelrouter.common.dto.EmbeddingDTO;
 import org.unreal.modelrouter.common.dto.RerankDTO;
@@ -14,6 +16,7 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -35,12 +38,16 @@ import java.util.concurrent.atomic.AtomicLong;
 @Service
 public class ResponseCacheService {
 
+    private static final Logger logger = LoggerFactory.getLogger(ResponseCacheService.class);
+
     /** TTL 合理下界（秒） */
     private static final long TTL_MIN_SECONDS = 1;
     /** 用户隔离三档：off（全共享）/ optional（缺 user 时共享，默认）/ strict（必须带 user） */
     private static final java.util.Set<String> USER_ISOLATION_LEVELS = java.util.Set.of("off", "optional", "strict");
     /** TTL 合理上界（秒，7 天） */
     private static final long TTL_MAX_SECONDS = 604_800;
+    /** TTL 未设置或非法时的回落值（与 ResponseCacheProperties 的默认值一致） */
+    private static final Duration DEFAULT_TTL = Duration.ofHours(1);
 
     private final CacheStore cacheStore;
     private final ResponseCacheProperties properties;
@@ -50,6 +57,9 @@ public class ResponseCacheService {
     private final AtomicLong hits = new AtomicLong(0);
     /** 线程安全的启动累计未命中计数 */
     private final AtomicLong misses = new AtomicLong(0);
+
+    /** TTL 回落告警只打一次，避免每次写入刷日志 */
+    private final AtomicBoolean ttlFallbackWarned = new AtomicBoolean(false);
 
     /**
      * 构造函数.
@@ -126,7 +136,33 @@ public class ResponseCacheService {
         if (!isEnabled() || key == null || key.isBlank() || data == null) {
             return;
         }
-        cacheStore.put(key, data, properties.getTtl());
+        cacheStore.put(key, data, effectiveTtl());
+    }
+
+    /**
+     * 返回实际生效的 TTL：未设置或超出 [1s, 7d] 时回落默认 1h 并只告警一次.
+     *
+     * <p>不归一的后果是「配置能设、不报错、不生效」：{@code ttl: 0s} 会让每个条目写入后立即过期，
+     * 缓存看似开启却永不命中，而状态快照又会把那个非法值原样回显（#1765）。
+     */
+    Duration effectiveTtl() {
+        Duration ttl = properties.getTtl();
+        if (ttl == null) {
+            return warnAndFallback("jairouter.response-cache.ttl 未设置");
+        }
+        long seconds = ttl.getSeconds();
+        if (seconds < TTL_MIN_SECONDS || seconds > TTL_MAX_SECONDS) {
+            return warnAndFallback("jairouter.response-cache.ttl=" + ttl
+                    + " 超出 [" + TTL_MIN_SECONDS + "s, " + TTL_MAX_SECONDS + "s]");
+        }
+        return ttl;
+    }
+
+    private Duration warnAndFallback(final String reason) {
+        if (ttlFallbackWarned.compareAndSet(false, true)) {
+            logger.warn("{}，已回落到默认 {}（可用 PUT /api/config/cache/response 热改）", reason, DEFAULT_TTL);
+        }
+        return DEFAULT_TTL;
     }
 
     /**
@@ -258,6 +294,7 @@ public class ResponseCacheService {
      *
      * <p>包含配置项（来自 properties）与运行时统计（hits/misses/hitRatio/size）。
      * hitRatio 在 hits+misses=0 时返回 null 表示"尚无请求数据"。
+     * ttlSeconds 回显的是实际生效值：配置越界时返回回落后的 1h，而不是那个不会生效的配置值（#1765）。
      *
      * @return 不可变快照 map
      */
@@ -268,7 +305,7 @@ public class ResponseCacheService {
 
         Map<String, Object> snap = new LinkedHashMap<>();
         snap.put("enabled", properties.isEnabled());
-        snap.put("ttlSeconds", properties.getTtl().getSeconds());
+        snap.put("ttlSeconds", effectiveTtl().getSeconds());
         snap.put("maxSize", properties.getMaxSize());
         snap.put("size", size());
         snap.put("skipStreaming", properties.isSkipStreaming());

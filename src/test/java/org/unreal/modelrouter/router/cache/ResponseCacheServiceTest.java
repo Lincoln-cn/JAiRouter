@@ -244,6 +244,42 @@ class ResponseCacheServiceTest {
     }
 
     @Test
+    @DisplayName("#1765: 配置 TTL 非法（0s）时 store 回落 1h，而不是让条目写入即过期")
+    void storeFallsBackToDefaultTtlWhenConfiguredTtlIsIllegal() {
+        properties.setTtl(Duration.ZERO);
+
+        service.store("key-1", "data");
+
+        verify(cacheStore).put(eq("key-1"), eq("data"), eq(Duration.ofHours(1)));
+    }
+
+    @Test
+    @DisplayName("#1765: 配置 TTL 超上界（8 天）时同样回落 1h")
+    void storeFallsBackToDefaultTtlWhenConfiguredTtlExceedsUpperBound() {
+        properties.setTtl(Duration.ofDays(8));
+
+        service.store("key-1", "data");
+
+        verify(cacheStore).put(eq("key-1"), eq("data"), eq(Duration.ofHours(1)));
+    }
+
+    @Test
+    @DisplayName("#1765: 状态快照回显生效值（非法配置不再原样回显）")
+    void snapshotReportsEffectiveTtl() {
+        properties.setTtl(Duration.ZERO);
+
+        assertEquals(3600L, ((Number) service.snapshot().get("ttlSeconds")).longValue());
+    }
+
+    @Test
+    @DisplayName("状态快照：合法配置回显配置值本身")
+    void snapshotReportsConfiguredTtlWhenLegal() {
+        properties.setTtl(Duration.ofMinutes(30));
+
+        assertEquals(1800L, ((Number) service.snapshot().get("ttlSeconds")).longValue());
+    }
+
+    @Test
     @DisplayName("invalidate: serviceType=null 且 model=null 清空全部")
     void invalidateWithNullServiceTypeClearsAll() {
         assertTrue(service.invalidate(null, null));
