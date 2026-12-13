@@ -75,8 +75,10 @@ changelog; one source of truth is the only version that stays true.
 - ✅ Sticky (`StickyLoadBalancer`)
 - ✅ Cost-based (`CostAwareLoadBalancer`)
 
-#### Planned 📋
-- 📋 Model Capability-based
+#### Capability Matching (current shape) ℹ️
+- ✅ Service-type routing: chat / embedding / rerank / stt / tts / images each have their own `ServiceCapability` and instance pool
+- ✅ Tag-based selection: routing-rule `action.tags` (AND semantics) and `X-JAiRouter-Tags` (admission controlled by `jairouter.routing.tags-header`) restrict a request to instances carrying the given tags
+- 📋 **Request-content inference is not implemented**: the gateway does not read the request body to derive capabilities (e.g. an image block ⇒ vision, `tools` ⇒ function calling). Operators isolate by capability by tagging instances and selecting them in rules; there is no automatic fallback (issue #1739)
 
 **2026-12-12**: Cost-based is implemented (`CostAwareLoadBalancer`, v3.10.0+). Cost comes from the
 `jairouter.cost.pricing` price table and an instance must declare `provider`/`model` in its `tags`;
