@@ -531,14 +531,16 @@ model:
 
 ### 6. Cost-aware Strategy (v3.9.5+)
 
-Compares instances by model price and prefers those in the **cheapest per-million-token tier**; ties are spread by least connections, so cost priority and load distribution are both preserved.
+Compares instances by model price and prefers those in the **cheapest per-million-token tier**; instances within 5% of the lowest price count as the same tier, and the tier is handed to the active strategy, so cost priority and load distribution are both preserved.
 
 #### How it works
 
 - Cost comes from the instance's `tags` entries `provider` and `model` (case insensitive) and uses the price **currently in effect** in the `jairouter.cost.pricing` table: cost = input price + output price (per million tokens, equally weighted)
-- Instances without those tags, or without a matching price row, are treated as "cost unknown": they rank after every priced instance but **stay in the candidate set**, so a missing price never turns into a 404
-- A single cheapest instance is returned directly; several at the same price are handed to `least-connections`
-- When every candidate has unknown cost (no price table, or no tags), the strategy falls back to `least-connections` entirely
+- Only instances in the **same currency** are compared: if candidates span several currencies, no cross-currency conversion is attempted and the active strategy decides instead
+- The lowest price and anything up to "lowest × 1.05" count as the same tier; a tier with several instances is handed to the active strategy (default `least-connections`)
+- If the cheapest tier holds a single instance while unpriced instances exist, the unpriced ones join the fallback pool, so a missing price never starves them
+- Instances without those tags, or without a matching price row, are treated as "cost unknown": they stay in the candidate set, so a missing price never turns into a 404
+- When every candidate has unknown cost (no price table, or no tags), the strategy falls back to the active strategy entirely
 - Price lookup failures are treated as "cost unknown" with a debug log; the request is never blocked
 
 #### Configuration example
@@ -573,9 +575,9 @@ The price table itself lives in `config/router/pricing.yml`; see [Application Co
 
 #### Features and use cases
 
-- **Features**: picks up new prices automatically (prices are cached for 60 seconds); still spreads load within the cheapest tier; never drops unpriced instances
+- **Features**: picks up new prices automatically (prices are cached for 60 seconds); still spreads load within the 5% tier; never drops unpriced instances
 - **Use cases**: one capability served by several providers with clearly different prices; cost-sensitive multi-tenant deployments
-- **Note**: the cost dimension only honours `provider`/`model` tags declared by operators in `services.yml` — the `X-JAiRouter-Tags` request header accepts only `x-`-prefixed keys, so clients cannot inject either key
+- **Note**: the cost dimension only honours `provider`/`model` tags declared by operators in `services.yml`; those two keys are internal dimensions, so even a prefixed key in the `X-JAiRouter-Tags` header (e.g. `x-provider`) is not honoured after the prefix is stripped
 
 
 ## Performance Tuning

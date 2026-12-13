@@ -72,6 +72,12 @@ public class ModelServiceRegistry {
     private static final String TAGS_HEADER = "X-JAiRouter-Tags";
 
     /**
+     * issue #1760：内部维度键。调用方标签头剥掉前缀后若落到这些键上，等于可以绕过
+     * TARGET_TAGS 的管理面配置直接圈选 provider/model，故一律忽略。
+     */
+    private static final Set<String> RESERVED_TAG_KEYS = Set.of("provider", "model");
+
+    /**
      * 获取所有服务类型
      * @return 服务类型集合
      */
@@ -1170,6 +1176,10 @@ public class ModelServiceRegistry {
                 if (key.isEmpty()) {
                     continue;
                 }
+                if (isReservedTagKey(key)) {
+                    LOGGER.debug("忽略与内部维度同名的请求级标签键: {}", key);
+                    continue;
+                }
             }
             tags.put(key, value);
         }
@@ -1189,6 +1199,13 @@ public class ModelServiceRegistry {
      */
     private static String normalizeTagsPrefix(final String rawPrefix) {
         return rawPrefix == null ? "" : rawPrefix.trim();
+    }
+
+    /**
+     * issue #1760：判断剥掉准入前缀后的键是否撞上内部维度（provider/model）。
+     */
+    private static boolean isReservedTagKey(final String key) {
+        return RESERVED_TAG_KEYS.stream().anyMatch(reserved -> reserved.equalsIgnoreCase(key));
     }
 
     /**

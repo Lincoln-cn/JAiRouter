@@ -368,6 +368,21 @@ class ModelServiceRegistryTagRoutingIntegrationTest {
             assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode(),
                     "不隔离时无前缀键应参与过滤，且无实例满足 provider=openai");
         }
+
+        @Test
+        @DisplayName("TAG-ADMIT-005: 剥前缀后撞上内部维度（provider/model）的键被忽略")
+        void prefixedReservedKeyIgnored() {
+            configure(true, "x-");
+            // issue #1760：修复前 x-provider 剥成 provider 并参与选路，夹具两个实例都没有该标签 → 404；
+            // 修复后该键被忽略，退回按 modelName 选路
+            Map<String, String> headers = Map.of("X-JAiRouter-Tags", "x-provider=openai, x-model=gpt-4");
+
+            ModelRouterProperties.ModelInstance selected =
+                    registry.selectInstance(ModelServiceRegistry.ServiceType.chat, "gpt-4", "1.1.1.1", headers);
+
+            assertEquals("inst-gpt", selected.getInstanceId(),
+                    "provider/model 属内部维度，调用方不能用带前缀的键圈选");
+        }
     }
 
     // ==================== 触发来源优先级 ====================
