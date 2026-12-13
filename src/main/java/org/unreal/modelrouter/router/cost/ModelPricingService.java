@@ -131,13 +131,13 @@ public class ModelPricingService {
     }
 
     /**
-     * 归一币种：去空白、转大写；留空按 USD。
+     * 归一币种：去空白、转大写；留空按 {@link PricingCurrencies#DEFAULT}。
      *
      * @param currency 原始币种
      * @return 归一后的币种，永不为 {@code null}
      */
     public static String normalizeCurrency(final String currency) {
-        return isBlank(currency) ? "USD" : currency.trim().toUpperCase(Locale.ROOT);
+        return PricingCurrencies.normalize(currency);
     }
 
     /**

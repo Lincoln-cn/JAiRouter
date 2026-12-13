@@ -185,6 +185,44 @@ class CostPricingControllerTest {
     }
 
     @Test
+    @DisplayName("POST 白名单外币种 → 400 且不写库")
+    void upsertRejectsUnsupportedCurrency() {
+        final PricingUpsertRequest request = new PricingUpsertRequest();
+        request.provider = "openai";
+        request.modelName = "gpt-4o";
+        request.inputPerMillion = BigDecimal.ONE;
+        request.outputPerMillion = BigDecimal.ONE;
+        request.currency = "RUB";
+
+        final ResponseEntity<RouterResponse<Map<String, Object>>> response =
+                controller().upsertPricing(request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertTrue(response.getBody().getMessage().contains("RUB"));
+        verify(pricingService, never()).upsert(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("POST 白名单币种留空 → 按 USD 写入")
+    void upsertTreatsBlankCurrencyAsDefault() {
+        final PricingUpsertRequest request = new PricingUpsertRequest();
+        request.provider = "openai";
+        request.modelName = "gpt-4o-mini";
+        request.inputPerMillion = BigDecimal.ONE;
+        request.outputPerMillion = BigDecimal.ONE;
+        request.currency = null;
+        request.effectiveFrom = LocalDateTime.of(2026, 6, 1, 0, 0);
+
+        final ArgumentCaptor<String> currencyCaptor = ArgumentCaptor.forClass(String.class);
+
+        controller().upsertPricing(request);
+
+        verify(pricingService).upsert(any(), any(), any(), any(),
+                currencyCaptor.capture(), any());
+        assertEquals("USD", currencyCaptor.getValue());
+    }
+
+    @Test
     @DisplayName("DELETE 行不存在 → 404 并说明 id")
     void deleteMissingRowReturnsNotFound() {
         when(pricingService.delete(7L)).thenReturn(false);

@@ -49,10 +49,17 @@ public class ModelPricingImporter {
                 log.warn("价格条目缺字段，跳过：provider={}, model={}", entry.getProvider(), entry.getModelName());
                 continue;
             }
+            final String currency = PricingCurrencies.normalize(entry.getCurrency());
+            if (!PricingCurrencies.isSupported(currency)) {
+                skipped++;
+                log.warn("价格条目币种不受支持，跳过：provider={}, model={}, currency={}",
+                        entry.getProvider(), entry.getModelName(), entry.getCurrency());
+                continue;
+            }
             try {
                 pricingService.upsert(entry.getProvider(), entry.getModelName(),
                         entry.getInputPerMillion(), entry.getOutputPerMillion(),
-                        entry.getCurrency(),
+                        currency,
                         entry.getEffectiveFrom());
                 imported++;
             } catch (RuntimeException e) {
