@@ -36,7 +36,9 @@ PostgreSQL），外加两处互相矛盾的版本号。以前没有任何一条�
 「`分布式限流（…；**依赖 Redis**）`」按 `分布式限流` 比 —— 「依赖 Redis」这类限定词
 **不参与**对账，由人在映射表的注释里说明。
 
-**反空转**：三类代码清单与两段文档清单都带「必须能检出已知存在的项」断言
+**反空转**：三类代码清单与「已支持/已实现」段都带「必须能检出已知存在的项」断言；
+「计划支持/计划实现」段允许为空或缺失——某类能力全部落地后，路线图不再保留计划项
+是合法形态（解析有效性的兜底由「已支持段非空 + 双向对账」承担）。
 （如 `gemini` / `RoundRobinLoadBalancer` / `TokenBucketRateLimiter` / `Ollama` / `Random`）——
 否则解析规则一旦失效，「找不到就等于通过」会静默成立。
 
@@ -355,8 +357,6 @@ def sanity_problems(area: dict, lang: str, code_items: Set[str],
         problems.append(f"{prefix}: 「已支持/已实现」段没抽到任何名字 ⇒ 段标题或解析规则已变")
     if area["candidates"][lang] not in supported:
         problems.append(f"{prefix}: 文档侧没抽到已知存在的名字 {area['candidates'][lang]}")
-    if not planned:
-        problems.append(f"{prefix}: 「计划支持/计划实现」段没抽到任何名字 ⇒ 段标题或解析规则已变")
     return problems
 
 
