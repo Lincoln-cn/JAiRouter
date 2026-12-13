@@ -244,11 +244,38 @@ class ResponseCacheServiceTest {
     }
 
     @Test
-    @DisplayName("invalidate: serviceType=null 清空全部")
+    @DisplayName("invalidate: serviceType=null 且 model=null 清空全部")
     void invalidateWithNullServiceTypeClearsAll() {
         assertTrue(service.invalidate(null, null));
 
         verify(cacheStore).clear();
+    }
+
+    @Test
+    @DisplayName("invalidate: 仅空白 model 视为未指定，清空全部")
+    void invalidateWithBlankModelClearsAll() {
+        assertTrue(service.invalidate(null, "  "));
+
+        verify(cacheStore).clear();
+    }
+
+    @Test
+    @DisplayName("invalidate: 仅 model 时跨全部服务类型删除，且不清空其它模型")
+    void invalidateModelOnlyDeletesMatchingModelAcrossAllServiceTypes() {
+        CaffeineCacheStore realStore = new CaffeineCacheStore(properties);
+        realStore.put("rc:chat:gpt-4:aaa", "chat-gpt4", Duration.ofMinutes(5));
+        realStore.put("rc:chat:claude-3:bbb", "chat-claude", Duration.ofMinutes(5));
+        realStore.put("rc:embedding:gpt-4:ccc", "embedding-gpt4", Duration.ofMinutes(5));
+        ResponseCacheService realService = new ResponseCacheService(realStore, properties, metricsCollector);
+
+        assertTrue(realService.invalidate(null, "gpt-4"));
+
+        assertFalse(realStore.get("rc:chat:gpt-4:aaa").isPresent(),
+                "指定模型的 chat 条目应被删除");
+        assertFalse(realStore.get("rc:embedding:gpt-4:ccc").isPresent(),
+                "指定模型的其它服务类型条目也应被删除");
+        assertTrue(realStore.get("rc:chat:claude-3:bbb").isPresent(),
+                "未指定模型的条目不应被删除（此用例守住「按模型失效不得退化成清空全部」）");
     }
 
     @Test
