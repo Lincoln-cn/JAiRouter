@@ -126,8 +126,10 @@ public class ModelPricingService {
         entity.setOutputPricePerMillion(outputPricePerMillion);
         entity.setCurrency(normalizeCurrency(currency));
         entity.setEnabled(true);
-        pricingRepository.save(entity);
+        // 先失效再写：写库失败时缓存已清，下一次读会重新查库拿到真实值（#1812）；
+        // 反过来（先写后失效）在写失败时会留下与库不一致的旧缓存。
         invalidate(provider, modelName);
+        pricingRepository.save(entity);
     }
 
     /**
@@ -254,8 +256,9 @@ public class ModelPricingService {
             return false;
         }
         final ModelPricingEntity row = entity.get();
-        pricingRepository.delete(row);
+        // 同 upsert：先失效再删，删除失败也不留「已删价格仍在缓存里」的旧值（#1812）。
         invalidate(row.getProvider(), row.getModelName());
+        pricingRepository.delete(row);
         log.info("删除价格行 id={} provider={} model={}", id, row.getProvider(), row.getModelName());
         return true;
     }
