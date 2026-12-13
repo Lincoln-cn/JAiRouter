@@ -17,8 +17,11 @@ const costApi = vi.hoisted(() => ({
   deletePricing: vi.fn()
 }))
 const messages = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }))
+const routerMock = vi.hoisted(() => ({ replace: vi.fn() }))
+const routeMock = vi.hoisted(() => ({ query: {} as Record<string, string> }))
 
 vi.mock('@/api/cost', () => costApi)
+vi.mock('vue-router', () => ({ useRoute: () => routeMock, useRouter: () => routerMock }))
 vi.mock('@/utils/notifyFailure', () => ({ notifyFailure: vi.fn() }))
 vi.mock('@/composables/usePermission', () => ({
   usePermission: () => ({ hasPermission: () => true })
@@ -83,7 +86,7 @@ const mountPage = async (rows: Array<Record<string, unknown>>) => {
         'el-input': defineComponent({
           name: 'ElInput',
           props: { modelValue: { type: String, default: '' } },
-          template: '<input class="input-stub" />'
+          template: '<input class="input-stub" v-bind="$attrs" />'
         }),
         'el-button': defineComponent({ name: 'ElButton', template: '<button><slot /></button>' }),
         'el-alert': true,
@@ -92,6 +95,9 @@ const mountPage = async (rows: Array<Record<string, unknown>>) => {
         'el-form-item': true,
         'el-date-picker': true,
         'el-input-number': true,
+        'el-select': true,
+        'el-option': true,
+        'el-pagination': true,
         'el-icon': true
       }
     }
@@ -123,6 +129,79 @@ describe('pricingFormat', () => {
 describe('ModelPricingManagement (#1778)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    routeMock.query = {}
+  })
+
+  it('输入框回车触发查询', async () => {
+    const wrapper = await mountPage([])
+    const vm = wrapper.vm as unknown as { filters: { provider: string } }
+    vm.filters.provider = 'deepseek'
+
+    await wrapper.findAll('.input-stub')[0].trigger('keyup.enter')
+    await flushPromises()
+
+    expect(costApi.listPricing).toHaveBeenLastCalledWith({ provider: 'deepseek', modelName: '' })
+  })
+
+  it('查询把筛选与页码写进 URL，便于刷新复现', async () => {
+    const wrapper = await mountPage([])
+    const vm = wrapper.vm as unknown as { filters: { provider: string }; handleQuery: () => void }
+    vm.filters.provider = 'openai'
+
+    vm.handleQuery()
+    await flushPromises()
+
+    expect(routerMock.replace).toHaveBeenLastCalledWith({ query: { provider: 'openai' } })
+  })
+
+  it('分页只切展示：25 行第一页 20、第二页 5', async () => {
+    const rows = Array.from({ length: 25 }, (_, index) => ({
+      id: index + 1,
+      provider: 'openai',
+      modelName: `gpt-${index}`,
+      inputPricePerMillion: 1,
+      outputPricePerMillion: 2,
+      currency: 'USD',
+      effectiveFrom: '2026-01-01T00:00:00'
+    }))
+    const wrapper = await mountPage(rows)
+    const vm = wrapper.vm as unknown as { page: number; pagedRows: unknown[] }
+
+    expect(vm.pagedRows.length).toBe(20)
+    vm.page = 2
+    await flushPromises()
+    expect(vm.pagedRows.length).toBe(5)
+  })
+
+  it('改页大小回到第一页并写 URL', async () => {
+    const wrapper = await mountPage([])
+    const vm = wrapper.vm as unknown as {
+      page: number
+      pageSize: number
+      handleSizeChange: () => void
+    }
+    vm.page = 3
+    vm.pageSize = 50
+
+    vm.handleSizeChange()
+    await flushPromises()
+
+    expect(vm.page).toBe(1)
+    expect(routerMock.replace).toHaveBeenLastCalledWith({ query: { size: '50' } })
+  })
+
+  it('从 URL 恢复筛选与分页', async () => {
+    routeMock.query = { provider: 'openai', page: '2', size: '50' }
+    const wrapper = await mountPage([])
+    const vm = wrapper.vm as unknown as {
+      filters: { provider: string }
+      page: number
+      pageSize: number
+    }
+
+    expect(vm.filters.provider).toBe('openai')
+    expect(vm.page).toBe(2)
+    expect(vm.pageSize).toBe(50)
   })
 
   it('无数据且未筛选时只显示未配置空态', async () => {

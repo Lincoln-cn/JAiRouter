@@ -38,8 +38,9 @@
       "inputPrice": "Input price (per million tokens)",
       "outputPrice": "Output price (per million tokens)",
       "currency": "Currency",
+      "currencyHint": "Only USD / CNY / EUR / JPY / GBP are accepted; leave empty to write USD.",
       "effectiveFrom": "Effective from",
-      "effectiveFromHint": "Leave empty to write with the baseline time (1970-01-01), i.e. the always-effective row",
+      "effectiveFromHint": "Leave empty for a new tier effective immediately; reuse a historical tier's effective time to overwrite that tier.",
       "required": "Required",
       "invalidPrice": "Must be a number greater than or equal to 0"
     },

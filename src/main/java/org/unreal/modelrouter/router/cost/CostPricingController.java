@@ -119,6 +119,11 @@ public class CostPricingController {
         if (request.inputPerMillion.signum() < 0 || request.outputPerMillion.signum() < 0) {
             return "价格不能为负";
         }
+        final String normalizedCurrency = PricingCurrencies.normalize(request.currency);
+        if (!PricingCurrencies.isSupported(normalizedCurrency)) {
+            return "currency 仅支持 " + String.join("/", PricingCurrencies.SUPPORTED)
+                    + "（留空按 USD），收到: " + request.currency;
+        }
         return null;
     }
 

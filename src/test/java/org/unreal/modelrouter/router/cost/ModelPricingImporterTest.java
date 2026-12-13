@@ -95,6 +95,27 @@ class ModelPricingImporterTest {
                 any(), any(), anyString(), any());
     }
 
+    @Test
+    @DisplayName("白名单外币种跳过，不写库")
+    void skipsUnsupportedCurrency() {
+        properties.setModels(List.of(entry("openai", "gpt-4o", "2.50", "10.00", "RUB", null)));
+
+        importer.importConfiguredPrices();
+
+        verify(pricingService, never()).upsert(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("小写币种归一为大写后导入")
+    void normalizesCurrencyCase() {
+        properties.setModels(List.of(entry("deepseek", "deepseek-chat", "0.27", "1.10", "cny", null)));
+
+        importer.importConfiguredPrices();
+
+        verify(pricingService).upsert(eq("deepseek"), eq("deepseek-chat"),
+                eq(new BigDecimal("0.27")), eq(new BigDecimal("1.10")), eq("CNY"), any());
+    }
+
     private static ModelPricingProperties.PriceEntry entry(final String provider, final String model,
                                                            final String input, final String output,
                                                            final String currency, final LocalDateTime effective) {
