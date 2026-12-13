@@ -8,6 +8,7 @@
     "emptyFilteredDescription": "No price rows match the current filters. Clear the filters and try again.",
     "query": "Query",
     "queryHint": "Fill both provider and model to inspect that pair's price history",
+    "timezoneHint": "Effective times render in the browser time zone; the backend compares against server time, so keep both time zones aligned in cross-zone deployments.",
     "reset": "Reset",
     "add": "Add price",
     "formTitle": "Price row",
@@ -45,7 +46,7 @@
     "metric": {
       "total": "Price rows",
       "currencies": "Currencies",
-      "effective": "Currently effective"
+      "effective": "Effective tiers"
     },
     "deleteConfirmTitle": "Delete the price entry for {model}?"
   }

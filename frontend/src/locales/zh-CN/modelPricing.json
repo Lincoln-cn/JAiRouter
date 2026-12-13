@@ -8,6 +8,7 @@
     "emptyFilteredDescription": "当前筛选条件下没有价格行，可清空筛选后重试。",
     "query": "查询",
     "queryHint": "同时填写供应商与模型可查看该组合的价格历史",
+    "timezoneHint": "生效时间按浏览器本地时区显示；后端按服务器时间判断「已生效」，跨时区部署时请让两侧时区一致。",
     "reset": "重置",
     "add": "新增价格",
     "formTitle": "价格行",
@@ -45,7 +46,7 @@
     "metric": {
       "total": "价格条目",
       "currencies": "币种",
-      "effective": "当前生效"
+      "effective": "已生效档位"
     },
     "deleteConfirmTitle": "确定删除 {model} 的价格记录？"
   }
