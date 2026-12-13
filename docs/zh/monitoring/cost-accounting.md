@@ -13,11 +13,12 @@ cost_amount = round(prompt_tokens × input_per_million / 1_000_000, 8)
             + round(completion_tokens × output_per_million / 1_000_000, 8)
 ```
 
-三个约定：
+四个约定：
 
 - **单价的单位是「每百万 token」**，与供应商定价页的口径一致。
 - **固定 8 位小数、四舍五入（HALF_UP）**。输入与输出各自先折算再加总，避免不同调用点的 scale 差异让 `SUM` 累积出偏差。
 - **没配价格 = 空，不是 0**。空表示「算不出来」，0 表示「这个模型免费」——聚合时两者必须区分，否则对账会得出「账单有、本地没有」的错误结论。
+- **`provider` 是实例的适配器类型名，不是供应商名**。`token_usage.provider` 写入的是被选中实例的 `adapterType`（如 `openai` / `azure` / `deepseek` / `bedrock` / `cohere`）；价格表里 `jairouter.cost.pricing.models[].provider` 必须与它逐字一致（不区分大小写），否则这次调用匹配不到价格、成本留空。
 
 价格按 `effective_from` 生效：改价只影响之后的记录，已有记录保留当时的单价算出的成本。
 

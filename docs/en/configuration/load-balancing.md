@@ -30,7 +30,7 @@ Global policy lives in `config/base/model-services-base.yml`; each service keeps
 | **Least Connections** | Minimum connections | Automatically balances load | Large differences in request processing time |
 | **IP Hash** | Client IP hash | Session persistence | Client stickiness required |
 | **Latency** (v2.9.3+) | EWMA latency-aware | Weights instances by historical latency; lower latency = higher probability | Cross-region / mixed hardware, significant latency variance |
-| **Cost-aware** (v3.9.5+) | Compares model unit prices | Prefers the cheapest per-million-token instances, then spreads ties by least connections | Multi-provider deployments with visible price gaps, cost-sensitive tenants |
+| **Cost-aware** (v3.10.0+) | Compares model unit prices | Prefers the cheapest per-million-token instances, then spreads ties by least connections | Multi-provider deployments with visible price gaps, cost-sensitive tenants |
 
 > Candidate instances can first be narrowed by **instance tags** (tag routing, v2.9.7+); the load balancing strategy then picks from the narrowed set. See [Routing Rules Configuration](routing-rules.md).
 
@@ -529,7 +529,7 @@ model:
 - **Use cases**: cross-region deployments, mixed hardware, time-varying instance load
 - **Note**: latency data comes from call history (not active probing); convergence takes about one request cycle at high concurrency. Duration passthrough works with Sticky routing.
 
-### 6. Cost-aware Strategy (v3.9.5+)
+### 6. Cost-aware Strategy (v3.10.0+)
 
 Compares instances by model price and prefers those in the **cheapest per-million-token tier**; ties are spread by least connections, so cost priority and load distribution are both preserved.
 

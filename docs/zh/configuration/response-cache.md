@@ -30,11 +30,11 @@ jairouter:
 | 配置项 | 默认值 | 说明 |
 |--------|--------|------|
 | `enabled` | `false` | 总开关；关闭时缓存读写全部短路，零额外开销 |
-| `ttl` | `1h` | 缓存条目有效期（对齐 liteLLM 默认） |
+| `ttl` | `1h` | 缓存条目有效期（对齐 liteLLM 默认）；须在 `1s`~`7d` 之间，越界时启动告警并回落到 `1h`（#1765） |
 | `max-size` | `10000` | 最大缓存条目数，超出后由 Caffeine 按容量淘汰策略自动淘汰 |
 | `only-deterministic` | `true` | 仅缓存确定性请求（见下节） |
 | `skip-streaming` | `true` | 跳过流式请求；设为 `false` 可启用流式缓存（v2.9.10+） |
-| `user-isolation` | `optional` | 租户内 `user` 隔离粒度（v3.9.5+）：`optional` 同租户内按请求体 `user` 隔离（与既往行为一致）；`strict` 必须带 `user` 才缓存；`off` 忽略 `user` 全部共享。非法值按 `optional` 处理，改动默认值会改变命中面 |
+| `user-isolation` | `optional` | 租户内 `user` 隔离粒度（v3.10.0+）：`optional` 同租户内按请求体 `user` 隔离（与既往行为一致）；`strict` 必须带 `user` 才缓存（rerank 请求没有 `user` 字段，strict 下恒不缓存）；`off` 忽略 `user` 全部共享。非法值按 `optional` 处理，改动默认值会改变命中面 |
 
 开启即生效，无需重启或额外配置；缓存为**纯增量能力**，未命中请求的转发行为与关闭时一致。
 
@@ -81,7 +81,7 @@ SHA-256(tenantKey | [user?] | serviceType | model | canonicalJson(requestBody))
 ```
 
 - **租户隔离（tenant isolation）**：`tenantKey` = API Key ID（`apiKeyId`），缺省（无 API Key）时回退客户端 IP（`clientIp`）。不同租户的相同请求键不同、互不共享缓存，防止跨租户数据泄漏
-- **user 可选入键**（由 `user-isolation` 决定，v3.9.5+）：chat / embedding 请求携带可选 `user` 时，非空则作为键段参与计算；为空时缓存退化为 API Key（租户）粒度。`user-isolation` 三档：`optional`（默认，即上述行为）/ `strict`（必须带 `user`，否则不写不读）/ `off`（忽略 `user`，同租户共享）
+- **user 可选入键**（由 `user-isolation` 决定，v3.10.0+）：chat / embedding 请求携带可选 `user` 时，非空则作为键段参与计算；为空时缓存退化为 API Key（租户）粒度。`user-isolation` 三档：`optional`（默认，即上述行为）/ `strict`（必须带 `user`，否则不写不读；rerank 请求体没有 `user` 字段，strict 下恒不缓存）/ `off`（忽略 `user`，同租户共享）
 - **规范化请求体**：字段固定顺序序列化、字符串去空白、嵌套对象字典序、列表保序——键序或空白差异不会产生缓存碎片
 - **cacheSalt 绕过位**：chat / embedding 请求在 `options.cacheSalt` 传入非空值时，本次请求**既不读也不写**缓存，直接走下游（用于需要强制新鲜结果的场景）
 - **会话语义**：网关无 sessionId 概念，会话历史由客户端全量携带在 `messages` 中——`messages` 完整参与键计算，天然区分不同上下文：
@@ -172,7 +172,7 @@ GET  /api/config/cache/response        # 状态快照
 PUT  /api/config/cache/response/config # 运行时部分更新
 ```
 
-- **GET 状态快照**：返回 `enabled` / `ttlSeconds` / `maxSize` / `size` / `skipStreaming` / `onlyDeterministic` 及启动累计 `hits` / `misses` / `hitRatio`（无数据时为 `null`）；需 `config:cache:read` 权限
+- **GET 状态快照**：返回 `enabled` / `ttlSeconds` / `maxSize` / `size` / `skipStreaming` / `onlyDeterministic` 及启动累计 `hits` / `misses` / `hitRatio`（无数据时为 `null`）；其中 `ttlSeconds` 是**实际生效值**（配置越界时为回落后的 `1h`）；需 `config:cache:read` 权限
 - **PUT 运行时配置**：部分更新，仅传需变更字段——`enabled` / `skipStreaming` / `onlyDeterministic` / `ttlSeconds`（范围 1~604800，非法返回 400 `INVALID_REQUEST`）；`maxSize` 保持只读（Caffeine 构造期固定）
 - 运行时改动**重启后还原为 yaml 配置**（不持久化）；持久化配置请修改 `jairouter.response-cache`（见「快速启用」）
 

@@ -28,14 +28,14 @@ JAiRouter 遵循 [语义化版本](https://semver.org/lang/zh-CN/) 规范：
 
 - 新增模型价格表（迁移 V28）：`model_pricing` 按 `provider + modelName + effectiveFrom` 存每百万 token 单价，`ModelPricingService` 提供带缓存的查价入口（#1725）
 - 用量写入时按「当时的价」算定成本（迁移 V29 给 `token_usage` 增 `cost_amount` / `cost_currency`）：历史记录不随改价回溯（#1726）
-- 用量统计增加按币种的成本汇总（`byCostCurrency`、已定价/未定价请求数），前端用量页展示成本卡片（#1727、#1733）
+- 用量统计增加按币种的成本汇总（`byCostCurrency`），前端用量页展示成本卡片（#1727、#1733）
 - 支持通过 `jairouter.cost.pricing.models` 在启动时导入价格：条目非法或单条失败只跳过该条，不阻断启动（#1728）
 - Token 用量页补齐 API Key / 调用方 / 上游三个维度（#1738）
 - 控制台新增模型价格管理页（`/config/pricing`）：列表、新增、删除，单价按「每百万 token」录入
 
 #### 负载均衡
 
-- 新增 `cost-aware` 成本感知策略：按输入/输出单价的加权成本在可用实例中择优，未定价实例的权重可配（#1729）
+- 新增 `cost-aware` 成本感知策略：按输入/输出单价折算的成本在可用实例中择优（#1729）
 - 控制台策略清单与筛选项同步展示该策略
 
 #### 缓存与租户隔离
@@ -73,8 +73,8 @@ JAiRouter 遵循 [语义化版本](https://semver.org/lang/zh-CN/) 规范：
 #### 升级提示
 
 - 新增迁移 **V28**（`model_pricing`）与 **V29**（`token_usage.cost_amount` / `cost_currency`），均为增量、向后兼容，**无需** `flyway repair`
-- 成本能力默认处于「未配置」状态：不配置价格时用量成本为 NULL，统计页成本卡片显示为未定价
-- `cost-aware` 策略需在负载均衡配置中显式启用；`user-isolation` 默认为 `optional`，要真正隔离需设为 `strict`
+- 成本能力默认处于「未配置」状态：不配置价格时用量成本为 NULL，这类请求不计入按币种成本汇总（#1726）
+- `cost-aware` 策略需在负载均衡配置中显式启用；`user-isolation` 默认为 `optional`（与旧行为等价），`strict` 要求请求携带 `user` 才缓存
 - Cohere 适配器需配置 `api-key` 与实例后方可使用
 
 ### [3.9.4] - 2026-12-11 - 七轮审计缺陷修复、配置单源与依赖升级

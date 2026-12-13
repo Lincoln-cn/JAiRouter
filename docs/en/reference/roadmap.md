@@ -78,7 +78,7 @@ changelog; one source of truth is the only version that stays true.
 #### Planned 📋
 - 📋 Model Capability-based
 
-**2026-12-12**: Cost-based is implemented (`CostAwareLoadBalancer`, v3.9.5+). Cost comes from the
+**2026-12-12**: Cost-based is implemented (`CostAwareLoadBalancer`, v3.10.0+). Cost comes from the
 `jairouter.cost.pricing` price table and an instance must declare `provider`/`model` in its `tags`;
 instances with unknown cost are neither compared for the cheapest tier nor dropped.
 

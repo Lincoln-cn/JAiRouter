@@ -16,12 +16,16 @@ cost_amount = round(prompt_tokens × input_per_million / 1_000_000, 8)
             + round(completion_tokens × output_per_million / 1_000_000, 8)
 ```
 
-Three rules:
+Four rules:
 
 - **Prices are per million tokens**, matching how providers publish them.
 - **Eight decimal places, round half up.** Input and output are converted separately and then added, so
   different call sites cannot drift apart and skew a `SUM`.
 - **No price means null, not zero.** Null says "cannot be computed"; zero says "this model is free".
+- **`provider` is the instance's adapter type name, not a vendor name.** `token_usage.provider` stores
+  the `adapterType` of the selected instance (e.g. `openai` / `azure` / `deepseek` / `bedrock` / `cohere`);
+  the `provider` in `jairouter.cost.pricing.models[]` must match it verbatim (case-insensitive),
+  otherwise the price lookup misses and the cost stays empty.
   Aggregations must keep them apart, otherwise reconciliation reports "in the invoice but not local".
 
 Prices take effect from `effective_from`: a price change only affects later records, and existing rows keep
