@@ -16,6 +16,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -139,6 +140,7 @@ public class LoadBalancerManager {
      * 获取指定服务类型的负载均衡器
      */
     public LoadBalancer getLoadBalancer(final ModelServiceRegistry.ServiceType serviceType) {
+        Objects.requireNonNull(serviceType, "serviceType must not be null (issue #1810)");
         return loadBalancers.computeIfAbsent(serviceType, type -> {
             logger.warn("No load balancer found for service type: {}, creating default", type);
             return componentFactory.createLoadBalancer(
