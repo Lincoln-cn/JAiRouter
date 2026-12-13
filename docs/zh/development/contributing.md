@@ -523,7 +523,7 @@ scripts\test\local-gates.cmd -SkipMaven
 
 ### 一键发布脚本
 
-七处版本号（`pom.xml` 项目版本、`frontend/package.json`、两个 README 的事实块、两份 changelog 的文档版本块、两份 roadmap 的标签行）
+十处版本号（`pom.xml` 项目版本、`frontend/package.json`、`frontend/package-lock.json` 顶部两处、两个 README 的事实块、两份 changelog 的文档版本块、两份 roadmap 的标签行、两个 k8s 清单的镜像 tag）
 手工改容易漏。用脚本串起来，默认 dry-run：
 
 ```bash
@@ -540,6 +540,16 @@ python scripts/release/release.py tag --version 3.5.9 --notes release-notes.md -
 的 `on: release: types: [created]` 触发 —— 只推 tag 不会创建 Release，也不会产出镜像。`release.py tag --yes`
 会替你创建 Release；若手工打 tag，必须再手工 `gh release create`，否则 JAR 与镜像都不会发布。
 镜像 tag 取 `pom.xml` 的项目版本，不是 git tag 名。
+发布正文（放进 `release-notes.md`）写完后，再跑一次发布说明自检：
+
+```bash
+python scripts/release/check-release-notes.py --self-check
+python scripts/release/check-release-notes.py --from v3.9.0 --to v3.10.0 --notes release-notes.md
+```
+
+它用 `git log --format=%s` 取区间内每个 squash 提交**末尾**的 PR 号，要求正文列全，
+且「N 个 PR」的计数与列表一致。`v3.10.1` 实测踩到过「正文写 19、实际 21、还漏了一个 PR」——
+2026-12-14 已按该脚本修正。区间内纯文档 / 发版提交不进「修复内容」时，用 `--allow-missing` 显式豁免。
 
 
 ### 发布说明的格式

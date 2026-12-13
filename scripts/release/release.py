@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """JAiRouter 一键发布助手.
 
-本仓的发布流程有七处版本号 + 两个发布面（changelog / roadmap），纯手工改很容易漏。
+本仓的发布流程有十处版本号 + 两个发布面（changelog / roadmap），纯手工改很容易漏。
 这个脚本把「检查 → 改版本号 → 打 tag 发 Release」串起来，默认 **dry-run**，任何写操作都要显式
 加 ``--write`` / ``--yes``。
 
@@ -19,7 +19,7 @@
     # 4) 提交并发 Release（tag 打在 HEAD 上；先确认 PR 已合并、本地 master 与远端一致）
     python scripts/release/release.py tag --version 3.5.9 --notes release-notes.md --yes
 
-判据来源：``docs/zh/development/contributing.md`` 的「发布检查清单」（七处版本号必须一致）。
+判据来源：``docs/zh/development/contributing.md`` 的「发布检查清单」（十处版本号必须一致）。
 """
 
 from __future__ import annotations
@@ -204,7 +204,7 @@ def cmd_check(args: argparse.Namespace) -> int:
               f"{version} --write")
         return 1
 
-    print("[release] ✅ 七处版本号一致、changelog 有当前版本条目")
+    print("[release] ✅ 版本号一致（含发布清单）、changelog 有当前版本条目")
     check_sla_contract(version)
     return 0
 
@@ -258,6 +258,23 @@ def cmd_bump(args: argparse.Namespace) -> int:
         text = read(rel)
         text = sub_once(text, rf"\*\*{label}\*\*:\s*v\S+", f"**{label}**: v{version}", rel)
         plan.append((rel, text, f"{label} → v{version}", 0))
+
+    # package-lock 顶部两处 version（文件自身 + packages[""]），依赖树里的 version 不动
+    lock = read(PACKAGE_LOCK)
+    lock, top = re.subn(r'(?m)^  "version":\s*"[^"]+",',
+                        f'  "version": "{version}",', lock)
+    # packages[""] 的 version：锚定在 "packages": { "": { 之后、dependencies 之前那一处
+    lock, root = re.subn(r'("packages"\s*:\s*\{\s*""\s*:\s*\{[^{}]*?"version"\s*:\s*")([^"]+)(")',
+                         rf'\g<1>{version}\g<3>', lock, flags=re.S)
+    if (top, root) != (1, 1):
+        raise SystemExit(f"{PACKAGE_LOCK}: 顶部两处 version 定位失败（文件自身 {top} 处、packages 根 {root} 处）")
+    plan.append((PACKAGE_LOCK, lock, f"顶部两处 version → {version}", 0))
+
+    # k8s 清单的镜像 tag 取 pom 项目版本（不是 git tag 名）
+    for rel in (K8S_DEPLOYMENT, K8S_MIGRATION):
+        text = read(rel)
+        text = sub_once(text, r"(?m)^(\s*image:\s*\S*jairouter:)\S+\s*$", rf"\g<1>{version}", rel)
+        plan.append((rel, text, f"镜像 tag → {version}", 0))
 
     for rel, _, summary, _ in plan:
         print(f"[release] 将修改 {rel}: {summary}")
@@ -362,7 +379,7 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="JAiRouter 一键发布助手（默认 dry-run）")
     subs = parser.add_subparsers(dest="command", required=True)
 
-    check = subs.add_parser("check", help="只读校验：七处版本号 + changelog 条目 + tag 未占用")
+    check = subs.add_parser("check", help="只读校验：十处版本号 + changelog 条目 + tag 未占用")
     check.add_argument("--version")
     check.add_argument("--expect-unreleased", action="store_true",
                        help="把「tag 已存在」当作失败（发布前的自检用）")

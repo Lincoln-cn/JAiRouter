@@ -121,8 +121,9 @@ public class RolePermissionSeeder implements ApplicationRunner {
                     PermissionCodes.CONFIG_CIRCUITBREAKER_READ,
                     PermissionCodes.CONFIG_CALLHISTORY_READ,
                     PermissionCodes.CONFIG_CACHE_READ,
-                PermissionCodes.CONFIG_ROUTING_READ,
-                PermissionCodes.CONFIG_PRICING_READ,
+                    // #1804：USER 默认集不含全局配置读；这两码在控制台里同样没有入口
+                    PermissionCodes.CONFIG_ROUTING_READ,
+                    PermissionCodes.CONFIG_PRICING_READ,
                     PermissionCodes.CONFIG_VALIDATION_READ,
                     PermissionCodes.LB_CONFIG_READ,
                     PermissionCodes.LB_CONFIG_WRITE,
@@ -142,6 +143,14 @@ public class RolePermissionSeeder implements ApplicationRunner {
                     // 要求 security:audit:write。运维只需要读审计（security:audit:read 保留），
                     // 写审计/造审计数据不该进入运维默认集；存量库里已发放的要一并回收。
                     PermissionCodes.SECURITY_AUDIT_WRITE));
+
+    /**
+     * 必须强制回收的码：即使角色整体被判为「手工定制」也要删（#1305 的安全口径）。
+     *
+     * <p>普通撤销码（{@link #REVOKED_BY_ROLE} 里其余项）只在角色未被手工定制时回收；
+     * 定制角色若被回收到模板外的行，会违背「手工定制角色完全不被触碰」的契约（#1809）。</p>
+     */
+    private static final Set<String> MANDATORY_RETIRED_CODES = Set.of(PermissionCodes.SECURITY_AUDIT_WRITE);
 
     /**
      * 默认角色模板：角色名（大写）→ 权限码列表（顺序同 {@link PermissionCodes#ALL_PERMISSION_CODES}）。
@@ -206,17 +215,17 @@ public class RolePermissionSeeder implements ApplicationRunner {
      * 对未被手工定制的角色做增量补种：只插入 {@code 模板 ∩ 规则所需 − 已持有}，绝不删除或修改既有行。
      */
     private void reconcileUntouchedRoles() {
-        int revokedCount = revokeRetiredCodes();
-        Set<String> requiredByRules = permissionRuleRegistry.getRules().stream()
-                .flatMap(rule -> rule.permissionCodes().stream())
-                .collect(Collectors.toCollection(LinkedHashSet::new));
-
         Map<String, Set<String>> heldByRole = rolePermissionRepository
                 .findByRoleNameIn(DEFAULT_ROLE_TEMPLATES.keySet()).stream()
                 .collect(Collectors.groupingBy(
                         RolePermissionEntity::getRoleName,
                         Collectors.mapping(RolePermissionEntity::getPermissionCode,
                                 Collectors.toCollection(LinkedHashSet::new))));
+
+        int revokedCount = revokeRetiredCodes(heldByRole);
+        Set<String> requiredByRules = permissionRuleRegistry.getRules().stream()
+                .flatMap(rule -> rule.permissionCodes().stream())
+                .collect(Collectors.toCollection(LinkedHashSet::new));
 
         List<RolePermissionEntity> toInsert = new ArrayList<>();
         int skippedCustomized = 0;
@@ -280,21 +289,45 @@ public class RolePermissionSeeder implements ApplicationRunner {
     /**
      * 回收角色模板已撤销的权限码（#1185）。
      *
+     * <p>两层口径（#1809）：普通撤销码只在角色「未被手工定制」时回收 —— 判定定制用的集合是
+     * {@code held − 撤销码}，只残留撤销码的角色视为模板收窄的陈旧存量、不是手工授权；
+     * {@link #MANDATORY_RETIRED_CODES}（如 {@code security:audit:write}）无论是否定制都回收，
+     * 保住 #1305 的安全口径。</p>
+     *
      * <p>必须在「手工定制」判定之前执行：否则这些过期码会让角色被判为定制、整角色跳过收敛，
      * 模板改动在存量库上等于没生效。</p>
      *
+     * @param heldByRole 角色 → 当前持有的权限码（回收成功后原地移除被删的码）
      * @return 被回收的行数
      */
-    private int revokeRetiredCodes() {
+    private int revokeRetiredCodes(Map<String, Set<String>> heldByRole) {
         int removed = 0;
         for (Map.Entry<String, Set<String>> entry : REVOKED_BY_ROLE.entrySet()) {
-            for (String code : entry.getValue()) {
+            String role = entry.getKey();
+            Set<String> held = heldByRole.get(role);
+            Set<String> retired = entry.getValue();
+            if (held == null || Collections.disjoint(held, retired)) {
+                continue;
+            }
+            List<String> template = DEFAULT_ROLE_TEMPLATES.getOrDefault(role, List.of());
+            boolean customized = held.stream()
+                    .anyMatch(code -> !template.contains(code) && !retired.contains(code));
+            for (String code : retired) {
+                if (!held.contains(code)) {
+                    continue;
+                }
+                if (customized && !MANDATORY_RETIRED_CODES.contains(code)) {
+                    log.warn("RolePermissionSeeder: 角色 {} 已被手工定制，保留其已撤销码 {}（不自动回收；"
+                            + "如确认该码不应保留，请在权限管理里手动移除）", role, code);
+                    continue;
+                }
                 int deleted = (int) rolePermissionRepository
-                        .deleteByRoleNameAndPermissionCode(entry.getKey(), code);
+                        .deleteByRoleNameAndPermissionCode(role, code);
                 removed += deleted;
                 if (deleted > 0) {
+                    held.remove(code);
                     log.info("RolePermissionSeeder: 回收角色 {} 已撤销的权限码 {}（{} 条）",
-                            entry.getKey(), code, deleted);
+                            role, code, deleted);
                 }
             }
         }

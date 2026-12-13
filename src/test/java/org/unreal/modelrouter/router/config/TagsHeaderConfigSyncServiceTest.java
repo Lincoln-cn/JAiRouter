@@ -55,23 +55,38 @@ class TagsHeaderConfigSyncServiceTest {
     }
 
     @Test
-    @DisplayName("水位之后的快照才应用：相同或更旧的直接跳过")
-    void pullSkipsUnchangedOrOlderSnapshot() {
+    @DisplayName("内容变了就必须应用，即使写入方时钟落后（#1806）")
+    void pullAppliesChangedContentWithOlderWallClock() {
         when(store.load()).thenReturn(Optional.of(
-                new TagsHeaderConfigStore.Snapshot(false, "app-", 100L, "admin")));
+                new TagsHeaderConfigStore.Snapshot(false, "app-", 1_000L, "admin")));
+        service.pullFromStore();
+
+        // 另一副本时钟慢了：写入时间戳比本副本水位小，但配置确实变了
+        when(store.load()).thenReturn(Optional.of(
+                new TagsHeaderConfigStore.Snapshot(true, "x-", 900L, "ops")));
+        service.pullFromStore();
+
+        assertTrue(properties.isEnabled());
+        assertEquals("x-", properties.getAllowedPrefix());
+        assertEquals(900L, service.getAppliedUpdatedAt());
+    }
+
+    @Test
+    @DisplayName("内容相同且时间戳未前进时跳过")
+    void pullSkipsIdenticalContentWithOlderOrSameTimestamp() {
+        when(store.load()).thenReturn(Optional.of(
+                new TagsHeaderConfigStore.Snapshot(false, "app-", 1_000L, "admin")));
         service.pullFromStore();
 
         when(store.load()).thenReturn(Optional.of(
-                new TagsHeaderConfigStore.Snapshot(true, "x-", 100L, "admin")));
+                new TagsHeaderConfigStore.Snapshot(false, "app-", 900L, "admin")));
         service.pullFromStore();
-        assertFalse(properties.isEnabled());
-        assertEquals("app-", properties.getAllowedPrefix());
+        assertEquals(1_000L, service.getAppliedUpdatedAt());
 
         when(store.load()).thenReturn(Optional.of(
-                new TagsHeaderConfigStore.Snapshot(true, "x-", 99L, "admin")));
+                new TagsHeaderConfigStore.Snapshot(false, "app-", 1_000L, "admin")));
         service.pullFromStore();
-        assertEquals("app-", properties.getAllowedPrefix());
-        assertEquals(100L, service.getAppliedUpdatedAt());
+        assertEquals(1_000L, service.getAppliedUpdatedAt());
     }
 
     @Test
