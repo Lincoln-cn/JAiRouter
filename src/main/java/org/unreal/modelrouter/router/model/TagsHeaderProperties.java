@@ -34,7 +34,7 @@ import org.springframework.stereotype.Component;
 public class TagsHeaderProperties {
 
     /** 是否接受调用方 {@code X-JAiRouter-Tags} 参与选路；默认开启（保持既有部署行为）。 */
-    private boolean enabled = true;
+    private volatile boolean enabled = true;
 
     /**
      * 调用方可用的键前缀；前缀在匹配前被剥掉。
@@ -42,7 +42,7 @@ public class TagsHeaderProperties {
      * <p>默认 {@code x-}；置空（空串）表示不做命名空间隔离、接受任意键 —— 仅建议在
      * 完全信任调用方的内网环境使用。</p>
      */
-    private String allowedPrefix = "x-";
+    private volatile String allowedPrefix = "x-";
 
     /**
      * 多副本兜底轮询间隔（毫秒）；集群事件通道未启用、或事件丢失时靠它收敛。
