@@ -1,3 +1,5 @@
+/* eslint-disable vue/require-prop-types -- 下方 stubs 是测试夹具：props 数组只声明要透传的
+ * 属性名，不构成任何真实组件的对外契约，逐项补 type 只会让夹具更难读。 */
 /**
  * ResponseCacheManagement 加载态区分（#1769）与统计展示（#1783）。
  *
