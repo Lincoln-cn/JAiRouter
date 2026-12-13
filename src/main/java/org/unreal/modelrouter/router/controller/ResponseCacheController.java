@@ -120,6 +120,7 @@ public class ResponseCacheController {
      *   <li>无参数：清空全部缓存</li>
      *   <li>仅 serviceType：按服务类型失效</li>
      *   <li>serviceType + model：按服务类型与模型精确失效</li>
+     *   <li>仅 model：跨全部服务类型按模型失效（控制台「按模型失效」使用此组合）</li>
      * </ul>
      *
      * @param serviceType 服务类型（可选）

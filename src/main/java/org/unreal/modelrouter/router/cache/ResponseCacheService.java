@@ -207,11 +207,16 @@ public class ResponseCacheService {
     /**
      * 按服务类型与模型失效缓存（enabled=false 时 no-op）.
      *
-     * <p>通过键前缀寻址批量删除：{@code rc:{serviceType}:} 或
-     * {@code rc:{serviceType}:{model}:}。
+     * <p>通过键前缀寻址批量删除：
+     * <ul>
+     *   <li>{@code serviceType=null, model=null/空白} — 清空全部缓存</li>
+     *   <li>{@code serviceType=null, model!=null} — 按模型跨全部服务类型失效
+     *       （对 {@link ServiceType} 每个取值各删一次 {@code rc:{serviceType}:{model}:} 前缀）</li>
+     *   <li>{@code serviceType!=null} — 按服务类型失效；model 非空时进一步收窄到该模型</li>
+     * </ul>
      *
-     * @param serviceType 服务类型（可选，null 时失效全部）
-     * @param model 模型名称（可选，null 时按服务类型失效）
+     * @param serviceType 服务类型（可选，null 时按 model 处理，model 也为空则清空全部）
+     * @param model 模型名称（可选，serviceType=null 时表示跨服务类型按模型失效）
      * @return 失效操作是否执行（enabled=false 时返回 false）
      */
     public boolean invalidate(final ServiceType serviceType, final String model) {
@@ -219,7 +224,15 @@ public class ResponseCacheService {
             return false;
         }
         if (serviceType == null) {
-            cacheStore.clear();
+            if (model == null || model.isBlank()) {
+                cacheStore.clear();
+                return true;
+            }
+            // 仅给 model 时不能退化成全量清空（控制台「按模型失效」走这条路）：
+            // 对每个服务类型各删一次 rc:{serviceType}:{model}: 前缀。
+            for (ServiceType type : ServiceType.values()) {
+                cacheStore.deleteByPrefix(ResponseCacheKeyBuilder.buildPrefix(type, model));
+            }
             return true;
         }
         String prefix = ResponseCacheKeyBuilder.buildPrefix(serviceType, model);
