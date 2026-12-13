@@ -3,7 +3,17 @@ package org.unreal.modelrouter.auth.security.permission;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.unreal.modelrouter.router.controller.RoutingConfigController;
+import org.unreal.modelrouter.router.cost.CostPricingController;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -72,6 +82,90 @@ class PermissionRuleRegistryTest {
                 .map(rule -> rule.pathPattern() + " -> " + rule.permissionCodes())
                 .collect(Collectors.toList());
         assertTrue(offenders.isEmpty(), "写规则挂了本人读码: " + offenders);
+    }
+
+    @Test
+    @DisplayName("#1767：成本与路由控制台端点逐个都有权限规则（防新增端点漏登记）")
+    void consoleEndpointsAreCoveredByRules() {
+        final List<Class<?>> controllers =
+                List.of(CostPricingController.class, RoutingConfigController.class);
+        final List<String> missing = new ArrayList<>();
+        for (Class<?> controller : controllers) {
+            final String prefix = classRequestMapping(controller);
+            for (Method method : controller.getDeclaredMethods()) {
+                if (method.isSynthetic() || method.isBridge()) {
+                    continue;
+                }
+                for (String[] mapping : endpointMappings(method)) {
+                    final String samplePath = RbacEndpointCoverageChecker.toSamplePath(prefix + mapping[1]);
+                    if (registry.findRule(HttpMethod.valueOf(mapping[0]), samplePath).isEmpty()) {
+                        missing.add(mapping[0] + " " + samplePath);
+                    }
+                }
+            }
+        }
+        assertTrue(missing.isEmpty(), "这些控制台端点没有权限规则（新增端点忘了登记？）: " + missing);
+    }
+
+    private static String classRequestMapping(final Class<?> type) {
+        final RequestMapping mapping = type.getAnnotation(RequestMapping.class);
+        if (mapping == null) {
+            return "";
+        }
+        final String[] paths = mapping.value().length > 0 ? mapping.value() : mapping.path();
+        return paths.length == 0 ? "" : paths[0];
+    }
+
+    private static List<String[]> endpointMappings(final Method method) {
+        final List<String[]> out = new ArrayList<>();
+        final GetMapping get = method.getAnnotation(GetMapping.class);
+        if (get != null) {
+            addPaths(out, "GET", get.value(), get.path());
+        }
+        final PostMapping post = method.getAnnotation(PostMapping.class);
+        if (post != null) {
+            addPaths(out, "POST", post.value(), post.path());
+        }
+        final PutMapping put = method.getAnnotation(PutMapping.class);
+        if (put != null) {
+            addPaths(out, "PUT", put.value(), put.path());
+        }
+        final DeleteMapping delete = method.getAnnotation(DeleteMapping.class);
+        if (delete != null) {
+            addPaths(out, "DELETE", delete.value(), delete.path());
+        }
+        final PatchMapping patch = method.getAnnotation(PatchMapping.class);
+        if (patch != null) {
+            addPaths(out, "PATCH", patch.value(), patch.path());
+        }
+        final RequestMapping mapping = method.getAnnotation(RequestMapping.class);
+        if (mapping != null) {
+            final String[] paths = mapping.value().length > 0 ? mapping.value() : mapping.path();
+            final String[] effective = paths.length == 0 ? new String[]{""} : paths;
+            if (mapping.method().length == 0) {
+                for (String path : effective) {
+                    for (String verb : new String[]{"GET", "POST", "PUT", "DELETE", "PATCH"}) {
+                        out.add(new String[]{verb, path});
+                    }
+                }
+            } else {
+                for (String path : effective) {
+                    for (RequestMethod requestMethod : mapping.method()) {
+                        out.add(new String[]{requestMethod.name(), path});
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    private static void addPaths(final List<String[]> out, final String method,
+                                 final String[] value, final String[] path) {
+        final String[] paths = value.length > 0 ? value : path;
+        final String[] effective = paths.length == 0 ? new String[]{""} : paths;
+        for (String p : effective) {
+            out.add(new String[]{method, p});
+        }
     }
 
     @Test
