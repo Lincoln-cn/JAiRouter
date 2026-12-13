@@ -2,10 +2,10 @@
   "versions": {
     "README-ZH.md": {
       "FilePath": "README-ZH.md",
-      "Version": "1.0.43",
-      "LastModified": "2026-12-12T16:33:23.049083",
-      "ContentHash": "5e3a8ebfcb5203d1",
-      "GitCommit": "d066a9a2",
+      "Version": "1.0.44",
+      "LastModified": "2026-12-13T12:11:08.239633",
+      "ContentHash": "b10fc196365ac362",
+      "GitCommit": "77283907",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -17,10 +17,10 @@
     },
     "README.md": {
       "FilePath": "README.md",
-      "Version": "1.0.45",
-      "LastModified": "2026-12-12T16:33:23.051955",
-      "ContentHash": "eff1ef06fc2e4964",
-      "GitCommit": "d066a9a2",
+      "Version": "1.0.46",
+      "LastModified": "2026-12-13T12:11:08.241664",
+      "ContentHash": "b3f53ae021ac3594",
+      "GitCommit": "77283907",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -72,10 +72,10 @@
     },
     "docs/en/api-reference/monitoring-api.md": {
       "FilePath": "docs/en/api-reference/monitoring-api.md",
-      "Version": "1.0.12",
-      "LastModified": "2026-12-12T16:33:23.083380",
-      "ContentHash": "d7c1a597134055bd",
-      "GitCommit": "d066a9a2",
+      "Version": "1.0.13",
+      "LastModified": "2026-12-13T12:11:08.260948",
+      "ContentHash": "b290dd8393fbe0fd",
+      "GitCommit": "77283907",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -614,10 +614,10 @@
     },
     "docs/en/getting-started/installation.md": {
       "FilePath": "docs/en/getting-started/installation.md",
-      "Version": "1.0.5",
-      "LastModified": "2026-12-12T16:33:23.534069",
-      "ContentHash": "8785c71b7efe5340",
-      "GitCommit": "d066a9a2",
+      "Version": "1.0.6",
+      "LastModified": "2026-12-13T12:11:08.628063",
+      "ContentHash": "2d7de7117f84c820",
+      "GitCommit": "77283907",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -864,10 +864,10 @@
     },
     "docs/en/reference/changelog.md": {
       "FilePath": "docs/en/reference/changelog.md",
-      "Version": "1.0.40",
-      "LastModified": "2026-12-13T07:59:47.680003",
-      "ContentHash": "326fd98925962930",
-      "GitCommit": "33fdb9a8",
+      "Version": "1.0.41",
+      "LastModified": "2026-12-13T12:11:08.767513",
+      "ContentHash": "37b14e13b5ca448b",
+      "GitCommit": "77283907",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -919,10 +919,10 @@
     },
     "docs/en/reference/roadmap.md": {
       "FilePath": "docs/en/reference/roadmap.md",
-      "Version": "1.0.41",
-      "LastModified": "2026-12-13T12:06:51.332603",
-      "ContentHash": "dedebde08c018913",
-      "GitCommit": "fb5108e1",
+      "Version": "1.0.42",
+      "LastModified": "2026-12-13T12:11:08.811592",
+      "ContentHash": "07318c3d31fc9c0e",
+      "GitCommit": "77283907",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1256,10 +1256,10 @@
     },
     "docs/zh/api-reference/monitoring-api.md": {
       "FilePath": "docs/zh/api-reference/monitoring-api.md",
-      "Version": "1.0.12",
-      "LastModified": "2026-12-12T16:33:23.958426",
-      "ContentHash": "54561ce3a5e52545",
-      "GitCommit": "d066a9a2",
+      "Version": "1.0.13",
+      "LastModified": "2026-12-13T12:11:08.974809",
+      "ContentHash": "264ab97880673e96",
+      "GitCommit": "77283907",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1797,10 +1797,10 @@
     },
     "docs/zh/getting-started/installation.md": {
       "FilePath": "docs/zh/getting-started/installation.md",
-      "Version": "1.0.5",
-      "LastModified": "2026-12-12T16:33:24.400264",
-      "ContentHash": "b953114f1b30d3a0",
-      "GitCommit": "d066a9a2",
+      "Version": "1.0.6",
+      "LastModified": "2026-12-13T12:11:09.325477",
+      "ContentHash": "c3ef15b13c40f040",
+      "GitCommit": "77283907",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2052,10 +2052,10 @@
     },
     "docs/zh/reference/changelog.md": {
       "FilePath": "docs/zh/reference/changelog.md",
-      "Version": "1.0.40",
-      "LastModified": "2026-12-13T07:59:48.577743",
-      "ContentHash": "a6b28af04d38083b",
-      "GitCommit": "33fdb9a8",
+      "Version": "1.0.41",
+      "LastModified": "2026-12-13T12:11:09.472648",
+      "ContentHash": "85e0215a25a4d38a",
+      "GitCommit": "77283907",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -2108,10 +2108,10 @@
     },
     "docs/zh/reference/roadmap.md": {
       "FilePath": "docs/zh/reference/roadmap.md",
-      "Version": "1.0.41",
-      "LastModified": "2026-12-13T12:06:52.423340",
-      "ContentHash": "689a5bf562fe7251",
-      "GitCommit": "fb5108e1",
+      "Version": "1.0.42",
+      "LastModified": "2026-12-13T12:11:09.518647",
+      "ContentHash": "e42f5bf4802f587c",
+      "GitCommit": "77283907",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -11042,7 +11042,87 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-13T12:06:52.423352",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "README-ZH.md",
+      "OldVersion": "1.0.43",
+      "NewVersion": "1.0.44",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T12:11:08.239640",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "README.md",
+      "OldVersion": "1.0.45",
+      "NewVersion": "1.0.46",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T12:11:08.241668",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/api-reference/monitoring-api.md",
+      "OldVersion": "1.0.12",
+      "NewVersion": "1.0.13",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T12:11:08.260952",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/getting-started/installation.md",
+      "OldVersion": "1.0.5",
+      "NewVersion": "1.0.6",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T12:11:08.628076",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/changelog.md",
+      "OldVersion": "1.0.40",
+      "NewVersion": "1.0.41",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T12:11:08.767521",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/roadmap.md",
+      "OldVersion": "1.0.41",
+      "NewVersion": "1.0.42",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T12:11:08.811598",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/api-reference/monitoring-api.md",
+      "OldVersion": "1.0.12",
+      "NewVersion": "1.0.13",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T12:11:08.974816",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/getting-started/installation.md",
+      "OldVersion": "1.0.5",
+      "NewVersion": "1.0.6",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T12:11:09.325487",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/changelog.md",
+      "OldVersion": "1.0.40",
+      "NewVersion": "1.0.41",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T12:11:09.472657",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/roadmap.md",
+      "OldVersion": "1.0.41",
+      "NewVersion": "1.0.42",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T12:11:09.518652",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-13T12:06:52.656448"
+  "last_updated": "2026-12-13T12:11:09.704665"
 }
