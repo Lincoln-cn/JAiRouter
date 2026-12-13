@@ -123,10 +123,10 @@
     },
     "docs/en/configuration/application-config.md": {
       "FilePath": "docs/en/configuration/application-config.md",
-      "Version": "1.0.10",
-      "LastModified": "2026-12-12T08:09:56.971176",
-      "ContentHash": "50d91d2b6ff69879",
-      "GitCommit": "b15424a7",
+      "Version": "1.0.11",
+      "LastModified": "2026-12-13T11:22:26.246578",
+      "ContentHash": "d8a2acec95fe2056",
+      "GitCommit": "6244caed",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -227,10 +227,10 @@
     },
     "docs/en/configuration/load-balancing.md": {
       "FilePath": "docs/en/configuration/load-balancing.md",
-      "Version": "1.0.10",
-      "LastModified": "2026-12-13T07:59:47.115480",
-      "ContentHash": "66304b68555673fe",
-      "GitCommit": "33fdb9a8",
+      "Version": "1.0.11",
+      "LastModified": "2026-12-13T11:22:26.314467",
+      "ContentHash": "b6cfb024cda58949",
+      "GitCommit": "2dd804ce",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -244,10 +244,10 @@
     },
     "docs/en/configuration/modular-config.md": {
       "FilePath": "docs/en/configuration/modular-config.md",
-      "Version": "1.0.10",
-      "LastModified": "2026-12-12T08:09:57.052306",
-      "ContentHash": "1bccb36dcabebb01",
-      "GitCommit": "b15424a7",
+      "Version": "1.0.11",
+      "LastModified": "2026-12-13T11:22:26.326280",
+      "ContentHash": "0cdbfdb5b55923ea",
+      "GitCommit": "6244caed",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -303,10 +303,10 @@
     },
     "docs/en/configuration/routing-rules.md": {
       "FilePath": "docs/en/configuration/routing-rules.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-12-12T10:17:44.301755",
-      "ContentHash": "e872b1d706229522",
-      "GitCommit": "f67d0d09",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-13T11:22:26.345818",
+      "ContentHash": "62d3c1a0df650f9a",
+      "GitCommit": "6244caed",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -1307,10 +1307,10 @@
     },
     "docs/zh/configuration/application-config.md": {
       "FilePath": "docs/zh/configuration/application-config.md",
-      "Version": "1.0.10",
-      "LastModified": "2026-12-12T08:09:58.046351",
-      "ContentHash": "d15f1b2417826c71",
-      "GitCommit": "b15424a7",
+      "Version": "1.0.11",
+      "LastModified": "2026-12-13T11:22:27.271959",
+      "ContentHash": "6bab4884d13989aa",
+      "GitCommit": "6244caed",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -1410,10 +1410,10 @@
     },
     "docs/zh/configuration/load-balancing.md": {
       "FilePath": "docs/zh/configuration/load-balancing.md",
-      "Version": "1.0.10",
-      "LastModified": "2026-12-13T07:59:48.031081",
-      "ContentHash": "708868f20afb38f4",
-      "GitCommit": "33fdb9a8",
+      "Version": "1.0.11",
+      "LastModified": "2026-12-13T11:22:27.343021",
+      "ContentHash": "494ebf56cb20e52a",
+      "GitCommit": "2dd804ce",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1427,10 +1427,10 @@
     },
     "docs/zh/configuration/modular-config.md": {
       "FilePath": "docs/zh/configuration/modular-config.md",
-      "Version": "1.0.10",
-      "LastModified": "2026-12-12T08:09:58.125907",
-      "ContentHash": "a50858e7b346dcab",
-      "GitCommit": "b15424a7",
+      "Version": "1.0.11",
+      "LastModified": "2026-12-13T11:22:27.354558",
+      "ContentHash": "c100d66e929792cc",
+      "GitCommit": "6244caed",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -1486,10 +1486,10 @@
     },
     "docs/zh/configuration/routing-rules.md": {
       "FilePath": "docs/zh/configuration/routing-rules.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-12-12T10:17:45.216731",
-      "ContentHash": "c0edc811d52fb4fa",
-      "GitCommit": "f67d0d09",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-13T11:22:27.374937",
+      "ContentHash": "9f35554294187f1c",
+      "GitCommit": "6244caed",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -10946,7 +10946,71 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-13T07:59:48.635730",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/application-config.md",
+      "OldVersion": "1.0.10",
+      "NewVersion": "1.0.11",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T11:22:26.246585",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/load-balancing.md",
+      "OldVersion": "1.0.10",
+      "NewVersion": "1.0.11",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T11:22:26.314473",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/modular-config.md",
+      "OldVersion": "1.0.10",
+      "NewVersion": "1.0.11",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T11:22:26.326287",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/routing-rules.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T11:22:26.345822",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/application-config.md",
+      "OldVersion": "1.0.10",
+      "NewVersion": "1.0.11",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T11:22:27.271970",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/load-balancing.md",
+      "OldVersion": "1.0.10",
+      "NewVersion": "1.0.11",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T11:22:27.343028",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/modular-config.md",
+      "OldVersion": "1.0.10",
+      "NewVersion": "1.0.11",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T11:22:27.354564",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/routing-rules.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T11:22:27.374942",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-13T07:59:48.823951"
+  "last_updated": "2026-12-13T11:22:28.247292"
 }
