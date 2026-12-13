@@ -3,6 +3,7 @@ package org.unreal.modelrouter.router.loadbalancer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.unreal.modelrouter.config.core.helper.ConfigConverterHelper;
 import org.unreal.modelrouter.config.core.helper.ServiceTypeResolver;
 import org.unreal.modelrouter.router.factory.ComponentFactory;
@@ -14,7 +15,9 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -49,9 +52,27 @@ class LoadBalancerManagerStrategyValidationTest {
         assertThat(LoadBalancerManager.isSupportedStrategy("round-robin")).isTrue();
         assertThat(LoadBalancerManager.isSupportedStrategy("Round-Robin")).isTrue();
         assertThat(LoadBalancerManager.isSupportedStrategy("weighted")).isTrue();
+        assertThat(LoadBalancerManager.isSupportedStrategy("cost-aware")).isTrue();
+        // #1766：池路由沿用别名 weighted-random，与工厂的 weighted 是同一策略
+        assertThat(LoadBalancerManager.isSupportedStrategy("weighted-random")).isTrue();
+        assertThat(LoadBalancerManager.isSupportedStrategy("  Weighted-Random  ")).isTrue();
         assertThat(LoadBalancerManager.isSupportedStrategy("foobar")).isFalse();
         assertThat(LoadBalancerManager.isSupportedStrategy("")).isFalse();
         assertThat(LoadBalancerManager.isSupportedStrategy(null)).isFalse();
+    }
+
+    @Test
+    @DisplayName("池路由别名 weighted-random 归一到 weighted 后建实例（#1766）")
+    void poolAliasIsNormalizedToWeighted() {
+        final ArgumentCaptor<ModelRouterProperties.LoadBalanceConfig> captor =
+                ArgumentCaptor.forClass(ModelRouterProperties.LoadBalanceConfig.class);
+
+        final LoadBalancer loadBalancer = manager.getLoadBalancerByStrategy(" Weighted-Random ");
+
+        assertThat(loadBalancer).isNotNull();
+        // 构造时 initializeLoadBalancers 已按各服务类型建过实例，这里只关心最后一次（按名取用）
+        verify(componentFactory, atLeastOnce()).createLoadBalancer(captor.capture());
+        assertThat(captor.getValue().getType()).isEqualTo("weighted");
     }
 
     @Test
