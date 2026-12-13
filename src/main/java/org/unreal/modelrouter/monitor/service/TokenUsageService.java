@@ -435,7 +435,11 @@ public class TokenUsageService {
                 .collect(Collectors.toList()));
 
         dto.setByWeek(rows.stream()
-                .collect(Collectors.groupingBy(row -> row.getYear() + "-" + row.getWeekOfYear(), TreeMap::new,
+                // issue #1817：键补零后按字典序排序，否则 2026-9 排在 2026-10 之后；
+                // year/week 为 NULL 的历史行无法归周，跳过，不再形成 "null-null" 桶。
+                .filter(row -> row.getYear() != null && row.getWeekOfYear() != null)
+                .collect(Collectors.groupingBy(
+                        row -> String.format("%04d-W%02d", row.getYear(), row.getWeekOfYear()), TreeMap::new,
                         Collectors.toList()))
                 .entrySet().stream()
                 .map(entry -> {
@@ -450,7 +454,9 @@ public class TokenUsageService {
                 .collect(Collectors.toList()));
 
         dto.setByMonth(rows.stream()
-                .collect(Collectors.groupingBy(row -> row.getYear() + "-" + row.getMonth(), TreeMap::new,
+                .filter(row -> row.getYear() != null && row.getMonth() != null)
+                .collect(Collectors.groupingBy(
+                        row -> String.format("%04d-%02d", row.getYear(), row.getMonth()), TreeMap::new,
                         Collectors.toList()))
                 .entrySet().stream()
                 .map(entry -> {
