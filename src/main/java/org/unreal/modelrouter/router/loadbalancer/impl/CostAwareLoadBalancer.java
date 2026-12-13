@@ -2,6 +2,7 @@ package org.unreal.modelrouter.router.loadbalancer.impl;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.unreal.modelrouter.monitor.monitoring.collector.MetricsCollector;
 import org.unreal.modelrouter.router.cost.ModelPricingService;
 import org.unreal.modelrouter.router.cost.ModelPrice;
 import org.unreal.modelrouter.router.loadbalancer.LoadBalancer;
@@ -62,6 +63,7 @@ public class CostAwareLoadBalancer implements LoadBalancer {
 
     private final LoadBalancer delegate;
     private final ModelPricingService pricingService;
+    private final MetricsCollector metricsCollector;
 
     /** 一个实例的价格样本：币种 + 每百万 token 总成本。 */
     private record CostSample(String currency, BigDecimal totalPerMillion) {
@@ -75,13 +77,16 @@ public class CostAwareLoadBalancer implements LoadBalancer {
      * @param delegate       同档成本内的选择策略（不可为 null）
      * @param pricingService 价格表查询服务；可为 {@code null}（此时全部实例成本未知，
      *                       等价于纯委托），用于未启用成本功能的部署
+     * @param metricsCollector 指标收集器；可为 {@code null}（测试或未接线时跳过记录）
      */
-    public CostAwareLoadBalancer(final LoadBalancer delegate, final ModelPricingService pricingService) {
+    public CostAwareLoadBalancer(final LoadBalancer delegate, final ModelPricingService pricingService,
+                                 final MetricsCollector metricsCollector) {
         if (delegate == null) {
             throw new IllegalArgumentException("delegate load balancer must not be null");
         }
         this.delegate = delegate;
         this.pricingService = pricingService;
+        this.metricsCollector = metricsCollector;
     }
 
     @Override
@@ -107,6 +112,7 @@ public class CostAwareLoadBalancer implements LoadBalancer {
             throw new IllegalArgumentException("No instances available");
         }
         if (instances.size() == 1) {
+            recordSelection(serviceType, instances.get(0));
             return instances.get(0);
         }
 
@@ -123,6 +129,7 @@ public class CostAwareLoadBalancer implements LoadBalancer {
         }
         if (byCurrency.isEmpty()) {
             // 全部成本未知：成本维度给不出区分，整份候选交给委托策略。
+            recordDelegation(serviceType);
             return delegate.selectInstance(instances, affinityKey, clientIp, serviceType);
         }
 
@@ -130,6 +137,7 @@ public class CostAwareLoadBalancer implements LoadBalancer {
         // 成本维度整体不参与选择，整份候选交给委托策略 —— 避免用某个币种作武断基准。
         if (byCurrency.size() > 1) {
             logger.debug("成本感知：有价实例存在 {} 种币种，无法折算，成本维度不参与选择", byCurrency.size());
+            recordDelegation(serviceType);
             return delegate.selectInstance(instances, affinityKey, clientIp, serviceType);
         }
         final List<PricedInstance> comparable = byCurrency.values().iterator().next();
@@ -157,11 +165,50 @@ public class CostAwareLoadBalancer implements LoadBalancer {
             candidates = tier;
         }
         if (candidates.size() == 1) {
+            recordSelection(serviceType, candidates.get(0));
             return candidates.get(0);
         }
         logger.debug("成本感知：{} 个实例同处最低价档，委托 {} 选择",
                 candidates.size(), delegate.getClass().getSimpleName());
+        recordDelegation(serviceType);
         return delegate.selectInstance(candidates, affinityKey, clientIp, serviceType);
+    }
+
+    /**
+     * 记录「由成本档直选」的选择（#1768）：计数归到配置策略 {@code cost_aware} 名下，
+     * 而不是被委托策略名下。
+     */
+    private void recordSelection(final String serviceType, final ModelRouterProperties.ModelInstance instance) {
+        if (metricsCollector == null) {
+            return;
+        }
+        try {
+            metricsCollector.recordLoadBalancer(serviceType, "cost_aware", instance.getName());
+        } catch (RuntimeException e) {
+            logger.debug("成本感知：记录选择指标失败: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * 记录一次委托（#1768）：委托本身的选择由被委托策略计数，这里只留「配置 A、生效 B」的信号。
+     */
+    private void recordDelegation(final String serviceType) {
+        if (metricsCollector == null) {
+            return;
+        }
+        try {
+            metricsCollector.recordLoadBalancerDelegation(serviceType, "cost_aware", delegateName());
+        } catch (RuntimeException e) {
+            logger.debug("成本感知：记录委托指标失败: {}", e.getMessage());
+        }
+    }
+
+    /** 被委托策略的 snake_case 名字（如 {@code least_connections}）。 */
+    private String delegateName() {
+        return delegate.getClass().getSimpleName()
+                .replace("LoadBalancer", "")
+                .replaceAll("([a-z])([A-Z])", "$1_$2")
+                .toLowerCase(Locale.ROOT);
     }
 
     /**

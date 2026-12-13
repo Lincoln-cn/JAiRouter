@@ -25,6 +25,7 @@ import org.unreal.modelrouter.router.ratelimit.ScopedRateLimiterWrapper;
 import org.unreal.modelrouter.router.ratelimit.impl.LeakyBucketRateLimiter;
 import org.unreal.modelrouter.router.ratelimit.impl.SlidingWindowRateLimiter;
 import org.unreal.modelrouter.router.ratelimit.impl.TokenBucketRateLimiter;
+import org.unreal.modelrouter.monitor.monitoring.collector.MetricsCollector;
 import org.unreal.modelrouter.monitor.tracing.wrapper.TracingWrapperFactory;
 
 @Component
@@ -38,14 +39,21 @@ public class ComponentFactory {
      * 此时 cost-aware 退化为最少连接，不影响服务可用性。
      */
     private final ModelPricingService modelPricingService;
+    /**
+     * 指标出口（issue #1768）：成本感知策略用它记录「配置策略」与「委托事件」。
+     * 监控未启用时为 null，指标记录静默跳过。
+     */
+    private final MetricsCollector metricsCollector;
 
     @Autowired
     public ComponentFactory(final ConfigurationValidator configurationValidator,
                            @Autowired(required = false) final TracingWrapperFactory tracingWrapperFactory,
-                           @Autowired(required = false) final ModelPricingService modelPricingService) {
+                           @Autowired(required = false) final ModelPricingService modelPricingService,
+                           @Autowired(required = false) final MetricsCollector metricsCollector) {
         this.configurationValidator = configurationValidator;
         this.tracingWrapperFactory = tracingWrapperFactory;
         this.modelPricingService = modelPricingService;
+        this.metricsCollector = metricsCollector;
         
         if (tracingWrapperFactory != null) {
             logger.info("追踪包装器工厂已启用，将为组件添加追踪功能");
@@ -98,7 +106,7 @@ public class ComponentFactory {
         } else {
             logger.info("已启用 cost-aware 负载均衡（同价档内使用 least-connections）");
         }
-        return new CostAwareLoadBalancer(new LeastConnectionsLoadBalancer(), modelPricingService);
+        return new CostAwareLoadBalancer(new LeastConnectionsLoadBalancer(), modelPricingService, metricsCollector);
     }
 
     /* ---------------- RateLimiter Core ---------------- */

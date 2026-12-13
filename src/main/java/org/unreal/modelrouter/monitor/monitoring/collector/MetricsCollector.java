@@ -54,6 +54,22 @@ public interface MetricsCollector {
     void recordLoadBalancer(String service, String strategy, String selectedInstance);
 
     /**
+     * 记录一次「配置策略把选择委托给其它策略」的事件（#1768）。
+     *
+     * <p>与 {@link #recordLoadBalancer} 分开计数：委托时的选择结果本身仍由被委托策略
+     * 记在其名下（例如 {@code least_connections}），本方法只回答「配置的是 A、实际生效
+     * 的是 B」发生了多少次。默认空实现，实现方按需接入。</p>
+     *
+     * @param service            服务名称
+     * @param configuredStrategy 配置里声明的策略
+     * @param effectiveStrategy  实际完成选择的策略
+     */
+    default void recordLoadBalancerDelegation(String service, String configuredStrategy,
+                                              String effectiveStrategy) {
+        // 默认不记录
+    }
+
+    /**
      * 记录健康检查指标
      * 
      * @param adapter 适配器类型

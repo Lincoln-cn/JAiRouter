@@ -42,7 +42,7 @@ class CostAwareLoadBalancerTest {
     void setUp() {
         delegate = mock(LeastConnectionsLoadBalancer.class);
         pricing = mock(ModelPricingService.class);
-        loadBalancer = new CostAwareLoadBalancer(delegate, pricing);
+        loadBalancer = new CostAwareLoadBalancer(delegate, pricing, null);
     }
 
     private static ModelRouterProperties.ModelInstance instance(final String id, final String provider,
@@ -191,7 +191,7 @@ class CostAwareLoadBalancerTest {
     @DisplayName("COST-005 价格表服务缺失时退化为委托策略，不抛异常")
     void missingPricingServiceDegradesToDelegate() {
         final CostAwareLoadBalancer noPricing =
-                new CostAwareLoadBalancer(delegate, null);
+                new CostAwareLoadBalancer(delegate, null, null);
         final ModelRouterProperties.ModelInstance only = instance("a", "openai", "gpt-4o");
         final ModelRouterProperties.ModelInstance second = instance("b", "openai", "gpt-4o");
         when(delegate.selectInstance(anyList(), any(), anyString(), anyString())).thenReturn(second);
