@@ -225,7 +225,7 @@ public class DefaultMetricsCollector implements MetricsCollector {
                     .register(meterRegistry)
             );
             counter.increment();
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             logger.warn("Failed to record load balancer delegation metric: {}", e.getMessage());
         }
     }

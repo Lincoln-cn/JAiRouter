@@ -120,7 +120,7 @@ class CostAwareLoadBalancerMetricsTest {
     @Test
     @DisplayName("METRIC-004 未注入指标出口时不抛异常，选择语义不变")
     void selectionWorksWithoutMetrics() {
-        final CostAwareLoadBalancer withoutMetrics = new CostAwareLoadBalancer(delegate, pricing);
+        final CostAwareLoadBalancer withoutMetrics = new CostAwareLoadBalancer(delegate, pricing, null);
         final ModelRouterProperties.ModelInstance only = instance("only", "openai", "gpt-4o");
 
         assertThat(withoutMetrics.selectInstance(List.of(only), "10.0.0.1", "chat")).isSameAs(only);
