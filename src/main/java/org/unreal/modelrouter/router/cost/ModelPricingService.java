@@ -139,12 +139,15 @@ public class ModelPricingService {
         entity.setOutputPricePerMillion(outputPricePerMillion);
         entity.setCurrency(normalizedCurrency);
         entity.setEnabled(true);
+        // 先失效再写：写库失败时缓存已清，下一次读会重新查库拿到真实值（#1812）；
+        // 反过来（先写后失效）在写失败时会留下与库不一致的旧缓存。
+        invalidate(normalizedProvider, normalizedModel);
         // issue #1816：「先查后插」在并发下会同时落到 insert，撞上唯一约束
         // uk_model_pricing_provider_model_effective。撞键说明另一条请求刚建好同一行，
         // 重查一次改成更新即可；重查仍为空才把原异常抛出去（真异常不能吞）。
         try {
             pricingRepository.save(entity);
-         } catch (DataIntegrityViolationException conflict) {
+        } catch (DataIntegrityViolationException conflict) {
             final ModelPricingEntity existing = pricingRepository
                     .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEffectiveFrom(
                             normalizedProvider, normalizedModel, effective)
@@ -282,8 +285,9 @@ public class ModelPricingService {
             return false;
         }
         final ModelPricingEntity row = entity.get();
-        pricingRepository.delete(row);
+        // 同 upsert：先失效再删，删除失败也不留「已删价格仍在缓存里」的旧值（#1812）。
         invalidate(row.getProvider(), row.getModelName());
+        pricingRepository.delete(row);
         log.info("删除价格行 id={} provider={} model={}", id, row.getProvider(), row.getModelName());
         return true;
     }

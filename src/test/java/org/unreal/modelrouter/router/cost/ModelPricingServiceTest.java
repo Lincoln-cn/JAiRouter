@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -458,6 +459,54 @@ class ModelPricingServiceTest {
         assertThat(service.findPrices("  ", null)).hasSize(1);
 
         verify(pricingRepository).findAllByOrderByProviderAscModelNameAscEffectiveFromDesc();
+    }
+
+    @Test
+    @DisplayName("upsert 写库失败也先失效缓存，不会留下与库不一致的旧价（#1812）")
+    void upsertInvalidatesCacheBeforeSave() {
+        when(pricingRepository
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        eq("openai"), eq("gpt-4o"), any(LocalDateTime.class)))
+                .thenReturn(Optional.of(entity("openai", "gpt-4o", "2.50", "10.00", "USD")));
+        assertThat(service.lookupCurrent("openai", "gpt-4o")).isPresent();
+
+        when(pricingRepository
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEffectiveFrom(
+                        eq("openai"), eq("gpt-4o"), eq(ModelPricingService.BASELINE_EFFECTIVE_FROM)))
+                .thenReturn(Optional.empty());
+        when(pricingRepository.save(any(ModelPricingEntity.class)))
+                .thenThrow(new IllegalStateException("db down"));
+
+        assertThatThrownBy(() -> service.upsert(
+                "openai", "gpt-4o", new BigDecimal("1"), new BigDecimal("2"), "USD", null))
+                .isInstanceOf(IllegalStateException.class);
+
+        // 缓存已先被失效：这次查价必须重新打库，而不是命中残留的旧值
+        assertThat(service.lookupCurrent("openai", "gpt-4o")).isPresent();
+        verify(pricingRepository, times(2))
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        eq("openai"), eq("gpt-4o"), any(LocalDateTime.class));
+    }
+
+    @Test
+    @DisplayName("delete 删除失败也先失效缓存，不会把已删价格留在缓存里（#1812）")
+    void deleteInvalidatesCacheBeforeRepositoryDelete() {
+        final ModelPricingEntity row = entity("openai", "gpt-4o", "2.50", "10.00", "USD");
+        when(pricingRepository
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        eq("openai"), eq("gpt-4o"), any(LocalDateTime.class)))
+                .thenReturn(Optional.of(row));
+        assertThat(service.lookupCurrent("openai", "gpt-4o")).isPresent();
+
+        when(pricingRepository.findById(7L)).thenReturn(Optional.of(row));
+        doThrow(new IllegalStateException("db down")).when(pricingRepository).delete(row);
+
+        assertThatThrownBy(() -> service.delete(7L)).isInstanceOf(IllegalStateException.class);
+
+        assertThat(service.lookupCurrent("openai", "gpt-4o")).isPresent();
+        verify(pricingRepository, times(2))
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        eq("openai"), eq("gpt-4o"), any(LocalDateTime.class));
     }
 
 }
