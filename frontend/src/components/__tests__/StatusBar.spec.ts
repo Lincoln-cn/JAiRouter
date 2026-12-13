@@ -59,10 +59,22 @@ const ok = <T>(data: T) => Promise.resolve({ data })
  * 所以 usePermission → userStore 需要 pinia 在场；权限相关用例要把**同一个** pinia
  * 传进来，否则 store 与组件挂的不是一个实例，spy 不生效。
  */
-const mountBar = (pinia: Pinia = createPinia()) =>
-  mount(StatusBar, {
+const mountBar = (pinia: Pinia = createPinia()) => {
+  const store = useUserStore(pinia)
+  // store 初始化时已按 localStorage 里的假 token 解析过一次（roles=[]、permissions=[]），
+  // 所以这里不能判空后再设。空权限自 #1780 起按「无权限」处理（与后端 DENY_ALL 同口径）。
+  // 这些用例验证的是状态栏自身的表现，默认给足两个读码；「缺码不发请求」由末尾两个用例显式 spy。
+  // 权限码与 StatusBar.vue#load 里实际检查的两个码一致（cb:monitoring:read / monitoring:exceptions:read）
+  store.permissions = ['cb:monitoring:read', 'monitoring:exceptions:read']
+  store.userInfo = {
+    username: store.userInfo?.username || 'tester',
+    roles: ['OPERATOR'],
+    permissions: store.permissions
+  }
+  return mount(StatusBar, {
     global: { plugins: [i18n, pinia], stubs: { 'el-icon': true } }
   })
+}
 
 const instances = (states: string[]) => ok(states.map(state => ({ state })))
 const statistics = (totalEvents: number) => ok({ success: true, data: { totalEvents } })

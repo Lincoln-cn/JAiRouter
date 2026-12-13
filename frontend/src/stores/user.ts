@@ -75,19 +75,39 @@ export const useUserStore = defineStore('user', () => {
     }
   }
 
+  /**
+   * 用令牌刷新内存态（不写 localStorage）：登录/刷新成功、以及跨标签页同步时共用。
+   * 与 `setToken` 拆开是为了让「跟随其它标签页已写入的令牌」不会再次覆盖存储。
+   */
+  const applyToken = (raw: string | null) => {
+    token.value = raw
+    if (!raw) {
+      userInfo.value = null
+      permissions.value = []
+      return
+    }
+    const roles = parseRolesFromToken(raw)
+    const perms = parsePermissionsFromToken(raw)
+    permissions.value = perms
+    userInfo.value = { username: parseUsernameFromToken(raw), roles, permissions: perms }
+  }
+
   // v3.0.3 修复：冷启动（F5 / 深链 / 新标签页）时 localStorage 只有 admin_token，
   // userInfo 与 permissions 均为空 → 路由守卫的 meta.roles 判定（/security/*、/system/*）
   // 误判为无角色并重定向到仪表板。这里在 store 初始化时用既有 token 补齐用户信息
   // （与 setToken 同源解析），使冷启动与应用内行为一致。
   if (token.value) {
-    const bootRoles = parseRolesFromToken(token.value)
-    const bootPerms = parsePermissionsFromToken(token.value)
-    permissions.value = bootPerms
-    userInfo.value = {
-      username: parseUsernameFromToken(token.value),
-      roles: bootRoles,
-      permissions: bootPerms
-    }
+    applyToken(token.value)
+  }
+
+  // #1780：多标签页共享同一个 admin_token。任一标签页刷新令牌后，其它标签页必须跟随，
+  // 否则它们会继续拿内存里的旧令牌去刷新，被后端按「刷新即吊销」判为失败并互相踢下线。
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', (event) => {
+      if (event.key === 'admin_token') {
+        applyToken(event.newValue)
+      }
+    })
   }
 
   // 检查是否为管理员
@@ -144,21 +164,16 @@ export const useUserStore = defineStore('user', () => {
     // ADMIN 拥有全部权限（超集）
     if (isAdmin.value) return true
     const list = permissions.value
-    // 旧令牌（无 permissions claim）或未在 role_permissions 登记的角色 → 权限数据为空时不限制。
-    // 与后端"未登记 URL 权限规则回退 authenticated"保持一致，避免旧令牌登录后菜单整体消失。
-    if (!list || list.length === 0) return true
+    // 权限数据为空 = 没有任何权限码（旧令牌缺 permissions claim、自定义角色未授权）。
+    // 后端对未命中 URL 规则按 DENY_ALL 拒绝（PermissionAuthorizationManager#DEFAULT_POLICY），
+    // 前端必须同口径：放行只会得到「菜单全显示、逐页 403」的假门控（#1780）。
+    if (!list || list.length === 0) return false
     return list.includes(code)
   }
 
   const setToken = (newToken: string) => {
-    token.value = newToken
+    applyToken(newToken)
     localStorage.setItem('admin_token', newToken)
-    // 从token中提取用户信息
-    const username = parseUsernameFromToken(newToken)
-    const roles = parseRolesFromToken(newToken)
-    const perms = parsePermissionsFromToken(newToken)
-    permissions.value = perms
-    userInfo.value = { username, roles, permissions: perms }
   }
 
   const clearToken = () => {
@@ -189,7 +204,15 @@ export const useUserStore = defineStore('user', () => {
           await refreshToken()
         } catch (error) {
           console.error('自动刷新令牌失败:', error)
-          clearToken()
+          // 只清本页状态，**不删共享的 admin_token**：删了会把其它标签页一起踢下线。
+          // 普通请求每次都从 localStorage 读令牌，所以本页登出不影响它们（#1780）。
+          token.value = null
+          userInfo.value = null
+          permissions.value = []
+          if (refreshTimer) {
+            clearInterval(refreshTimer)
+            refreshTimer = null
+          }
           import('@/router').then(({ default: router }) => {
             router.push('/login')
           })
@@ -200,9 +223,15 @@ export const useUserStore = defineStore('user', () => {
 
   // 刷新令牌方法
   const refreshToken = async () => {
+    // 与普通请求同源：每次都取 localStorage 里的最新值，而不是 store 初始化时的内存副本。
+    // 另一个标签页刚刷新过时，这里会直接拿到新令牌，避免用已吊销的旧令牌（#1780）。
+    const current = localStorage.getItem('admin_token') ?? token.value
+    if (!current) {
+      throw new Error(gt('errors.tokenRefreshFailed'))
+    }
     try {
       const response = await request.post<ApiResponse<LoginResponseData>>('/auth/jwt/refresh', {
-        token: token.value
+        token: current
       })
 
       if (response.data.success && response.data.data) {
@@ -213,6 +242,13 @@ export const useUserStore = defineStore('user', () => {
         throw new Error(response.data.message || gt('errors.tokenRefreshFailed'))
       }
     } catch (error) {
+      // 另一个标签页抢先刷新并吊销了旧令牌：共享存储里已经是新令牌，本页跟随即可，
+      // 不应视为失败，更不能清掉存储把对方也踢下线。
+      const latest = localStorage.getItem('admin_token')
+      if (latest && latest !== current) {
+        applyToken(latest)
+        return undefined
+      }
       console.error('令牌刷新请求失败:', error)
       throw new Error(extractErrorMessage(error) || gt('errors.tokenRefreshFailed'))
     }
