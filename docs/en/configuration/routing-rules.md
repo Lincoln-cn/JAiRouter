@@ -388,6 +388,8 @@ After a restart the persisted record wins; `config/router/tags-header.yml` only 
 
 `GET /api/config/routing/tags-header` reports a `source` field: `persisted` when the console has changed the value, `default` while the yml default still applies.
 
+> Capability isolation (vision, function calling, …) is also tag-based: the gateway does **not** parse the request body to infer capabilities. To select instances by modality or capability, tag them and list the tags in the rule's `tags`; see the [roadmap](../reference/roadmap.md#capability-matching-current-shape).
+
 ### Priority and Empty-Candidate Semantics
 
 - **TARGET_TAGS takes priority over the request header**: when a `TARGET_TAGS` rule matches, its tags win and the header is ignored; `X-JAiRouter-Tags` is only parsed when no rule provides tags (rule tags are exempt from the `x-` prefix; the header is not)

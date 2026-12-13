@@ -73,8 +73,10 @@ JAiRouter 致力于成为最优秀的开源 AI 模型服务路由网关，为用
 - ✅ Sticky（会话粘滞，`StickyLoadBalancer`）
 - ✅ Cost-based (成本优先，`CostAwareLoadBalancer`)
 
-#### 计划实现 📋
-- 📋 Model Capability-based (能力匹配)
+#### 能力匹配（当前形态）ℹ️
+- ✅ 服务类型分流：chat / embedding / rerank / stt / tts / images 各由自己的 `ServiceCapability` 与实例池承载
+- ✅ 按标签圈选：路由规则 `action.tags`（AND 语义）与 `X-JAiRouter-Tags`（受 `jairouter.routing.tags-header` 准入）能把请求限制到带指定标签的实例
+- 📋 **请求内容推断未实现**：网关不从请求体推断所需能力（例如带图片块 ⇒ vision、带 `tools` ⇒ function calling）。需要按模态/能力隔离时，由运维给实例打标签并在规则里圈选；网关不会自动兜底（issue #1739）
 
 **2026-12-12**：Cost-based 已实现（`CostAwareLoadBalancer`，v3.10.0+）。成本取 `jairouter.cost.pricing`
 价格表，实例需在 `tags` 里声明 `provider`/`model`；成本未知的实例不参与最低价比较，也不会被剔除。

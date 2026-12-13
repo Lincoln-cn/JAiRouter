@@ -388,6 +388,8 @@ jairouter:
 
 `GET /api/config/routing/tags-header` 返回的 `source` 字段标明当前值来自 `persisted`（控制台改过）还是 `default`（仍是 yml 默认值）。
 
+> 能力隔离（如 vision、function calling）同样靠标签实现：网关**不解析请求体推断能力**，需要按模态/能力选实例时，给实例打标签并在规则的 `tags` 里圈选；见[路线图](../reference/roadmap.md#能力匹配当前形态)。
+
 ### 优先级与空候选语义
 
 - **TARGET_TAGS 优先于请求 header**：命中 `TARGET_TAGS` 规则时以规则 tags 为准，忽略请求 header；无规则提供标签时才解析 `X-JAiRouter-Tags`（规则 tags 不受 `x-` 前缀限制，header 受）
