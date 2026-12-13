@@ -77,8 +77,15 @@ public class ModelPricingService {
         final String normalizedProvider = provider.trim();
         final String normalizedModel = modelName.trim();
         final String key = cacheKey(normalizedProvider, normalizedModel);
-        return currentPriceCache.get(key,
-                ignored -> queryPrice(normalizedProvider, normalizedModel, LocalDateTime.now()));
+        try {
+            return currentPriceCache.get(key,
+                    ignored -> queryPriceOrThrow(normalizedProvider, normalizedModel, LocalDateTime.now()));
+        } catch (RuntimeException ex) {
+            // 查询失败不写缓存：否则一次 DB 抖动会把「无价格」缓存 60 秒，期间全部成本被记成未定价（#1813）。
+            log.warn("查询模型价格失败，本次按「无价格」处理且不缓存：provider={}, model={}, error={}",
+                    normalizedProvider, normalizedModel, ex.getMessage());
+            return Optional.empty();
+        }
     }
 
     /**
@@ -296,17 +303,28 @@ public class ModelPricingService {
         currentPriceCache.invalidateAll();
     }
 
+    /**
+     * 直查（不缓存，异常降级为空）：供 {@link #lookupAt} 等按时间点查询使用。
+     */
     private Optional<ModelPrice> queryPrice(final String provider, final String modelName, final LocalDateTime at) {
         try {
-            return pricingRepository
-                    .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
-                            provider, modelName, at)
-                    .flatMap(entity -> Optional.ofNullable(toPrice(entity)));
+            return queryPriceOrThrow(provider, modelName, at);
         } catch (RuntimeException ex) {
             log.warn("查询模型价格失败，按「无价格」处理：provider={}, model={}, at={}, error={}",
                     provider, modelName, at, ex.getMessage());
             return Optional.empty();
         }
+    }
+
+    /**
+     * 查库；失败时抛出，让调用方决定是否缓存（{@link #lookupCurrent} 用它保证异常结果不进缓存）。
+     */
+    private Optional<ModelPrice> queryPriceOrThrow(final String provider, final String modelName,
+                                                   final LocalDateTime at) {
+        return pricingRepository
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEnabledTrueAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(
+                        provider, modelName, at)
+                .flatMap(entity -> Optional.ofNullable(toPrice(entity)));
     }
 
     private static ModelPrice toPrice(final ModelPricingEntity entity) {
