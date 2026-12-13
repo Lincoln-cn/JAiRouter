@@ -6,6 +6,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Pageable;
 import org.unreal.modelrouter.auth.security.permission.DataScope;
 import org.unreal.modelrouter.monitor.dto.TokenUsageStatisticsDTO;
 import org.unreal.modelrouter.persistence.jpa.entity.TokenUsageEntity;
@@ -19,6 +20,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 /**
@@ -102,7 +104,9 @@ class TokenUsageCostStatisticsTest {
     @Test
     @DisplayName("issue #1817：受限视图的周/月键补零后按时间顺序排列，NULL 行不形成桶")
     void restrictedPeriodKeysSortChronologically() {
-        when(tokenUsageRepository.findByTimeRange(any(), any())).thenReturn(List.of(
+        // #1828 之后受限视图走 readScopedRows → findByTimeRangeAndScope，不再调用 findByTimeRange
+        when(tokenUsageRepository.findByTimeRangeAndScope(eq(START), eq(END), eq("alice"),
+                eq(Set.of("key-a")), any(Pageable.class))).thenReturn(List.of(
                 periodRow(2025, 52, 10),
                 periodRow(2025, 52, 11),
                 periodRow(2025, 52, 12),
