@@ -47,15 +47,13 @@ export interface InvalidateResult {
  * 获取缓存快照
  *
  * GET /api/config/cache/response → RouterResponse<CacheStatus>
- * 404 / 异常时优雅降级返回 null。
+ *
+ * 请求失败时抛出异常，由调用方区分「404 未就绪」与「加载失败」——
+ * 早期版本在这里 catch 成 null，500 与空数据在页面上无法区分（#1769）。
  */
 export const getCacheStatus = async (): Promise<CacheStatus | null> => {
-  try {
-    const response = await request.get<RouterResponse<CacheStatus>>('/config/cache/response')
-    return response.data.data ?? null
-  } catch {
-    return null
-  }
+  const response = await request.get<RouterResponse<CacheStatus>>('/config/cache/response')
+  return response.data.data ?? null
 }
 
 /**
