@@ -35,6 +35,9 @@ request.interceptors.request.use(
     if (token && config.headers && !isTokenEndpoint) {
       config.headers['X-Jairouter-Token'] = token
     }
+    // issue #1818：记下本次请求实际发出的令牌，401 时用它判断「失效的是不是当前会话」
+    ;(config as { _jairRouterToken?: string | null })._jairRouterToken =
+      isTokenEndpoint ? null : token
     return config
   },
   error => {
@@ -62,17 +65,25 @@ request.interceptors.response.use(
       )
       
       if (!isPlaygroundApiRequest) {
-        // Handle unauthorized access for platform management requests
-        localStorage.removeItem('admin_token')
-        // 同时清掉 Pinia 里的登录态：只删 localStorage 的话，跳转到登录页后守卫读 store
-        // 仍认为已登录，可以回退进页面并继续拿到 401（issue #1498）。
-        import('@/stores/user').then(({ useUserStore }) => {
-          useUserStore().clearToken()
-        })
-        // 使用router进行跳转，确保使用正确的base path
-        import('@/router').then(({ default: router }) => {
-          router.push({ name: 'login' })
-        })
+        // issue #1818：只清理「本次请求实际发出的令牌」，否则并发刷新后旧请求的 401
+        // 会把另一标签页刚写入的新令牌删掉。
+        const sentToken = (error.config as { _jairRouterToken?: string | null } | undefined)
+          ?._jairRouterToken ?? null
+        const currentToken = localStorage.getItem('admin_token')
+        const tokenRefreshed = sentToken !== null && currentToken !== sentToken
+        if (!tokenRefreshed && sentToken !== null) {
+          // Handle unauthorized access for platform management requests
+          localStorage.removeItem('admin_token')
+          // 同时清掉 Pinia 里的登录态：只删 localStorage 的话，跳转到登录页后守卫读 store
+          // 仍认为已登录，可以回退进页面并继续拿到 401（issue #1498）。
+          import('@/stores/user').then(({ useUserStore }) => {
+            useUserStore().clearToken()
+          })
+          // 使用router进行跳转，确保使用正确的base path
+          import('@/router').then(({ default: router }) => {
+            router.push({ name: 'login' })
+          })
+        }
       }
       // API测试场的401错误不进行路由跳转，让组件自行处理和显示错误信息
     }

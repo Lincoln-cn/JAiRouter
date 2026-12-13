@@ -3,6 +3,7 @@ package org.unreal.modelrouter.router.cost;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.unreal.modelrouter.persistence.jpa.entity.ModelPricingEntity;
@@ -71,14 +72,18 @@ public class ModelPricingService {
         if (isBlank(provider) || isBlank(modelName)) {
             return Optional.empty();
         }
-        final String key = cacheKey(provider, modelName);
+        // issue #1815：与 findPrices() 保持一致，前后空白不参与缓存键与数据库匹配，
+        // 否则 "openai " 与 "openai" 会各占一个缓存桶，并绕过大小写不敏感的库查询。
+        final String normalizedProvider = provider.trim();
+        final String normalizedModel = modelName.trim();
+        final String key = cacheKey(normalizedProvider, normalizedModel);
         try {
             return currentPriceCache.get(key,
-                    ignored -> queryPriceOrThrow(provider, modelName, LocalDateTime.now()));
+                    ignored -> queryPriceOrThrow(normalizedProvider, normalizedModel, LocalDateTime.now()));
         } catch (RuntimeException ex) {
             // 查询失败不写缓存：否则一次 DB 抖动会把「无价格」缓存 60 秒，期间全部成本被记成未定价（#1813）。
             log.warn("查询模型价格失败，本次按「无价格」处理且不缓存：provider={}, model={}, error={}",
-                    provider, modelName, ex.getMessage());
+                    normalizedProvider, normalizedModel, ex.getMessage());
             return Optional.empty();
         }
     }
@@ -95,7 +100,7 @@ public class ModelPricingService {
         if (isBlank(provider) || isBlank(modelName) || at == null) {
             return Optional.empty();
         }
-        return queryPrice(provider, modelName, at);
+        return queryPrice(provider.trim(), modelName.trim(), at);
     }
 
     /**
@@ -120,22 +125,44 @@ public class ModelPricingService {
                        final BigDecimal inputPricePerMillion,
                        final BigDecimal outputPricePerMillion,
                        final String currency, final LocalDateTime effectiveFrom) {
+        final String normalizedProvider = provider.trim();
+        final String normalizedModel = modelName.trim();
+        final String normalizedCurrency = normalizeCurrency(currency);
+        if (!PricingCurrencies.isSupported(normalizedCurrency)) {
+            throw new IllegalArgumentException("不支持的币种: " + currency
+                    + "（支持 " + PricingCurrencies.SUPPORTED + "）");
+        }
         final LocalDateTime effective = effectiveFrom != null ? effectiveFrom : BASELINE_EFFECTIVE_FROM;
         final ModelPricingEntity entity = pricingRepository
                 .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEffectiveFrom(
-                        provider, modelName, effective)
+                        normalizedProvider, normalizedModel, effective)
                 .orElseGet(() -> ModelPricingEntity.builder()
-                        .provider(provider)
-                        .modelName(modelName)
+                        .provider(normalizedProvider)
+                        .modelName(normalizedModel)
                         .effectiveFrom(effective)
                         .enabled(true)
                         .build());
         entity.setInputPricePerMillion(inputPricePerMillion);
         entity.setOutputPricePerMillion(outputPricePerMillion);
-        entity.setCurrency(normalizeCurrency(currency));
+        entity.setCurrency(normalizedCurrency);
         entity.setEnabled(true);
-        pricingRepository.save(entity);
-        invalidate(provider, modelName);
+        // issue #1816：「先查后插」在并发下会同时落到 insert，撞上唯一约束
+        // uk_model_pricing_provider_model_effective。撞键说明另一条请求刚建好同一行，
+        // 重查一次改成更新即可；重查仍为空才把原异常抛出去（真异常不能吞）。
+        try {
+            pricingRepository.save(entity);
+         } catch (DataIntegrityViolationException conflict) {
+            final ModelPricingEntity existing = pricingRepository
+                    .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEffectiveFrom(
+                            normalizedProvider, normalizedModel, effective)
+                    .orElseThrow(() -> conflict);
+            existing.setInputPricePerMillion(inputPricePerMillion);
+            existing.setOutputPricePerMillion(outputPricePerMillion);
+            existing.setCurrency(normalizedCurrency);
+            existing.setEnabled(true);
+            pricingRepository.save(existing);
+        }
+        invalidate(normalizedProvider, normalizedModel);
     }
 
     /**
@@ -181,7 +208,7 @@ public class ModelPricingService {
         if (isBlank(provider) || isBlank(modelName)) {
             return;
         }
-        currentPriceCache.invalidate(cacheKey(provider, modelName));
+        currentPriceCache.invalidate(cacheKey(provider.trim(), modelName.trim()));
     }
 
     /**

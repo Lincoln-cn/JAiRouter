@@ -526,10 +526,10 @@
     },
     "docs/en/development/contributing.md": {
       "FilePath": "docs/en/development/contributing.md",
-      "Version": "1.0.7",
-      "LastModified": "2026-11-08T01:59:07.980691",
-      "ContentHash": "6e7ad69fbc4cb66c",
-      "GitCommit": "7290eb0c",
+      "Version": "1.0.8",
+      "LastModified": "2026-12-13T18:23:44.717295",
+      "ContentHash": "b180302af7b2ab8a",
+      "GitCommit": "4245a815",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -864,10 +864,10 @@
     },
     "docs/en/reference/changelog.md": {
       "FilePath": "docs/en/reference/changelog.md",
-      "Version": "1.0.41",
-      "LastModified": "2026-12-13T12:11:08.767513",
-      "ContentHash": "37b14e13b5ca448b",
-      "GitCommit": "77283907",
+      "Version": "1.0.42",
+      "LastModified": "2026-12-13T18:23:44.951716",
+      "ContentHash": "62be362069b983f4",
+      "GitCommit": "4245a815",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -1709,10 +1709,10 @@
     },
     "docs/zh/development/contributing.md": {
       "FilePath": "docs/zh/development/contributing.md",
-      "Version": "1.0.7",
-      "LastModified": "2026-11-08T01:59:08.763408",
-      "ContentHash": "9a2822eb51958980",
-      "GitCommit": "7290eb0c",
+      "Version": "1.0.8",
+      "LastModified": "2026-12-13T18:23:45.403407",
+      "ContentHash": "f0a31f923afcae3b",
+      "GitCommit": "4245a815",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -2052,10 +2052,10 @@
     },
     "docs/zh/reference/changelog.md": {
       "FilePath": "docs/zh/reference/changelog.md",
-      "Version": "1.0.41",
-      "LastModified": "2026-12-13T12:11:09.472648",
-      "ContentHash": "85e0215a25a4d38a",
-      "GitCommit": "77283907",
+      "Version": "1.0.42",
+      "LastModified": "2026-12-13T18:23:45.640042",
+      "ContentHash": "bfff016c883b27a3",
+      "GitCommit": "4245a815",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -11138,7 +11138,39 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-13T14:52:32.593361",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/development/contributing.md",
+      "OldVersion": "1.0.7",
+      "NewVersion": "1.0.8",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T18:23:44.717307",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/changelog.md",
+      "OldVersion": "1.0.41",
+      "NewVersion": "1.0.42",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T18:23:44.951728",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/development/contributing.md",
+      "OldVersion": "1.0.7",
+      "NewVersion": "1.0.8",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T18:23:45.403419",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/changelog.md",
+      "OldVersion": "1.0.41",
+      "NewVersion": "1.0.42",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T18:23:45.640053",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-13T14:52:33.153155"
+  "last_updated": "2026-12-13T18:23:45.833444"
 }

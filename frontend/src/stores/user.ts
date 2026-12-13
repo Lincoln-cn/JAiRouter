@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, onScopeDispose } from 'vue'
 import request from '@/utils/request'
 import { i18n } from '@/i18n'
+import { decodeJwtPayload } from '@/utils/jwt'
 import type { ApiResponse, RouterResponse } from '@/types'
 
 // i18n.global.t 轻量包装（兜底 Error 文案，调用时求值，随语言切换生效）
@@ -46,33 +47,24 @@ export const useUserStore = defineStore('user', () => {
 
   // 从JWT token解析角色
   const parseRolesFromToken = (jwtToken: string): string[] => {
-    try {
-      const payload = JSON.parse(atob(jwtToken.split('.')[1]))
-      return payload.roles || payload.authorities || []
-    } catch {
-      return []
-    }
+    const payload = decodeJwtPayload(jwtToken)
+    if (!payload) return []
+    const roles = payload.roles ?? payload.authorities
+    return Array.isArray(roles) ? (roles as string[]) : []
   }
 
   // v2.9.8 RBAC: 从JWT token解析权限码（同 parseRolesFromToken 模式）
   // 旧版本签发的令牌无 permissions claim 时返回空数组
   const parsePermissionsFromToken = (jwtToken: string): string[] => {
-    try {
-      const payload = JSON.parse(atob(jwtToken.split('.')[1]))
-      return Array.isArray(payload.permissions) ? payload.permissions : []
-    } catch {
-      return []
-    }
+    const payload = decodeJwtPayload(jwtToken)
+    if (!payload) return []
+    return Array.isArray(payload.permissions) ? (payload.permissions as string[]) : []
   }
 
   // 从JWT token解析用户名
   const parseUsernameFromToken = (jwtToken: string): string => {
-    try {
-      const payload = JSON.parse(atob(jwtToken.split('.')[1]))
-      return payload.sub || ''
-    } catch {
-      return ''
-    }
+    const payload = decodeJwtPayload(jwtToken)
+    return payload && typeof payload.sub === 'string' ? payload.sub : ''
   }
 
   /**
@@ -103,11 +95,15 @@ export const useUserStore = defineStore('user', () => {
   // #1780：多标签页共享同一个 admin_token。任一标签页刷新令牌后，其它标签页必须跟随，
   // 否则它们会继续拿内存里的旧令牌去刷新，被后端按「刷新即吊销」判为失败并互相踢下线。
   if (typeof window !== 'undefined') {
-    window.addEventListener('storage', (event) => {
+    const onStorage = (event: StorageEvent): void => {
       if (event.key === 'admin_token') {
         applyToken(event.newValue)
       }
-    })
+    }
+    window.addEventListener('storage', onStorage)
+    // issue #1822：HMR 重载模块或测试逐个 createPinia() 会叠加监听；store 的 effectScope
+    // 销毁时成对解绑（生产下 store 常驻，仅在热更新/测试中触发）。
+    onScopeDispose(() => window.removeEventListener('storage', onStorage))
   }
 
   // 检查是否为管理员

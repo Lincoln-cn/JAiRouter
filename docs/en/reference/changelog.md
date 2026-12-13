@@ -51,6 +51,7 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 - The tags-header master switch is a single submission and asks for confirmation before disabling (#1781, #1797)
 - Tags-header config is persisted under its own store key and synced across replicas; GET reports `source` as `persisted` or `default` (#1776, #1799)
 - The tags-header save hint now says "runtime configuration" (#1770, #1782)
+- Console config endpoints gained semantic permission-rule tests (#1767, #1796)
 
 #### Frontend and guards
 

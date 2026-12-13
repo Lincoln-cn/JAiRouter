@@ -13,6 +13,16 @@
     @discard="handleDiscard"
   >
     <el-alert
+      v-if="loadError"
+      :title="t('routing.loadFailedTitle')"
+      :description="t('routing.loadFailedDescription')"
+      type="error"
+      :closable="false"
+      show-icon
+      style="margin-bottom: 16px"
+    />
+
+    <el-alert
       v-if="!config"
       :title="t('routing.notReadyTitle')"
       :description="t('routing.notReadyDescription')"
@@ -102,6 +112,7 @@ const canWrite = computed(() => hasPermission('config:routing:write'))
 
 const loading = ref(false)
 const saving = ref(false)
+const loadError = ref(false)
 const config = ref<TagsHeaderConfig | null>(null)
 /** 即时开关失败信息 */
 const switchError = ref('')
@@ -119,9 +130,13 @@ const applyConfig = (snapshot: TagsHeaderConfig): void => {
 
 const loadAll = async (): Promise<void> => {
   loading.value = true
+  loadError.value = false
   try {
     const snapshot = await getTagsHeaderConfig()
     if (snapshot) applyConfig(snapshot)
+  } catch (error) {
+    loadError.value = true
+    ElMessage.error(error instanceof Error ? error.message : String(error))
   } finally {
     loading.value = false
   }

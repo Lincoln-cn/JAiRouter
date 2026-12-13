@@ -254,24 +254,31 @@ const isNonNegativeAmount = (value: unknown): boolean => {
   return Number.isFinite(parsed) && parsed >= 0
 }
 
+/** 请求序号：只采纳最后一次 loadRows 的响应，避免慢请求覆盖新结果（#1820） */
+let loadSeq = 0
+
 const loadRows = async (): Promise<void> => {
+  const seq = ++loadSeq
   loading.value = true
   loadError.value = false
   try {
-    rows.value = await listPricing({
+    const data = await listPricing({
       provider: filters.provider.trim(),
       modelName: filters.modelName.trim(),
     })
+    if (seq !== loadSeq) return
+    rows.value = data
     // 行数变少后当前页可能越界，回退到第一页而不是展示空表
     if (rows.value.length > 0 && (page.value - 1) * pageSize.value >= rows.value.length) {
       page.value = 1
     }
   } catch (error) {
+    if (seq !== loadSeq) return
     // 失败不清空 rows：已展示的数据比空表更接近真相；错误态与空态在模板里分开渲染
     loadError.value = true
     notifyFailure(t('modelPricing.loadFailedError'), error)
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 

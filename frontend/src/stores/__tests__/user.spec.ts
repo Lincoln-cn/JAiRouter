@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useUserStore } from '@/stores/user'
 
@@ -57,5 +57,20 @@ describe('user store 权限与多标签页令牌（#1780）', () => {
 
     expect(store.token).toBeNull()
     expect(store.permissions).toEqual([])
+  })
+
+  it('storage 监听在 store 销毁时解绑（issue #1822）', () => {
+    const add = vi.spyOn(window, 'addEventListener')
+    const remove = vi.spyOn(window, 'removeEventListener')
+    const store = useUserStore()
+
+    const added = add.mock.calls.filter(([type]) => type === 'storage').length
+    store.$dispose()
+    const removed = remove.mock.calls.filter(([type]) => type === 'storage').length
+
+    add.mockRestore()
+    remove.mockRestore()
+    expect(added).toBe(1)
+    expect(removed).toBe(1)
   })
 })

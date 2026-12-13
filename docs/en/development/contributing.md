@@ -531,6 +531,18 @@ The script **does not write release notes**: the `### [X.Y.Z]` section in the ch
 (only the changes of this range), and `check` fails while that section is missing. `tag` only runs on master,
 with a clean working tree and a version matching `pom.xml`, and reminds you that the image build is triggered by the Release.
 
+After the release body (`release-notes.md`) is written, run the release-notes self-check:
+
+```bash
+python scripts/release/check-release-notes.py --self-check
+python scripts/release/check-release-notes.py --from v3.9.0 --to v3.10.0 --notes release-notes.md
+```
+
+It reads the PR number at the **end** of each squash commit in the range via `git log --format=%s`, requires the
+body to list every one of them, and checks that the "N PRs" count matches the list. `v3.10.1` actually shipped with
+"19 written, 21 actual, one PR missing" — fixed on 2026-12-14 with this script. When pure docs / release commits of
+the range do not belong under "fixes", exempt them explicitly with `--allow-missing`.
+
 ### Release notes format
 
 The GitHub Release **title is the version number only** (`v3.8.0`); the **subtitle goes on the first line of the body**
