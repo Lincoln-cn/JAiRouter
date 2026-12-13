@@ -536,6 +536,11 @@ python scripts/release/release.py tag --version 3.5.9 --notes release-notes.md -
 脚本**不替你写发布说明**：changelog 的 `### [X.Y.Z]` 段落仍要按「只写本区间变化」手工补，`check` 会因为缺条目报红。
 `tag` 子命令只在 master、工作区干净、版本号与 `pom.xml` 一致时才执行，并提示「Release 创建后才触发镜像构建」。
 
+**`tag` ≠ `Release`（2026-12 实测）**：本仓没有 `.github/workflows/release.yml`，镜像构建由 `docker-build-push.yml`
+的 `on: release: types: [created]` 触发 —— 只推 tag 不会创建 Release，也不会产出镜像。`release.py tag --yes`
+会替你创建 Release；若手工打 tag，必须再手工 `gh release create`，否则 JAR 与镜像都不会发布。
+镜像 tag 取 `pom.xml` 的项目版本，不是 git tag 名。
+
 
 ### 发布说明的格式
 

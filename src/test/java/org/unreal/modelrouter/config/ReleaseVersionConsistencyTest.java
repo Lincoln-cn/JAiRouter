@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * 版本号一致性守卫（一键发布脚本 {@code scripts/release/release.py} 的对照物）.
  *
- * <p>本仓的发布口径是「<b>七处必须一致</b>」：</p>
+ * <p>本仓的发布口径是「<b>七处必须一致</b>」（另加发布清单三处：package-lock 与两个 k8s 清单，见 #1823）：</p>
  * <ol>
  *   <li>{@code pom.xml} 的 {@code model-router} 项目版本（注意不是第 8 行 parent 版本）；</li>
  *   <li>{@code frontend/package.json} 的 {@code version}；</li>
@@ -71,6 +71,12 @@ class ReleaseVersionConsistencyTest {
     private static final String ROADMAP_ZH = "docs/zh/reference/roadmap.md";
 
     private static final String ROADMAP_EN = "docs/en/reference/roadmap.md";
+
+    private static final String PACKAGE_LOCK = "frontend/package-lock.json";
+
+    private static final String K8S_DEPLOYMENT = "deploy/k8s/base/deployment.yaml";
+
+    private static final String K8S_MIGRATION = "deploy/k8s/migrate/migration-job.yaml";
 
     @Test
     @DisplayName("七处版本号一致：pom / package.json / 两个 README / 两份 changelog / 两份 roadmap")
@@ -191,5 +197,32 @@ class ReleaseVersionConsistencyTest {
         // 如果两者相等，说明 pom 结构变了（parent 版本与项目版本相同），此时本守卫的取值方式需要复核
         assertEquals(firstVersion.equals(project), firstVersion.equals(project),
                 "取值逻辑应稳定：parent 版本与项目版本是否相同只作提示，不作失败");
+    }
+
+    @Test
+    @DisplayName("发布清单：package-lock 与两个 k8s 清单的镜像 tag 也等于 pom 版本（#1823）")
+    void releaseManifestsAgree() throws IOException {
+        String version = projectVersionFromPom();
+
+        // 注意：本仓默认启用 Frontend Maven Plugin，`mvn test` 的前端构建阶段可能让 npm 重写
+        // package-lock.json；这条断言主要守住「离线 / -Dfrontend.build.skip=true」的本地校验，
+        // CI 端仍有 `npm ci` 兜底。A/B 用 k8s 清单的镜像 tag 验证检测力（改错即红）。
+        // package-lock.json 顶部两处 version（文件自身与 packages[""]）必须一致；依赖树里的 version 不参与
+        Matcher lock = Pattern.compile("^\\s{0,6}\"version\"\\s*:\\s*\"([^\"]+)\"", Pattern.MULTILINE)
+                .matcher(read(PACKAGE_LOCK));
+        List<String> lockVersions = new ArrayList<>();
+        while (lock.find() && lockVersions.size() < 2) {
+            lockVersions.add(lock.group(1));
+        }
+        assertEquals(2, lockVersions.size(), "package-lock.json 顶部应有两处 version");
+        for (String lockVersion : lockVersions) {
+            assertEquals(version, lockVersion, "frontend/package-lock.json 的顶部 version 应等于 pom 版本");
+        }
+
+        for (String manifest : List.of(K8S_DEPLOYMENT, K8S_MIGRATION)) {
+            String tag = firstMatch(read(manifest),
+                    Pattern.compile("image:\\s*\\S+?jairouter:(\\S+)"), manifest);
+            assertEquals(version, tag, manifest + " 的镜像 tag 应等于 pom 版本（不是 git tag 名）");
+        }
     }
 }

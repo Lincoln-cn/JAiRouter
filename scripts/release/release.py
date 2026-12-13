@@ -43,6 +43,9 @@ CHANGELOG_ZH = "docs/zh/reference/changelog.md"
 CHANGELOG_EN = "docs/en/reference/changelog.md"
 ROADMAP_ZH = "docs/zh/reference/roadmap.md"
 ROADMAP_EN = "docs/en/reference/roadmap.md"
+PACKAGE_LOCK = "frontend/package-lock.json"
+K8S_DEPLOYMENT = "deploy/k8s/base/deployment.yaml"
+K8S_MIGRATION = "deploy/k8s/migrate/migration-job.yaml"
 
 
 # --------------------------------------------------------------------------- 读写（保留 CRLF）
@@ -92,6 +95,9 @@ def expected_places(version: str) -> dict[str, str]:
         f"{README}: project_version": r"^project_version:\s*(\S+)",
         f"{README_ZH}: project_version": r"^project_version:\s*(\S+)",
         f"{PACKAGE_JSON}: version": r'"version"\s*:\s*"([^"]+)"',
+        f"{PACKAGE_LOCK}: version": r'^\s{0,6}"version"\s*:\s*"([^"]+)"',
+        f"{K8S_DEPLOYMENT}: image tag": r"image:\s*\S+?jairouter:(\S+)",
+        f"{K8S_MIGRATION}: image tag": r"image:\s*\S+?jairouter:(\S+)",
         f"{CHANGELOG_ZH}: 文档版本": r"\*\*文档版本\*\*:\s*(\S+)",
         f"{CHANGELOG_EN}: Document Version": r"\*\*Document Version\*\*:\s*(\S+)",
         f"{ROADMAP_ZH}: Git 标签": r"\*\*Git 标签\*\*:\s*v(\S+)",

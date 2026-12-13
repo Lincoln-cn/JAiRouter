@@ -531,6 +531,12 @@ The script **does not write release notes**: the `### [X.Y.Z]` section in the ch
 (only the changes of this range), and `check` fails while that section is missing. `tag` only runs on master,
 with a clean working tree and a version matching `pom.xml`, and reminds you that the image build is triggered by the Release.
 
+**`tag` is not a `Release` (verified 2026-12)**: this repository has no `.github/workflows/release.yml`; the image
+build is triggered by `docker-build-push.yml` on `release: types: [created]` — pushing a tag alone neither creates
+a Release nor produces an image. `release.py tag --yes` creates the Release for you; if you tag by hand, you must
+also run `gh release create` manually, otherwise neither the JAR nor the image is published. The image tag comes
+from the `pom.xml` project version, not from the git tag name.
+
 ### Release notes format
 
 The GitHub Release **title is the version number only** (`v3.8.0`); the **subtitle goes on the first line of the body**
