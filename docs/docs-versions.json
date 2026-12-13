@@ -303,10 +303,10 @@
     },
     "docs/en/configuration/routing-rules.md": {
       "FilePath": "docs/en/configuration/routing-rules.md",
-      "Version": "1.0.4",
-      "LastModified": "2026-12-13T11:22:26.345818",
-      "ContentHash": "62d3c1a0df650f9a",
-      "GitCommit": "6244caed",
+      "Version": "1.0.5",
+      "LastModified": "2026-12-13T12:06:50.615475",
+      "ContentHash": "439b43ebe0cc0c71",
+      "GitCommit": "fb5108e1",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -919,10 +919,10 @@
     },
     "docs/en/reference/roadmap.md": {
       "FilePath": "docs/en/reference/roadmap.md",
-      "Version": "1.0.40",
-      "LastModified": "2026-12-13T07:59:47.737877",
-      "ContentHash": "008781936440327c",
-      "GitCommit": "33fdb9a8",
+      "Version": "1.0.41",
+      "LastModified": "2026-12-13T12:06:51.332603",
+      "ContentHash": "dedebde08c018913",
+      "GitCommit": "fb5108e1",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1486,10 +1486,10 @@
     },
     "docs/zh/configuration/routing-rules.md": {
       "FilePath": "docs/zh/configuration/routing-rules.md",
-      "Version": "1.0.4",
-      "LastModified": "2026-12-13T11:22:27.374937",
-      "ContentHash": "9f35554294187f1c",
-      "GitCommit": "6244caed",
+      "Version": "1.0.5",
+      "LastModified": "2026-12-13T12:06:51.727982",
+      "ContentHash": "dd80093d2d9c6b6e",
+      "GitCommit": "fb5108e1",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -2108,10 +2108,10 @@
     },
     "docs/zh/reference/roadmap.md": {
       "FilePath": "docs/zh/reference/roadmap.md",
-      "Version": "1.0.40",
-      "LastModified": "2026-12-13T07:59:48.635725",
-      "ContentHash": "ecab5fbbc73c62f9",
-      "GitCommit": "33fdb9a8",
+      "Version": "1.0.41",
+      "LastModified": "2026-12-13T12:06:52.423340",
+      "ContentHash": "689a5bf562fe7251",
+      "GitCommit": "fb5108e1",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -11010,7 +11010,39 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-13T11:22:27.374942",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/routing-rules.md",
+      "OldVersion": "1.0.4",
+      "NewVersion": "1.0.5",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T12:06:50.615488",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/roadmap.md",
+      "OldVersion": "1.0.40",
+      "NewVersion": "1.0.41",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T12:06:51.332613",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/routing-rules.md",
+      "OldVersion": "1.0.4",
+      "NewVersion": "1.0.5",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T12:06:51.727992",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/roadmap.md",
+      "OldVersion": "1.0.40",
+      "NewVersion": "1.0.41",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T12:06:52.423352",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-13T11:22:28.247292"
+  "last_updated": "2026-12-13T12:06:52.656448"
 }
