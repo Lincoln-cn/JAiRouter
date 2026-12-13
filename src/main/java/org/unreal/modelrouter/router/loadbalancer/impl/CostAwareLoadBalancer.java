@@ -9,10 +9,12 @@ import org.unreal.modelrouter.router.model.ModelRouterProperties;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * 成本感知负载均衡策略（issue #1729，v3.9.5+）。
@@ -29,11 +31,17 @@ import java.util.Optional;
  * {@code provider}/{@code model}（issue #1734 起 header 侧只接受 {@code x-} 前缀），
  * 因此成本维度只能由管理员在 {@code services.yml} 里声明。</p>
  *
+ * <h3>成本口径与可比性</h3>
+ * <p>成本是「输入单价 + 输出单价」的等权之和（#1758）：在没有实际 token 配比时这是可解释的
+ * 保守假设，真实配比越偏向输出，该口径越低估成本。不同币种之间不做折算，只与字典序最小的
+ * 币种比较；其余币种的实例被视为「成本未知」，不参与比价。</p>
+ *
  * <h3>为什么无价格实例不剔除</h3>
  * <p>缺 {@code provider}/{@code model}、价格表没有对应行、或调用方根本没启用成本功能时，
- * 该实例被视为「成本未知」，排在所有有价格实例之后<b>但仍在候选内</b>。
- * 若直接把它们剔除，一旦价格表漏配一个模型就会让该模型的路由 404 —— 成本优化不应
- * 改变可用性边界。全部候选都无价格时整个策略退化为委托策略的选择结果。</p>
+ * 该实例被视为「成本未知」，不参与比价。若直接把它们剔除，一旦价格表漏配一个模型就会让
+ * 该模型的路由压成单点 —— 成本优化不应改变可用性边界。因此当最低价档只剩一个实例时，
+ * 成本未知的实例会作为兜底候选并入委托（#1756）；最低价档有多个实例时不并入，
+ * 避免委托策略把请求分到更贵的实例上。全部候选都无价格时整个策略退化为委托策略。</p>
  *
  * <h3>失败语义</h3>
  * <p>查价异常一律降级为「成本未知」（debug 日志），不向上抛：负载均衡处于请求热路径，
@@ -43,6 +51,9 @@ public class CostAwareLoadBalancer implements LoadBalancer {
 
     private static final Logger logger = LoggerFactory.getLogger(CostAwareLoadBalancer.class);
 
+    /** 同一最低价档的成本容忍带：相对最低价的比例（#1757）。 */
+    private static final BigDecimal TIER_TOLERANCE_RATIO = new BigDecimal("0.05");
+
     /** 声明实例所属提供方的标签键。 */
     static final String TAG_PROVIDER = "provider";
 
@@ -51,6 +62,14 @@ public class CostAwareLoadBalancer implements LoadBalancer {
 
     private final LoadBalancer delegate;
     private final ModelPricingService pricingService;
+
+    /** 一个实例的价格样本：币种 + 每百万 token 总成本。 */
+    private record CostSample(String currency, BigDecimal totalPerMillion) {
+    }
+
+    /** 参与比价的实例及其成本。 */
+    private record PricedInstance(ModelRouterProperties.ModelInstance instance, BigDecimal totalPerMillion) {
+    }
 
     /**
      * @param delegate       同档成本内的选择策略（不可为 null）
@@ -91,44 +110,58 @@ public class CostAwareLoadBalancer implements LoadBalancer {
             return instances.get(0);
         }
 
-        final List<ModelRouterProperties.ModelInstance> cheapest = cheapestTier(instances);
-        if (cheapest.isEmpty() || cheapest.size() == instances.size()) {
-            // 全部成本未知，或全部同价 —— 成本维度给不出区分，交给委托策略。
-            return delegate.selectInstance(instances, affinityKey, clientIp, serviceType);
-        }
-        if (cheapest.size() == 1) {
-            return cheapest.get(0);
-        }
-        logger.debug("成本感知：{} 个实例同处最低价档，委托 {} 选择",
-                cheapest.size(), delegate.getClass().getSimpleName());
-        return delegate.selectInstance(cheapest, affinityKey, clientIp, serviceType);
-    }
-
-    /**
-     * 取最低成本那一档的实例。
-     *
-     * <p>无价格实例不参与比价：只要存在任意一个有价实例，无价实例就不会进入返回集合
-     * （等价于排在有价实例之后、且不会被选中）。</p>
-     */
-    private List<ModelRouterProperties.ModelInstance> cheapestTier(
-            final List<ModelRouterProperties.ModelInstance> instances) {
-        BigDecimal lowest = null;
-        final List<ModelRouterProperties.ModelInstance> tier = new ArrayList<>();
+        final Map<String, List<PricedInstance>> byCurrency = new LinkedHashMap<>();
+        final List<ModelRouterProperties.ModelInstance> unpriced = new ArrayList<>();
         for (ModelRouterProperties.ModelInstance instance : instances) {
-            final Optional<BigDecimal> cost = totalCostPerMillion(instance);
-            if (cost.isEmpty()) {
+            final Optional<CostSample> sample = costSample(instance);
+            if (sample.isEmpty()) {
+                unpriced.add(instance);
                 continue;
             }
-            final BigDecimal value = cost.get();
-            if (lowest == null || value.compareTo(lowest) < 0) {
-                lowest = value;
-                tier.clear();
-                tier.add(instance);
-            } else if (value.compareTo(lowest) == 0) {
-                tier.add(instance);
-            }
+            byCurrency.computeIfAbsent(sample.get().currency(), key -> new ArrayList<>())
+                    .add(new PricedInstance(instance, sample.get().totalPerMillion()));
         }
-        return tier;
+        if (byCurrency.isEmpty()) {
+            // 全部成本未知：成本维度给不出区分，整份候选交给委托策略。
+            return delegate.selectInstance(instances, affinityKey, clientIp, serviceType);
+        }
+
+        // #1758：跨币种不折算。有价实例出现多种币种时无法排出成本高低，
+        // 成本维度整体不参与选择，整份候选交给委托策略 —— 避免用某个币种作武断基准。
+        if (byCurrency.size() > 1) {
+            logger.debug("成本感知：有价实例存在 {} 种币种，无法折算，成本维度不参与选择", byCurrency.size());
+            return delegate.selectInstance(instances, affinityKey, clientIp, serviceType);
+        }
+        final List<PricedInstance> comparable = byCurrency.values().iterator().next();
+
+        final BigDecimal lowest = comparable.stream()
+                .map(PricedInstance::totalPerMillion)
+                .min(BigDecimal::compareTo)
+                .orElseThrow();
+        // #1757：最低价与档内第二低价相差不超过 5% 时视为同一档，交给委托策略分散；
+        // 价差更大时仍只选最低价档，成本优先的意图不被稀释。
+        final BigDecimal ceiling = lowest.add(lowest.multiply(TIER_TOLERANCE_RATIO));
+        final List<ModelRouterProperties.ModelInstance> tier = comparable.stream()
+                .filter(priced -> priced.totalPerMillion().compareTo(ceiling) <= 0)
+                .map(PricedInstance::instance)
+                .collect(Collectors.toList());
+
+        final List<ModelRouterProperties.ModelInstance> candidates;
+        if (tier.size() == 1 && !unpriced.isEmpty()) {
+            // #1756：最低价档只剩一个实例时，把成本未知的实例并入候选兜底；
+            // 档内有多个实例时不并入，避免委托策略把请求分到更贵的实例上。
+            candidates = new ArrayList<>(tier);
+            candidates.addAll(unpriced);
+            logger.debug("成本感知：最低价档只有 1 个实例，并入 {} 个成本未知实例兜底", unpriced.size());
+        } else {
+            candidates = tier;
+        }
+        if (candidates.size() == 1) {
+            return candidates.get(0);
+        }
+        logger.debug("成本感知：{} 个实例同处最低价档，委托 {} 选择",
+                candidates.size(), delegate.getClass().getSimpleName());
+        return delegate.selectInstance(candidates, affinityKey, clientIp, serviceType);
     }
 
     /**
@@ -137,6 +170,15 @@ public class CostAwareLoadBalancer implements LoadBalancer {
      * @return 缺少 {@code provider}/{@code model} 标签、价格表无对应行、或查询异常时返回空
      */
     Optional<BigDecimal> totalCostPerMillion(final ModelRouterProperties.ModelInstance instance) {
+        return costSample(instance).map(CostSample::totalPerMillion);
+    }
+
+    /**
+     * 查询实例的价格样本。
+     *
+     * @return 缺少 {@code provider}/{@code model} 标签、价格表无对应行、币种缺失、或查询异常时返回空
+     */
+    private Optional<CostSample> costSample(final ModelRouterProperties.ModelInstance instance) {
         if (instance == null || pricingService == null) {
             return Optional.empty();
         }
@@ -154,8 +196,13 @@ public class CostAwareLoadBalancer implements LoadBalancer {
             if (price.isEmpty()) {
                 return Optional.empty();
             }
-            return Optional.of(price.get().inputPricePerMillion()
-                    .add(price.get().outputPricePerMillion()));
+            final String currency = price.get().currency();
+            if (currency == null || currency.isBlank()) {
+                // 没有币种就无法判断实例之间是否可比，按成本未知处理。
+                return Optional.empty();
+            }
+            return Optional.of(new CostSample(currency.trim().toUpperCase(Locale.ROOT),
+                    price.get().inputPricePerMillion().add(price.get().outputPricePerMillion())));
         } catch (RuntimeException e) {
             logger.debug("成本感知：查询价格失败（provider={}, model={}），按成本未知处理: {}",
                     provider, model, e.getMessage());
