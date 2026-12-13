@@ -27,14 +27,14 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 
 - New model price table (migration V28): `model_pricing` stores per-million-token input/output prices keyed by `provider + modelName + effectiveFrom`, with a cached lookup entry point in `ModelPricingService` (#1725)
 - Usage writes now settle cost using the price in effect at that moment (migration V29 adds `cost_amount` / `cost_currency` to `token_usage`); changing a price does not rewrite past records (#1726)
-- Usage statistics gain a per-currency cost summary (`byCostCurrency`, priced/unpriced request counts), surfaced as cost cards on the usage page (#1727, #1733)
+- Usage statistics gain a per-currency cost summary (`byCostCurrency`), surfaced as cost cards on the usage page (#1727, #1733)
 - Prices can be declared in `jairouter.cost.pricing.models` and imported at startup; invalid or failing entries are skipped without blocking startup (#1728)
 - The token usage page gains API Key / caller / upstream dimensions (#1738)
 - New console page for model prices (`/config/pricing`) with list, create and delete; prices are entered per million tokens
 
 #### Load balancing
 
-- New `cost-aware` strategy: picks the cheapest eligible instance from a weighted input/output price, with a configurable weight for unpriced instances (#1729)
+- New `cost-aware` strategy: picks the cheapest eligible instance by the cost derived from its input/output prices (#1729)
 - The console strategy catalog and filters show the new strategy
 
 #### Caching and tenant isolation
@@ -72,8 +72,8 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 #### Upgrade notes
 
 - New migrations **V28** (`model_pricing`) and **V29** (`token_usage.cost_amount` / `cost_currency`) are additive and backward compatible; **no** `flyway repair` is needed
-- Cost features start not configured: without prices, usage cost stays NULL and the statistics cost cards report unpriced usage
-- `cost-aware` must be enabled explicitly in the load balancer configuration; `user-isolation` defaults to `optional` — set `strict` for real isolation
+- Cost features start not configured: without prices, usage cost stays NULL and those requests are excluded from the per-currency cost summary (#1726)
+- `cost-aware` must be enabled explicitly in the load balancer configuration; `user-isolation` defaults to `optional` (identical to previous behaviour) — `strict` caches only requests that carry a `user`
 - The Cohere adapter requires an `api-key` and a configured instance before use
 
 ### [3.9.4] - 2026-12-11 - Seven-round audit fixes, single-source configuration and dependency upgrade

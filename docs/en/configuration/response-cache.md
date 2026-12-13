@@ -30,11 +30,11 @@ jairouter:
 | Property | Default | Description |
 |----------|---------|-------------|
 | `enabled` | `false` | Master switch; when off, cache reads and writes short-circuit with zero overhead |
-| `ttl` | `1h` | Cache entry TTL (aligned with the liteLLM default) |
+| `ttl` | `1h` | Cache entry TTL (aligned with the liteLLM default); must be within `1s`–`7d`, otherwise startup warns and falls back to `1h` (#1765) |
 | `max-size` | `10000` | Maximum number of cached entries; beyond that, Caffeine's capacity policy evicts entries automatically |
 | `only-deterministic` | `true` | Cache only deterministic requests (see below) |
 | `skip-streaming` | `true` | Skip streaming requests; set to `false` to enable streaming caching (v2.9.10+) |
-| `user-isolation` | `optional` | Tenant-internal `user` isolation granularity (v3.9.5+): `optional` isolates by request-body `user` within a tenant (identical to previous behavior); `strict` caches only requests that carry a `user`; `off` ignores `user` and shares everything. Invalid values fall back to `optional`; changing the default changes the hit surface |
+| `user-isolation` | `optional` | Tenant-internal `user` isolation granularity (v3.10.0+): `optional` isolates by request-body `user` within a tenant (identical to previous behavior); `strict` caches only requests that carry a `user` (rerank requests have no `user` field, so they are never cached under `strict`); `off` ignores `user` and shares everything. Invalid values fall back to `optional`; changing the default changes the hit surface |
 
 It takes effect as soon as it is enabled — no restart or extra setup needed. The cache is a **purely additive capability**: non-hit requests behave exactly as when it is off.
 
@@ -81,7 +81,7 @@ cache key = SHA-256(tenantKey | [user?] | serviceType | model | canonicalJson(re
 ```
 
 - **Tenant isolation**: `tenantKey` = API Key ID (`apiKeyId`), falling back to the client IP (`clientIp`) when there is no API key. Identical requests from different tenants get different keys and never share cache entries — preventing cross-tenant leakage
-- **Optional `user` segment** (governed by `user-isolation`, v3.9.5+): chat / embedding requests carrying an optional `user` join the key when it is non-empty; when empty, caching degrades to API-key (tenant) granularity. Three `user-isolation` levels: `optional` (default, i.e. the behavior above) / `strict` (a `user` is required, otherwise neither read nor write) / `off` (ignore `user`, share within the tenant)
+- **Optional `user` segment** (governed by `user-isolation`, v3.10.0+): chat / embedding requests carrying an optional `user` join the key when it is non-empty; when empty, caching degrades to API-key (tenant) granularity. Three `user-isolation` levels: `optional` (default, i.e. the behavior above) / `strict` (a `user` is required, otherwise neither read nor write; rerank request bodies have no `user` field, so they are never cached under `strict`) / `off` (ignore `user`, share within the tenant)
 - **Normalized request body**: fields serialized in a fixed order, strings trimmed of whitespace, nested objects sorted, lists kept in order — key ordering or whitespace differences do not fragment the cache
 - **cacheSalt bypass**: when chat / embedding requests pass a non-empty `options.cacheSalt`, the request **neither reads nor writes** the cache and goes straight downstream (for cases that need a forced-fresh result)
 - **Conversation semantics**: the gateway has no sessionId — clients carry the full conversation history in `messages`, which fully participates in the cache key, so different contexts are distinguished naturally:
@@ -172,7 +172,7 @@ GET  /api/config/cache/response        # status snapshot
 PUT  /api/config/cache/response/config # runtime partial update
 ```
 
-- **GET status snapshot**: returns `enabled` / `ttlSeconds` / `maxSize` / `size` / `skipStreaming` / `onlyDeterministic` plus cumulative `hits` / `misses` / `hitRatio` (`null` when there is no data yet); requires the `config:cache:read` permission
+- **GET status snapshot**: returns `enabled` / `ttlSeconds` / `maxSize` / `size` / `skipStreaming` / `onlyDeterministic` plus cumulative `hits` / `misses` / `hitRatio` (`null` when there is no data yet); `ttlSeconds` is the **effective** value (the `1h` fallback when the configured value is out of range); requires the `config:cache:read` permission
 - **PUT runtime config**: partial update — send only the fields to change: `enabled` / `skipStreaming` / `onlyDeterministic` / `ttlSeconds` (range 1~604800; invalid values return 400 `INVALID_REQUEST`); `maxSize` stays read-only (fixed at Caffeine construction)
 - Runtime changes **reset to the yaml config on restart** (not persisted); for persistent changes edit `jairouter.response-cache` (see "Quick Start")
 
