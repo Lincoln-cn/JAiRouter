@@ -39,9 +39,10 @@
     </template>
 
     <p class="pricing-hint">{{ t('modelPricing.queryHint') }}</p>
+    <p class="pricing-hint">{{ t('modelPricing.timezoneHint') }}</p>
 
     <el-table
-      v-if="loading || rows.length > 0 || (hasFilters && !loadError)"
+      v-if="loading || rows.length > 0"
       v-loading="loading"
       :data="rows"
       border
@@ -51,13 +52,15 @@
       <el-table-column prop="provider" :label="t('modelPricing.table.provider')" min-width="120" />
       <el-table-column prop="modelName" :label="t('modelPricing.table.modelName')" min-width="160" />
       <el-table-column :label="t('modelPricing.table.inputPrice')" min-width="150" align="right">
-        <template #default="{ row }">{{ formatPrice(row.inputPricePerMillion) }}</template>
+        <template #default="{ row }">{{ formatPricePerMillion(row.inputPricePerMillion) }}</template>
       </el-table-column>
       <el-table-column :label="t('modelPricing.table.outputPrice')" min-width="150" align="right">
-        <template #default="{ row }">{{ formatPrice(row.outputPricePerMillion) }}</template>
+        <template #default="{ row }">{{ formatPricePerMillion(row.outputPricePerMillion) }}</template>
       </el-table-column>
       <el-table-column prop="currency" :label="t('modelPricing.table.currency')" width="100" />
-      <el-table-column prop="effectiveFrom" :label="t('modelPricing.table.effectiveFrom')" min-width="180" />
+      <el-table-column :label="t('modelPricing.table.effectiveFrom')" min-width="180">
+        <template #default="{ row }">{{ formatDateTime(row.effectiveFrom) }}</template>
+      </el-table-column>
       <el-table-column v-if="canWrite" :label="t('modelPricing.table.actions')" width="120" fixed="right">
         <template #default="{ row }">
           <!-- 删除二次确认统一走 ConfirmAction（气泡文案带模型名） -->
@@ -66,6 +69,7 @@
             :title="t('modelPricing.deleteConfirmTitle', { model: row.provider + ' / ' + row.modelName })"
             :confirm-text="t('modelPricing.delete')"
             :cancel-text="t('modelPricing.cancel')"
+            :loading="deletingId === row.id"
             type="danger"
             @confirm="handleDelete(row)"
           >
@@ -159,6 +163,8 @@ import EmptyState from '@/components/EmptyState.vue'
 import type { MetricStripItem } from '@/components/MetricStrip.vue'
 import { usePermission } from '@/composables/usePermission'
 import { notifyFailure } from '@/utils/notifyFailure'
+import { formatDateTime } from '@/utils/format'
+import { countEffectiveTiers, formatPricePerMillion } from './pricingFormat'
 import {
   deletePricing,
   listPricing,
@@ -176,6 +182,7 @@ const rows = ref<ModelPricingRow[]>([])
 const loading = ref(false)
 const loadError = ref(false)
 const saving = ref(false)
+const deletingId = ref<number | null>(null)
 const drawerVisible = ref(false)
 const filters = reactive({ provider: '', modelName: '' })
 
@@ -195,10 +202,7 @@ const metricItems = computed<MetricStripItem[]>(() => {
   const total = rows.value.length
   const currencies = new Set(rows.value.map(row => row.currency || 'USD'))
   const now = Date.now()
-  const effective = rows.value.filter((row) => {
-    const at = Date.parse(row.effectiveFrom)
-    return Number.isFinite(at) ? at <= now : false
-  }).length
+  const effective = countEffectiveTiers(rows.value, now)
   return [
     { key: 'total', label: t('modelPricing.metric.total'), value: total },
     { key: 'currencies', label: t('modelPricing.metric.currencies'), value: currencies.size },
@@ -210,13 +214,6 @@ const metricItems = computed<MetricStripItem[]>(() => {
     },
   ]
 })
-
-/** 单价展示：保留 4 位小数，避免把 0.00015 显示成 0 */
-const formatPrice = (raw: number | string): string => {
-  const value = typeof raw === 'number' ? raw : Number(raw)
-  if (!Number.isFinite(value)) return String(raw ?? '')
-  return `${value.toFixed(4)} / 1M`
-}
 
 /** 单价必须是有限非负数；空值、NaN、负数一律拒（后端也要 > = 0） */
 const isNonNegativeAmount = (value: unknown): boolean => {
@@ -291,12 +288,16 @@ const handleSubmit = async (): Promise<void> => {
 }
 
 const handleDelete = async (row: ModelPricingRow): Promise<void> => {
+  if (deletingId.value !== null) return
+  deletingId.value = row.id
   try {
     await deletePricing(row.id)
     ElMessage.success(t('modelPricing.deleteSuccess'))
     await loadRows()
   } catch (error) {
     notifyFailure(t('modelPricing.deleteFailedError'), error)
+  } finally {
+    deletingId.value = null
   }
 }
 
