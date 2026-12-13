@@ -1,7 +1,7 @@
 # Changelog
 
 <!-- 版本信息 -->
-> **Document Version**: 3.10.0
+> **Document Version**: 3.10.1
 > **Last Updated**: 2026-12-13
 > **Git Commit**: -
 > **Author**: Lincoln
@@ -20,6 +20,48 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 - **Patch Version**: Backward-compatible bug fixes
 
 ## Version History
+
+### [3.10.1] - 2026-12-13 - Audit round 9 fixes: cost semantics, cache invalidation and routing admission
+
+> Fixes the 26 issues found by the 2026-12-13 audit round 9 (all P2/P3 recorded as issues and closed; #1739 is closed at option B by documenting the boundary). No breaking changes.
+
+#### Cost and business metrics
+
+- Price-table write semantics: currencies are upper-cased, a single-sided filter no longer falls back to the full list, and an empty `effectiveFrom` means "effective now" (#1757, #1763, #1775, #1784)
+- The restricted statistics view (callers holding only `monitoring:tokenusage:self:read`) now fills `byCostCurrency`, matching the global view (#1755, #1785)
+- Cost-aware balancing now compares token-weighted cost with a 5% cheapest-tier tolerance; unpriced instances join the fallback pool and mixed-currency candidates are not converted (#1756, #1758, #1786)
+- The pricing page shows per-million prices with 8 decimals, the "effective tiers" metric matches the rows, and the table and empty state are no longer rendered together (#1778, #1798)
+- Pricing-page read failures show an error with retry, and write failures are no longer silent (#1769, #1774)
+
+#### Load balancing
+
+- Strategy names converge on the single authority in `LoadBalancerManager`; `weighted-random` is accepted as an alias, case-insensitively (#1766, #1795)
+- Cost-aware selection reports metrics under the active strategy and records a separate delegation event (#1768, #1790)
+
+#### Caching and tenant isolation
+
+- "Invalidate by model" no longer degenerates into clearing every cache (a P1 fix that deletes the model prefix per service type) (#1773)
+- An out-of-range cache TTL falls back to 1 hour and the effective value is echoed in the status snapshot (#1765, #1793)
+- The cache page distinguishes "load failed" from "not ready", and service types and statistics are aligned (#1769, #1783, #1791)
+- Reading the semantic-cache status now requires the `config:cache:read` rule (#1779, #1787)
+
+#### Routing and security
+
+- The tags header now rejects request-level keys that collide with the internal `provider`/`model` dimensions after prefix stripping (#1760, #1794)
+- The tags-header master switch is a single submission and asks for confirmation before disabling (#1781, #1797)
+- Tags-header config is persisted under its own store key and synced across replicas; GET reports `source` as `persisted` or `default` (#1776, #1799)
+- The tags-header save hint now says "runtime configuration" (#1770, #1782)
+
+#### Frontend and guards
+
+- Empty permissions no longer pass, and tabs share token state with a single-flight refresh (#1780, #1789)
+- Cache-key golden keys and the style-entry guard cover more cases (#1762, #1771, #1788)
+- Element Plus on-demand style injection is disabled, so the dev server no longer loses state on full reloads (#1754)
+
+#### Documentation
+
+- Cost and cache docs align with the implementation (#1759, #1761, #1764, #1772, #1792)
+- The capability-matching boundary is written into the roadmap and routing rules (#1739, #1800)
 
 ### [3.10.0] - 2026-12-13 - Cost attribution loop, cost-aware load balancing and tenant/routing isolation
 
