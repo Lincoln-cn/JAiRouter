@@ -98,16 +98,79 @@ class CostAwareLoadBalancerTest {
     }
 
     @Test
-    @DisplayName("COST-003 无 provider/model 标签的实例不参与比价，但不剔除候选")
+    @DisplayName("COST-003 无 provider/model 标签的实例不参与比价，最低价档只剩一个实例时作为兜底并入候选")
     void instancesWithoutTagsAreNotTreatedAsZeroCost() {
         price("openai", "gpt-4o", "5.00", "15.00");
         final ModelRouterProperties.ModelInstance tagged = instance("a", "openai", "gpt-4o");
         final ModelRouterProperties.ModelInstance untagged = instance("b", null, null);
+        when(delegate.selectInstance(anyList(), any(), anyString(), anyString())).thenReturn(tagged);
 
         final ModelRouterProperties.ModelInstance selected =
                 loadBalancer.selectInstance(List.of(untagged, tagged), "1.2.3.4", "chat");
 
         assertThat(selected).isSameAs(tagged);
+        verify(delegate).selectInstance(eq(List.of(tagged, untagged)), eq(null), eq("1.2.3.4"), eq("chat"));
+    }
+
+    @Test
+    @DisplayName("COST-012 最低价与次低价相差在 5% 容忍带内时视为同一档，交给委托策略分散")
+    void pricesWithinToleranceShareTheSameTier() {
+        price("openai", "gpt-4o-mini", "0.15", "0.60");
+        price("deepseek", "deepseek-chat", "0.16", "0.62");
+        final ModelRouterProperties.ModelInstance first = instance("a", "openai", "gpt-4o-mini");
+        final ModelRouterProperties.ModelInstance second = instance("b", "deepseek", "deepseek-chat");
+
+        loadBalancer.selectInstance(List.of(first, second), "1.2.3.4", "chat");
+
+        verify(delegate).selectInstance(eq(List.of(first, second)), eq(null), eq("1.2.3.4"), eq("chat"));
+    }
+
+    @Test
+    @DisplayName("COST-013 价差超过容忍带时只选最低价档，不再委托分散")
+    void priceGapBeyondToleranceStaysWithTheCheapest() {
+        price("openai", "gpt-4o-mini", "0.15", "0.60");
+        price("deepseek", "deepseek-chat", "0.27", "1.10");
+        final ModelRouterProperties.ModelInstance cheapest = instance("a", "openai", "gpt-4o-mini");
+        final ModelRouterProperties.ModelInstance pricier = instance("b", "deepseek", "deepseek-chat");
+
+        final ModelRouterProperties.ModelInstance selected =
+                loadBalancer.selectInstance(List.of(cheapest, pricier), "1.2.3.4", "chat");
+
+        assertThat(selected).isSameAs(cheapest);
+        verify(delegate, never()).selectInstance(anyList(), any(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("COST-014 不同币种不折算：有价实例出现多种币种时成本维度不参与选择")
+    void differentCurrenciesAreNotComparedDirectly() {
+        when(pricing.lookupCurrent(eq("openai"), eq("gpt-4o"))).thenReturn(Optional.of(
+                new ModelPrice(new BigDecimal("5.00"), new BigDecimal("15.00"), "USD")));
+        when(pricing.lookupCurrent(eq("qwen"), eq("qwen-plus"))).thenReturn(Optional.of(
+                new ModelPrice(new BigDecimal("0.10"), new BigDecimal("0.20"), "CNY")));
+        final ModelRouterProperties.ModelInstance usd = instance("a", "openai", "gpt-4o");
+        final ModelRouterProperties.ModelInstance cny = instance("b", "qwen", "qwen-plus");
+        when(delegate.selectInstance(anyList(), any(), anyString(), anyString())).thenReturn(usd);
+
+        loadBalancer.selectInstance(List.of(usd, cny), "1.2.3.4", "chat");
+
+        // USD 的 20 与 CNY 的 0.3 不可比：成本维度整体让位，候选不被裁剪也不被排序。
+        verify(delegate).selectInstance(eq(List.of(usd, cny)), eq(null), eq("1.2.3.4"), eq("chat"));
+    }
+
+    @Test
+    @DisplayName("COST-015 价格没有币种时按成本未知处理，不参与比价")
+    void missingCurrencyIsTreatedAsUnknownCost() {
+        when(pricing.lookupCurrent(anyString(), anyString())).thenReturn(Optional.of(
+                new ModelPrice(new BigDecimal("1.00"), new BigDecimal("2.00"), "  ")));
+        final ModelRouterProperties.ModelInstance first = instance("a", "openai", "gpt-4o");
+        final ModelRouterProperties.ModelInstance second = instance("b", "openai", "gpt-4o");
+        when(delegate.selectInstance(anyList(), any(), anyString(), anyString())).thenReturn(second);
+
+        final ModelRouterProperties.ModelInstance selected =
+                loadBalancer.selectInstance(List.of(first, second), "1.2.3.4", "chat");
+
+        assertThat(selected).isSameAs(second);
+        verify(delegate).selectInstance(eq(List.of(first, second)), eq(null), eq("1.2.3.4"), eq("chat"));
     }
 
     @Test
