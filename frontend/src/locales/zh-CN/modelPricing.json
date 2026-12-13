@@ -16,6 +16,12 @@
     "delete": "删除",
     "deleteSuccess": "已删除",
     "saveSuccess": "已保存",
+    "loadFailedTitle": "价格加载失败",
+    "loadFailedDescription": "可能是后端异常，或当前账号没有读取权限（config:pricing:read）。请重试；若持续失败，请联系管理员核对权限配置。",
+    "retry": "重试",
+    "loadFailedError": "价格列表加载失败",
+    "saveFailedError": "价格保存失败",
+    "deleteFailedError": "价格删除失败",
     "table": {
       "provider": "供应商",
       "modelName": "模型",

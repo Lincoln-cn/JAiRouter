@@ -41,7 +41,7 @@
     <p class="pricing-hint">{{ t('modelPricing.queryHint') }}</p>
 
     <el-table
-      v-if="loading || rows.length > 0 || hasFilters"
+      v-if="loading || rows.length > 0 || (hasFilters && !loadError)"
       v-loading="loading"
       :data="rows"
       border
@@ -77,8 +77,20 @@
       </el-table-column>
     </el-table>
 
+    <!-- 读取失败与「确实没有数据」必须分开展示，否则失败会被当成空表并引导重复录入 -->
     <EmptyState
-      v-if="!loading && rows.length === 0"
+      v-if="!loading && loadError && rows.length === 0"
+      icon="WarningFilled"
+      :title="t('modelPricing.loadFailedTitle')"
+      :description="t('modelPricing.loadFailedDescription')"
+    >
+      <template #actions>
+        <el-button type="primary" @click="loadRows">{{ t('modelPricing.retry') }}</el-button>
+      </template>
+    </EmptyState>
+
+    <EmptyState
+      v-else-if="!loading && rows.length === 0"
       icon="PriceTag"
       :title="hasFilters ? t('modelPricing.emptyFilteredTitle') : t('modelPricing.notReadyTitle')"
       :description="hasFilters ? t('modelPricing.emptyFilteredDescription') : t('modelPricing.notReadyDescription')"
@@ -146,6 +158,7 @@ import ConfirmAction from '@/components/ConfirmAction.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import type { MetricStripItem } from '@/components/MetricStrip.vue'
 import { usePermission } from '@/composables/usePermission'
+import { notifyFailure } from '@/utils/notifyFailure'
 import {
   deletePricing,
   listPricing,
@@ -161,6 +174,7 @@ const canWrite = computed(() => hasPermission('config:pricing:write'))
 
 const rows = ref<ModelPricingRow[]>([])
 const loading = ref(false)
+const loadError = ref(false)
 const saving = ref(false)
 const drawerVisible = ref(false)
 const filters = reactive({ provider: '', modelName: '' })
@@ -213,11 +227,16 @@ const isNonNegativeAmount = (value: unknown): boolean => {
 
 const loadRows = async (): Promise<void> => {
   loading.value = true
+  loadError.value = false
   try {
     rows.value = await listPricing({
       provider: filters.provider.trim(),
       modelName: filters.modelName.trim(),
     })
+  } catch (error) {
+    // 失败不清空 rows：已展示的数据比空表更接近真相；错误态与空态在模板里分开渲染
+    loadError.value = true
+    notifyFailure(t('modelPricing.loadFailedError'), error)
   } finally {
     loading.value = false
   }
@@ -263,15 +282,22 @@ const handleSubmit = async (): Promise<void> => {
     ElMessage.success(t('modelPricing.saveSuccess'))
     drawerVisible.value = false
     await loadRows()
+  } catch (error) {
+    // 保存失败不关抽屉，用户可修正后重试
+    notifyFailure(t('modelPricing.saveFailedError'), error)
   } finally {
     saving.value = false
   }
 }
 
 const handleDelete = async (row: ModelPricingRow): Promise<void> => {
-  await deletePricing(row.id)
-  ElMessage.success(t('modelPricing.deleteSuccess'))
-  await loadRows()
+  try {
+    await deletePricing(row.id)
+    ElMessage.success(t('modelPricing.deleteSuccess'))
+    await loadRows()
+  } catch (error) {
+    notifyFailure(t('modelPricing.deleteFailedError'), error)
+  }
 }
 
 onMounted(() => {
