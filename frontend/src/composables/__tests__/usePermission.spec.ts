@@ -8,7 +8,7 @@ import { useUserStore } from '@/stores/user'
  * 菜单权限过滤（P0-3：`permission?: string | string[]`，数组 = 或）
  *
  * 用真实 Pinia + user store 控制 permissions，而不是 mock store：
- * 判定入口仍是 `userStore.hasPermission`（ADMIN 超集 / 权限为空 fail-open 都保持原语义）。
+ * 判定入口仍是 `userStore.hasPermission`（ADMIN 超集、权限为空按无权限处理，与后端 DENY_ALL 同口径）。
  */
 function setup(permissions: string[], roles: string[] = ['USER']) {
   const pinia = createPinia()
@@ -130,6 +130,16 @@ describe('usePermission 菜单过滤', () => {
       .flatMap(group => group.children)
       .find(candidate => candidate.path === '/circuit-breakers/monitoring')
     expect(item).toBeUndefined()
+  })
+
+  it('权限数据为空（旧令牌 / 自定义角色未授权）⇒ 只保留无权限声明的项，不 fail-open', () => {
+    // #1780：后端对未命中 URL 规则按 DENY_ALL 拒绝，前端若放行，用户会看到
+    // 「菜单全在、每页 403」的假门控。客户端接入指南是唯一无需权限码的项。
+    const { filterMenuByPermission } = setup([], ['USER'])
+    const paths = filterMenuByPermission(menuGroups).flatMap(group =>
+      group.children.map(item => item.path)
+    )
+    expect(paths).toEqual(['/tools/client-access'])
   })
 })
 

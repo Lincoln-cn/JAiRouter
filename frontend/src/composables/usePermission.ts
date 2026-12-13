@@ -6,7 +6,7 @@ import type { MenuGroup, MenuItem } from '@/config/menu'
  * 菜单权限 composable（v2.9.8 Phase 3 数据驱动）
  *
  * - `hasPermission(code)`：判断当前用户是否拥有指定权限码（ADMIN 恒 true；
- *   未提供 code 视为无权限限制；用户权限数据为空时不限制，向后兼容旧令牌）
+ *   未提供 code 视为无权限限制；用户权限数据为空时按无权限处理，与后端 DENY_ALL 同口径）
  * - `hasAnyPermission(permission)`：支持 `string | string[]`，数组语义为「或」
  * - `hasRouteRoles(roles)`：判断当前用户的角色是否命中声明（数组语义为「或」）
  * - `filterMenuByPermission(groups)`：按当前用户权限**与角色**过滤菜单组/子项
@@ -19,8 +19,8 @@ import type { MenuGroup, MenuItem } from '@/config/menu'
  * `roles` 相关能力保留，将来若恢复角色级门控，菜单与路由必须同时声明并保持同口径。
  *
  * 核心判定逻辑在 user store 的 `hasPermission`，本 composable 仅做菜单层包装。
- * 注意：`hasPermission` 的 fail-open（无权限数据时不限制）是已裁定的既有语义，
- * 本批只扩展数组 OR，不改变单码判定。
+ * 注意：权限数据为空（旧令牌缺 claim / 自定义角色未授权）时**不放行**，
+ * 与后端未命中 URL 规则的 DENY_ALL 同口径（#1780）；本文件只做菜单层包装。
  */
 export function usePermission() {
   const userStore = useUserStore()

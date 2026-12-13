@@ -14,7 +14,7 @@ import { useUserStore } from '@/stores/user'
  * - 值为**空**（`undefined` / `''` / `[]`）⇒ 不限制（与 `usePermission().hasPermission()` 一致）；
  * - 值为**单个权限码** ⇒ 有该码才渲染；
  * - 值为**数组** ⇒ **任一**命中即渲染（OR）；
- * - 判定统一走 `userStore.hasPermission(code)`：ADMIN 恒 true、旧令牌（`permissions` 为空）不限制。
+ * - 判定统一走 `userStore.hasPermission(code)`：ADMIN 恒 true、无权限数据（旧令牌缺 claim）按无权限处理。
  *
  * ## 为什么是"移除元素"而不是 `v-if`
  *
