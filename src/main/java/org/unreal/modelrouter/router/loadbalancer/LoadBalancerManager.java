@@ -10,7 +10,10 @@ import org.unreal.modelrouter.router.factory.ComponentFactory;
 import org.unreal.modelrouter.router.model.ModelRouterProperties;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -27,6 +30,13 @@ public class LoadBalancerManager {
     private static final Set<String> SUPPORTED_STRATEGIES = Set.of(
             "random", "weighted", "round-robin", "least-connections", "ip-hash", "consistent-hash", "latency",
             "cost-aware");
+
+    /**
+     * 池路由（{@code PoolDefinition.strategy}）历史沿用的别名（#1766）：{@code weighted-random} 就是
+     * {@code weighted} —— {@link org.unreal.modelrouter.router.loadbalancer.impl.RandomLoadBalancer} 本就按
+     * 实例权重抽取。统一在这里归一，避免池配置校验、按名取负载均衡器、工厂 switch 三处各说各话。
+     */
+    private static final String WEIGHTED_RANDOM_ALIAS = "weighted-random";
 
     /**
      * 服务类型 → 负载均衡器。
@@ -270,7 +280,28 @@ public class LoadBalancerManager {
      * 判断策略名是否受支持（与 {@code ComponentFactory.createLoadBalancer} 的分支保持一致）。
      */
     public static boolean isSupportedStrategy(final String strategy) {
-        return strategy != null && SUPPORTED_STRATEGIES.contains(strategy.trim().toLowerCase());
+        return strategy != null && SUPPORTED_STRATEGIES.contains(normalizeStrategyName(strategy));
+    }
+
+    /**
+     * 供错误提示使用的策略名清单（含池路由沿用的 {@code weighted-random} 别名）。
+     */
+    public static List<String> supportedStrategyNames() {
+        final List<String> names = new ArrayList<>(SUPPORTED_STRATEGIES);
+        names.add(WEIGHTED_RANDOM_ALIAS);
+        Collections.sort(names);
+        return names;
+    }
+
+    /**
+     * 策略名归一：去空白、转小写，并把池路由别名 {@code weighted-random} 映射为 {@code weighted}。
+     */
+    static String normalizeStrategyName(final String strategy) {
+        if (strategy == null) {
+            return null;
+        }
+        final String normalized = strategy.trim().toLowerCase();
+        return WEIGHTED_RANDOM_ALIAS.equals(normalized) ? "weighted" : normalized;
     }
 
     /**
@@ -291,7 +322,7 @@ public class LoadBalancerManager {
         if (strategy == null || strategy.isBlank()) {
             return null;
         }
-        final String normalized = strategy.trim().toLowerCase();
+        final String normalized = normalizeStrategyName(strategy);
         try {
             return strategyLoadBalancers.computeIfAbsent(normalized, this::createLoadBalancerByStrategy);
         } catch (Exception e) {
@@ -305,7 +336,7 @@ public class LoadBalancerManager {
      */
     private LoadBalancer createLoadBalancerByStrategy(final String strategy) {
         ModelRouterProperties.LoadBalanceConfig config = new ModelRouterProperties.LoadBalanceConfig();
-        config.setType(strategy);
+        config.setType(normalizeStrategyName(strategy));
         return componentFactory.createLoadBalancer(config);
     }
 

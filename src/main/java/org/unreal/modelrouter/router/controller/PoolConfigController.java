@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import org.unreal.modelrouter.common.controller.response.RouterResponse;
 import org.unreal.modelrouter.config.core.helper.ServiceTypeResolver;
+import org.unreal.modelrouter.router.loadbalancer.LoadBalancerManager;
 import org.unreal.modelrouter.router.pool.PoolDefinitionProperties;
 import org.unreal.modelrouter.router.pool.PoolPersistenceService;
 import org.unreal.modelrouter.router.pool.PoolSelector;
@@ -28,7 +29,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -42,9 +42,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class PoolConfigController {
 
     private static final Logger logger = LoggerFactory.getLogger(PoolConfigController.class);
-    private static final Set<String> SUPPORTED_STRATEGIES = Set.of(
-            "weighted-random", "round-robin", "least-connections", "ip-hash", "consistent-hash");
-
     private final PoolDefinitionProperties poolProperties;
     private final PoolPersistenceService persistenceService;
     private final PoolSelector poolSelector;
@@ -208,10 +205,10 @@ public class PoolConfigController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Invalid serviceType: " + pool.getServiceType());
         }
-        if (pool.getStrategy() != null && !SUPPORTED_STRATEGIES.contains(pool.getStrategy())) {
+        if (pool.getStrategy() != null && !LoadBalancerManager.isSupportedStrategy(pool.getStrategy())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Unsupported strategy: " + pool.getStrategy()
-                            + " (supported: " + SUPPORTED_STRATEGIES + ")");
+                            + " (supported: " + LoadBalancerManager.supportedStrategyNames() + ")");
         }
         if (pool.getMembers() != null) {
             for (PoolMember member : pool.getMembers()) {

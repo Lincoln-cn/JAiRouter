@@ -134,6 +134,18 @@ class PoolConfigControllerTest {
         }
 
         @Test
+        @DisplayName("POOL-API-004b: 与工厂一致的策略在池配置里同样放行（#1766）")
+        void testCreate_strategiesSharedWithFactory() {
+            for (String strategy : new String[]{"random", "weighted", "cost-aware", "latency",
+                    "least-connections", "weighted-random"}) {
+                PoolDefinition p = validPool("pool-" + strategy);
+                p.setStrategy(strategy);
+                ResponseEntity<RouterResponse<PoolDefinition>> response = controller.createPool(p);
+                assertEquals(HttpStatus.CREATED, response.getStatusCode(), "strategy: " + strategy);
+            }
+        }
+
+        @Test
         @DisplayName("POOL-API-005: 重名池返回 409")
         void testCreate_duplicate_409() {
             controller.createPool(validPool("auto-model"));
