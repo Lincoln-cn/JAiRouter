@@ -18,6 +18,8 @@ export interface TagsHeaderConfig {
   enabled: boolean
   /** 调用方可用的键前缀；空前缀表示不隔离 */
   allowedPrefix: string
+  /** 当前值来源：persisted=控制台改过并已落库，default=仍用 yml 默认值 */
+  source?: 'persisted' | 'default'
 }
 
 /** 更新载荷（不传的字段保持不变） */

@@ -6,11 +6,23 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.unreal.modelrouter.common.controller.response.RouterResponse;
+import org.unreal.modelrouter.router.config.TagsHeaderConfigStore;
+import org.unreal.modelrouter.router.config.TagsHeaderConfigSyncService;
 import org.unreal.modelrouter.router.controller.RoutingConfigController.TagsHeaderUpdateRequest;
 import org.unreal.modelrouter.router.model.TagsHeaderProperties;
 
 import java.util.Map;
+import java.util.Optional;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -20,18 +32,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * RoutingConfigController 单元测试：调用方标签头准入配置（issue #1734）.
  *
  * <p>覆盖点：默认值回显、前缀更新、空串语义（＝不做命名空间隔离）、部分更新、
- * 全空请求体拒绝、空请求体拒绝。</p>
+ * 全空请求体拒绝、空请求体拒绝；以及 #1776 的落库语义（先落库后改内存、失败回滚、
+ * 成功后广播集群事件）。</p>
  */
 @DisplayName("RoutingConfigController 测试")
 class RoutingConfigControllerTest {
 
     private TagsHeaderProperties properties;
+    private TagsHeaderConfigStore store;
+    private TagsHeaderConfigSyncService syncService;
     private RoutingConfigController controller;
 
     @BeforeEach
     void setUp() {
         properties = new TagsHeaderProperties();
-        controller = new RoutingConfigController(properties);
+        store = mock(TagsHeaderConfigStore.class);
+        syncService = mock(TagsHeaderConfigSyncService.class);
+        when(store.save(anyBoolean(), anyString(), nullable(String.class)))
+                .thenAnswer(invocation -> new TagsHeaderConfigStore.Snapshot(
+                        invocation.getArgument(0), invocation.getArgument(1), 1L, invocation.getArgument(2)));
+        when(store.load()).thenReturn(Optional.empty());
+        controller = new RoutingConfigController(properties, store, syncService);
     }
 
     @Test
@@ -46,6 +67,7 @@ class RoutingConfigControllerTest {
         assertNotNull(data);
         assertEquals(Boolean.TRUE, data.get("enabled"));
         assertEquals("x-", data.get("allowedPrefix"));
+        assertEquals("default", data.get("source"));
     }
 
     @Test
@@ -125,5 +147,39 @@ class RoutingConfigControllerTest {
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertFalse(response.getBody().isSuccess());
         assertEquals("x-", properties.getAllowedPrefix());
+    }
+
+    @Test
+    @DisplayName("PUT 先落库再改内存，成功后广播集群事件")
+    void putPersistsThenAppliesAndPublishes() {
+        final TagsHeaderUpdateRequest request = new TagsHeaderUpdateRequest();
+        request.allowedPrefix = "app-";
+        request.enabled = false;
+
+        final ResponseEntity<RouterResponse<Map<String, Object>>> response =
+                controller.updateTagsHeaderConfig(request);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        verify(store).save(false, "app-", "unknown");
+        verify(syncService).publishChanged();
+        assertFalse(properties.isEnabled());
+        assertEquals("app-", properties.getAllowedPrefix());
+    }
+
+    @Test
+    @DisplayName("落库失败时返回 500、内存值不变、不广播")
+    void putSaveFailureLeavesMemoryUntouched() {
+        doThrow(new RuntimeException("store down"))
+                .when(store).save(anyBoolean(), anyString(), any());
+        final TagsHeaderUpdateRequest request = new TagsHeaderUpdateRequest();
+        request.allowedPrefix = "app-";
+
+        final ResponseEntity<RouterResponse<Map<String, Object>>> response =
+                controller.updateTagsHeaderConfig(request);
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+        assertFalse(response.getBody().isSuccess());
+        assertEquals("x-", properties.getAllowedPrefix());
+        verify(syncService, never()).publishChanged();
     }
 }

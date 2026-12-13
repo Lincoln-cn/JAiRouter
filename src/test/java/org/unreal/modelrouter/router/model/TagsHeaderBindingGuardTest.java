@@ -28,12 +28,14 @@ class TagsHeaderBindingGuardTest {
     void keysBindToFields() {
         TagsHeaderProperties props = binder(Map.of(
                         "jairouter.routing.tags-header.enabled", "false",
-                        "jairouter.routing.tags-header.allowed-prefix", "client-"))
+                        "jairouter.routing.tags-header.allowed-prefix", "client-",
+                        "jairouter.routing.tags-header.sync-interval-ms", "15000"))
                 .bind("jairouter.routing.tags-header", TagsHeaderProperties.class)
                 .get();
 
         assertFalse(props.isEnabled(), "enabled 应绑定为 false");
         assertEquals("client-", props.getAllowedPrefix(), "allowed-prefix 应绑定");
+        assertEquals(15_000L, props.getSyncIntervalMs(), "sync-interval-ms 应绑定");
     }
 
     @Test

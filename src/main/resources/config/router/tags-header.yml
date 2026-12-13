@@ -1,0 +1,15 @@
+# 调用方标签头（X-JAiRouter-Tags）准入控制（issue #1734 / #1776）。
+#
+# 这里只是**启动默认值**：管理员在控制台改过之后，值会落到 store 的
+# `router.tags-header` 记录里 —— 重启、多副本都读那一份，不再回退到本文件。
+# 想恢复默认值：删掉该记录（或清空该 key）后重启。
+jairouter:
+  routing:
+    tags-header:
+      # 是否接受调用方标签头参与选路；关闭后请求头里的键全部忽略
+      enabled: true
+      # 调用方可用的键前缀；空串表示不隔离（接受任意键）
+      # provider / model 等内部维度始终不可由请求头指定
+      allowed-prefix: x-
+      # 多副本兜底轮询间隔（毫秒）；集群事件通道未启用时靠它收敛
+      sync-interval-ms: 30000
