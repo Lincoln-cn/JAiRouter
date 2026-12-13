@@ -100,8 +100,8 @@
       "Version": "1.0.4",
       "LastModified": "2026-12-12T17:37:01.079923",
       "ContentHash": "335a4296b7847f12",
-      "GitCommit": "b0658240",
-      "Author": "Lincoln",
+      "GitCommit": "11b6ede0",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/api-reference/error-codes.md"
@@ -227,10 +227,10 @@
     },
     "docs/en/configuration/load-balancing.md": {
       "FilePath": "docs/en/configuration/load-balancing.md",
-      "Version": "1.0.9",
-      "LastModified": "2026-12-12T11:49:58.543690",
-      "ContentHash": "b1445fda6f3790b3",
-      "GitCommit": "5b082f61",
+      "Version": "1.0.10",
+      "LastModified": "2026-12-13T07:59:47.115480",
+      "ContentHash": "66304b68555673fe",
+      "GitCommit": "33fdb9a8",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -288,10 +288,10 @@
     },
     "docs/en/configuration/response-cache.md": {
       "FilePath": "docs/en/configuration/response-cache.md",
-      "Version": "1.0.6",
-      "LastModified": "2026-12-12T11:24:11.310063",
-      "ContentHash": "1b56bca08f45b5c1",
-      "GitCommit": "81750ef3",
+      "Version": "1.0.7",
+      "LastModified": "2026-12-13T07:59:47.140154",
+      "ContentHash": "9077e79791e29e85",
+      "GitCommit": "33fdb9a8",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -864,10 +864,10 @@
     },
     "docs/en/reference/changelog.md": {
       "FilePath": "docs/en/reference/changelog.md",
-      "Version": "1.0.39",
-      "LastModified": "2026-12-12T16:33:23.703679",
-      "ContentHash": "a10a4da84a9ab9a3",
-      "GitCommit": "d066a9a2",
+      "Version": "1.0.40",
+      "LastModified": "2026-12-13T07:59:47.680003",
+      "ContentHash": "326fd98925962930",
+      "GitCommit": "33fdb9a8",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -919,10 +919,10 @@
     },
     "docs/en/reference/roadmap.md": {
       "FilePath": "docs/en/reference/roadmap.md",
-      "Version": "1.0.39",
-      "LastModified": "2026-12-12T16:33:23.759715",
-      "ContentHash": "752602e85fd2a83b",
-      "GitCommit": "d066a9a2",
+      "Version": "1.0.40",
+      "LastModified": "2026-12-13T07:59:47.737877",
+      "ContentHash": "008781936440327c",
+      "GitCommit": "33fdb9a8",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1284,8 +1284,8 @@
       "Version": "1.0.4",
       "LastModified": "2026-12-12T17:37:01.827025",
       "ContentHash": "f0b2faf5172b2f18",
-      "GitCommit": "b0658240",
-      "Author": "Lincoln",
+      "GitCommit": "11b6ede0",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/api-reference/error-codes.md"
@@ -1410,10 +1410,10 @@
     },
     "docs/zh/configuration/load-balancing.md": {
       "FilePath": "docs/zh/configuration/load-balancing.md",
-      "Version": "1.0.9",
-      "LastModified": "2026-12-12T11:49:59.404344",
-      "ContentHash": "31939291e8e67846",
-      "GitCommit": "5b082f61",
+      "Version": "1.0.10",
+      "LastModified": "2026-12-13T07:59:48.031081",
+      "ContentHash": "708868f20afb38f4",
+      "GitCommit": "33fdb9a8",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1471,10 +1471,10 @@
     },
     "docs/zh/configuration/response-cache.md": {
       "FilePath": "docs/zh/configuration/response-cache.md",
-      "Version": "1.0.6",
-      "LastModified": "2026-12-12T11:24:12.098085",
-      "ContentHash": "ed2fc45db91f0e87",
-      "GitCommit": "81750ef3",
+      "Version": "1.0.7",
+      "LastModified": "2026-12-13T07:59:48.056459",
+      "ContentHash": "6dadebe6b3f4041b",
+      "GitCommit": "33fdb9a8",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2052,10 +2052,10 @@
     },
     "docs/zh/reference/changelog.md": {
       "FilePath": "docs/zh/reference/changelog.md",
-      "Version": "1.0.39",
-      "LastModified": "2026-12-12T16:33:24.567068",
-      "ContentHash": "bc50bc63159c48a9",
-      "GitCommit": "d066a9a2",
+      "Version": "1.0.40",
+      "LastModified": "2026-12-13T07:59:48.577743",
+      "ContentHash": "a6b28af04d38083b",
+      "GitCommit": "33fdb9a8",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -2108,10 +2108,10 @@
     },
     "docs/zh/reference/roadmap.md": {
       "FilePath": "docs/zh/reference/roadmap.md",
-      "Version": "1.0.39",
-      "LastModified": "2026-12-12T16:33:24.621668",
-      "ContentHash": "f436dac3890b279c",
-      "GitCommit": "d066a9a2",
+      "Version": "1.0.40",
+      "LastModified": "2026-12-13T07:59:48.635725",
+      "ContentHash": "ecab5fbbc73c62f9",
+      "GitCommit": "33fdb9a8",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2527,20 +2527,20 @@
     },
     "docs/en/monitoring/cost-accounting.md": {
       "FilePath": "docs/en/monitoring/cost-accounting.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-12-12T17:37:01.486217",
-      "ContentHash": "8fb80d7479be17e6",
-      "GitCommit": "7c6bb673",
+      "Version": "1.0.1",
+      "LastModified": "2026-12-13T07:59:47.540976",
+      "ContentHash": "2172277f05cb6897",
+      "GitCommit": "33fdb9a8",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
     },
     "docs/zh/monitoring/cost-accounting.md": {
       "FilePath": "docs/zh/monitoring/cost-accounting.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-12-12T17:37:02.232358",
-      "ContentHash": "e49de13259bedf14",
-      "GitCommit": "7c6bb673",
+      "Version": "1.0.1",
+      "LastModified": "2026-12-13T07:59:48.446890",
+      "ContentHash": "9f0f37c5b5d12b5b",
+      "GitCommit": "33fdb9a8",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -10866,7 +10866,87 @@
       "ChangeType": "CREATED",
       "Timestamp": "2026-12-12T17:37:02.232372",
       "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/en/configuration/load-balancing.md",
+      "OldVersion": "1.0.9",
+      "NewVersion": "1.0.10",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T07:59:47.115487",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/response-cache.md",
+      "OldVersion": "1.0.6",
+      "NewVersion": "1.0.7",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T07:59:47.140160",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/cost-accounting.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T07:59:47.540981",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/changelog.md",
+      "OldVersion": "1.0.39",
+      "NewVersion": "1.0.40",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T07:59:47.680011",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/roadmap.md",
+      "OldVersion": "1.0.39",
+      "NewVersion": "1.0.40",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T07:59:47.737882",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/load-balancing.md",
+      "OldVersion": "1.0.9",
+      "NewVersion": "1.0.10",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T07:59:48.031088",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/response-cache.md",
+      "OldVersion": "1.0.6",
+      "NewVersion": "1.0.7",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T07:59:48.056465",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/cost-accounting.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T07:59:48.446898",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/changelog.md",
+      "OldVersion": "1.0.39",
+      "NewVersion": "1.0.40",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T07:59:48.577750",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/roadmap.md",
+      "OldVersion": "1.0.39",
+      "NewVersion": "1.0.40",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-13T07:59:48.635730",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-13T01:47:17.902342"
+  "last_updated": "2026-12-13T07:59:48.823951"
 }
