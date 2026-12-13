@@ -6,12 +6,15 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.unreal.modelrouter.auth.security.permission.DataScope;
 import org.unreal.modelrouter.monitor.dto.TokenUsageStatisticsDTO;
+import org.unreal.modelrouter.persistence.jpa.entity.TokenUsageEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.TokenUsageRepository;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -64,6 +67,36 @@ class TokenUsageCostStatisticsTest {
         final TokenUsageStatisticsDTO stats = tokenUsageService.getTokenUsageStatistics(START, END);
 
         assertTrue(stats.getByCostCurrency().isEmpty(), "没有任何可算成本的用量时必须为空列表");
+    }
+
+    @Test
+    @DisplayName("受限数据范围同样按币种汇总成本，且只算本人的行")
+    void restrictedScopeAlsoAggregatesCost() {
+        when(tokenUsageRepository.findByTimeRange(any(), any())).thenReturn(List.of(
+                row("alice", "key-a", "CNY", new BigDecimal("12.5")),
+                row("alice", "key-a", "CNY", new BigDecimal("7.5")),
+                row("bob", "key-b", "USD", new BigDecimal("100.00")),
+                row("alice", "key-a", null, null)));
+
+        final TokenUsageStatisticsDTO stats = tokenUsageService.getTokenUsageStatistics(
+                START, END, DataScope.of("alice").withApiKeyIds(Set.of("key-a")));
+
+        final List<TokenUsageStatisticsDTO.CostByCurrencyStats> costs = stats.getByCostCurrency();
+        assertEquals(1, costs.size(), "只应出现本人那一行的币种，实际 " + costs.size());
+        assertEquals("CNY", costs.get(0).getCurrency());
+        assertEquals(0, new BigDecimal("20.0").compareTo(costs.get(0).getTotalCost()));
+    }
+
+    private static TokenUsageEntity row(final String userId, final String apiKeyId,
+                                        final String currency, final BigDecimal cost) {
+        return TokenUsageEntity.builder()
+                .userId(userId)
+                .apiKeyId(apiKeyId)
+                .costAmount(cost)
+                .costCurrency(currency)
+                .isSuccess(true)
+                .totalTokens(10L)
+                .build();
     }
 
     /**

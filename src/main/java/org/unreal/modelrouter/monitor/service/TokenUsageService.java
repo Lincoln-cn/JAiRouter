@@ -492,6 +492,18 @@ public class TokenUsageService {
                         (long) entry.getValue().size()))
                 .collect(Collectors.toList()));
 
+        // 按币种汇总成本：与全局 SQL 版同口径 —— 只有算得出成本的用量才计入，
+        // 未定价行与历史行的 cost_amount / cost_currency 为 NULL，不计入。
+        final Map<String, BigDecimal> costByCurrency = new LinkedHashMap<>();
+        for (TokenUsageEntity row : rows) {
+            if (row.getCostAmount() != null && row.getCostCurrency() != null) {
+                costByCurrency.merge(row.getCostCurrency(), row.getCostAmount(), BigDecimal::add);
+            }
+        }
+        dto.setByCostCurrency(costByCurrency.entrySet().stream()
+                .map(entry -> new TokenUsageStatisticsDTO.CostByCurrencyStats(entry.getKey(), entry.getValue()))
+                .collect(Collectors.toList()));
+
         return dto;
     }
 
