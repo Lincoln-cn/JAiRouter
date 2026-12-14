@@ -277,7 +277,6 @@ jairouter:
       enabled: true
       retention-days: 90          # 默认保留天数
       cleanup-schedule: "0 0 2 * * *"
-      cleanup-batch-size: 10000
       retention-by-risk-level:
         LOW: 30
         MEDIUM: 90
@@ -289,7 +288,7 @@ jairouter:
 
 ### 日志归档
 
-当前版本**不提供**内置的归档能力。`AuditConfig` 里的 `enable-archive` / `archive-path` 字段目前没有任何读取方，也没有写入 S3、OSS 或本地归档目录的实现，配置它们不产生效果。
+当前版本**不提供**内置的归档能力，也没有任何归档/导出配置项——相关字段与配置键已移除（见 issue #1875），写入它们不会产生效果，也没有写入 S3、OSS 或本地归档目录的实现。
 
 需要长期留存时，请在数据库层做备份与异地保存（见下节）。
 

@@ -11,6 +11,7 @@ import org.unreal.modelrouter.auth.security.service.JwtBlacklistService;
 import org.unreal.modelrouter.auth.security.service.JwtCleanupService;
 import org.unreal.modelrouter.auth.security.service.JwtPersistenceService;
 import org.unreal.modelrouter.common.exception.ClientErrors;
+import org.unreal.modelrouter.common.scheduling.ScheduledTaskLock;
 import org.unreal.modelrouter.config.core.SchedulerConfig;
 import org.unreal.modelrouter.persistence.store.StoreManager;
 import reactor.core.publisher.Mono;
@@ -84,7 +85,8 @@ public final class JwtCleanupServiceImpl implements JwtCleanupService {
     public void performScheduledCleanup() {
         // #1624：多副本下每副本都会触发；同一时刻只允许一个副本执行，完成即释放。
         // 租约 TTL 必须短于调度周期（默认 1 天），否则当天释放失败会让次日这一轮被误跳过。
-        if (!scheduledTaskLock.tryAcquire("jwt-cleanup", CLEANUP_LEASE_TTL)) {
+        final ScheduledTaskLock.Lease lease = scheduledTaskLock.acquire("jwt-cleanup", CLEANUP_LEASE_TTL);
+        if (lease == null) {
             log.debug("跳过本轮 JWT 清理：其他副本持有租约");
             return;
         }
@@ -96,7 +98,7 @@ public final class JwtCleanupServiceImpl implements JwtCleanupService {
         performFullCleanup()
             .doOnSuccess(result -> logCleanupResult(result, scheduledTime))
             .doOnError(error -> logCleanupError(error))
-            .doFinally(signal -> scheduledTaskLock.release("jwt-cleanup"))
+            .doFinally(signal -> lease.close())
             .subscribe();
     }
 

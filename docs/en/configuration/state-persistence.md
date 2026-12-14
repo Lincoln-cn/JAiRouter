@@ -87,7 +87,6 @@ Supported state types for persistence:
 |------------|-------------|------------|
 | `CIRCUIT_BREAKER` | Circuit breaker state | State, failure count, success count, last failure time |
 | `LOAD_BALANCER` | Load balancer state | Instance weights, active connections |
-| `RATE_LIMITER` | Rate limiter state | Token count, algorithm type, config parameters |
 | `MODEL_STATS` | Model statistics | Request count, success count, latency stats |
 | `CUSTOM` | Custom state | User-defined arbitrary state |
 
@@ -101,10 +100,8 @@ Supported state types for persistence:
 |----------|--------|-------------|
 | `/api/state-persistence/status` | GET | Get storage tier status |
 | `/api/state-persistence/details` | GET | Get all state details |
-| `/api/state-persistence/sync` | POST | Manual sync trigger |
 | `/api/state-persistence/recovery/all` | POST | Recover all states |
-| `/api/state-persistence/recovery/{type}/{id}` | POST | Recover a single state (`{type}` is one of `circuit-breaker` / `load-balancer` / `rate-limiter`; `{id}` is the instance ID, service type, or limiter ID respectively) |
-| `/api/state-persistence/recovery/rate-limiter/{limiterId}` | POST | Recover rate limiter state |
+| `/api/state-persistence/recovery/{type}/{id}` | POST | Recover a single state (`{type}` is one of `circuit-breaker` / `load-balancer`; `{id}` is the instance ID or service type respectively) |
 
 ### Example Requests
 
@@ -127,8 +124,7 @@ curl -X GET http://localhost:8080/api/state-persistence/status \
     },
     "stats": {
       "circuitBreakerCount": 5,
-      "loadBalancerCount": 6,
-      "rateLimiterCount": 0
+      "loadBalancerCount": 6
     }
   }
 }
@@ -204,9 +200,6 @@ curl -X POST http://localhost:8080/api/state-persistence/recovery/all
 
 # Recover single circuit breaker state
 curl -X POST http://localhost:8080/api/state-persistence/recovery/circuit-breaker/ollama-1
-
-# Recover rate limiter state
-curl -X POST http://localhost:8080/api/state-persistence/recovery/rate-limiter/global
 ```
 
 ---

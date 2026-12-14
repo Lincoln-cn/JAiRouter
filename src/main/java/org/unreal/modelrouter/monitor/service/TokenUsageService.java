@@ -59,9 +59,11 @@ public class TokenUsageService {
     /**
      * 记录 Token 使用量
      *
+     * <p>#1873：不再在事务方法内吞异常 —— 去掉方法级事务，由 repository.save 自己的事务边界
+     * 负责回滚，外层 catch 只做「记录失败不连累主请求」的容错。</p>
+     *
      * @param record Token 使用量记录
      */
-    @Transactional
     public void recordTokenUsage(TokenUsageRecordDTO record) {
         try {
             final LocalDateTime occurredAt = record.getOccurredAt() != null
@@ -112,7 +114,6 @@ public class TokenUsageService {
      *
      * @param records Token 使用量记录列表
      */
-    @Transactional
     public void recordTokenUsageBatch(List<TokenUsageRecordDTO> records) {
         for (TokenUsageRecordDTO record : records) {
             recordTokenUsage(record);
@@ -579,7 +580,8 @@ public class TokenUsageService {
 
     @Transactional(readOnly = true)
     public List<TokenUsageEntity> getRecentUsage(int limit) {
-        return tokenUsageRepository.findRecentUsage(Math.min(limit, 100));
+        // #1874：负数 limit 会进入 JPQL LIMIT 导致 PostgreSQL 报错；全局路径与受限路径同口径夹取。
+        return tokenUsageRepository.findRecentUsage(Math.min(Math.max(limit, 1), 100));
     }
 
     /**
@@ -591,7 +593,7 @@ public class TokenUsageService {
      */
     @Transactional(readOnly = true)
     public List<TokenUsageEntity> getRecentUsageByModel(String modelName, int limit) {
-        return tokenUsageRepository.findRecentUsageByModel(modelName, Math.min(limit, 100));
+        return tokenUsageRepository.findRecentUsageByModel(modelName, Math.min(Math.max(limit, 1), 100));
     }
 
     /**

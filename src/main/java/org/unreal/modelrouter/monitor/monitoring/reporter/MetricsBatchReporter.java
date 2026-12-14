@@ -14,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.common.util.InstanceIdentity;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 import org.unreal.modelrouter.router.http.WebClientPool;
 
 import java.io.IOException;
@@ -29,7 +30,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -58,7 +59,7 @@ public final class MetricsBatchReporter {
     private final WebClientPool webClientPool;
 
     // 指标缓冲区（内存队列）
-    private final ConcurrentLinkedQueue<MetricData> metricsBuffer = new ConcurrentLinkedQueue<>();
+    private final ConcurrentLinkedDeque<MetricData> metricsBuffer = new ConcurrentLinkedDeque<>();
 
     // 批量大小限制
     private static final int MAX_BATCH_SIZE = 1000;
@@ -130,33 +131,53 @@ public final class MetricsBatchReporter {
      * 定时批量上报
      * 每分钟上报一次
      */
-    @Scheduled(fixedRate = 60000)
+    // #1865：上报含阻塞的 HTTP .block()，且失败时要把批次放回缓冲重试，挂到阻塞调度池。
+    @Scheduled(fixedRate = 60000, scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME)
     public void reportBatch() {
         if (metricsBuffer.isEmpty()) {
             return;
         }
 
+        // 转换为批次（单批上限 MAX_BATCH_SIZE，避免排队后无限扩张）
+        List<MetricData> batch = new ArrayList<>();
+        MetricData data;
+        while (batch.size() < MAX_BATCH_SIZE && (data = metricsBuffer.poll()) != null) {
+            batch.add(data);
+        }
+        if (batch.isEmpty()) {
+            return;
+        }
         try {
-            // 转换为批次
-            List<MetricData> batch = new ArrayList<>();
-            MetricData data;
-            while ((data = metricsBuffer.poll()) != null) {
-                batch.add(data);
-            }
-
-            if (batch.isEmpty()) {
-                return;
-            }
-
             // 上报到目标系统
             boolean success = reportToTarget(batch);
             if (success) {
                 totalBatchesSent.incrementAndGet();
                 lastReportTime.set(System.currentTimeMillis());
                 LOGGER.info("Reported {} metrics in batch, total batches: {}", batch.size(), totalBatchesSent.get());
+            } else {
+                // #1865：失败批次放回缓冲（保持顺序、容量有界），下一次调度重试。
+                requeue(batch);
             }
         } catch (Exception e) {
             LOGGER.error("Error reporting metrics batch: {}", e.getMessage());
+            requeue(batch);
+        }
+    }
+
+    /**
+     * 上报失败时把已取出批次放回缓冲区头部（保持原有顺序），超出容量上限的部分丢弃并告警。
+     */
+    private void requeue(final List<MetricData> batch) {
+        int dropped = 0;
+        for (int i = batch.size() - 1; i >= 0; i--) {
+            if (metricsBuffer.size() >= MAX_BATCH_SIZE) {
+                dropped++;
+                continue;
+            }
+            metricsBuffer.offerFirst(batch.get(i));
+        }
+        if (dropped > 0) {
+            LOGGER.warn("Metrics buffer full, dropped {} metrics after failed report", dropped);
         }
     }
 

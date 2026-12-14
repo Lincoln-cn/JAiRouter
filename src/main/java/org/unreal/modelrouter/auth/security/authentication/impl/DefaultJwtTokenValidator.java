@@ -381,8 +381,9 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
             return Mono.error(e);
         } catch (JwtException e) {
             log.warn("JWT令牌刷新失败: {}", e.getMessage());
+            // #1877：底层解析异常信息不透传给客户端，避免暴露 jjwt 实现细节。
             return Mono.error(new AuthenticationException(
-                    "JWT令牌刷新失败: " + e.getMessage(),
+                    "JWT令牌刷新失败",
                     ErrorCode.JWT_REFRESH_FAILED.code()));
         } catch (Exception e) {
             log.error("JWT令牌刷新过程中发生错误", e);

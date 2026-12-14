@@ -2,8 +2,8 @@ package org.unreal.modelrouter.pii;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.unreal.modelrouter.persistence.jpa.entity.PiiAccessAuditEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.PiiAccessAuditRepository;
 
@@ -20,6 +20,10 @@ import java.util.List;
 public class PiiAuditService {
 
     private static final Logger log = LoggerFactory.getLogger(PiiAuditService.class);
+    /** 清理单批行数（#1857）. */
+    private static final int CLEANUP_BATCH_SIZE = 1000;
+    /** 单轮清理上限（#1857）. */
+    private static final int CLEANUP_MAX_ROWS_PER_RUN = 200_000;
 
     private final PiiAccessAuditRepository repository;
 
@@ -87,12 +91,28 @@ public class PiiAuditService {
     /**
      * 删除保留期之外的审计记录。
      */
-    @Transactional
     public int cleanup(int retentionDays) {
         if (retentionDays <= 0) {
             log.warn("可逆脱敏审计保留天数为 {}，本次跳过清理", retentionDays);
             return 0;
         }
-        return repository.deleteByCreatedAtBefore(LocalDateTime.now().minusDays(retentionDays));
+        final LocalDateTime cutoff = LocalDateTime.now().minusDays(retentionDays);
+        int total = 0;
+        while (total < CLEANUP_MAX_ROWS_PER_RUN) {
+            final List<Long> ids = repository.findIdsByCreatedAtBefore(
+                    cutoff, PageRequest.of(0, CLEANUP_BATCH_SIZE));
+            if (ids.isEmpty()) {
+                break;
+            }
+            repository.deleteAllByIdInBatch(ids);
+            total += ids.size();
+            if (ids.size() < CLEANUP_BATCH_SIZE) {
+                break;
+            }
+        }
+        if (total >= CLEANUP_MAX_ROWS_PER_RUN) {
+            log.warn("可逆脱敏审计清理达到单轮上限 {} 条，剩余留到下一轮", CLEANUP_MAX_ROWS_PER_RUN);
+        }
+        return total;
     }
 }

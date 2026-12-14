@@ -161,14 +161,6 @@
               <el-icon><RefreshRight /></el-icon>
               {{ t('statePersistence.recoverAll') }}
             </el-button>
-            <el-button
-              v-permission="'config:persistence:write'"
-              :loading="syncing"
-              @click="syncStates"
-            >
-              <el-icon><Upload /></el-icon>
-              {{ t('statePersistence.syncNow') }}
-            </el-button>
             <!-- 暗色对比收口：info 白字在 #909399 上 ratio≈3.1 <4.5，改默认类型按钮（文字随 --el-text-color-* 令牌） -->
             <el-button :loading="loadingDetails" @click="loadStateDetails">
               <el-icon><View /></el-icon>
@@ -252,7 +244,7 @@ import { notifyFailure } from '@/utils/notifyFailure'
 import { ref, onMounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
-import { Refresh, RefreshRight, Switch, Upload, View } from '@element-plus/icons-vue'
+import { Refresh, RefreshRight, Switch, View } from '@element-plus/icons-vue'
 import ConfigPageShell from '@/components/config/ConfigPageShell.vue'
 import ConfigSectionCard from '@/components/config/ConfigSectionCard.vue'
 import ConfirmAction from '@/components/ConfirmAction.vue'
@@ -264,7 +256,6 @@ import {
   getStateDetails,
   recoverAll as recoverAllApi,
   recoverSingle as recoverSingleApi,
-  syncStates as syncStatesApi,
   switchTier as switchTierApi,
   type TierHealth,
   type StateDetail,
@@ -295,14 +286,12 @@ const tierHealth = ref<Record<string, TierHealth>>({
 const stats = ref<PersistenceStats>({
   circuitBreakerCount: 0,
   loadBalancerCount: 0,
-  rateLimiterCount: 0,
   pendingSync: 0
 })
 const stateDetails = ref<StateDetail[]>([])
 
 const loadingDetails = ref(false)
 const recovering = ref(false)
-const syncing = ref(false)
 const switching = ref(false)
 
 const stateDetailDialogVisible = ref(false)
@@ -337,7 +326,6 @@ const getStateTypeDisplayName = (type?: string) => {
   switch (type) {
     case 'CIRCUIT_BREAKER': return t('statePersistence.stateTypes.circuitBreaker')
     case 'LOAD_BALANCER': return t('statePersistence.stateTypes.loadBalancer')
-    case 'RATE_LIMITER': return t('statePersistence.stateTypes.rateLimiter')
     default: return type || '-'
   }
 }
@@ -455,8 +443,8 @@ const recoverAll = async () => {
 
 const recoverSingle = async (row: StateDetail) => {
   try {
-    // 支持的三种状态类型；其余类型的"恢复"后端没有对应端点（原实现靠拼空串兜住，这里显式判）。
-    const supported = ['CIRCUIT_BREAKER', 'LOAD_BALANCER', 'RATE_LIMITER']
+    // 支持的两种状态类型；其余类型的"恢复"后端没有对应端点（原实现靠拼空串兜住，这里显式判）。
+    const supported = ['CIRCUIT_BREAKER', 'LOAD_BALANCER']
     if (!supported.includes(row.stateType)) {
       ElMessage.warning(t('statePersistence.messages.recoverNotSupported'))
       return
@@ -473,24 +461,6 @@ const recoverSingle = async (row: StateDetail) => {
   } catch (error: unknown) {
     console.error('Failed to recover single:', error)
     ElMessage.error(t('statePersistence.messages.recoverAllFailed'))
-  }
-}
-
-const syncStates = async () => {
-  syncing.value = true
-  try {
-    const response = await syncStatesApi()
-    if (response.data?.success) {
-      ElMessage.success(t('statePersistence.messages.syncSuccess'))
-      loadPersistenceStatus()
-    } else {
-      ElMessage.error(response.data?.message || t('statePersistence.messages.syncFailed'))
-    }
-  } catch (error: unknown) {
-    console.error('Failed to sync:', error)
-    ElMessage.error(t('statePersistence.messages.syncError'))
-  } finally {
-    syncing.value = false
   }
 }
 

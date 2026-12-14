@@ -98,8 +98,6 @@ jairouter:
     audit:
       enabled: true
       log-level: "INFO"
-      include-request-body: false
-      include-response-body: false
       retention-days: 90
       
       
@@ -519,13 +517,13 @@ jairouter:
 
 ### Security Best Practices
 
-1. **Never Log Sensitive Data**
+1. **Never Log Sensitive Data** — audit logs do not record request or response bodies; keep response sanitization enabled and avoid DEBUG logging on authentication paths.
 ```yaml
 jairouter:
   security:
-    audit:
-      include-request-body: false
-      include-response-body: false
+    sanitization:
+      response:
+        enabled: true
 ```
 
 2. **Use Strong Redis Security**

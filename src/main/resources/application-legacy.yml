@@ -39,8 +39,6 @@ jairouter:
     # 安全审计配置 - 向后兼容模式
     audit:
       enabled: false
-      include-request-body: false
-      include-response-body: false
     
     # 安全监控配置 - 向后兼容模式
     monitoring:

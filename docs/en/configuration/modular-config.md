@@ -269,8 +269,8 @@ jairouter:
   security:
     audit:
       enabled: true                     # Enable audit logging
-      include-request-body: true        # Log request bodies
-      include-response-body: false      # Log response bodies
+      log-level: "INFO"                 # Log level
+      retention-days: 90                # Default retention days
 ```
 
 #### Data Sanitization Configuration (`config/auth/sanitization.yml`)

@@ -18,6 +18,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -191,6 +192,36 @@ class ReversiblePiiServiceTest {
 
         final PiiTokenVaultEntity entity = saved.get(0);
         assertThat(Duration.between(entity.getCreatedAt(), entity.getExpiresAt())).isEqualTo(Duration.ofMinutes(5));
+    }
+
+    @Test
+    @DisplayName("过期映射清理按批分片：满批继续、残批即停（#1857）")
+    void cleanupExpiredBatchesAndStopsOnShortBatch() {
+        final List<Long> fullBatch = new ArrayList<>();
+        for (long i = 0; i < 1000; i++) {
+            fullBatch.add(i);
+        }
+        when(repository.findIdsByExpiresAtBefore(any(), any()))
+                .thenReturn(fullBatch, List.of(1000L, 1001L, 1002L));
+        final ReversiblePiiService service = new ReversiblePiiService(repository, cipher, properties);
+
+        assertThat(service.cleanupExpired()).isEqualTo(1003);
+        verify(repository, times(2)).deleteAllByIdInBatch(any());
+        verify(repository, times(2)).findIdsByExpiresAtBefore(any(), any());
+    }
+
+    @Test
+    @DisplayName("过期映射清理受单轮 200000 行上限约束（#1857）")
+    void cleanupExpiredCapsPerRun() {
+        final List<Long> fullBatch = new ArrayList<>();
+        for (long i = 0; i < 1000; i++) {
+            fullBatch.add(i);
+        }
+        when(repository.findIdsByExpiresAtBefore(any(), any())).thenReturn(fullBatch);
+        final ReversiblePiiService service = new ReversiblePiiService(repository, cipher, properties);
+
+        assertThat(service.cleanupExpired()).isEqualTo(200_000);
+        verify(repository, times(200)).deleteAllByIdInBatch(fullBatch);
     }
 
     private static PiiTokenVaultEntity entry(String placeholder, String ciphertext) {

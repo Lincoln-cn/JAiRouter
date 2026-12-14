@@ -7,6 +7,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.common.scheduling.ScheduledTaskLock;
+import reactor.core.publisher.Mono;
 
 import java.time.Duration;
 
@@ -46,7 +47,8 @@ public class ApiKeyExpirationScheduler {
             return;
         }
 
-        if (!taskLock.tryAcquire("apikey.expiration", Duration.ofHours(1))) {
+        final ScheduledTaskLock.Lease lease = taskLock.acquire("apikey.expiration", Duration.ofHours(1));
+        if (lease == null) {
             log.debug("其它副本已在本周期执行过期密钥检查，跳过");
             return;
         }
@@ -54,6 +56,7 @@ public class ApiKeyExpirationScheduler {
         log.debug("开始执行过期密钥检查任务");
 
         apiKeyService.cleanupExpiredKeys()
+                .doFinally(signal -> lease.close())
                 .subscribe(
                         count -> {
                             if (count > 0) {
@@ -76,7 +79,8 @@ public class ApiKeyExpirationScheduler {
             return;
         }
 
-        if (!taskLock.tryAcquire("apikey.expiration.daily", Duration.ofHours(24))) {
+        final ScheduledTaskLock.Lease lease = taskLock.acquire("apikey.expiration.daily", Duration.ofHours(24));
+        if (lease == null) {
             log.debug("其它副本已在本周期执行每日过期清理，跳过");
             return;
         }
@@ -84,23 +88,27 @@ public class ApiKeyExpirationScheduler {
         log.info("开始执行每日过期密钥清理任务");
 
         // 获取过期密钥统计
-        apiKeyService.getExpirationStats()
-                .subscribe(
-                        stats -> {
-                            log.info("过期密钥统计 - 总密钥数: {}, 已过期: {}, 今日过期: {}, 已禁用: {}",
-                                    stats.getTotalKeys(),
-                                    stats.getExpiredKeys(),
-                                    stats.getExpiringToday(),
-                                    stats.getDisabledKeys());
-                        },
-                        error -> log.error("获取过期密钥统计失败", error)
-                );
+        Mono<Void> stats = apiKeyService.getExpirationStats()
+                .doOnSuccess(statsResult -> {
+                    log.info("过期密钥统计 - 总密钥数: {}, 已过期: {}, 今日过期: {}, 已禁用: {}",
+                            statsResult.getTotalKeys(),
+                            statsResult.getExpiredKeys(),
+                            statsResult.getExpiringToday(),
+                            statsResult.getDisabledKeys());
+                })
+                .doOnError(error -> log.error("获取过期密钥统计失败", error))
+                .onErrorResume(error -> Mono.empty())
+                .then();
 
         // 执行清理
-        apiKeyService.cleanupExpiredKeys()
-                .subscribe(
-                        count -> log.info("每日过期密钥清理完成，共处理 {} 个密钥", count),
-                        error -> log.error("每日过期密钥清理任务执行失败", error)
-                );
+        Mono<Void> cleanup = apiKeyService.cleanupExpiredKeys()
+                .doOnSuccess(count -> log.info("每日过期密钥清理完成，共处理 {} 个密钥", count))
+                .doOnError(error -> log.error("每日过期密钥清理任务执行失败", error))
+                .onErrorResume(error -> Mono.empty())
+                .then();
+
+        Mono.when(stats, cleanup)
+                .doFinally(signal -> lease.close())
+                .subscribe();
     }
 }

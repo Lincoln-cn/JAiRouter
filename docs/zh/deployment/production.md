@@ -452,8 +452,6 @@ jairouter:
     # 生产环境审计配置
     audit:
       enabled: true
-      include-request-body: false   # 生产环境不包含请求体
-      include-response-body: false  # 生产环境不包含响应体
       retention-days: 365  # 生产环境长期保留
 
     # 生产环境监控配置
@@ -965,8 +963,6 @@ jairouter:
     audit:
       enabled: true
       log-level: "INFO"
-      include-request-body: false
-      include-response-body: false
       retention-days: 180
 ```
 

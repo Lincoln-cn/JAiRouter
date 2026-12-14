@@ -62,39 +62,15 @@ class AuditConfigTest {
         }
 
         @Test
-        @DisplayName("默认不包含请求体")
-        void testDefaultIncludeRequestBody() {
-            assertFalse(auditConfig.isIncludeRequestBody());
-        }
-
-        @Test
-        @DisplayName("默认不包含响应体")
-        void testDefaultIncludeResponseBody() {
-            assertFalse(auditConfig.isIncludeResponseBody());
-        }
-
-        @Test
         @DisplayName("默认清理时间为凌晨2点")
         void testDefaultCleanupSchedule() {
             assertEquals("0 0 2 * * *", auditConfig.getCleanupSchedule());
         }
 
         @Test
-        @DisplayName("默认每次清理10000条")
-        void testDefaultCleanupBatchSize() {
-            assertEquals(10000, auditConfig.getCleanupBatchSize());
-        }
-
-        @Test
         @DisplayName("默认不限制存储大小")
         void testDefaultMaxStorageSizeMb() {
             assertEquals(0L, auditConfig.getMaxStorageSizeMb());
-        }
-
-        @Test
-        @DisplayName("默认启用压缩归档")
-        void testDefaultEnableArchive() {
-            assertTrue(auditConfig.isEnableArchive());
         }
     }
 
@@ -169,40 +145,6 @@ class AuditConfigTest {
     }
 
     @Nested
-    @DisplayName("事件类型保留策略测试")
-    class RetentionByEventTypeTests {
-
-        @Test
-        @DisplayName("未配置事件类型时使用默认值")
-        void testDefaultEventTypeRetention() {
-            assertEquals(90, auditConfig.getRetentionDaysByEventType("JWT_TOKEN_ISSUED"));
-        }
-
-        @Test
-        @DisplayName("配置特定事件类型保留天数")
-        void testConfiguredEventTypeRetention() {
-            auditConfig.getRetentionByEventType().put("JWT_TOKEN_ISSUED", 180);
-            assertEquals(180, auditConfig.getRetentionDaysByEventType("JWT_TOKEN_ISSUED"));
-        }
-    }
-
-    @Nested
-    @DisplayName("导出配置测试")
-    class ExportConfigTests {
-
-        @Test
-        @DisplayName("导出配置默认值")
-        void testExportConfigDefaults() {
-            AuditConfig.ExportConfig exportConfig = auditConfig.getExport();
-
-            assertEquals(100000, exportConfig.getMaxExportRecords());
-            assertEquals("CSV", exportConfig.getDefaultFormat());
-            assertEquals("logs/audit/export", exportConfig.getTempPath());
-            assertEquals(24, exportConfig.getFileRetentionHours());
-        }
-    }
-
-    @Nested
     @DisplayName("Setter测试")
     class SetterTests {
 
@@ -212,24 +154,14 @@ class AuditConfigTest {
             auditConfig.setEnabled(false);
             auditConfig.setRetentionDays(60);
             auditConfig.setLogLevel("DEBUG");
-            auditConfig.setIncludeRequestBody(true);
-            auditConfig.setIncludeResponseBody(true);
             auditConfig.setCleanupSchedule("0 0 3 * * *");
-            auditConfig.setCleanupBatchSize(5000);
             auditConfig.setMaxStorageSizeMb(1000L);
-            auditConfig.setEnableArchive(false);
-            auditConfig.setArchivePath("/var/log/audit");
 
             assertFalse(auditConfig.isEnabled());
             assertEquals(60, auditConfig.getRetentionDays());
             assertEquals("DEBUG", auditConfig.getLogLevel());
-            assertTrue(auditConfig.isIncludeRequestBody());
-            assertTrue(auditConfig.isIncludeResponseBody());
             assertEquals("0 0 3 * * *", auditConfig.getCleanupSchedule());
-            assertEquals(5000, auditConfig.getCleanupBatchSize());
             assertEquals(1000L, auditConfig.getMaxStorageSizeMb());
-            assertFalse(auditConfig.isEnableArchive());
-            assertEquals("/var/log/audit", auditConfig.getArchivePath());
         }
     }
 }

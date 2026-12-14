@@ -13,7 +13,6 @@ import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 import org.unreal.modelrouter.persistence.store.persistence.CompositeStatePersistenceServiceImpl;
 import org.unreal.modelrouter.persistence.store.persistence.adapter.CircuitBreakerStatePersistenceAdapter;
 import org.unreal.modelrouter.persistence.store.persistence.adapter.LoadBalancerStatePersistenceAdapter;
-import org.unreal.modelrouter.persistence.store.persistence.adapter.RateLimiterStatePersistenceAdapter;
 import org.unreal.modelrouter.persistence.store.persistence.recovery.StateRecoveryService;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
@@ -33,13 +32,11 @@ import java.util.ArrayList;
  * - POST /api/state-persistence/recovery/all - 手动触发全部恢复
  * - POST /api/state-persistence/recovery/circuit-breaker/{instanceId} - 单个熔断器恢复
  * - POST /api/state-persistence/recovery/load-balancer/{serviceType} - 单个负载均衡器恢复
- * - POST /api/state-persistence/recovery/rate-limiter/{limiterId} - 单个限流器恢复 (v2.4.5)
  * - GET /api/state-persistence/status - 获取持久化状态
  * - GET /api/state-persistence/details - 获取状态详情列表 (v2.4.5)
  * - GET /api/state-persistence/tiers - 获取各层健康状态
  * - POST /api/state-persistence/tiers/switch/{tierName} - 手动切换存储层
  * - POST /api/state-persistence/tiers/refresh - 刷新健康状态
- * - POST /api/state-persistence/sync - 手动同步状态 (v2.4.5)
  *
  * @author JAiRouter Team
  * @since 2.4.4
@@ -61,9 +58,6 @@ public class StatePersistenceManagementController {
 
     @Autowired
     private LoadBalancerStatePersistenceAdapter lbPersistenceAdapter;
-
-    @Autowired(required = false)
-    private RateLimiterStatePersistenceAdapter rlPersistenceAdapter;
 
     /**
      * 手动触发全部状态恢复
@@ -153,28 +147,6 @@ public class StatePersistenceManagementController {
     }
 
     /**
-     * 手动触发单个限流器恢复 (v2.4.5)
-     */
-    @PostMapping("/recovery/rate-limiter/{limiterId}")
-    public Mono<ResponseEntity<Map<String, Object>>> recoverSingleRateLimiter(
-            @PathVariable final String limiterId) {
-
-        logger.info("Manual recovery for rate limiter: {}", limiterId);
-
-        if (rlPersistenceAdapter == null) {
-            return Mono.just(ResponseEntity.ok(createSuccessResponse(Map.of(
-                    "limiterId", limiterId, "recovered", false, "message", "Rate limiter persistence is disabled"
-            ))));
-        }
-
-        return rlPersistenceAdapter.restoreRateLimiterState(limiterId)
-                .map(result -> ResponseEntity.ok(createSuccessResponse(Map.of(
-                        "limiterId", limiterId, "recovered", result
-                ))))
-                .subscribeOn(Schedulers.boundedElastic());
-    }
-
-    /**
      * 获取持久化状态
      * v2.9.x: 修复统计逻辑，使用实际存储数量而非待同步数量
      */
@@ -194,34 +166,15 @@ public class StatePersistenceManagementController {
             Mono<Integer> lbCountMono = lbPersistenceAdapter.getAllLoadBalancerStates()
                     .map(lbStates -> lbStates.size());
 
-            // 获取限流器实际存储数量
-            Mono<Integer> rlCountMono;
-            if (rlPersistenceAdapter != null) {
-                rlCountMono = compositePersistenceService.getAllKeys(
-                        org.unreal.modelrouter.persistence.store.persistence
-                                .StatePersistenceService.StateType.RATE_LIMITER)
-                        .map(keys -> {
-                            // Iterable 转 Collection 计算 size
-                            java.util.List<String> list = new java.util.ArrayList<>();
-                            keys.forEach(list::add);
-                            return list.size();
-                        })
-                        .defaultIfEmpty(0);
-            } else {
-                rlCountMono = Mono.just(0);
-            }
-
             // 合并所有计数
-            return Mono.zip(cbCountMono, lbCountMono, rlCountMono)
+            return Mono.zip(cbCountMono, lbCountMono)
                     .map(tuple -> {
                         Long cbCount = tuple.getT1();
                         Integer lbCount = tuple.getT2();
-                        Integer rlCount = tuple.getT3();
 
                         Map<String, Object> stats = new HashMap<>();
                         stats.put("circuitBreakerCount", cbCount.intValue());
                         stats.put("loadBalancerCount", lbCount);
-                        stats.put("rateLimiterCount", rlCount);
                         stats.put("pendingSync", cbPersistenceAdapter.getPendingSyncCount());
                         data.put("stats", stats);
 
@@ -298,39 +251,10 @@ public class StatePersistenceManagementController {
                         details.add(detail);
                     }
 
-                    // 3. 从持久化层获取限流器状态
-                    if (rlPersistenceAdapter != null) {
-                        return compositePersistenceService.getAllKeys(
-                                org.unreal.modelrouter.persistence.store.persistence
-                                        .StatePersistenceService.StateType.RATE_LIMITER)
-                                .flatMapIterable(keys -> keys)
-                                .flatMap(limiterId -> {
-                                    return rlPersistenceAdapter.loadRateLimiterState(limiterId)
-                                            .map(stateData -> {
-                                                Map<String, Object> detail = new HashMap<>();
-                                                detail.put("instanceId", limiterId);
-                                                detail.put("stateType", "RATE_LIMITER");
-                                                detail.put("state", stateData.getOrDefault("algorithm", "unknown"));
-                                                detail.put("lastModified", stateData
-                                                        .getOrDefault("timestamp", System.currentTimeMillis()));
-                                                detail.put("requestsPerSecond", stateData.get("requestsPerSecond"));
-                                                detail.put("capacity", stateData.get("capacity"));
-                                                detail.put("tier", compositePersistenceService.getTierName());
-                                                return detail;
-                                            })
-                                            .onErrorResume(e -> {
-                                                logger.warn("Failed to load rate limiter state: {}", limiterId);
-                                                failed.incrementAndGet();
-                                                return Mono.empty();
-                                            });
-                                })
-                                .collectList();
-                    }
-                    return Mono.just(new ArrayList<Map<String, Object>>());
+                    return Mono.just(details);
                 })
-                .map(rlDetails -> {
-                    details.addAll(rlDetails);
-                    final Map<String, Object> response = createSuccessResponse(details);
+                .map(allDetails -> {
+                    final Map<String, Object> response = createSuccessResponse(allDetails);
                     if (failed.get() > 0) {
                         response.put("failedCount", failed.get());
                     }
@@ -421,30 +345,6 @@ public class StatePersistenceManagementController {
                     data.put("redis", redisHealth);
                     data.put("h2", h2Health);
                     data.put("file", fileHealth);
-                    return ResponseEntity.ok(createSuccessResponse(data));
-                })
-                .subscribeOn(Schedulers.boundedElastic());
-    }
-
-    /**
-     * 手动同步状态 (v2.4.5)
-     */
-    @PostMapping("/sync")
-    public Mono<ResponseEntity<Map<String, Object>>> syncStates() {
-        logger.info("Manual state sync requested");
-
-        // [P0] syncPendingStates() 会写存储，放在 event loop 上会把 IO 线程拖住。
-        return Mono.fromCallable(() -> {
-                    int cbPending = cbPersistenceAdapter.getPendingSyncCount();
-
-                    if (rlPersistenceAdapter != null) {
-                        rlPersistenceAdapter.syncPendingStates().subscribe();
-                    }
-
-                    Map<String, Object> data = new HashMap<>();
-                    data.put("message", "State sync triggered (rate limiter only for now)");
-                    data.put("circuitBreakerPending", cbPending);
-                    data.put("note", "CircuitBreaker and LoadBalancer sync requires additional context");
                     return ResponseEntity.ok(createSuccessResponse(data));
                 })
                 .subscribeOn(Schedulers.boundedElastic());

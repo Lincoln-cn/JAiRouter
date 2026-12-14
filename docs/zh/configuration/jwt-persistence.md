@@ -92,8 +92,6 @@ jairouter:
     audit:
       enabled: true
       log-level: "INFO"
-      include-request-body: false
-      include-response-body: false
       retention-days: 90
 
 
@@ -520,11 +518,13 @@ jairouter:
 
 ### 安全最佳实践
 
-1. **永不记录敏感数据**
+1. **永不记录敏感数据**——审计日志不记录请求体与响应体；请保持响应脱敏开启，并避免在认证路径开启 DEBUG 日志。
 ```yaml
 jairouter:
   security:
-    audit:
+    sanitization:
+      response:
+        enabled: true
 ```
 
 2. **使用强 Redis 安全**

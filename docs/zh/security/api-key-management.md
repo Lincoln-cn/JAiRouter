@@ -448,8 +448,6 @@ jairouter:
     audit:
       enabled: true
       log-level: "INFO"
-      include-request-body: false
-      include-response-body: false
       retention-days: 90
       
       

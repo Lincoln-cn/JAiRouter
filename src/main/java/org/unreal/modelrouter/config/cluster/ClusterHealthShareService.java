@@ -3,7 +3,9 @@ package org.unreal.modelrouter.config.cluster;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -18,6 +20,7 @@ import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 
 /**
  * 上游实例健康状态的跨副本共享（issue #1137）。
@@ -93,7 +96,9 @@ public class ClusterHealthShareService {
     /**
      * 定时把共享视图拉进内存快照。间隔固定为 2 秒，与 grace-seconds 相比足够小。
      */
-    @Scheduled(fixedDelay = 2000L, initialDelay = 15000L)
+    // #1871：SCAN 与批量读取会阻塞当前线程，挂到阻塞调度池。
+    @Scheduled(scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME,
+            fixedDelay = 2000L, initialDelay = 15000L)
     public void refresh() {
         if (!isActive()) {
             healthyReplicas.clear();
@@ -109,6 +114,8 @@ public class ClusterHealthShareService {
         final long now = System.currentTimeMillis();
         try (Cursor<String> cursor = redis.scan(
                 ScanOptions.scanOptions().match(KEY_PREFIX + '*').count(500).build())) {
+            final List<String> keys = new ArrayList<>();
+            final List<String> instanceKeys = new ArrayList<>();
             while (cursor.hasNext()) {
                 final String key = cursor.next();
                 final String rest = key.substring(KEY_PREFIX.length());
@@ -117,12 +124,20 @@ public class ClusterHealthShareService {
                     continue;
                 }
                 // 键格式 reporterId + ':' + instanceKey；instanceKey 自身含冒号（如 chat:xxx）
-                final String instanceKey = rest.substring(separator + 1);
-                final String value = redis.opsForValue().get(key);
-                if ("1".equals(value)) {
-                    counts.merge(instanceKey, 1, Integer::sum);
+                keys.add(key);
+                instanceKeys.add(rest.substring(separator + 1));
+            }
+            if (!keys.isEmpty()) {
+                // #1871：逐键 GET 的 N+1 改为一次 MGET 批量读取。
+                final List<String> values = redis.opsForValue().multiGet(keys);
+                for (int i = 0; i < keys.size(); i++) {
+                    final String value = values == null || i >= values.size() ? null : values.get(i);
+                    final String instanceKey = instanceKeys.get(i);
+                    if ("1".equals(value)) {
+                        counts.merge(instanceKey, 1, Integer::sum);
+                    }
+                    seen.merge(instanceKey, now, Math::max);
                 }
-                seen.merge(instanceKey, now, Math::max);
             }
         } catch (DataAccessException | IllegalStateException e) {
             log.debug("[cluster] 读取共享健康视图失败: {}", e.getMessage());

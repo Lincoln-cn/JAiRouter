@@ -64,7 +64,7 @@ class AdaptiveThresholdManagerLockTest {
     @Test
     @DisplayName("LCK-001: 取不到锁时不执行自适应调整（updateFailureThreshold 零调用）")
     void lockNotAcquiredSkipsAdjustment() {
-        when(scheduledTaskLock.tryAcquire(eq(TASK), any())).thenReturn(false);
+        when(scheduledTaskLock.acquire(eq(TASK), any())).thenReturn(null);
 
         final AdaptiveThresholdManager manager = newManager();
         manager.setAdaptiveEnabled(true);
@@ -75,14 +75,15 @@ class AdaptiveThresholdManagerLockTest {
         // 整条评估链（持久化 + 查询 + 聚合）都不该碰
         verifyNoInteractions(metricsRepository);
         verifyNoInteractions(circuitBreakerManager);
-        // 没取到锁就不该释放
+        // 没取到锁就没有租约句柄可关闭
         verify(scheduledTaskLock, never()).release(anyString());
     }
 
     @Test
     @DisplayName("LCK-002: 取到锁时执行调整，并在结束时释放")
     void lockAcquiredRunsAndReleases() {
-        when(scheduledTaskLock.tryAcquire(eq(TASK), any())).thenReturn(true);
+        ScheduledTaskLock.Lease lease = mock(ScheduledTaskLock.Lease.class);
+        when(scheduledTaskLock.acquire(eq(TASK), any())).thenReturn(lease);
         when(metricsRepository.findByWindowEndBetween(any(), any()))
                 .thenReturn(List.of(metrics(100, 20, 80)));
         // 尚无熔断器：阈值经覆盖表落到实例创建时生效
@@ -94,13 +95,14 @@ class AdaptiveThresholdManagerLockTest {
 
         // 20% 失败率 > 10% ⇒ 严重收紧：5 × 0.6 = 3
         verify(circuitBreakerManager).updateFailureThreshold(INSTANCE, null, 3);
-        verify(scheduledTaskLock).release(TASK);
+        verify(lease).close();
     }
 
     @Test
     @DisplayName("LCK-005: 已有熔断器时，取到锁同样完成调整并释放")
     void lockAcquiredAdjustsExistingBreaker() {
-        when(scheduledTaskLock.tryAcquire(eq(TASK), any())).thenReturn(true);
+        ScheduledTaskLock.Lease lease = mock(ScheduledTaskLock.Lease.class);
+        when(scheduledTaskLock.acquire(eq(TASK), any())).thenReturn(lease);
         when(metricsRepository.findByWindowEndBetween(any(), any()))
                 .thenReturn(List.of(metrics(100, 20, 80)));
         // 已有熔断器：当前阈值 5，与新阈值 3 不同才会真正写入
@@ -112,13 +114,14 @@ class AdaptiveThresholdManagerLockTest {
         manager.evaluateAndAdjustThresholds();
 
         verify(circuitBreakerManager).updateFailureThreshold(INSTANCE, null, 3);
-        verify(scheduledTaskLock).release(TASK);
+        verify(lease).close();
     }
 
     @Test
     @DisplayName("LCK-003: 评估抛异常时锁仍被释放，且异常不外泄给调度器")
     void exceptionStillReleasesLock() {
-        when(scheduledTaskLock.tryAcquire(eq(TASK), any())).thenReturn(true);
+        ScheduledTaskLock.Lease lease = mock(ScheduledTaskLock.Lease.class);
+        when(scheduledTaskLock.acquire(eq(TASK), any())).thenReturn(lease);
         when(metricsRepository.findByWindowEndBetween(any(), any()))
                 .thenThrow(new IllegalStateException("评估失败"));
 
@@ -127,7 +130,7 @@ class AdaptiveThresholdManagerLockTest {
         // 不能把异常抛出：@Scheduled 任务抛异常会让后续调度被 Spring 抑制
         manager.evaluateAndAdjustThresholds();
 
-        verify(scheduledTaskLock).release(TASK);
+        verify(lease).close();
     }
 
     @Test
@@ -137,7 +140,7 @@ class AdaptiveThresholdManagerLockTest {
         manager.setAdaptiveEnabled(false);
         manager.evaluateAndAdjustThresholds();
 
-        verify(scheduledTaskLock, never()).tryAcquire(any(), any());
+        verify(scheduledTaskLock, never()).acquire(any(), any());
         verify(scheduledTaskLock, never()).release(anyString());
         verifyNoInteractions(metricsRepository);
     }

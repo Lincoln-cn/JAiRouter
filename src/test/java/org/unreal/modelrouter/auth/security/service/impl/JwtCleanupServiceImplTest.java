@@ -57,7 +57,7 @@ class JwtCleanupServiceImplTest {
         blacklistService = mock(JwtBlacklistService.class);
         meterRegistry = new SimpleMeterRegistry();
         scheduledTaskLock = mock(ScheduledTaskLock.class);
-        when(scheduledTaskLock.tryAcquire(anyString(), any())).thenReturn(true);
+        when(scheduledTaskLock.acquire(anyString(), any())).thenReturn(mock(ScheduledTaskLock.Lease.class));
         // storeManager.getConfig(...) 返回 null ⇒ loadStats() 走「从零开始」分支，不碰真实存储
         final JwtCleanupServiceImpl impl = new JwtCleanupServiceImpl(
                 persistenceService, blacklistService, mock(StoreManager.class), meterRegistry, scheduledTaskLock);
@@ -69,7 +69,7 @@ class JwtCleanupServiceImplTest {
     @Test
     @DisplayName("#1624：其他副本持有租约时，本副本不执行清理")
     void scheduledCleanupSkipsWhenAnotherReplicaHoldsLease() {
-        when(scheduledTaskLock.tryAcquire(anyString(), any())).thenReturn(false);
+        when(scheduledTaskLock.acquire(anyString(), any())).thenReturn(null);
 
         ((JwtCleanupServiceImpl) service).performScheduledCleanup();
 

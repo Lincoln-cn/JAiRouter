@@ -225,6 +225,34 @@ class SpringSecurityAuthenticationFilterRateLimitTest {
         assertFalse(body.contains("null"), "提示里不得出现 null: " + body);
     }
 
+    @Test
+    @DisplayName("RATE-008: 非 /v1 错误体的消息含引号/反斜杠/换行时仍为合法 JSON 且文本完整")
+    void legacyErrorBody_shouldEscapeSpecialCharacters() throws Exception {
+        final SecurityProperties props = mock(SecurityProperties.class);
+        final ApiKeyConfig apiKeyConfig = mock(ApiKeyConfig.class);
+        final JwtConfig jwtConfig = mock(JwtConfig.class);
+        when(props.getApiKey()).thenReturn(apiKeyConfig);
+        when(props.getJwt()).thenReturn(jwtConfig);
+        when(apiKeyConfig.isEnabled()).thenReturn(true);
+        when(jwtConfig.isEnabled()).thenReturn(true);
+        final String trickyHeader = "X-\"Key\\\nName";
+        when(apiKeyConfig.getHeaderName()).thenReturn(trickyHeader);
+        when(jwtConfig.getJwtHeader()).thenReturn("X-Jwt");
+        final ServerAuthenticationConverter converter = mock(ServerAuthenticationConverter.class);
+        when(converter.convert(any())).thenReturn(Mono.empty());
+        final SpringSecurityAuthenticationFilter filter = new SpringSecurityAuthenticationFilter(
+                props, converter, mock(ReactiveAuthenticationManager.class));
+
+        final MockServerWebExchange exchange = exchangeOf(LEGACY_PATH);
+        filter.filter(exchange, mockChain()).block(TIMEOUT);
+
+        final JsonNode error = bodyJson(exchange).path("error");
+        assertEquals("authentication_error", error.path("type").asText());
+        assertEquals("AUTH_MISSING", error.path("code").asText());
+        assertTrue(error.path("message").asText().contains(trickyHeader),
+                "头名中的特殊字符应被完整保留: " + error.path("message").asText());
+    }
+
     // ==================== 辅助方法 ====================
 
     private AuthenticationException rateLimitedException() {

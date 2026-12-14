@@ -22,7 +22,6 @@ public interface StatePersistenceService {
     enum StateType {
         CIRCUIT_BREAKER,
         LOAD_BALANCER,
-        RATE_LIMITER,
         MODEL_STATS,
         CUSTOM
     }

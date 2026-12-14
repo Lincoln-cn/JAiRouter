@@ -277,7 +277,6 @@ jairouter:
       enabled: true
       retention-days: 90          # default retention
       cleanup-schedule: "0 0 2 * * *"
-      cleanup-batch-size: 10000
       retention-by-risk-level:
         LOW: 30
         MEDIUM: 90
@@ -289,7 +288,7 @@ The task runs once per risk level. Setting a level to `0` or a negative value ke
 
 ### Log archiving
 
-This version does **not** provide built-in archiving. The `enable-archive` and `archive-path` fields in `AuditConfig` have no readers, and there is no implementation that writes to S3, OSS or a local archive directory. Setting them has no effect.
+This version does **not** provide built-in archiving and has no archive/export configuration keys — the related fields and keys were removed (issue #1875), so setting them has no effect, and there is no implementation that writes to S3, OSS or a local archive directory.
 
 For long-term retention, back up at the database level and store copies off-site (see the next section).
 

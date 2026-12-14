@@ -110,7 +110,7 @@ The table below shows the same keys across the three profiles. Every difference 
 | Built-in test API key | none | present (`test-key-001`) | none | none |
 | `jairouter.security.jwt.persistence.enabled` | `false` | `false` | `true` (`application-staging.yml:38-41`) | `false` |
 | `jairouter.security.jwt.persistence.redis.enabled` | `false` | `false` | `true` | `false` |
-| `jairouter.security.audit.log-level` | `INFO` | `DEBUG` (records request/response bodies) | `INFO` (30-day retention) | `WARN` (no bodies, 90-day retention) |
+| `jairouter.security.audit.log-level` | `INFO` | `DEBUG` | `INFO` (30-day retention) | `WARN` (90-day retention) |
 | `jairouter.security.sanitization.response.enabled` | `false` | `false` | `true` | `true` |
 | Log level / file | console | `DEBUG` | `root INFO`, app `INFO`, Spring `WARN` → `logs/jairouter-staging.log` | `root WARN`, app `WARN`, Spring `ERROR` → `logs/jairouter-prod.log` |
 | `management.endpoints.web.exposure.include` | `health,info,metrics,prometheus,jairouter-metrics,error-tracking` (`config/base/monitoring-base.yml:16`) | `*` (`application-dev.yml:49`) | Inherits the base value, `show-details: when-authorized` | `health,info,prometheus` (`application-prod.yml:33`) |

@@ -269,8 +269,8 @@ jairouter:
   security:
     audit:
       enabled: true                     # 启用审计日志
-      include-request-body: true        # 记录请求体
-      include-response-body: false      # 记录响应体
+      log-level: "INFO"                 # 日志级别
+      retention-days: 90                # 默认保留天数
 ```
 
 #### 数据脱敏配置（`config/auth/sanitization.yml`）

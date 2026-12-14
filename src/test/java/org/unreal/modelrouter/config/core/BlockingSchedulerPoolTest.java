@@ -36,9 +36,15 @@ class BlockingSchedulerPoolTest {
     private static final Set<String> EXPECTED_BLOCKING = new TreeSet<>(List.of(
             "AdaptiveThresholdManager#evaluateAndAdjustThresholds",
             "CircuitBreakerManager#reconcileSharedOpenStates",
+            "ClusterConfigSyncService#tick",
+            "ClusterHealthShareService#refresh",
             "JwtCleanupServiceImpl#performScheduledCleanup",
             "JwtBlacklistCacheManager#syncLocalCacheWithRedis",
-            "QuotaLedgerService#flush"
+            "MetricsBatchReporter#reportBatch",
+            "PiiVaultCleanupScheduler#cleanup",
+            "QuotaLedgerService#flush",
+            "SemanticCacheAuditCleanupScheduler#cleanup",
+            "SlaCredentialCleanupScheduler#cleanup"
     ));
 
     @Test

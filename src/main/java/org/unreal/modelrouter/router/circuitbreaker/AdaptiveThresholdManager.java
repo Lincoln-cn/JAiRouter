@@ -161,7 +161,8 @@ public class AdaptiveThresholdManager {
 
         // 锁的租约按触发周期推导（90%），足以覆盖一次评估的耗时
         final String taskName = "circuitbreaker.adaptive-threshold";
-        if (!scheduledTaskLock.tryAcquire(taskName, Duration.ofMillis(EVALUATE_INTERVAL_MS))) {
+        final ScheduledTaskLock.Lease lease = scheduledTaskLock.acquire(taskName, Duration.ofMillis(EVALUATE_INTERVAL_MS));
+        if (lease == null) {
             log.debug("自适应阈值评估正由其他副本执行，本副本跳过");
             return;
         }
@@ -190,7 +191,7 @@ public class AdaptiveThresholdManager {
         } catch (Exception e) {
             log.error("自适应阈值评估失败", e);
         } finally {
-            scheduledTaskLock.release(taskName);
+            lease.close();
         }
     }
 

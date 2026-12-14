@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 
 /**
  * 回收 SLA 凭据表里的过期行（issue #1218）。
@@ -33,7 +34,8 @@ public class SlaCredentialCleanupScheduler {
     }
 
     /** 每小时的第 40 分钟执行一次，与可逆脱敏映射清理错开。 */
-    @Scheduled(cron = "${jairouter.security.sla.cleanup-cron:0 40 * * * ?}")
+    @Scheduled(cron = "${jairouter.security.sla.cleanup-cron:0 40 * * * ?}",
+            scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME)
     public void cleanup() {
         try {
             final SlaAccessService.CleanupResult removed =

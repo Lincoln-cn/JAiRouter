@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -121,7 +122,8 @@ public class RedisStatePersistenceServiceImpl implements StatePersistenceService
         }
 
         String pattern = KEY_PREFIX + stateType.name().toLowerCase() + ":*";
-        return reactiveRedisTemplate.keys(pattern)
+        // #1858：KEYS 会阻塞 Redis 单线程，改为增量 SCAN 游标。
+        return reactiveRedisTemplate.scan(ScanOptions.scanOptions().match(pattern).count(500).build())
                 .map(this::extractKeyFromRedisKey)
                 .collectList()
                 .map(list -> (Iterable<String>) list)
@@ -162,8 +164,10 @@ public class RedisStatePersistenceServiceImpl implements StatePersistenceService
         }
 
         String pattern = KEY_PREFIX + stateType.name().toLowerCase() + ":*";
-        return reactiveRedisTemplate.keys(pattern)
-                .flatMap(reactiveRedisTemplate::delete)
+        // #1858：KEYS 阻塞 Redis，删除也改为 SCAN + 分批缓冲，避免一次性全量删除。
+        return reactiveRedisTemplate.scan(ScanOptions.scanOptions().match(pattern).count(500).build())
+                .buffer(100)
+                .flatMap(batch -> reactiveRedisTemplate.delete(batch.toArray(new String[0])))
                 .then()
                 .thenReturn(true)
                 .doOnSuccess(v -> logger.info("All states cleared from Redis for type: {}", stateType))

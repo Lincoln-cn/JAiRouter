@@ -63,8 +63,6 @@ jairouter:
 
     audit:
       log-level: "WARN"
-      include-request-body: false
-      include-response-body: false
       retention-days: 90
 
     sanitization:

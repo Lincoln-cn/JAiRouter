@@ -99,6 +99,12 @@ public class SlaAccessService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
+    /** 凭据清理单批行数（#1857）. */
+    private static final int CLEANUP_BATCH_SIZE = 1000;
+
+    /** 单轮清理上限，避免一次调度无限期占用连接（#1857）. */
+    private static final int CLEANUP_MAX_ROWS_PER_RUN = 200_000;
+
     private final SlaServiceAccountRepository accountRepository;
     private final SlaBootstrapTokenRepository bootstrapTokenRepository;
     private final SlaRefreshTokenRepository refreshTokenRepository;
@@ -428,12 +434,51 @@ public class SlaAccessService {
      * @param retentionDays 保留天数（小于 1 时按 1 天处理）
      * @return 两类凭据各自删除的行数
      */
-    @Transactional
     public CleanupResult cleanupExpiredCredentials(final int retentionDays) {
         final LocalDateTime cutoff = LocalDateTime.now().minusDays(Math.max(1, retentionDays));
-        final int refreshRemoved = refreshTokenRepository.deleteStale(cutoff);
-        final int bootstrapRemoved = bootstrapTokenRepository.deleteStale(cutoff);
+        final int refreshRemoved = cleanupRefreshTokens(cutoff);
+        final int bootstrapRemoved = cleanupBootstrapTokens(cutoff);
         return new CleanupResult(refreshRemoved, bootstrapRemoved);
+    }
+
+    private int cleanupRefreshTokens(final LocalDateTime cutoff) {
+        int total = 0;
+        while (total < CLEANUP_MAX_ROWS_PER_RUN) {
+            final List<String> ids = refreshTokenRepository.findStaleIds(
+                    cutoff, PageRequest.of(0, CLEANUP_BATCH_SIZE));
+            if (ids.isEmpty()) {
+                break;
+            }
+            refreshTokenRepository.deleteAllByIdInBatch(ids);
+            total += ids.size();
+            if (ids.size() < CLEANUP_BATCH_SIZE) {
+                break;
+            }
+        }
+        if (total >= CLEANUP_MAX_ROWS_PER_RUN) {
+            log.warn("SLA 刷新凭据清理达到单轮上限 {} 条，剩余留到下一轮", CLEANUP_MAX_ROWS_PER_RUN);
+        }
+        return total;
+    }
+
+    private int cleanupBootstrapTokens(final LocalDateTime cutoff) {
+        int total = 0;
+        while (total < CLEANUP_MAX_ROWS_PER_RUN) {
+            final List<String> ids = bootstrapTokenRepository.findStaleIds(
+                    cutoff, PageRequest.of(0, CLEANUP_BATCH_SIZE));
+            if (ids.isEmpty()) {
+                break;
+            }
+            bootstrapTokenRepository.deleteAllByIdInBatch(ids);
+            total += ids.size();
+            if (ids.size() < CLEANUP_BATCH_SIZE) {
+                break;
+            }
+        }
+        if (total >= CLEANUP_MAX_ROWS_PER_RUN) {
+            log.warn("SLA 接入令牌清理达到单轮上限 {} 条，剩余留到下一轮", CLEANUP_MAX_ROWS_PER_RUN);
+        }
+        return total;
     }
 
     private SlaBootstrapTokenEntity requireValidBootstrapToken(final String token, final String clientIp,
