@@ -145,6 +145,7 @@ class ModelServiceRegistryAdapterPrefilterTest {
         when(serviceStateManager.isInstanceHealthy(any(), any())).thenReturn(true);
         when(serviceStateManager.isServiceHealthy(any())).thenReturn(true);
         when(circuitBreakerManager.canExecute(any(), any())).thenReturn(true);
+        when(circuitBreakerManager.isAvailable(any(), any())).thenReturn(true);
         when(rateLimitManager.tryAcquire(any())).thenReturn(true);
         when(rateLimitManager.tryAcquireInstance(any())).thenReturn(true);
         when(loadBalancerManager.getLoadBalancer(any())).thenReturn(loadBalancer);

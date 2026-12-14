@@ -116,6 +116,15 @@ public class ServiceInstanceSelector {
                 continue;
             }
 
+            // #1850: 真正准备执行前才获取熔断准入（HALF_OPEN 时占用一次探针名额）；
+            // 过滤阶段只看只读状态，不会空占探针。拿不到名额则换下一个候选。
+            if (!InstanceAvailability.tryAcquireCircuit(circuitBreakerManager, candidate)) {
+                LOGGER.warn("Instance circuit breaker rejected execution for instance: {}, trying next instance",
+                        candidate.getInstanceId());
+                candidateInstances.remove(candidate);
+                continue;
+            }
+
             return candidate;
         }
 

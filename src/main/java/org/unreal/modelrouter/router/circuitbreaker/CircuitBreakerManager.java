@@ -498,6 +498,34 @@ public class CircuitBreakerManager {
     }
 
     /**
+     * #1850: 只读可用性判据——过滤/诊断路径使用，不占用 HALF_OPEN 探针名额。
+     *
+     * <p>与 {@link #canExecute(String, String)} 的差异：</p>
+     * <ul>
+     *   <li>本地熔断器调用 {@link CircuitBreaker#isAvailable()}（只读，不转 HALF_OPEN）；</li>
+     *   <li>共享视图检查仍然生效（其他副本已打开则不可用）。</li>
+     * </ul>
+     */
+    public boolean isAvailable(final String instanceId, final String instanceUrl) {
+        try {
+            if (formatAnomalyDetector != null && formatAnomalyDetector.isSuspended(instanceId)) {
+                return false;
+            }
+            CircuitBreaker cb = getCircuitBreaker(instanceId, instanceUrl);
+            boolean available = cb.isAvailable();
+            if (available && sharedStateEnabled
+                    && sharedStateView.isOpen(resolveKey(instanceId, instanceUrl), System.currentTimeMillis())) {
+                available = false;
+            }
+            return available;
+        } catch (Exception e) {
+            logger.warn("检查熔断器可用性时出错: instance={}",
+                    instanceUrl != null ? instanceUrl : instanceId, e);
+            return true;
+        }
+    }
+
+    /**
      * 获取实例的熔断器状态
      * @param instanceId 实例ID
      * @param instanceUrl 实例URL

@@ -14,6 +14,12 @@ import org.unreal.modelrouter.router.model.ModelRouterProperties;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -235,6 +241,56 @@ class StickyLoadBalancerTest {
                 stickyLb.selectInstance(instances, "10.0.0.1");
 
         assertEquals(expected, result);
+    }
+
+    @Test
+    @DisplayName("#1866 并发切换候选集时结果必须来自本次传入的候选集")
+    void concurrentCandidateSetsNeverReturnForeignInstance() throws Exception {
+        when(circuitBreakerManager.getState(anyString(), anyString())).thenReturn(CircuitBreaker.State.CLOSED);
+        StickyLoadBalancer lb = new StickyLoadBalancer(delegate, serviceStateManager, circuitBreakerManager, 20);
+
+        List<ModelRouterProperties.ModelInstance> groupA = List.of(
+                createInstance("a-0"), createInstance("a-1"), createInstance("a-2"));
+        List<ModelRouterProperties.ModelInstance> groupB = List.of(
+                createInstance("b-0"), createInstance("b-1"), createInstance("b-2"));
+
+        final int threads = 8;
+        final int iterations = 3000;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(threads);
+        AtomicInteger foreignHits = new AtomicInteger();
+        try {
+            for (int t = 0; t < threads; t++) {
+                final List<ModelRouterProperties.ModelInstance> group = (t % 2 == 0) ? groupA : groupB;
+                pool.submit(() -> {
+                    ready.countDown();
+                    try {
+                        start.await();
+                        Set<ModelRouterProperties.ModelInstance> allowed = Set.copyOf(group);
+                        for (int i = 0; i < iterations; i++) {
+                            ModelRouterProperties.ModelInstance picked = lb.selectInstance(
+                                    group, "tenant-x|chat|model-" + (i % 7), "10.0.0.1", "chat");
+                            if (picked == null || !allowed.contains(picked)) {
+                                foreignHits.incrementAndGet();
+                            }
+                        }
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } finally {
+                        done.countDown();
+                    }
+                });
+            }
+            assertTrue(ready.await(10, TimeUnit.SECONDS), "线程未全部就绪");
+            start.countDown();
+            assertTrue(done.await(60, TimeUnit.SECONDS), "并发测试超时");
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertEquals(0, foreignHits.get(), "并发切换候选集时不得返回其他候选集的实例");
     }
 
     // ==================== Helper Methods ====================

@@ -3,6 +3,7 @@ package org.unreal.modelrouter.router.adapter;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -10,6 +11,7 @@ import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.unreal.modelrouter.common.util.ApplicationContextProvider;
@@ -26,10 +28,13 @@ import org.unreal.modelrouter.router.adapter.tracing.AdapterTracingManager;
 import org.unreal.modelrouter.router.adapter.checker.CapabilityChecker;
 import org.unreal.modelrouter.router.model.ModelRouterProperties;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry;
+import org.unreal.modelrouter.router.loadbalancer.AffinityContextHolder;
+import org.unreal.modelrouter.router.rule.RuleDecisionHolder;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.net.ConnectException;
+import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -134,7 +139,7 @@ class BaseAdapterFailoverTest {
         when(retryPolicy.isRetryableForService(any(ConnectException.class), any())).thenReturn(true);
 
         // tryReselectInstance calls registry.selectInstance(st, mn, null) -> B
-        when(registry.selectInstance(any(), anyString(), isNull()))
+        when(registry.selectInstance(any(), anyString(), any(), any(), any(), any()))
                 .thenReturn(instanceB);
 
         // Processor: fails on A, succeeds on B
@@ -161,7 +166,7 @@ class BaseAdapterFailoverTest {
         assertEquals(instanceB, lastInstance.get(),
                 "Failover should route the retry to instance B");
         // registry.selectInstance was called from tryReselectInstance
-        verify(registry, atLeastOnce()).selectInstance(any(), anyString(), isNull());
+        verify(registry, atLeastOnce()).selectInstance(any(), anyString(), any(), any(), any(), any());
     }
 
     // ================================================================
@@ -183,7 +188,7 @@ class BaseAdapterFailoverTest {
         // Calls 2-5 (after B fails, failedKeys={A,B}):
         //   i=0: A (in failedKeys), i=1: B (in failedKeys),
         //   i=2: A (in failedKeys), i=3: B (in failedKeys) -> cap reached, returns currentInstance (B)
-        when(registry.selectInstance(any(), anyString(), isNull()))
+        when(registry.selectInstance(any(), anyString(), any(), any(), any(), any()))
                 .thenReturn(instanceB, instanceA, instanceB, instanceA, instanceB);
 
         List<ModelRouterProperties.ModelInstance> attemptedInstances = new ArrayList<>();
@@ -204,7 +209,7 @@ class BaseAdapterFailoverTest {
         assertEquals(List.of(instanceA, instanceB, instanceB), attemptedInstances,
                 "Should try A, failover to B, then same-instance retry on B after cap");
         // 5 total registry.selectInstance calls (1 from first reselect + 4 from second reselect cap)
-        verify(registry, times(5)).selectInstance(any(), anyString(), isNull());
+        verify(registry, times(5)).selectInstance(any(), anyString(), any(), any(), any(), any());
     }
 
     // ================================================================
@@ -222,7 +227,7 @@ class BaseAdapterFailoverTest {
 
         // Single instance: registry always returns A (which is already in failedKeys)
         // Each tryReselectInstance loops failedKeys.size()+2 times, all returning A (in failedKeys)
-        when(registry.selectInstance(any(), anyString(), isNull()))
+        when(registry.selectInstance(any(), anyString(), any(), any(), any(), any()))
                 .thenReturn(instanceA);
 
         List<ModelRouterProperties.ModelInstance> attemptedInstances = new ArrayList<>();
@@ -249,7 +254,7 @@ class BaseAdapterFailoverTest {
         // After retry 0: failedKeys={A}, loops 3 times
         // After retry 1: failedKeys={A}, loops 3 times
         // Total: 6 registry.selectInstance calls
-        verify(registry, times(6)).selectInstance(any(), anyString(), isNull());
+        verify(registry, times(6)).selectInstance(any(), anyString(), any(), any(), any(), any());
     }
 
     // ================================================================
@@ -277,7 +282,7 @@ class BaseAdapterFailoverTest {
                 .verify();
 
         // No reselection should have been attempted
-        verify(registry, never()).selectInstance(any(), anyString(), isNull());
+        verify(registry, never()).selectInstance(any(), anyString(), any(), any(), any(), any());
     }
 
     // ================================================================
@@ -298,7 +303,7 @@ class BaseAdapterFailoverTest {
         // Registry returns C (not in failedKeys) on 3rd attempt.
         // Then C fails. tryReselectInstance with failedKeys={A,C}, maxAttempts=4.
         // Registry returns A (failed), C (failed), A (failed), C (failed) -> cap reached.
-        when(registry.selectInstance(any(), anyString(), isNull()))
+        when(registry.selectInstance(any(), anyString(), any(), any(), any(), any()))
                 // First tryReselect (after A fails, failedKeys={A}, maxAttempts=3):
                 //   i=0: A (in failedKeys), i=1: A (in failedKeys), i=2: C (not in failedKeys) -> C
                 .thenReturn(instanceA, instanceA, instanceC)
@@ -324,7 +329,50 @@ class BaseAdapterFailoverTest {
         assertEquals(List.of(instanceA, instanceC, instanceC), attemptedInstances,
                 "Should try A, failover to C, then same-instance retry on C after cap reached");
         // 3 + 4 = 7 total registry.selectInstance calls
-        verify(registry, times(7)).selectInstance(any(), anyString(), isNull());
+        verify(registry, times(7)).selectInstance(any(), anyString(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("#1849: 重选携带捕获的客户端IP、请求头、规则决策与亲和性快照（不依赖 ThreadLocal 仍存活）")
+    void shouldPassCapturedRoutingContextToReselect() {
+        ServerHttpRequest realRequest = MockServerHttpRequest.get("/v1/chat/completions")
+                .remoteAddress(new InetSocketAddress("10.9.8.7", 1234))
+                .header("X-JAiRouter-Tags", "x-region=clean")
+                .build();
+
+        when(instanceSelector.selectInstance(any(), anyString(), anyString())).thenReturn(instanceA);
+        when(retryPolicy.canRetry(anyInt(), any(), any())).thenAnswer(inv -> (int) inv.getArgument(0) < 1);
+        when(retryPolicy.isRetryableForService(any(ConnectException.class), any())).thenReturn(true);
+        when(registry.selectInstance(any(), anyString(), any(), any(), any(), any())).thenReturn(instanceB);
+
+        BaseAdapter.RequestProcessor<Object> processor = (req, auth, client, path, instance, st) ->
+                instance == instanceA
+                        ? Mono.error(new ConnectException("Connection refused to A"))
+                        : Mono.just(ResponseEntity.ok("{\"result\":\"ok\"}"));
+
+        AffinityContextHolder.set("key-ctx-1", "10.9.8.7", "chat", "test-model");
+        RuleDecisionHolder.setEvaluated(null);
+        Mono<?> result;
+        try {
+            result = adapter.doProcessRequest(new Object(), "Bearer test", realRequest,
+                    ModelServiceRegistry.ServiceType.chat, "test-model", processor);
+        } finally {
+            AffinityContextHolder.clear();
+            RuleDecisionHolder.clear();
+        }
+
+        StepVerifier.create(result).expectNextCount(1).verifyComplete();
+
+        // 重试时的 modelName 来自请求体（ModelUtils.getModelNameFromRequest），测试用的空请求解析为 "unknown"
+        verify(registry).selectInstance(eq(ModelServiceRegistry.ServiceType.chat), eq("unknown"),
+                eq("10.9.8.7"),
+                argThat(headers -> headers != null && headers.entrySet().stream()
+                        .anyMatch(e -> e.getKey().equalsIgnoreCase("X-JAiRouter-Tags")
+                                && "x-region=clean".equals(e.getValue()))),
+                argThat(evaluated -> evaluated != null && evaluated.decision() == null),
+                argThat(snapshot -> snapshot != null
+                        && "key-ctx-1".equals(snapshot.apiKeyId())
+                        && "10.9.8.7".equals(snapshot.clientIp())));
     }
 
     // ================================================================

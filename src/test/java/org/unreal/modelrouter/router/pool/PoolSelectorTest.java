@@ -41,6 +41,7 @@ class PoolSelectorTest {
         selector = new PoolSelector(serviceStateManager, circuitBreakerManager);
         when(serviceStateManager.isInstanceHealthy(anyString(), any())).thenReturn(true);
         when(circuitBreakerManager.canExecute(anyString(), anyString())).thenReturn(true);
+        when(circuitBreakerManager.isAvailable(anyString(), anyString())).thenReturn(true);
     }
 
     private ModelRouterProperties.ModelInstance instance(final String id, final String name) {

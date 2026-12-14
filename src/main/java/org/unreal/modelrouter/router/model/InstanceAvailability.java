@@ -65,6 +65,26 @@ public final class InstanceAvailability {
         if (cbConfig != null && Boolean.FALSE.equals(cbConfig.getEnabled())) {
             return true;
         }
+        // #1850: 过滤/诊断用只读判据，不得占用 HALF_OPEN 探针名额
+        return circuitBreakerManager.isAvailable(instance.getInstanceId(), instance.getBaseUrl());
+    }
+
+    /**
+     * #1850: 真正准备执行请求前获取熔断准入（可能占用一次 HALF_OPEN 探针名额）。
+     *
+     * @param circuitBreakerManager 熔断器管理器
+     * @param instance             选中的实例
+     * @return 是否允许执行
+     */
+    public static boolean tryAcquireCircuit(final CircuitBreakerManager circuitBreakerManager,
+                                            final ModelInstance instance) {
+        if (instance == null || circuitBreakerManager == null) {
+            return false;
+        }
+        final ModelRouterProperties.CircuitBreakerConfig cbConfig = instance.getCircuitBreaker();
+        if (cbConfig != null && Boolean.FALSE.equals(cbConfig.getEnabled())) {
+            return true;
+        }
         return circuitBreakerManager.canExecute(instance.getInstanceId(), instance.getBaseUrl());
     }
 

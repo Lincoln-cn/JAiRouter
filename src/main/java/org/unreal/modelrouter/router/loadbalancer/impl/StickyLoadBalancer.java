@@ -39,10 +39,18 @@ public class StickyLoadBalancer implements LoadBalancer {
     private final ServiceStateManager serviceStateManager;
     private final CircuitBreakerManager circuitBreakerManager;
 
-    // 哈希环快照：通过 volatile 引用实现不可变快照的原子交换，读线程无需同步
-    private volatile TreeMap<Long, ModelRouterProperties.ModelInstance> hashCircle = new TreeMap<>();
-    // 当前缓存的实例列表指纹；指纹变化时才重建环
-    private volatile String cachedFingerprint = "";
+    /**
+     * #1866: 指纹与哈希环装进同一个不可变对象，只通过一个 volatile 引用原子交换。
+     *
+     * <p>此前拆成两个 volatile 字段（先写 hashCircle 再写 cachedFingerprint），并发线程
+     * 可能读到「新指纹 + 旧环」或「旧指纹 + 新环」；且重建后返回字段本身，等待期间的
+     * 另一线程再次重建后会把别人输入的环返回给本次调用。单一快照同时消除两处不一致。</p>
+     */
+    private record RingSnapshot(String fingerprint,
+                                TreeMap<Long, ModelRouterProperties.ModelInstance> ring) {
+    }
+
+    private volatile RingSnapshot ringSnapshot = new RingSnapshot("", new TreeMap<>());
 
     public StickyLoadBalancer(final LoadBalancer delegate,
                               final ServiceStateManager serviceStateManager,
@@ -170,16 +178,20 @@ public class StickyLoadBalancer implements LoadBalancer {
     private TreeMap<Long, ModelRouterProperties.ModelInstance> getOrRebuildRing(
             final List<ModelRouterProperties.ModelInstance> instances) {
         String fingerprint = computeFingerprint(instances);
-        if (!fingerprint.equals(cachedFingerprint)) {
-            synchronized (this) {
-                // double-check: 其他线程可能已在等待期间完成了重建
-                if (!fingerprint.equals(cachedFingerprint)) {
-                    hashCircle = buildRing(instances);
-                    cachedFingerprint = fingerprint;
-                }
+        RingSnapshot snapshot = ringSnapshot;
+        if (fingerprint.equals(snapshot.fingerprint())) {
+            return snapshot.ring();
+        }
+        synchronized (this) {
+            // double-check: 其他线程可能已在等待期间完成了重建
+            snapshot = ringSnapshot;
+            if (!fingerprint.equals(snapshot.fingerprint())) {
+                snapshot = new RingSnapshot(fingerprint, buildRing(instances));
+                ringSnapshot = snapshot;
             }
         }
-        return hashCircle;
+        // 返回本次快照对应的环：即便之后又有别的线程按另一份实例列表重建，也不影响本次结果
+        return snapshot.ring();
     }
 
     /**
@@ -191,7 +203,11 @@ public class StickyLoadBalancer implements LoadBalancer {
         sb.append(instances.size());
         for (ModelRouterProperties.ModelInstance inst : instances) {
             String id = inst.getInstanceId() != null ? inst.getInstanceId() : inst.getName();
-            sb.append('|').append(id);
+            sb.append('|').append(id)
+                    .append('|').append(inst.getName())
+                    .append('|').append(inst.getBaseUrl())
+                    .append('|').append(inst.getPath())
+                    .append('|').append(inst.isHealthy());
         }
         return sb.toString();
     }

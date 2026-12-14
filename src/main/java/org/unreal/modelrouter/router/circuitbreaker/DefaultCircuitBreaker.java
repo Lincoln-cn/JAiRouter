@@ -48,6 +48,23 @@ public class DefaultCircuitBreaker implements CircuitBreaker {
         }
     }
 
+    /**
+     * #1850: 只读可用性——不触发 OPEN → HALF_OPEN。
+     */
+    @Override
+    public synchronized boolean isAvailable() {
+        switch (state) {
+            case CLOSED:
+                return true;
+            case OPEN:
+                return System.currentTimeMillis() - lastFailureTime >= timeout;
+            case HALF_OPEN:
+                return true;
+            default:
+                return true;
+        }
+    }
+
     @Override
     public synchronized void onSuccess() {
         State previousState = state;

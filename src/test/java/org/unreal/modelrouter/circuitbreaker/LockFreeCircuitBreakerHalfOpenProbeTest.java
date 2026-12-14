@@ -5,6 +5,12 @@ import org.junit.jupiter.api.Test;
 import org.unreal.modelrouter.router.circuitbreaker.CircuitBreaker;
 import org.unreal.modelrouter.router.circuitbreaker.LockFreeCircuitBreaker;
 
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -84,5 +90,70 @@ class LockFreeCircuitBreakerHalfOpenProbeTest {
         // 模拟探测方异常退出、既没回调 onSuccess 也没回调 onFailure
         Thread.sleep(TIMEOUT_MS + 50);
         assertTrue(breaker.canExecute(), "探测超过 timeout 仍未回报时，应允许下一轮探测（避免永久拒绝）");
+    }
+
+    @Test
+    @DisplayName("1850-001 半开探测进行中 isAvailable 必须为 false，且只读判定不推进状态")
+    void isAvailableMustRespectInFlightHalfOpenProbe() throws InterruptedException {
+        final LockFreeCircuitBreaker breaker = openedBreaker("avail-1");
+
+        assertTrue(breaker.isAvailable(), "OPEN 超过 timeout 后 isAvailable 应视为可用");
+        assertEquals(CircuitBreaker.State.OPEN, breaker.getState(),
+                "isAvailable 是只读判定，不得把状态转成 HALF_OPEN");
+
+        assertTrue(breaker.canExecute(), "第一个探测请求应被放行");
+        assertEquals(CircuitBreaker.State.HALF_OPEN, breaker.getState());
+
+        assertFalse(breaker.isAvailable(),
+                "半开探测进行中，isAvailable 必须为 false（#1850 修复前这里返回 true）");
+        assertFalse(breaker.canExecute(), "探测在位时第二个请求不应被放行");
+
+        // 探测方异常退出、既未 onSuccess 也未 onFailure
+        Thread.sleep(TIMEOUT_MS + 50);
+        assertTrue(breaker.isAvailable(), "探测挂起超过 timeout 后应重新视为可用");
+        assertEquals(CircuitBreaker.State.HALF_OPEN, breaker.getState(),
+                "只读判定不得改动状态");
+        assertTrue(breaker.canExecute(), "超时后应放行新一轮探测");
+    }
+
+    @Test
+    @DisplayName("1850-002 探测超时后并发重入仍只放行一个探测")
+    void staleProbeTimeoutAdmitsOnlyOneNewProbeConcurrently() throws Exception {
+        final LockFreeCircuitBreaker breaker = openedBreaker("avail-2");
+        assertTrue(breaker.canExecute(), "首个探测应放行");
+        assertFalse(breaker.canExecute(), "探测在位时不应放行");
+        Thread.sleep(TIMEOUT_MS + 50);
+
+        final int threads = 16;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(threads);
+        AtomicInteger admitted = new AtomicInteger();
+        try {
+            for (int i = 0; i < threads; i++) {
+                pool.submit(() -> {
+                    ready.countDown();
+                    try {
+                        start.await();
+                        if (breaker.canExecute()) {
+                            admitted.incrementAndGet();
+                        }
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } finally {
+                        done.countDown();
+                    }
+                });
+            }
+            assertTrue(ready.await(5, TimeUnit.SECONDS), "线程未全部就绪");
+            start.countDown();
+            assertTrue(done.await(5, TimeUnit.SECONDS), "并发测试超时");
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertEquals(1, admitted.get(), "探测超时后并发重入也只能放行一个探测");
+        assertEquals(CircuitBreaker.State.HALF_OPEN, breaker.getState());
     }
 }

@@ -70,6 +70,7 @@ class NoAvailableInstanceExceptionTest {
         instance.setStatus("ACTIVE");
         when(serviceStateManager.isInstanceHealthy(anyString(), any())).thenReturn(true);
         when(circuitBreakerManager.canExecute(instanceId, instance.getBaseUrl())).thenReturn(false);
+        when(circuitBreakerManager.isAvailable(instanceId, instance.getBaseUrl())).thenReturn(false);
         return instance;
     }
 

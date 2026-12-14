@@ -130,6 +130,14 @@ public final class CircuitBreakerTracingWrapper implements CircuitBreaker {
             }
         }
     }
+
+    /**
+     * #1850: 只读可用性判据，直接委托底层熔断器，不触发探测名额占用。
+     */
+    @Override
+    public boolean isAvailable() {
+        return delegate.isAvailable();
+    }
     
     @Override
     public void onSuccess() {
