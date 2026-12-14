@@ -56,6 +56,17 @@
             </div>
           </template>
 
+          <el-alert
+            v-if="governanceLoadFailed"
+            :title="t('dashboard.governanceLoadFailed')"
+            type="warning"
+            :closable="false"
+            show-icon
+            class="gov-alert"
+          >
+            <el-button link type="primary" size="small" @click="fetchGovernanceData">{{ t('dashboard.retry') }}</el-button>
+          </el-alert>
+
           <el-row :gutter="16">
             <!-- ① 规则命中 -->
             <el-col :xs="24" :sm="12" :lg="6">
@@ -67,7 +78,8 @@
                     {{ t('dashboard.jumpViewRules') }} <el-icon><ArrowRight /></el-icon>
                   </el-button>
                 </div>
-                <div class="gov-metrics">
+                <div v-if="governanceErrors.rules" class="gov-error">{{ t('dashboard.governanceSectionUnavailable') }}</div>
+                <div v-else class="gov-metrics">
                   <div class="gov-metric-row">
                     <span class="gov-metric-label">{{ t('dashboard.enabledRules') }}</span>
                     <span class="gov-metric-value">{{ formatNumber(ruleStats.enabledCount, 0) }}</span>
@@ -94,7 +106,8 @@
                     {{ t('dashboard.jumpMonitorRateLimit') }} <el-icon><ArrowRight /></el-icon>
                   </el-button>
                 </div>
-                <div class="gov-metrics">
+                <div v-if="governanceErrors.rateLimit" class="gov-error">{{ t('dashboard.governanceSectionUnavailable') }}</div>
+                <div v-else class="gov-metrics">
                   <div class="gov-metric-row">
                     <span class="gov-metric-label">{{ t('dashboard.avgUsageRatio') }}</span>
                     <span class="gov-metric-value">{{ formatNumber(rlSummary.averageUsageRatio, 1) }}%</span>
@@ -123,7 +136,8 @@
                     {{ t('dashboard.jumpMonitorCircuitBreaker') }} <el-icon><ArrowRight /></el-icon>
                   </el-button>
                 </div>
-                <div class="gov-metrics">
+                <div v-if="governanceErrors.circuitBreaker" class="gov-error">{{ t('dashboard.governanceSectionUnavailable') }}</div>
+                <div v-else class="gov-metrics">
                   <div class="gov-metric-row">
                     <span class="gov-metric-label">CLOSED</span>
                     <span class="gov-metric-value">{{ formatNumber(cbStateCounts.CLOSED, 0) }}</span>
@@ -154,7 +168,8 @@
                     {{ t('dashboard.jumpMonitorLoadBalancer') }} <el-icon><ArrowRight /></el-icon>
                   </el-button>
                 </div>
-                <div class="gov-metrics">
+                <div v-if="governanceErrors.loadBalancing" class="gov-error">{{ t('dashboard.governanceSectionUnavailable') }}</div>
+                <div v-else class="gov-metrics">
                   <div class="gov-metric-row">
                     <span class="gov-metric-label">{{ t('dashboard.totalInstanceCount') }}</span>
                     <span class="gov-metric-value">{{ formatNumber(lbSummary.totalInstances, 0) }}</span>
@@ -434,17 +449,6 @@ import {
   getDashboardMetrics
 } from '@/api/dashboard'
 import { getJwtAccounts } from '@/api/account'
-import { getRuleStats, type RuleStat } from '@/api/rules'
-import { getRecentExceptionEvents } from '@/api/exception'
-import type { ExceptionEvent } from '@/types/exception'
-import {
-  getRateLimiterSummary,
-  getCircuitBreakerStates,
-  getRoutingMonitorStats,
-  type RateLimiterSummary,
-  type CircuitBreakerState,
-  type ServiceRoutingStats
-} from '@/api/limitMetrics'
 import { ElMessage } from 'element-plus'
 import { getErrorMessage } from '@/utils/error'
 import {
@@ -481,6 +485,7 @@ import ValueSummaryCard from './dashboard/ValueSummaryCard.vue'
 // 图表皮肤：颜色/字号/网格/提示框统一从令牌派生，页面不再持有色值
 import { useChartSkin } from '@/composables/useChartSkin'
 import { useChartAutoRefresh } from '@/composables/useChartAutoRefresh'
+import { useGovernanceData } from '@/composables/useGovernanceData'
 
 const { skin } = useChartSkin()
 const router = useRouter()
@@ -502,19 +507,17 @@ const serviceConfigData = ref<ServiceConfigPayload | null>(null)
 const configLoading = ref(false)
 const activeServiceTab = ref<string>('global')
 
-// 治理链路状态
-const ruleStatsRaw = ref<RuleStat[]>([])
-const rlSummary = ref<RateLimiterSummary>({
-  totalLimiters: 0,
-  globalLimiters: 0,
-  serviceLimiters: 0,
-  instanceLimiters: 0,
-  averageUsageRatio: 0,
-  highUsageLimiters: 0,
-})
-const cbStates = ref<CircuitBreakerState[]>([])
-const lbRoutingStats = ref<Record<string, ServiceRoutingStats>>({})
-const recentExceptions = ref<ExceptionEvent[]>([])
+// 治理链路状态（含失败标记，失败以区块错误占位呈现，#1855）
+const {
+  ruleStatsRaw,
+  rlSummary,
+  cbStates,
+  lbRoutingStats,
+  recentExceptions,
+  governanceErrors,
+  governanceLoadFailed,
+  fetchGovernanceData,
+} = useGovernanceData()
 
 // SSE 回调引用，方便移除
 let sseHandler: ((data: unknown) => void) | null = null
@@ -942,45 +945,6 @@ const fetchDashboardMetrics = async () => {
   }
 }
 
-// ════════════ 治理链路数据加载（静默，不弹错误） ════════════
-
-const fetchGovernanceData = async () => {
-  // 并行加载四组治理数据 + 异常摘要，任一失败不影响其它
-  const results = await Promise.allSettled([
-    getRuleStats(),
-    getRateLimiterSummary(),
-    getCircuitBreakerStates(),
-    getRoutingMonitorStats(),
-    getRecentExceptionEvents(5),
-  ])
-
-  // ① 规则命中
-  if (results[0].status === 'fulfilled') {
-    const res = results[0].value as { data?: { data?: RuleStat[] } }
-    ruleStatsRaw.value = (res.data?.data as RuleStat[]) ?? []
-  }
-
-  // ② 限流摘要
-  if (results[1].status === 'fulfilled') {
-    rlSummary.value = results[1].value as RateLimiterSummary
-  }
-
-  // ③ 熔断器状态
-  if (results[2].status === 'fulfilled') {
-    cbStates.value = results[2].value as CircuitBreakerState[]
-  }
-
-  // ④ 负载均衡路由统计
-  if (results[3].status === 'fulfilled') {
-    lbRoutingStats.value = results[3].value as Record<string, ServiceRoutingStats>
-  }
-
-  // ⑤ 异常摘要
-  if (results[4].status === 'fulfilled') {
-    recentExceptions.value = results[4].value as ExceptionEvent[]
-  }
-}
-
 const fetchDashboardData = async () => {
   try {
     const statsRes = await getServiceStats()
@@ -1047,6 +1011,16 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.gov-alert {
+  margin-bottom: var(--ja-space-3);
+}
+
+.gov-error {
+  padding: 12px 0;
+  font-size: 13px;
+  color: var(--ja-warning, #b88230);
+}
+
 /* ════════════ 概览指标 ════════════ */
 .stats-wrap { min-width: 0; }
 

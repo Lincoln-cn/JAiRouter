@@ -131,7 +131,7 @@ export interface ExtendedAuditQuery {
   eventTypes?: string[]
   /** 页码，从 0 开始 */
   page?: number
-  /** 每页条数（导出时调用方会传 10000） */
+  /** 每页条数；后端上限 100，超过会被回退到 20（导出需按 100 条翻页，见 utils/auditQuery.ts） */
   size?: number
 }
 
@@ -160,4 +160,3 @@ export const generateSecurityReport = async (startTime?: string, endTime?: strin
         throw error
     }
 }
-

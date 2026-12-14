@@ -28,6 +28,9 @@
     "emptyTitle": "还没有访问记录",
     "emptyHint": "升级到这个版本后，使用者每打开一个页面就会产生一条记录。",
     "noMatchTitle": "没有匹配的记录",
-    "noMatchHint": "换一个关键词或时间范围再试。"
+    "noMatchHint": "换一个关键词或时间范围再试。",
+    "loadFailedTitle": "页面访问热度加载失败",
+    "loadFailedHint": "{message}",
+    "loadFailedFallback": "请检查服务状态后重试"
   }
 }

@@ -39,7 +39,6 @@
         <el-option :label="t('blacklist.expired')" value="EXPIRED" />
         <el-option :label="t('blacklist.statusRemoved')" value="REMOVED" />
       </el-select>
-      <el-input v-model="filterForm.userId" :placeholder="t('blacklist.userIdPlaceholder')" clearable @keyup.enter="handleSearch" style="width: 200px" />
       <el-button plain @click="handleSearch">{{ t('blacklist.search') }}</el-button>
       <el-button @click="handleResetFilter">{{ t('blacklist.reset') }}</el-button>
       <!-- 工具栏顺序：筛选 → 刷新 -->
@@ -486,13 +485,12 @@ const pageData = reactive<PagedResult<BlacklistEntry>>({
 const filterForm = reactive({
   type: '' as BlacklistType | '',
   status: '' as BlacklistStatus | '',
-  userId: '',
   page: 0,
   size: 20
 })
 
 /** 是否有生效的筛选条件：决定空态文案是「暂无数据」还是「筛选无结果」 */
-const hasActiveFilter = computed(() => Boolean(filterForm.type || filterForm.status || filterForm.userId))
+const hasActiveFilter = computed(() => Boolean(filterForm.type || filterForm.status))
 
 // 添加表单
 const addFormRef = ref()
@@ -655,7 +653,6 @@ function handleSearch() {
 function handleResetFilter() {
   filterForm.type = ''
   filterForm.status = ''
-  filterForm.userId = ''
   filterForm.page = 0
   loadPage()
 }

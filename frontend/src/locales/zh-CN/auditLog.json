@@ -136,6 +136,7 @@
     "banReason": "拦截原因",
     "confirm": "确认",
     "cancel": "取消",
-    "loadFailed": "加载审计日志失败: {message}"
+    "loadFailed": "加载审计日志失败: {message}",
+    "exportTruncated": "导出已达上限：仅包含前 {count} 条记录（共 {total} 条），请缩小时间范围后分批导出"
   }
 }

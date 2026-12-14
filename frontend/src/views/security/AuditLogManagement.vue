@@ -74,7 +74,7 @@
                   type="datetime"
                   :placeholder="t('auditLog.startTimePlaceholder')"
                   format="YYYY-MM-DD HH:mm:ss"
-                  value-format="YYYY-MM-DD HH:mm:ss"
+                  value-format="YYYY-MM-DDTHH:mm:ss"
                   style="width: 100%"
                 />
               </el-form-item>
@@ -86,7 +86,7 @@
                   type="datetime"
                   :placeholder="t('auditLog.endTimePlaceholder')"
                   format="YYYY-MM-DD HH:mm:ss"
-                  value-format="YYYY-MM-DD HH:mm:ss"
+                  value-format="YYYY-MM-DDTHH:mm:ss"
                   style="width: 100%"
                 />
               </el-form-item>
@@ -226,7 +226,6 @@
               <template #dropdown>
                 <el-dropdown-menu>
                   <el-dropdown-item command="IP">{{ t('auditLog.banIp') }}</el-dropdown-item>
-                  <el-dropdown-item command="USER" :disabled="!scope.row.userId">{{ t('auditLog.banUser') }}</el-dropdown-item>
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
@@ -358,7 +357,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import ConfirmAction from '@/components/ConfirmAction.vue'
 import DetailDrawer from '@/components/DetailDrawer.vue'
 import { formatDateTime as formatDateTimeBase } from '@/utils/format'
-import { buildAuditQuery } from '@/utils/auditQuery'
+import { buildAuditQuery, collectAuditEvents, toLocalAuditDateTime } from '@/utils/auditQuery'
 
 const { t } = useI18n()
 
@@ -490,7 +489,7 @@ const handleQuickTimeChange = (value: string) => {
 }
 
 const formatDate = (date: Date): string => {
-  return date.toISOString().slice(0, 19).replace('T', ' ')
+  return toLocalAuditDateTime(date)
 }
 
 // 搜索
@@ -525,20 +524,21 @@ const handleRefresh = async () => {
 const handleExport = async (format: string) => {
   try {
     const query = buildQuery()
-    const result: ExtendedAuditQueryResponse = await queryAuditEventsAdvanced({ ...query, size: 10000 })
+    const collected = await collectAuditEvents((pageQuery) => queryAuditEventsAdvanced(pageQuery), query)
+    const events = collected.events
     
     let content = ''
     let filename = `audit-log-${new Date().toISOString().slice(0, 10)}`
     
     if (format === 'csv') {
-      content = convertToCSV(result.events)
+      content = convertToCSV(events)
       filename += '.csv'
     } else if (format === 'json') {
-      content = JSON.stringify(result.events, null, 2)
+      content = JSON.stringify(events, null, 2)
       filename += '.json'
     } else if (format === 'excel') {
       // 简化版：使用CSV格式，用户可以用Excel打开
-      content = convertToCSV(result.events)
+      content = convertToCSV(events)
       filename += '.csv'
     }
     
@@ -553,7 +553,11 @@ const handleExport = async (format: string) => {
     document.body.removeChild(link)
     URL.revokeObjectURL(url)
     
-    ElMessage.success(t('auditLog.exported', { count: result.events.length }))
+    if (collected.truncated) {
+      ElMessage.warning(t('auditLog.exportTruncated', { count: events.length, total: collected.totalElements }))
+    } else {
+      ElMessage.success(t('auditLog.exported', { count: events.length }))
+    }
   } catch (error) {
     ElMessage.error(t('auditLog.exportFailed', { message: getErrorMessage(error) || t('auditLog.unknownError') }))
   }
@@ -583,7 +587,7 @@ const handleViewDetail = (row: AuditEvent) => {
 // 加入黑名单的待确认目标：下拉命令只落状态并打开抽屉，提交交给 ConfirmAction
 const blacklistVisible = ref(false)
 const blacklistTarget = ref<{
-  type: 'IP' | 'USER'
+  type: 'IP'
   value: string
   userId?: string
   reason: string
@@ -591,7 +595,7 @@ const blacklistTarget = ref<{
 
 // 拦截对象文案（抽屉里展示，与 confirmMessage 的 {entity} 同源）
 const blacklistEntityText = computed(() =>
-  blacklistTarget.value?.type === 'IP' ? t('auditLog.entityIp') : t('auditLog.entityUser')
+  t('auditLog.entityIp')
 )
 
 // 抽屉关闭后清空待确认目标，避免残留上一次的目标
@@ -601,19 +605,10 @@ const resetBlacklistTarget = () => {
 
 // 添加到黑名单：先算出拦截目标与原因，再由抽屉确认
 const handleAddToBlacklist = (log: AuditEvent, type: string) => {
-  let targetValue = ''
-  let reason = ''
-
-  switch (type) {
-    case 'IP':
-      targetValue = log.ipAddress || ''
-      reason = t('auditLog.banReasonIp', { type: log.type })
-      break
-    case 'USER':
-      targetValue = log.userId || ''
-      reason = t('auditLog.banReasonUser', { type: log.type })
-      break
-  }
+  // 黑名单台账只支持 IP（#1852）；用户维度请走令牌吊销，不再下发永不被消费的 DEVICE 类型
+  if (type !== 'IP') return
+  const targetValue = log.ipAddress || ''
+  const reason = t('auditLog.banReasonIp', { type: log.type })
 
   if (!targetValue) {
     ElMessage.warning(t('auditLog.noTargetValue'))
@@ -621,7 +616,7 @@ const handleAddToBlacklist = (log: AuditEvent, type: string) => {
   }
 
   blacklistTarget.value = {
-    type: type === 'IP' ? 'IP' : 'USER',
+    type: 'IP',
     value: targetValue,
     userId: log.userId,
     reason
@@ -636,9 +631,9 @@ const handleConfirmAddToBlacklist = async () => {
 
   try {
     const result = await addToBlacklist({
-      blacklistType: target.type === 'IP' ? 'IP' : 'DEVICE',
+      blacklistType: 'IP',
       targetValue: target.value,
-      userId: target.type === 'USER' ? target.value : target.userId,
+      userId: target.userId,
       reason: target.reason,
       riskLevel: 'HIGH'
     })

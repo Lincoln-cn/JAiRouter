@@ -72,4 +72,24 @@ describe('路由守卫：权限码门控', () => {
       { timeout: 8000, interval: 50 },
     )
   }, 20000)
+
+  it('#1868 OPERATOR 即使持 security:audit:read 也不能直达页面访问热度', async () => {
+    asUser(['overview:dashboard:read', 'security:audit:read'], ['OPERATOR'])
+    await router.push('/tools/client-access')
+    await router.push('/system/page-heat')
+    await vi.waitFor(
+      () => expect(router.currentRoute.value.path).toBe('/dashboard/operations'),
+      { timeout: 8000, interval: 50 },
+    )
+  }, 20000)
+
+  it('#1868 AUDITOR 持 security:audit:read 可进入页面访问热度', async () => {
+    asUser(['overview:dashboard:read', 'security:audit:read'], ['AUDITOR'])
+    await router.push('/tools/client-access')
+    await router.push('/system/page-heat')
+    await vi.waitFor(
+      () => expect(router.currentRoute.value.path).toBe('/system/page-heat'),
+      { timeout: 8000, interval: 50 },
+    )
+  }, 20000)
 })

@@ -5,7 +5,7 @@
     "reload": "Refresh",
     "rowsHint": "{count} rows (busiest first)",
     "hintTitle": "Where these numbers come from",
-    "hintDesc": "The console reports one page view per route change. Repeated visits to the same page by the same user are counted per occurrence; query strings and client IPs are not recorded.",
+    "hintDesc": "The console reports one page view per route change. Repeated visits to the same page by the same user within a {days}-day window are counted per occurrence; query strings and client IPs are not recorded.",
     "searchPlaceholder": "Search by path or role",
     "range": {
       "days7": "Last 7 days",
@@ -28,6 +28,9 @@
     "emptyTitle": "No page views yet",
     "emptyHint": "After this version is deployed, every page a user opens produces one record.",
     "noMatchTitle": "No matching records",
-    "noMatchHint": "Try another keyword or time range."
+    "noMatchHint": "Try another keyword or time range.",
+    "loadFailedTitle": "Failed to load page access heat",
+    "loadFailedHint": "{message}",
+    "loadFailedFallback": "Check the service status and try again"
   }
 }

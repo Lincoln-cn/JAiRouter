@@ -136,6 +136,7 @@
     "banReason": "Reason",
     "confirm": "Confirm",
     "cancel": "Cancel",
-    "loadFailed": "Failed to load audit logs: {message}"
+    "loadFailed": "Failed to load audit logs: {message}",
+    "exportTruncated": "Export limit reached: only the first {count} records of {total} are included. Narrow the time range and export in batches."
   }
 }
