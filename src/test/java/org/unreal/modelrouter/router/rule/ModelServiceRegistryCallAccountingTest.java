@@ -85,6 +85,7 @@ class ModelServiceRegistryCallAccountingTest {
         when(loadBalancerManager.getLoadBalancerByStrategy("least-connections")).thenReturn(strategyLoadBalancer);
         when(serviceStateManager.isInstanceHealthy(anyString(), any())).thenReturn(true);
         when(circuitBreakerManager.canExecute(any(), any())).thenReturn(true);
+        when(circuitBreakerManager.isAvailable(any(), any())).thenReturn(true);
         when(strategyLoadBalancer.selectInstance(anyList(), any(), any())).thenAnswer(inv -> {
             List<ModelRouterProperties.ModelInstance> instances = inv.getArgument(0);
             return instances.get(0);

@@ -171,7 +171,7 @@ class BaseAdapterTimeoutRetryIdempotencyTest {
                 createInstance("instA", "http://host-a:8080", "/v1/chat/completions");
         when(instanceSelector.selectInstance(any(), anyString(), anyString())).thenReturn(instanceA);
         // 单实例：重试回退到同实例，避免换实例把次数断言搅浑
-        lenient().when(registry.selectInstance(any(), anyString(), isNull())).thenReturn(instanceA);
+        lenient().when(registry.selectInstance(any(), anyString(), any(), any(), any(), any())).thenReturn(instanceA);
 
         AtomicInteger calls = new AtomicInteger();
         BaseAdapter.RequestProcessor<Object> processor = (req, auth, client, path, instance, st) -> {
@@ -226,7 +226,7 @@ class BaseAdapterTimeoutRetryIdempotencyTest {
         ModelRouterProperties.ModelInstance instanceA =
                 createInstance("instA", "http://host-a:8080", "/v1/audio/speech");
         when(instanceSelector.selectInstance(any(), anyString(), anyString())).thenReturn(instanceA);
-        lenient().when(registry.selectInstance(any(), anyString(), isNull())).thenReturn(instanceA);
+        lenient().when(registry.selectInstance(any(), anyString(), any(), any(), any(), any())).thenReturn(instanceA);
 
         AtomicInteger calls = new AtomicInteger();
         BaseAdapter.RequestProcessor<Object> processor = (req, auth, client, path, instance, st) -> {
@@ -253,7 +253,7 @@ class BaseAdapterTimeoutRetryIdempotencyTest {
         ModelRouterProperties.ModelInstance instanceA =
                 createInstance("instA", "http://host-a:8080", "/v1/chat/completions");
         when(instanceSelector.selectInstance(any(), anyString(), anyString())).thenReturn(instanceA);
-        lenient().when(registry.selectInstance(any(), anyString(), isNull())).thenReturn(instanceA);
+        lenient().when(registry.selectInstance(any(), anyString(), any(), any(), any(), any())).thenReturn(instanceA);
 
         AtomicInteger calls = new AtomicInteger();
         BaseAdapter.RequestProcessor<Object> processor = (req, auth, client, path, instance, st) -> {

@@ -77,6 +77,7 @@ class ModelServiceRegistryStickyReuseTest {
         when(loadBalancerManager.getLoadBalancer(any())).thenReturn(delegate);
         when(serviceStateManager.isInstanceHealthy(anyString(), any())).thenReturn(true);
         when(circuitBreakerManager.canExecute(any(), any())).thenReturn(true);
+        when(circuitBreakerManager.isAvailable(any(), any())).thenReturn(true);
         when(delegate.selectInstance(any(), any(), any())).thenAnswer(inv -> {
             List<ModelRouterProperties.ModelInstance> instances = inv.getArgument(0);
             return instances.get(0);

@@ -32,6 +32,7 @@ import org.unreal.modelrouter.router.handler.ServiceRequestHandler;
 import org.unreal.modelrouter.router.fallback.impl.CacheFallbackStrategy;
 import org.unreal.modelrouter.router.loadbalancer.AffinityContextHolder;
 import org.unreal.modelrouter.router.loadbalancer.SelectedInstanceHolder;
+import org.unreal.modelrouter.router.rule.RuleDecisionHolder;
 import reactor.core.publisher.Mono;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -186,8 +187,9 @@ public abstract class BaseAdapter implements ServiceCapability {
         // 否则会重复推进负载均衡状态、重复扣减实例级限流令牌，并让路由监控一次请求 +多次计数。
         // 未经网关的调用（持有者为空）回退为自行选择，保持既有行为。
         ModelRouterProperties.ModelInstance selectedInstance = SelectedInstanceHolder.get();
+        RoutingContext routingContext = captureRoutingContext(httpRequest);
         if (selectedInstance == null) {
-            selectedInstance = selectInstance(serviceType, modelName, IpUtils.getClientIp(httpRequest));
+            selectedInstance = selectInstance(serviceType, modelName, routingContext.clientIp());
         }
         // 用已选中的实例构造 WebClient：客户端目标与指标归属实例保持一致
         WebClient client = getWebClientForInstance(selectedInstance);
@@ -201,12 +203,38 @@ public abstract class BaseAdapter implements ServiceCapability {
         final QuotaReservation quotaReservation = QuotaReservation.from(httpRequest);
         return processRequestWithRetry(request, authorization, client, path, selectedInstance,
                 serviceType, modelNameFromRequest, processor, startTime, 0,
-                new HashSet<>(), quotaReservation);
+                new HashSet<>(), quotaReservation, routingContext);
     }
 
     /**
      * 实例键生成：与 LoadBalancer 的实例标识保持一致
      */
+    /**
+     * #1849: 重试/故障重选需要回放的请求级路由上下文。
+     *
+     * <p>异步重试发生在 {@code ServiceRequestHandler} 的 finally 清理完 ThreadLocal 之后，
+     * {@code RuleDecisionHolder} / {@code AffinityContextHolder} 里的内容已不可见；
+     * 不显式带回会让重选丢 clientIp、tags 请求头、规则决策与亲和性键。</p>
+     */
+    private record RoutingContext(String clientIp, Map<String, String> headers,
+                                  RuleDecisionHolder.Evaluated evaluated,
+                                  AffinityContextHolder.Snapshot affinity) {
+    }
+
+    private static RoutingContext captureRoutingContext(final ServerHttpRequest httpRequest) {
+        String clientIp = httpRequest != null ? IpUtils.getClientIp(httpRequest) : null;
+        Map<String, String> headers = new HashMap<>();
+        if (httpRequest != null && httpRequest.getHeaders() != null) {
+            httpRequest.getHeaders().forEach((key, values) -> {
+                if (values != null && !values.isEmpty()) {
+                    headers.put(key, values.get(0));
+                }
+            });
+        }
+        return new RoutingContext(clientIp, headers,
+                RuleDecisionHolder.current(), AffinityContextHolder.snapshot());
+    }
+
     private String instanceKey(final ModelRouterProperties.ModelInstance instance) {
         return instance.getBaseUrl() + ":" + instance.getPath();
     }
@@ -225,13 +253,16 @@ public abstract class BaseAdapter implements ServiceCapability {
             final ModelRouterProperties.ModelInstance currentInstance,
             final ModelServiceRegistry.ServiceType serviceType,
             final String modelName,
-            final Set<String> failedKeys) {
+            final Set<String> failedKeys,
+            final RoutingContext routingContext) {
         // 最大尝试次数 = 已失败数 + 2（留余量，避免死循环）
         int maxAttempts = failedKeys.size() + 2;
         for (int i = 0; i < maxAttempts; i++) {
             try {
                 ModelRouterProperties.ModelInstance candidate =
-                        getRegistry().selectInstance(serviceType, modelName, null);
+                        getRegistry().selectInstance(serviceType, modelName,
+                                routingContext.clientIp(), routingContext.headers(),
+                                routingContext.evaluated(), routingContext.affinity());
                 if (candidate != null && !failedKeys.contains(instanceKey(candidate))) {
                     return candidate;
                 }
@@ -250,7 +281,8 @@ public abstract class BaseAdapter implements ServiceCapability {
             final WebClient client, final String path, final ModelRouterProperties.ModelInstance selectedInstance,
             final ModelServiceRegistry.ServiceType serviceType, final String modelName,
             final RequestProcessor<T> processor, final long startTime, final int retryCount,
-            final Set<String> failedKeys, final QuotaReservation quotaReservation) {
+            final Set<String> failedKeys, final QuotaReservation quotaReservation,
+            final RoutingContext routingContext) {
         String adapterType = getAdapterType();
         String instanceName = InstanceKeys.label(selectedInstance);
         RetryPolicy retryPolicy = resilienceSupport.getRetryPolicy();
@@ -290,7 +322,8 @@ public abstract class BaseAdapter implements ServiceCapability {
                     boolean willRetry = retryableByPolicy;
                     if (retryableByPolicy && throwable instanceof UpstreamResponseFormatException) {
                         failedKeys.add(instanceKey(selectedInstance));
-                        preselectedNext = tryReselectInstance(selectedInstance, serviceType, modelName, failedKeys);
+                        preselectedNext = tryReselectInstance(selectedInstance, serviceType, modelName,
+                                failedKeys, routingContext);
                         willRetry = (preselectedNext != selectedInstance);
                     }
                     // issue #1286：熔断样本只记最终失败 —— 中间重试失败同样走本回调，
@@ -317,7 +350,8 @@ public abstract class BaseAdapter implements ServiceCapability {
                         ModelRouterProperties.ModelInstance nextInstance = preselectedNext;
                         if (nextInstance == null) {
                             failedKeys.add(instanceKey(selectedInstance));
-                            nextInstance = tryReselectInstance(selectedInstance, serviceType, modelName, failedKeys);
+                            nextInstance = tryReselectInstance(selectedInstance, serviceType, modelName,
+                                    failedKeys, routingContext);
                         }
                         // 使用新实例时需要获取新的 WebClient
                         WebClient nextClient = (nextInstance != selectedInstance)
@@ -328,7 +362,7 @@ public abstract class BaseAdapter implements ServiceCapability {
                                 .then(processRequestWithRetry(request, authorization, nextClient, nextPath,
                                         nextInstance, serviceType, modelName, processor,
                                         System.currentTimeMillis(), retryCount + 1, failedKeys,
-                                        quotaReservation));
+                                        quotaReservation, routingContext));
                     }
                     if (errorTracker != null) {
                         Map<String, Object> errorContext = new HashMap<>();

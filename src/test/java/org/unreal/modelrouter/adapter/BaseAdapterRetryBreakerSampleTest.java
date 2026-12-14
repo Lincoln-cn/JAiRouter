@@ -156,7 +156,7 @@ class BaseAdapterRetryBreakerSampleTest {
         instanceA = createInstance("instA", INSTANCE_URL, "/v1/chat/completions");
         when(instanceSelector.selectInstance(any(), anyString(), anyString())).thenReturn(instanceA);
         // 单实例：重试回退到同实例，避免换实例把样本归属搅浑
-        lenient().when(registry.selectInstance(any(), anyString(), isNull())).thenReturn(instanceA);
+        lenient().when(registry.selectInstance(any(), anyString(), any(), any(), any(), any())).thenReturn(instanceA);
     }
 
     @AfterEach

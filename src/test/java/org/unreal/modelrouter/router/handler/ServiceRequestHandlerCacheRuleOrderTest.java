@@ -148,6 +148,7 @@ class ServiceRequestHandlerCacheRuleOrderTest {
         when(serviceStateManager.isServiceHealthy(anyString())).thenReturn(true);
         when(serviceStateManager.isInstanceHealthy(anyString(), any())).thenReturn(true);
         when(circuitBreakerManager.canExecute(any(), any())).thenReturn(true);
+        when(circuitBreakerManager.isAvailable(any(), any())).thenReturn(true);
         when(loadBalancer.selectInstance(anyList(), any(), any())).thenAnswer(inv -> {
             List<ModelRouterProperties.ModelInstance> instances = inv.getArgument(0);
             return instances.get(0);

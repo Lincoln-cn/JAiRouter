@@ -139,9 +139,33 @@ public class LockFreeCircuitBreaker implements CircuitBreaker {
                     halfOpenProbeStartedAt.set(System.currentTimeMillis());
                     return true;
                 }
-                // 探测方没有回报（异常路径吞掉了 onSuccess/onFailure）时，超过 timeout 放行下一轮
-                return System.currentTimeMillis() - halfOpenProbeStartedAt.get() >= timeout;
+                // 探测方没有回报（异常路径吞掉了 onSuccess/onFailure）时，超过 timeout 允许下一轮探测；
+                // #1850: 超时分支也必须只放行一个——用 CAS 抢占时间戳，抢到的那一个更新开始时刻，其余拒绝。
+                long startedAt = halfOpenProbeStartedAt.get();
+                long now = System.currentTimeMillis();
+                return now - startedAt >= timeout
+                        && halfOpenProbeStartedAt.compareAndSet(startedAt, now);
                 
+            default:
+                return true;
+        }
+    }
+
+    /**
+     * #1850: 只读可用性——不触发 OPEN → HALF_OPEN、不占用探测名额。
+     */
+    @Override
+    public boolean isAvailable() {
+        State currentState = stateRef.get();
+        long now = System.currentTimeMillis();
+        switch (currentState) {
+            case CLOSED:
+                return true;
+            case OPEN:
+                return now - lastFailureTime.get() >= timeout;
+            case HALF_OPEN:
+                return !halfOpenProbeInFlight.get()
+                        || now - halfOpenProbeStartedAt.get() >= timeout;
             default:
                 return true;
         }

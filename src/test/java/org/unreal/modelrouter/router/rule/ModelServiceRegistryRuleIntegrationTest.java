@@ -67,6 +67,7 @@ class ModelServiceRegistryRuleIntegrationTest {
         when(loadBalancerManager.getLoadBalancer(any())).thenReturn(loadBalancer);
         when(serviceStateManager.isInstanceHealthy(anyString(), any())).thenReturn(true);
         when(circuitBreakerManager.canExecute(any(), any())).thenReturn(true);
+        when(circuitBreakerManager.isAvailable(any(), any())).thenReturn(true);
         when(loadBalancer.selectInstance(anyList(), any(), any())).thenAnswer(inv -> {
             List<ModelRouterProperties.ModelInstance> instances = inv.getArgument(0);
             return instances.get(0);
@@ -415,6 +416,65 @@ class ModelServiceRegistryRuleIntegrationTest {
                     () -> registry.selectInstance(ModelServiceRegistry.ServiceType.chat, "gpt-4", "1.1.1.1"));
 
             assertEquals(HttpStatus.TOO_MANY_REQUESTS, ex.getStatusCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("保留求值的重选（#1849）")
+    class PreservedEvaluationTests {
+
+        private ModelRouterProperties.ModelInstance taggedInstance(final String id, final String baseUrl,
+                                                                   final Map<String, String> tags) {
+            ModelRouterProperties.ModelInstance i = instance(id, "gpt-4", baseUrl);
+            i.setTags(tags);
+            return i;
+        }
+
+        private void replaceChatInstances(final List<ModelRouterProperties.ModelInstance> instances) throws Exception {
+            ServiceRuntimeConfig cfg = new ServiceRuntimeConfig();
+            cfg.setInstances(instances);
+            Field cacheField = ModelServiceRegistry.class.getDeclaredField("serviceConfigCache");
+            cacheField.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            java.util.concurrent.ConcurrentHashMap<String, ServiceRuntimeConfig> cache =
+                    (java.util.concurrent.ConcurrentHashMap<String, ServiceRuntimeConfig>) cacheField.get(registry);
+            cache.put("chat", cfg);
+        }
+
+        @Test
+        @DisplayName("INTEG-018: 保留求值重选不重复求值/限流，且按请求头标签圈选合规实例")
+        void preservedEvaluationSkipsReevaluationAndUsesHeaderTags() throws Exception {
+            // dirty 在前：若重选丢了请求头，loadBalancer 会选中 dirty
+            replaceChatInstances(List.of(
+                    taggedInstance("inst-dirty", "http://dirty.local", Map.of("region", "us-west")),
+                    taggedInstance("inst-clean", "http://clean.local", Map.of("region", "cn-north"))));
+
+            RuleDefinition r = rule("rl-preserve", 10,
+                    cond(RuleDefinition.ConditionType.MODEL_NAME, RuleDefinition.Operator.EQUALS, "gpt-4"),
+                    new RuleDefinition.Action(RuleDefinition.ActionType.RATE_LIMIT, null));
+            r.getAction().setCapacity(100L);
+            r.getAction().setRate(10L);
+            r.getAction().setScope("rule");
+            RuleEngineService spyEngine = spy(new RuleEngineService());
+            spyEngine.reloadRules(List.of(r));
+            registry.setRuleEngine(spyEngine);
+            when(rateLimitManager.tryAcquireRule(any(), any(), any())).thenReturn(true);
+
+            Map<String, String> headers = Map.of("X-JAiRouter-Tags", "x-region=cn-north");
+            RuleDecision decision = registry.evaluateRules(
+                    ModelServiceRegistry.ServiceType.chat, "gpt-4", "8.8.8.8", headers);
+            assertNotNull(decision);
+            registry.enforceRuleRateLimit(decision, ModelServiceRegistry.ServiceType.chat, "gpt-4", "8.8.8.8");
+            verify(rateLimitManager, times(1)).tryAcquireRule(any(), any(), any());
+
+            // 模拟重试重选：保留求值结果，不依赖 ThreadLocal
+            ModelRouterProperties.ModelInstance selected = registry.selectInstance(
+                    ModelServiceRegistry.ServiceType.chat, "gpt-4", "8.8.8.8", headers,
+                    new RuleDecisionHolder.Evaluated(decision), null);
+
+            assertEquals("inst-clean", selected.getInstanceId(), "重选必须仍按请求头标签落在合规候选集");
+            verify(rateLimitManager, times(1)).tryAcquireRule(any(), any(), any());
+            verify(spyEngine, times(1)).evaluate(any(), any(), any(), any());
         }
     }
 

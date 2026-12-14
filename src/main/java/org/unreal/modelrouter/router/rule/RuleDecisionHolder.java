@@ -15,8 +15,11 @@ package org.unreal.modelrouter.router.rule;
  * 传参要全改且容易误伤;本 Holder 与既有 {@code ServiceRateLimitHolder} / {@code SelectedInstanceHolder}
  * / {@code AffinityContextHolder} 同构——同一个同步段线程内 set → selectInstance → finally clear，
  * 生命周期完全对齐（{@code ServiceRequestHandler} 的同步段在订阅时执行，{@code selectInstance}
- * 在 finally 之前同线程发生;{@code BaseAdapter} 的重选发生在订阅后的异步段，Holder 已 clear，
- * 走内部求值分支，行为与修复前一致）。</p>
+ * 在 finally 之前同线程发生。</p>
+ *
+ * <p><b>#1849 更新:</b>{@code BaseAdapter} 的失败重选发生在订阅后的异步段，此时 Holder 已 clear；
+ * 重选改走显式携带请求级上下文的 {@code selectInstance(..., preservedEvaluation, preservedAffinity)}
+ * 重载，传入请求进入时捕获的决策快照，不再依赖线程上下文或走内部重复求值。</p>
  *
  * <p><b>状态语义:</b>{@code null} = 本次请求尚未求值（调用方须自行求值）;
  * 非 {@code null} = 已求值，其 {@code decision()} 可能为 {@code null}（已求值但无规则命中）。

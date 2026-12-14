@@ -29,6 +29,31 @@ public final class AffinityContextHolder {
     }
 
     /**
+     * #1849: 请求处理期间的亲和性上下文快照，供异步重试/故障重选显式回放。
+     *
+     * <p>ThreadLocal 在请求进入响应式链之前就被清理，异步重试线程看不到原值；
+     * 捕获后的快照可随重试上下文传递，不依赖线程归属。</p>
+     */
+    public record Snapshot(String affinityKey, String apiKeyId, String clientIp,
+                           String serviceType, String modelName) {
+
+        /**
+         * 按指定粒度解析亲和性键（与 {@link AffinityContextHolder#resolveKey(String)} 同义）。
+         */
+        public String resolveKey(final String scope) {
+            return AffinityKeyResolver.resolve(apiKeyId, clientIp, serviceType, modelName, scope);
+        }
+    }
+
+    /**
+     * 捕获当前线程的亲和性上下文快照；未设置时返回的字段均为 {@code null}。
+     */
+    public static Snapshot snapshot() {
+        return new Snapshot(AFFINITY_KEY.get(), API_KEY_ID.get(), CLIENT_IP.get(),
+                SERVICE_TYPE.get(), MODEL_NAME.get());
+    }
+
+    /**
      * 设置亲和性上下文(存储原始组件，支持按 scope 重新解析)
      */
     public static void set(final String apiKeyId, final String clientIp,

@@ -57,6 +57,7 @@ class ServiceInstanceSelectorReasonTest {
         selector = new ServiceInstanceSelector(serviceStateManager, rateLimitManager,
                 circuitBreakerManager, routingMonitorService);
         when(circuitBreakerManager.canExecute(anyString(), anyString())).thenReturn(true);
+        when(circuitBreakerManager.isAvailable(anyString(), anyString())).thenReturn(true);
     }
 
     private ModelRouterProperties.ModelInstance instance(final String status, final boolean healthy) {
@@ -114,6 +115,7 @@ class ServiceInstanceSelectorReasonTest {
     @DisplayName("status=active 且健康但熔断打开 ⇒ 503 且点名 circuit（该分支此前不可达）")
     void circuitOpen_isServiceUnavailable() {
         when(circuitBreakerManager.canExecute(anyString(), anyString())).thenReturn(false);
+        when(circuitBreakerManager.isAvailable(anyString(), anyString())).thenReturn(false);
         ResponseStatusException ex = classify(List.of(instance("ACTIVE", true)));
 
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, ex.getStatusCode());

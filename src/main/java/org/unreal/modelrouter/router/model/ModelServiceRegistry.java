@@ -653,6 +653,23 @@ public class ModelServiceRegistry {
                                                               final String modelName,
                                                               final String clientIp,
                                                               final Map<String, String> headers) {
+        return selectInstance(serviceType, modelName, clientIp, headers, null, null);
+    }
+
+    /**
+     * #1849: 显式携带请求级路由上下文的重选入口。
+     *
+     * <p>异步重试/故障重选时 {@code ServiceRequestHandler} 已清理 ThreadLocal，
+     * {@code preservedEvaluation} 与 {@code preservedAffinity} 让重选复用原请求的
+     * 规则决策（避免重复求值/重复限流扣减）与亲和性原始组件（避免粘性键漂移）。
+     * 传 {@code null} 时回退到当前线程的 Holder，与旧行为一致。</p>
+     */
+    public ModelRouterProperties.ModelInstance selectInstance(final ServiceType serviceType,
+                                                              final String modelName,
+                                                              final String clientIp,
+                                                              final Map<String, String> headers,
+                                                              final RuleDecisionHolder.Evaluated preservedEvaluation,
+                                                              final AffinityContextHolder.Snapshot preservedAffinity) {
         if (serviceType == null) {
             throw new IllegalArgumentException("ServiceType cannot be null");
         }
@@ -673,7 +690,9 @@ public class ModelServiceRegistry {
         // issue #1285: 入口(读缓存之前)已求值的决策经 RuleDecisionHolder 传入复用 ——
         // 命中统计与 RATE_LIMIT 扣减都只在决策生效点执行一次,防双计/双扣;
         // 未求值(如 BaseAdapter 失败重选、InstanceSelector 内部调用)时在此求值,行为与既有完全一致。
-        RuleDecisionHolder.Evaluated evaluated = RuleDecisionHolder.current();
+        RuleDecisionHolder.Evaluated evaluated = preservedEvaluation != null
+                ? preservedEvaluation
+                : RuleDecisionHolder.current();
         RuleDecision ruleDecision = evaluated != null
                 ? evaluated.decision()
                 : evaluateRules(serviceType, modelName, clientIp, headers);
@@ -763,9 +782,16 @@ public class ModelServiceRegistry {
 
         // v2.9.0: 会话粘性路由 — 按 sticky.scope 配置解析亲和性键，用 StickyLoadBalancer 包装原 LB
         String stickyScope = getStickyScope(serviceType);
-        String affinityKey = stickyScope != null
-                ? AffinityContextHolder.resolveKey(stickyScope)
-                : AffinityContextHolder.get();
+        String affinityKey;
+        if (preservedAffinity != null) {
+            affinityKey = stickyScope != null
+                    ? preservedAffinity.resolveKey(stickyScope)
+                    : preservedAffinity.affinityKey();
+        } else {
+            affinityKey = stickyScope != null
+                    ? AffinityContextHolder.resolveKey(stickyScope)
+                    : AffinityContextHolder.get();
+        }
         if (affinityKey != null && stickyScope != null) {
             // #690: 复用粘性包装器，别每请求 new（内部哈希环快照缓存依赖实例复用）
             final LoadBalancer sticky = stickyLoadBalancerFor(loadBalancer);

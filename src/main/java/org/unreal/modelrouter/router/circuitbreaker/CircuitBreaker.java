@@ -8,6 +8,20 @@ public interface CircuitBreaker {
     }
 
     boolean canExecute();  // 检查是否允许执行请求
+
+    /**
+     * #1850: 只读可用性判据——供候选过滤与诊断使用，<b>不得占用 HALF_OPEN 探针名额、不得改变状态</b>。
+     *
+     * <p>与 {@link #canExecute()} 分离：过滤/诊断路径可反复调用，真正准备执行请求前才调用
+     * {@code canExecute()} 获取一次探针名额。</p>
+     *
+     * <p>默认实现保守地只在非 OPEN 时返回 true；有超时语义的实现（如
+     * {@link LockFreeCircuitBreaker}）应覆写为「OPEN 达 timeout 亦可探测」。</p>
+     */
+    default boolean isAvailable() {
+        return getState() != State.OPEN;
+    }
+
     void onSuccess();      // 记录成功
     void onFailure();      // 记录失败
 

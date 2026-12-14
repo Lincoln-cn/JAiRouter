@@ -144,7 +144,7 @@ class UpstreamFormatRetryIntegrationTest {
     void singleInstance_unparseableBody_sendsExactlyOneRequest() {
         // 首选实例 A；tryReselectInstance 选不出新实例（registry.selectInstance 恒 null）
         when(instanceSelector.selectInstance(any(), anyString(), anyString())).thenReturn(instanceA);
-        when(registry.selectInstance(any(), anyString(), isNull())).thenReturn(null);
+        when(registry.selectInstance(any(), anyString(), any(), any(), any(), any())).thenReturn(null);
 
         StepVerifier.create(adapter.doProcessRequest(new Object(), "Bearer test", httpRequest,
                         ModelServiceRegistry.ServiceType.chat, "test-model", realNonStreamingProcessor()))
@@ -163,7 +163,7 @@ class UpstreamFormatRetryIntegrationTest {
     @Test
     void twoInstances_unparseableBody_retriesOnceOnDifferentInstance() {
         when(instanceSelector.selectInstance(any(), anyString(), anyString())).thenReturn(instanceA);
-        when(registry.selectInstance(any(), anyString(), isNull())).thenReturn(instanceB);
+        when(registry.selectInstance(any(), anyString(), any(), any(), any(), any())).thenReturn(instanceB);
 
         StepVerifier.create(adapter.doProcessRequest(new Object(), "Bearer test", httpRequest,
                         ModelServiceRegistry.ServiceType.chat, "test-model", realNonStreamingProcessor()))
