@@ -69,6 +69,8 @@ public class JwtTokenPersistenceServiceImpl implements JwtPersistenceService {
                 String tokenKey = TOKEN_PREFIX + tokenInfo.getTokenHash();
 
                 return Mono.fromCallable(() -> {
+                    // #1862：同 hash 的更新（元数据回写/状态变更）不重复递增计数器
+                    boolean isNewToken = storeManager.getConfig(tokenKey) == null;
                     storeManager.saveConfig(tokenKey, tokenData);
 
                     // 更新用户索引
@@ -77,8 +79,10 @@ public class JwtTokenPersistenceServiceImpl implements JwtPersistenceService {
                     // 更新状态索引
                     indexManager.updateStatusIndex(tokenInfo.getStatus(), tokenInfo.getTokenHash(), true);
 
-                    // 更新计数器
-                    indexManager.incrementTokenCounter();
+                    // 更新计数器（仅新令牌）
+                    if (isNewToken) {
+                        indexManager.incrementTokenCounter();
+                    }
 
                     log.debug("Successfully saved token for user: {}", tokenInfo.getUserId());
                     return null;

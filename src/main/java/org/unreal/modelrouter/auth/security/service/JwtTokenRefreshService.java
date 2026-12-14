@@ -95,10 +95,12 @@ public class JwtTokenRefreshService {
                         return Mono.empty();
                     });
                 
-                // 如果启用了持久化，保存新令牌并撤销旧令牌
+                // #1862：刷新路径只持久化一次（带上下文）。此前这里无上下文保存一次、
+                // 控制器又带上下文保存一次，计数器每次 +2 且元数据被后写覆盖。
                 Mono<Void> persistMono = Mono.empty();
                 if (jwtPersistenceService != null) {
-                    persistMono = saveTokenOnRefresh(currentToken, newToken);
+                    persistMono = saveTokenOnRefreshWithContext(
+                        currentToken, newToken, userAgent, ipAddress, userAgent);
                 }
                 
                 return Mono.when(auditMono, persistMono).thenReturn(newToken);
@@ -365,41 +367,13 @@ public class JwtTokenRefreshService {
     }
     
     /**
-     * 在令牌刷新时保存新令牌并撤销旧令牌
-     */
-    private Mono<Void> saveTokenOnRefresh(final String oldToken, final String newToken) {
-        // issue #1278：userId 从新令牌提取 —— 旧令牌可能已过期，严格 extractUserId 会抛，
-        // 于是过期令牌刷新后旧令牌的 REVOKED 标记与新令牌元数据双双缺写。新旧 subject 同源。
-        return jwtTokenValidator.extractUserId(newToken)
-            .flatMap(userId -> {
-                // 撤销旧令牌
-                String oldTokenHash = TokenHashUtils.hashToken(oldToken);
-                Mono<Void> revokeOld = jwtPersistenceService.updateTokenStatus(
-                    oldTokenHash, TokenStatus.REVOKED)
-                    .doOnError(error -> log.warn("更新旧令牌状态失败: {}", error.getMessage()))
-                    .onErrorResume(ex -> Mono.empty());
-                
-                // 保存新令牌元数据
-                Mono<Void> saveNew = saveTokenMetadata(newToken, userId, null, null, null)
-                    .doOnError(error -> log.warn("保存新令牌元数据失败: {}", error.getMessage()))
-                    .onErrorResume(ex -> Mono.empty());
-                
-                return Mono.when(revokeOld, saveNew);
-            })
-            .onErrorResume(ex -> {
-                log.warn("令牌刷新时的持久化操作失败: {}", ex.getMessage());
-                return Mono.empty(); // 不影响主要的刷新流程
-            });
-    }
-
-    /**
      * 在令牌刷新时保存新令牌并撤销旧令牌（带上下文信息）
      */
     public Mono<Void> saveTokenOnRefreshWithContext(
             final String oldToken, final String newToken,
             final String deviceInfo, final String ipAddress,
             final String userAgent) {
-        // issue #1278：同 saveTokenOnRefresh —— userId 从新令牌提取，避免旧令牌已过期时
+        // issue #1278：userId 从新令牌提取，避免旧令牌已过期时
         // 严格 extractUserId 抛错导致元数据缺写。
         return jwtTokenValidator.extractUserId(newToken)
             .flatMap(userId -> {

@@ -171,6 +171,10 @@ class JwtAuthControllerTest {
                     .expectNextMatches(response -> response.isSuccess()
                             && response.getData().getToken().equals("new-jwt-token"))
                     .verifyComplete();
+
+            // #1862：持久化由刷新服务统一做一次，控制器不再二次保存
+            verify(tokenRefreshService, never())
+                    .saveTokenOnRefreshWithContext(any(), any(), any(), any(), any());
         }
 
         @Test
