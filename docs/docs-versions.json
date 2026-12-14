@@ -288,10 +288,10 @@
     },
     "docs/en/configuration/response-cache.md": {
       "FilePath": "docs/en/configuration/response-cache.md",
-      "Version": "1.0.7",
-      "LastModified": "2026-12-13T07:59:47.140154",
-      "ContentHash": "9077e79791e29e85",
-      "GitCommit": "33fdb9a8",
+      "Version": "1.0.8",
+      "LastModified": "2026-12-14T10:55:44.296111",
+      "ContentHash": "2ceb7e42aa7df1fb",
+      "GitCommit": "263b30ab",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -303,10 +303,10 @@
     },
     "docs/en/configuration/routing-rules.md": {
       "FilePath": "docs/en/configuration/routing-rules.md",
-      "Version": "1.0.5",
-      "LastModified": "2026-12-13T12:06:50.615475",
-      "ContentHash": "439b43ebe0cc0c71",
-      "GitCommit": "fb5108e1",
+      "Version": "1.0.6",
+      "LastModified": "2026-12-14T10:55:44.298189",
+      "ContentHash": "5a464a86e37defbf",
+      "GitCommit": "263b30ab",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -1471,10 +1471,10 @@
     },
     "docs/zh/configuration/response-cache.md": {
       "FilePath": "docs/zh/configuration/response-cache.md",
-      "Version": "1.0.7",
-      "LastModified": "2026-12-13T07:59:48.056459",
-      "ContentHash": "6dadebe6b3f4041b",
-      "GitCommit": "33fdb9a8",
+      "Version": "1.0.8",
+      "LastModified": "2026-12-14T10:55:45.357146",
+      "ContentHash": "2c1aaf07a7acc4a0",
+      "GitCommit": "263b30ab",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1486,10 +1486,10 @@
     },
     "docs/zh/configuration/routing-rules.md": {
       "FilePath": "docs/zh/configuration/routing-rules.md",
-      "Version": "1.0.5",
-      "LastModified": "2026-12-13T12:06:51.727982",
-      "ContentHash": "dd80093d2d9c6b6e",
-      "GitCommit": "fb5108e1",
+      "Version": "1.0.6",
+      "LastModified": "2026-12-14T10:55:45.359169",
+      "ContentHash": "81526e9b60a1e790",
+      "GitCommit": "263b30ab",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -11202,7 +11202,39 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-13T19:09:38.697168",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/response-cache.md",
+      "OldVersion": "1.0.7",
+      "NewVersion": "1.0.8",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-14T10:55:44.296121",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/routing-rules.md",
+      "OldVersion": "1.0.5",
+      "NewVersion": "1.0.6",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-14T10:55:44.298194",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/response-cache.md",
+      "OldVersion": "1.0.7",
+      "NewVersion": "1.0.8",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-14T10:55:45.357155",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/routing-rules.md",
+      "OldVersion": "1.0.5",
+      "NewVersion": "1.0.6",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-14T10:55:45.359173",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-13T19:09:38.932905"
+  "last_updated": "2026-12-14T10:55:46.238421"
 }
