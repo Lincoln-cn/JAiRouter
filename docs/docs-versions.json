@@ -198,10 +198,10 @@
     },
     "docs/en/configuration/jwt-persistence.md": {
       "FilePath": "docs/en/configuration/jwt-persistence.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-11-26T23:43:33.404592",
-      "ContentHash": "da702acd58d65d29",
-      "GitCommit": "1130ed56",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-14T17:41:06.616904",
+      "ContentHash": "cfb331d5f1b7f015",
+      "GitCommit": "e3bfc0cf",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -244,10 +244,10 @@
     },
     "docs/en/configuration/modular-config.md": {
       "FilePath": "docs/en/configuration/modular-config.md",
-      "Version": "1.0.11",
-      "LastModified": "2026-12-13T11:22:26.326280",
-      "ContentHash": "0cdbfdb5b55923ea",
-      "GitCommit": "6244caed",
+      "Version": "1.0.12",
+      "LastModified": "2026-12-14T17:41:06.641303",
+      "ContentHash": "1190a2326e80ef77",
+      "GitCommit": "e3bfc0cf",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -313,10 +313,10 @@
     },
     "docs/en/configuration/state-persistence.md": {
       "FilePath": "docs/en/configuration/state-persistence.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-11-27T13:04:30.448980",
-      "ContentHash": "da46557e70213f0a",
-      "GitCommit": "5fe27adf",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-14T17:41:06.661574",
+      "ContentHash": "2a6010bcb9968a22",
+      "GitCommit": "e3bfc0cf",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -480,20 +480,20 @@
     },
     "docs/en/deployment/multi-replica.md": {
       "FilePath": "docs/en/deployment/multi-replica.md",
-      "Version": "1.0.14",
-      "LastModified": "2026-12-13T14:52:31.775010",
-      "ContentHash": "08bb4e4cc39d29a5",
-      "GitCommit": "96e43a6d",
+      "Version": "1.0.15",
+      "LastModified": "2026-12-14T17:41:06.813073",
+      "ContentHash": "a3567048b3e8227a",
+      "GitCommit": "e3bfc0cf",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
     },
     "docs/en/deployment/production.md": {
       "FilePath": "docs/en/deployment/production.md",
-      "Version": "1.0.13",
-      "LastModified": "2026-12-10T17:00:00.751893",
-      "ContentHash": "dae8c0dddcc4456a",
-      "GitCommit": "3395ea3d",
+      "Version": "1.0.14",
+      "LastModified": "2026-12-14T17:41:06.815310",
+      "ContentHash": "01d94b76a27fa540",
+      "GitCommit": "e3bfc0cf",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -932,10 +932,10 @@
     },
     "docs/en/security/api-key-management.md": {
       "FilePath": "docs/en/security/api-key-management.md",
-      "Version": "1.0.7",
-      "LastModified": "2026-11-27T13:04:30.911355",
-      "ContentHash": "ddcb857c69035494",
-      "GitCommit": "6d2c71da",
+      "Version": "1.0.8",
+      "LastModified": "2026-12-14T17:41:07.260132",
+      "ContentHash": "3de90292a1726614",
+      "GitCommit": "e3bfc0cf",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -947,10 +947,10 @@
     },
     "docs/en/security/audit-log-management.md": {
       "FilePath": "docs/en/security/audit-log-management.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-12-02T11:59:46.874046",
-      "ContentHash": "bafbbde6ca012df4",
-      "GitCommit": "5a7ba9d3",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-14T17:41:07.262074",
+      "ContentHash": "4154af598e07542f",
+      "GitCommit": "e3bfc0cf",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1381,10 +1381,10 @@
     },
     "docs/zh/configuration/jwt-persistence.md": {
       "FilePath": "docs/zh/configuration/jwt-persistence.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-11-26T23:36:15.297547",
-      "ContentHash": "a9d801fde3297980",
-      "GitCommit": "1130ed56",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-14T17:41:07.535988",
+      "ContentHash": "97cffeedbad57bf4",
+      "GitCommit": "e3bfc0cf",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1427,10 +1427,10 @@
     },
     "docs/zh/configuration/modular-config.md": {
       "FilePath": "docs/zh/configuration/modular-config.md",
-      "Version": "1.0.11",
-      "LastModified": "2026-12-13T11:22:27.354558",
-      "ContentHash": "c100d66e929792cc",
-      "GitCommit": "6244caed",
+      "Version": "1.0.12",
+      "LastModified": "2026-12-14T17:41:07.559907",
+      "ContentHash": "ef1f299b8b1ea419",
+      "GitCommit": "e3bfc0cf",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -1496,10 +1496,10 @@
     },
     "docs/zh/configuration/state-persistence.md": {
       "FilePath": "docs/zh/configuration/state-persistence.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-11-27T13:04:31.205369",
-      "ContentHash": "b4975ca415cfa21f",
-      "GitCommit": "5fe27adf",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-14T17:41:07.580623",
+      "ContentHash": "23c3b39e7c6453a8",
+      "GitCommit": "e3bfc0cf",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1661,10 +1661,10 @@
     },
     "docs/zh/deployment/multi-replica.md": {
       "FilePath": "docs/zh/deployment/multi-replica.md",
-      "Version": "1.0.14",
-      "LastModified": "2026-12-13T14:52:32.593350",
-      "ContentHash": "91793dc60618db30",
-      "GitCommit": "96e43a6d",
+      "Version": "1.0.15",
+      "LastModified": "2026-12-14T17:41:07.706940",
+      "ContentHash": "259b7c35077030f5",
+      "GitCommit": "e3bfc0cf",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1673,10 +1673,10 @@
     },
     "docs/zh/deployment/production.md": {
       "FilePath": "docs/zh/deployment/production.md",
-      "Version": "1.0.13",
-      "LastModified": "2026-12-10T17:00:01.561093",
-      "ContentHash": "5975e3cc3950d7db",
-      "GitCommit": "3395ea3d",
+      "Version": "1.0.14",
+      "LastModified": "2026-12-14T17:41:07.709218",
+      "ContentHash": "4450ad45121aae92",
+      "GitCommit": "e3bfc0cf",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2121,10 +2121,10 @@
     },
     "docs/zh/security/api-key-management.md": {
       "FilePath": "docs/zh/security/api-key-management.md",
-      "Version": "1.0.7",
-      "LastModified": "2026-11-27T13:04:31.682907",
-      "ContentHash": "f5fdcb2dc3fd6d90",
-      "GitCommit": "6d2c71da",
+      "Version": "1.0.8",
+      "LastModified": "2026-12-14T17:41:08.128389",
+      "ContentHash": "1a1875aec9c30423",
+      "GitCommit": "e3bfc0cf",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2136,10 +2136,10 @@
     },
     "docs/zh/security/audit-log-management.md": {
       "FilePath": "docs/zh/security/audit-log-management.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-12-02T11:59:47.763412",
-      "ContentHash": "0d5aee6c4ceda9c5",
-      "GitCommit": "5a7ba9d3",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-14T17:41:08.130366",
+      "ContentHash": "a7f102bd3c7153da",
+      "GitCommit": "e3bfc0cf",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2405,10 +2405,10 @@
     },
     "docs/en/deployment/environment-variables.md": {
       "FilePath": "docs/en/deployment/environment-variables.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-10-30T00:17:54.191188",
-      "ContentHash": "9b45184a21211c11",
-      "GitCommit": "3a02eda1",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-14T17:41:06.769180",
+      "ContentHash": "467cadc44d8d8c89",
+      "GitCommit": "e3bfc0cf",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2417,10 +2417,10 @@
     },
     "docs/zh/deployment/environment-variables.md": {
       "FilePath": "docs/zh/deployment/environment-variables.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-10-30T00:17:54.822477",
-      "ContentHash": "bb08c4e432bde96b",
-      "GitCommit": "3a02eda1",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-14T17:41:07.682938",
+      "ContentHash": "a1729e37595fe790",
+      "GitCommit": "e3bfc0cf",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -11250,7 +11250,135 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-14T15:21:09.264745",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/jwt-persistence.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-14T17:41:06.616914",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/modular-config.md",
+      "OldVersion": "1.0.11",
+      "NewVersion": "1.0.12",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-14T17:41:06.641309",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/state-persistence.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-14T17:41:06.661579",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/deployment/environment-variables.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-14T17:41:06.769190",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/deployment/multi-replica.md",
+      "OldVersion": "1.0.14",
+      "NewVersion": "1.0.15",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-14T17:41:06.813082",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/deployment/production.md",
+      "OldVersion": "1.0.13",
+      "NewVersion": "1.0.14",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-14T17:41:06.815314",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/security/api-key-management.md",
+      "OldVersion": "1.0.7",
+      "NewVersion": "1.0.8",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-14T17:41:07.260142",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/security/audit-log-management.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-14T17:41:07.262077",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/jwt-persistence.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-14T17:41:07.535998",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/modular-config.md",
+      "OldVersion": "1.0.11",
+      "NewVersion": "1.0.12",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-14T17:41:07.559913",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/state-persistence.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-14T17:41:07.580628",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/deployment/environment-variables.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-14T17:41:07.682946",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/deployment/multi-replica.md",
+      "OldVersion": "1.0.14",
+      "NewVersion": "1.0.15",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-14T17:41:07.706947",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/deployment/production.md",
+      "OldVersion": "1.0.13",
+      "NewVersion": "1.0.14",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-14T17:41:07.709222",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/security/api-key-management.md",
+      "OldVersion": "1.0.7",
+      "NewVersion": "1.0.8",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-14T17:41:08.128399",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/security/audit-log-management.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-14T17:41:08.130370",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-14T16:52:01.015182"
+  "last_updated": "2026-12-14T17:41:08.312584"
 }
