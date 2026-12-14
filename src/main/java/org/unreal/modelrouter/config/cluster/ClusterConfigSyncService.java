@@ -6,11 +6,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 import org.unreal.modelrouter.auth.security.service.ApiKeyService;
 import org.unreal.modelrouter.common.cluster.ClusterEventBus;
 import org.unreal.modelrouter.persistence.store.StoreManager;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 import reactor.core.Disposable;
+import reactor.core.scheduler.Schedulers;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -73,6 +75,9 @@ public class ClusterConfigSyncService {
     /** 本副本已应用的 API Key 配置版本号。 */
     private final AtomicInteger appliedApiKeyVersion = new AtomicInteger(UNINITIALIZED);
 
+    /** 单飞互斥：定时 tick 与集群事件可能并发触发，刷新必须串行。 */
+    private final Object syncLock = new Object();
+
     private volatile Disposable eventSubscription;
 
     /** 上一次执行同步检查的时间戳（毫秒），用于按配置间隔节流。 */
@@ -108,6 +113,9 @@ public class ClusterConfigSyncService {
     @PostConstruct
     public void subscribeClusterEvents() {
         eventSubscription = clusterEventBus.subscribe(CONFIG_CHANGED_CHANNEL)
+                // #1856：事件回调可能落在 Lettuce 事件循环线程上，刷新是阻塞的 JPA/整表重建，
+                // 必须切到有界弹性线程池，避免阻塞 Redis 客户端线程。
+                .publishOn(Schedulers.boundedElastic())
                 .subscribe(event -> {
                     if (!properties.isEnabled() || !properties.isEventBusEnabled()) {
                         return;
@@ -136,7 +144,9 @@ public class ClusterConfigSyncService {
      * <p>1 秒一次的空转只做两次基本类型比较，成本可以忽略；它换来的是
      * {@code enabled} 与 {@code poll-interval-ms} 的热改能力。</p>
      */
-    @Scheduled(fixedDelay = TICK_INTERVAL_MS, initialDelayString = "${jairouter.cluster.config-sync.initial-delay-ms:30000}")
+    @Scheduled(scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME,
+            fixedDelay = TICK_INTERVAL_MS,
+            initialDelayString = "${jairouter.cluster.config-sync.initial-delay-ms:30000}")
     public void tick() {
         if (!properties.isEnabled()) {
             return;
@@ -155,8 +165,12 @@ public class ClusterConfigSyncService {
      * <p>公开是为了让事件回调与测试都能直接触发，不必等调度器。</p>
      */
     public void forceSyncNow() {
-        syncConfig();
-        syncApiKeys();
+        // #1856：tick 与集群事件并发触发时会同时走 syncConfig/syncApiKeys，
+        // 整表重建的中间态与重复负载由此放大；串行化保证同一时刻只有一个同步在执行。
+        synchronized (syncLock) {
+            syncConfig();
+            syncApiKeys();
+        }
     }
 
     /**

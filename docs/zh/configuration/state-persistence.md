@@ -87,7 +87,6 @@ jairouter:
 |----------|------|----------|
 | `CIRCUIT_BREAKER` | 熔断器状态 | 状态、失败计数、成功计数、最后失败时间 |
 | `LOAD_BALANCER` | 负载均衡器状态 | 实例权重、活跃连接数 |
-| `RATE_LIMITER` | 限流器状态 | 令牌数、算法类型、配置参数 |
 | `MODEL_STATS` | 模型统计 | 请求计数、成功计数、延迟统计 |
 | `CUSTOM` | 自定义状态 | 用户定义的任意状态 |
 
@@ -101,10 +100,8 @@ jairouter:
 |------|------|------|
 | `/api/state-persistence/status` | GET | 获取存储层状态 |
 | `/api/state-persistence/details` | GET | 获取所有状态详情 |
-| `/api/state-persistence/sync` | POST | 手动触发同步 |
 | `/api/state-persistence/recovery/all` | POST | 恢复所有状态 |
-| `/api/state-persistence/recovery/{type}/{id}` | POST | 恢复单个状态（`{type}` 取值：`circuit-breaker` / `load-balancer` / `rate-limiter`，对应 `{id}` 依次为实例 ID / 服务类型 / 限流器 ID） |
-| `/api/state-persistence/recovery/rate-limiter/{limiterId}` | POST | 恢复限流器状态 |
+| `/api/state-persistence/recovery/{type}/{id}` | POST | 恢复单个状态（`{type}` 取值：`circuit-breaker` / `load-balancer`，对应 `{id}` 依次为实例 ID / 服务类型） |
 
 ### 示例请求
 
@@ -127,8 +124,7 @@ curl -X GET http://localhost:8080/api/state-persistence/status \
     },
     "stats": {
       "circuitBreakerCount": 5,
-      "loadBalancerCount": 6,
-      "rateLimiterCount": 0
+      "loadBalancerCount": 6
     }
   }
 }
@@ -204,9 +200,6 @@ curl -X POST http://localhost:8080/api/state-persistence/recovery/all
 
 # 恢复单个熔断器状态
 curl -X POST http://localhost:8080/api/state-persistence/recovery/circuit-breaker/ollama-1
-
-# 恢复限流器状态
-curl -X POST http://localhost:8080/api/state-persistence/recovery/rate-limiter/global
 ```
 
 ---

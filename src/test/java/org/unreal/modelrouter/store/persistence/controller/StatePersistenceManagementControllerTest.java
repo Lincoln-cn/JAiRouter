@@ -10,18 +10,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.unreal.modelrouter.persistence.store.persistence.CompositeStatePersistenceServiceImpl;
 import org.unreal.modelrouter.persistence.store.persistence.adapter.CircuitBreakerStatePersistenceAdapter;
 import org.unreal.modelrouter.persistence.store.persistence.adapter.LoadBalancerStatePersistenceAdapter;
-import org.unreal.modelrouter.persistence.store.persistence.adapter.RateLimiterStatePersistenceAdapter;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Collections;
-import java.util.Arrays;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -45,9 +40,6 @@ class StatePersistenceManagementControllerTest {
 
     @Mock
     private LoadBalancerStatePersistenceAdapter lbPersistenceAdapter;
-
-    @Mock
-    private RateLimiterStatePersistenceAdapter rlPersistenceAdapter;
 
     @InjectMocks
     private StatePersistenceManagementController controller;
@@ -74,8 +66,6 @@ class StatePersistenceManagementControllerTest {
                 .thenReturn(Mono.just(Collections.emptyList()));
         when(lbPersistenceAdapter.getAllLoadBalancerStates())
                 .thenReturn(Mono.just(Collections.emptyMap()));
-        when(compositePersistenceService.getAllKeys(any()))
-                .thenReturn(Mono.just(Collections.emptyList()));
 
         StepVerifier.create(controller.getPersistenceStatus())
                 .assertNext(response -> {
@@ -85,8 +75,13 @@ class StatePersistenceManagementControllerTest {
                     assertTrue((Boolean) body.get("success"));
                     Map<String, Object> data = (Map<String, Object>) body.get("data");
                     assertEquals("h2", data.get("currentTier"));
+                    Map<String, Object> stats = (Map<String, Object>) data.get("stats");
+                    assertFalse(stats.containsKey("rateLimiterCount"),
+                            "限流器状态持久化已移除（#1859），总览不再统计限流器");
                 })
                 .verifyComplete();
+
+        verify(compositePersistenceService, never()).getAllKeys(any());
     }
 
     @Test
@@ -178,8 +173,6 @@ class StatePersistenceManagementControllerTest {
                 .thenReturn(Mono.just(Collections.emptyList()));
         when(lbPersistenceAdapter.getAllLoadBalancerStates())
                 .thenReturn(Mono.just(Collections.emptyMap()));
-        when(compositePersistenceService.getAllKeys(any()))
-                .thenReturn(Mono.just(Collections.emptyList()));
 
         StepVerifier.create(controller.getStateDetails())
                 .assertNext(response -> {
@@ -188,6 +181,8 @@ class StatePersistenceManagementControllerTest {
                     assertTrue((Boolean) body.get("success"));
                 })
                 .verifyComplete();
+
+        verify(compositePersistenceService, never()).getAllKeys(any());
     }
 
     @Test
@@ -199,8 +194,6 @@ class StatePersistenceManagementControllerTest {
                 .thenReturn(Mono.error(new IllegalStateException("db down")));
         when(lbPersistenceAdapter.getAllLoadBalancerStates())
                 .thenReturn(Mono.just(Collections.emptyMap()));
-        when(compositePersistenceService.getAllKeys(any()))
-                .thenReturn(Mono.just(Collections.emptyList()));
 
         StepVerifier.create(controller.getStateDetails())
                 .assertNext(response -> {
@@ -210,54 +203,5 @@ class StatePersistenceManagementControllerTest {
                     assertEquals(1, body.get("failedCount"), "读失败必须计数，不能静默少一行");
                 })
                 .verifyComplete();
-    }
-
-    @Test
-    @DisplayName("测试 7: 手动同步状态")
-    void testSyncStates() {
-        when(cbPersistenceAdapter.getPendingSyncCount()).thenReturn(2);
-        when(rlPersistenceAdapter.syncPendingStates()).thenReturn(Mono.just(0));
-
-        StepVerifier.create(controller.syncStates())
-                .assertNext(response -> {
-                    assertTrue(response.getStatusCode().is2xxSuccessful());
-                    Map<String, Object> body = response.getBody();
-                    assertTrue((Boolean) body.get("success"));
-                    Map<String, Object> data = (Map<String, Object>) body.get("data");
-                    assertNotNull(data.get("message"));
-                    assertEquals(2, data.get("circuitBreakerPending"));
-                })
-                .verifyComplete();
-
-        verify(rlPersistenceAdapter).syncPendingStates();
-    }
-
-    @Test
-    @DisplayName("测试 8: 单个限流器恢复")
-    void testRecoverSingleRateLimiter() {
-        String limiterId = "test-limiter-1";
-        when(rlPersistenceAdapter.restoreRateLimiterState(limiterId))
-                .thenReturn(Mono.just(true));
-
-        StepVerifier.create(controller.recoverSingleRateLimiter(limiterId))
-                .assertNext(response -> {
-                    assertTrue(response.getStatusCode().is2xxSuccessful());
-                    Map<String, Object> body = response.getBody();
-                    assertTrue((Boolean) body.get("success"));
-                })
-                .verifyComplete();
-    }
-
-    @Test
-    @DisplayName("测试 9: 单个限流器恢复（适配器未注入）")
-    void testRecoverSingleRateLimiterNoAdapter() {
-        // 当 rlPersistenceAdapter 为 null 时，controller 会返回特定消息
-        // 这个测试验证 null 处理逻辑
-        StatePersistenceManagementController controllerNoRl = new StatePersistenceManagementController();
-        // 手动注入（rlPersistenceAdapter = null）
-
-        String limiterId = "test-limiter-1";
-        // 直接验证，不需要 mock
-        // 结果应该是 recovered: false
     }
 }

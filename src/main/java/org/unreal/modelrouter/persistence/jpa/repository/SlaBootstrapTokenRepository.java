@@ -1,8 +1,8 @@
 package org.unreal.modelrouter.persistence.jpa.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.unreal.modelrouter.persistence.jpa.entity.SlaBootstrapTokenEntity;
@@ -69,13 +69,14 @@ public interface SlaBootstrapTokenRepository extends JpaRepository<SlaBootstrapT
                                            @Param("now") LocalDateTime now);
 
     /**
-     * 删除「过期、已消费或已吊销」且早于保留期下界的令牌行（issue #1218）。
+     * 分页取「过期、已消费或已吊销」且早于保留期下界的令牌 id（#1218 / #1857 分片清理）。
      *
-     * @param cutoff 保留期下界（早于它的行会被删）
-     * @return 删除行数
+     * @param cutoff 保留期下界
+     * @param pageable 分页参数
+     * @return tokenId 列表
      */
-    @Modifying
-    @Query("delete from SlaBootstrapTokenEntity t "
-            + "where t.expiresAt < :cutoff or t.usedAt < :cutoff or t.revokedAt < :cutoff")
-    int deleteStale(@Param("cutoff") LocalDateTime cutoff);
+    @Query("select t.tokenId from SlaBootstrapTokenEntity t "
+            + "where t.expiresAt < :cutoff or t.usedAt < :cutoff or t.revokedAt < :cutoff "
+            + "order by t.expiresAt asc, t.tokenId asc")
+    List<String> findStaleIds(@Param("cutoff") LocalDateTime cutoff, Pageable pageable);
 }

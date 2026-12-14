@@ -66,7 +66,8 @@ public class SecurityLogArchiveService {
     public void scheduleArchive() {
         // 归档不是幂等的（会重复搬运同一批事件），且产物是共享目录下的文件：
         // 多副本下只让一个副本执行本周期。
-        if (!taskLock.tryAcquire("security.archive", Duration.ofDays(1))) {
+        final ScheduledTaskLock.Lease lease = taskLock.acquire("security.archive", Duration.ofDays(1));
+        if (lease == null) {
             return;
         }
 
@@ -76,6 +77,7 @@ public class SecurityLogArchiveService {
         LocalDateTime startTime = endTime.minusDays(1).withHour(0).withMinute(0).withSecond(0);
         
         archiveSecurityLogs(startTime, endTime)
+                .doFinally(signal -> lease.close())
                 .subscribeOn(Schedulers.boundedElastic())
                 .subscribe(
                         archivedCount -> log.info("定时归档完成，归档了 {} 条安全日志", archivedCount),

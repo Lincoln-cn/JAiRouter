@@ -8,6 +8,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.unreal.modelrouter.persistence.jpa.entity.ModelPricingEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.ModelPricingRepository;
 
@@ -38,11 +39,14 @@ class ModelPricingServiceTest {
     @Mock
     private ModelPricingRepository pricingRepository;
 
+    @Mock
+    private PlatformTransactionManager transactionManager;
+
     private ModelPricingService service;
 
     @BeforeEach
     void setUp() {
-        service = new ModelPricingService(pricingRepository);
+        service = new ModelPricingService(pricingRepository, transactionManager);
     }
 
     @Test
@@ -270,6 +274,38 @@ class ModelPricingServiceTest {
 
         service.upsert("openai", "gpt-4o", new BigDecimal("3.00"), new BigDecimal("4.00"), "USD", null);
 
+        verify(pricingRepository, times(2)).save(any());
+        assertThat(createdByPeer.getInputPricePerMillion()).isEqualByComparingTo("3.00");
+        assertThat(createdByPeer.getOutputPricePerMillion()).isEqualByComparingTo("4.00");
+    }
+
+    @Test
+    @DisplayName("issue #1864：提交阶段才抛的唯一约束冲突也会触发重查改更新")
+    void upsertRecoversFromCommitTimeConflict() {
+        final LocalDateTime effective = ModelPricingService.BASELINE_EFFECTIVE_FROM;
+        final ModelPricingEntity createdByPeer = ModelPricingEntity.builder()
+                .id(9L)
+                .provider("openai")
+                .modelName("gpt-4o")
+                .inputPricePerMillion(new BigDecimal("1.00"))
+                .outputPricePerMillion(new BigDecimal("2.00"))
+                .currency("USD")
+                .effectiveFrom(effective)
+                .enabled(true)
+                .build();
+        when(pricingRepository
+                .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEffectiveFrom(
+                        any(), any(), any()))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(createdByPeer));
+        when(pricingRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        doThrow(new DataIntegrityViolationException("uk_model_pricing_provider_model_effective"))
+                .doNothing()
+                .when(transactionManager).commit(any());
+
+        service.upsert("openai", "gpt-4o", new BigDecimal("3.00"), new BigDecimal("4.00"), "USD", null);
+
+        verify(transactionManager, times(2)).commit(any());
         verify(pricingRepository, times(2)).save(any());
         assertThat(createdByPeer.getInputPricePerMillion()).isEqualByComparingTo("3.00");
         assertThat(createdByPeer.getOutputPricePerMillion()).isEqualByComparingTo("4.00");

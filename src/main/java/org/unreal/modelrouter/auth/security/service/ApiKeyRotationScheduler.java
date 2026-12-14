@@ -7,6 +7,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.common.scheduling.ScheduledTaskLock;
+import reactor.core.publisher.Mono;
 
 import java.time.Duration;
 
@@ -44,13 +45,15 @@ public class ApiKeyRotationScheduler {
 
         // 轮换不是幂等的：两个副本同时轮换同一把 key 会让先发出的新 keyValue 立刻失效。
         // 多副本下只让一个副本执行本周期。
-        if (!taskLock.tryAcquire("apikey.rotation", Duration.ofHours(1))) {
+        final ScheduledTaskLock.Lease lease = taskLock.acquire("apikey.rotation", Duration.ofHours(1));
+        if (lease == null) {
             return;
         }
 
         log.debug("开始执行密钥轮换检查任务");
 
         apiKeyService.rotateExpiredKeys()
+                .doFinally(signal -> lease.close())
                 .subscribe(
                         count -> {
                             if (count > 0) {
@@ -75,7 +78,8 @@ public class ApiKeyRotationScheduler {
 
         // 与 checkRotationNeeded 同口径（#1262）：本入口同样会调用 rotateExpiredKeys()，
         // 而轮换不是幂等的 —— 两个副本同时轮换同一把 key 会让先发出的新 keyValue 立刻失效。
-        if (!taskLock.tryAcquire("apikey.rotation.daily", Duration.ofHours(24))) {
+        final ScheduledTaskLock.Lease lease = taskLock.acquire("apikey.rotation.daily", Duration.ofHours(24));
+        if (lease == null) {
             log.debug("其它副本已在本周期执行每日轮换检查，跳过");
             return;
         }
@@ -83,23 +87,27 @@ public class ApiKeyRotationScheduler {
         log.info("开始执行每日密钥轮换状态检查任务");
 
         // 获取需要轮换的密钥统计
-        apiKeyService.getRotationStats()
-                .subscribe(
-                        stats -> {
-                            log.info("密钥轮换统计 - 总密钥数: {}, 设置了轮换周期: {}, 需要轮换: {}, 今日已轮换: {}",
-                                    stats.getTotalKeys(),
-                                    stats.getKeysWithRotation(),
-                                    stats.getKeysNeedingRotation(),
-                                    stats.getRotatedToday());
-                        },
-                        error -> log.error("获取密钥轮换统计失败", error)
-                );
+        Mono<Void> stats = apiKeyService.getRotationStats()
+                .doOnSuccess(statsResult -> {
+                    log.info("密钥轮换统计 - 总密钥数: {}, 设置了轮换周期: {}, 需要轮换: {}, 今日已轮换: {}",
+                            statsResult.getTotalKeys(),
+                            statsResult.getKeysWithRotation(),
+                            statsResult.getKeysNeedingRotation(),
+                            statsResult.getRotatedToday());
+                })
+                .doOnError(error -> log.error("获取密钥轮换统计失败", error))
+                .onErrorResume(error -> Mono.empty())
+                .then();
 
         // 执行轮换
-        apiKeyService.rotateExpiredKeys()
-                .subscribe(
-                        count -> log.info("每日密钥轮换检查完成，共轮换了 {} 个密钥", count),
-                        error -> log.error("每日密钥轮换检查任务执行失败", error)
-                );
+        Mono<Void> rotation = apiKeyService.rotateExpiredKeys()
+                .doOnSuccess(count -> log.info("每日密钥轮换检查完成，共轮换了 {} 个密钥", count))
+                .doOnError(error -> log.error("每日密钥轮换检查任务执行失败", error))
+                .onErrorResume(error -> Mono.empty())
+                .then();
+
+        Mono.when(stats, rotation)
+                .doFinally(signal -> lease.close())
+                .subscribe();
     }
 }

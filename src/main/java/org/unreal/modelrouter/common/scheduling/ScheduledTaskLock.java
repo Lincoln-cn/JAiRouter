@@ -10,6 +10,10 @@ import org.unreal.modelrouter.common.util.InstanceIdentity;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -47,6 +51,13 @@ public class ScheduledTaskLock {
 
     /** 取锁调用的阻塞上限，避免 Redis 抖动拖住调度线程。 */
     private static final Duration ACQUIRE_TIMEOUT = Duration.ofSeconds(2);
+
+    /** 续租用的共享调度器（守护线程）：只在真正取到锁并返回租约时使用。 */
+    private static final ScheduledExecutorService RENEWER = Executors.newScheduledThreadPool(2, r -> {
+        Thread thread = new Thread(r, "sched-lock-renewer");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     private final ObjectProvider<ReactiveStringRedisTemplate> redisProvider;
 
@@ -97,6 +108,48 @@ public class ScheduledTaskLock {
     }
 
     /**
+     * 取得该任务名的排他锁，并返回可续租的租约句柄（#1872）。
+     *
+     * <p>与 {@link #tryAcquire} 的区别：租约句柄在持有期间由后台看门狗按租约的 1/3 周期续租
+     * （Lua compare-and-expire，只有锁仍归本副本时才延长 TTL），因此执行时间超过
+     * {@code period} 的长任务不会在执行途中失去排他性。调用方必须在任务结束时
+     * {@link Lease#close() close()}（try-with-resources 或 Reactive 的 {@code doFinally}），
+     * 否则看门狗会一直续租下去。</p>
+     *
+     * @param taskName 任务名（与 {@link #tryAcquire} 用同一个名字）
+     * @param period   该任务的**触发周期**；初始租约取 {@code period} 的 90%
+     * @return 取到锁时返回租约句柄；其他副本持有时返回 {@code null}（本次应跳过）；
+     *         未配置 Redis / 开关关闭 / Redis 异常时为 fail-open 的空租约
+     */
+    public Lease acquire(final String taskName, final Duration period) {
+        if (!enabled) {
+            return Lease.NOOP;
+        }
+        ReactiveStringRedisTemplate redis = redisProvider.getIfAvailable();
+        if (redis == null) {
+            warnDegradedOnce("未配置 Redis 客户端");
+            return Lease.NOOP;
+        }
+        Duration lease = leaseOf(period);
+        try {
+            boolean acquired = Boolean.TRUE.equals(
+                    redis.opsForValue()
+                            .setIfAbsent(KEY_PREFIX + taskName, InstanceIdentity.id(), lease)
+                            .blockOptional(ACQUIRE_TIMEOUT)
+                            .orElse(null));
+            if (!acquired) {
+                log.debug("定时任务 {} 由其他副本执行中，本副本跳过", taskName);
+                return null;
+            }
+            return new Lease(taskName, redis, lease);
+        } catch (RuntimeException e) {
+            // fail-open：宁可重复执行，也不要因 Redis 故障让清理/巡检长期停摆
+            warnDegradedOnce("取锁异常（" + e.getClass().getSimpleName() + "）");
+            return Lease.NOOP;
+        }
+    }
+
+    /**
      * 由触发周期推导租约：取周期的 90%（至少 1 秒）。
      *
      * <p>不能等于周期——各副本的触发时刻几乎相同，若租约恰好等于周期，下一个周期取锁时会
@@ -121,6 +174,19 @@ public class ScheduledTaskLock {
             "end");
 
     private static final RedisScript<Long> RELEASE = RedisScript.of(RELEASE_SCRIPT, Long.class);
+
+    /**
+     * 续租用的 compare-and-expire 脚本：只有锁仍归本副本（value 是本副本标识）才延长 TTL。
+     * 不能无条件 PEXPIRE —— 锁可能已经过期并被其他副本取走。
+     */
+    private static final String RENEW_SCRIPT = String.join("\n",
+            "if redis.call('GET', KEYS[1]) == ARGV[1] then",
+            "    return redis.call('PEXPIRE', KEYS[1], ARGV[2])",
+            "else",
+            "    return 0",
+            "end");
+
+    private static final RedisScript<Long> RENEW = RedisScript.of(RENEW_SCRIPT, Long.class);
 
     /**
      * 释放本副本持有的排他锁（compare-and-delete）。
@@ -166,6 +232,87 @@ public class ScheduledTaskLock {
                     + "详见 docs 的「多副本」说明。", reason);
         } else {
             log.debug("定时任务排他锁降级（已告警过）：{}", reason);
+        }
+    }
+
+    /**
+     * 定时任务排他锁的租约句柄（#1872）。
+     *
+     * <p>持有期间后台看门狗会周期性续租，任务结束时调用 {@link #close()} 停止续租并
+     * compare-and-delete 释放锁。锁被其他副本接管（续租返回 0）时看门狗自行停止续租。</p>
+     */
+    public static class Lease implements AutoCloseable {
+
+        /** 降级路径返回的空租约：不续租、不释放。 */
+        private static final Lease NOOP = new Lease(null, null, null);
+
+        private final String taskName;
+        private final ReactiveStringRedisTemplate redis;
+        private final Duration lease;
+        private final AtomicBoolean closed = new AtomicBoolean();
+        private volatile ScheduledFuture<?> renewal;
+
+        private Lease(final String taskName, final ReactiveStringRedisTemplate redis, final Duration lease) {
+            this.taskName = taskName;
+            this.redis = redis;
+            this.lease = lease;
+            if (redis != null) {
+                long intervalMs = Math.max(100L, lease.toMillis() / 3);
+                this.renewal = RENEWER.scheduleWithFixedDelay(
+                        this::renew, intervalMs, intervalMs, TimeUnit.MILLISECONDS);
+            }
+        }
+
+        private void renew() {
+            if (redis == null || closed.get()) {
+                return;
+            }
+            try {
+                Long renewed = redis.execute(RENEW,
+                                List.of(KEY_PREFIX + taskName),
+                                List.of(InstanceIdentity.id(), String.valueOf(lease.toMillis())))
+                        .next()
+                        .blockOptional(ACQUIRE_TIMEOUT)
+                        .orElse(null);
+                if (!Long.valueOf(1L).equals(renewed)) {
+                    log.warn("定时任务 {} 的租约已到期或被其他副本接管，停止续租", taskName);
+                    cancelRenewal();
+                }
+            } catch (RuntimeException e) {
+                // 续租失败不终止任务：锁可能仍在，下一轮继续尝试
+                log.debug("定时任务 {} 续租异常（下轮重试）: {}", taskName, e.toString());
+            }
+        }
+
+        private void cancelRenewal() {
+            ScheduledFuture<?> future = renewal;
+            if (future != null) {
+                future.cancel(false);
+            }
+        }
+
+        @Override
+        public void close() {
+            if (!closed.compareAndSet(false, true)) {
+                return;
+            }
+            if (redis == null) {
+                return;
+            }
+            cancelRenewal();
+            try {
+                Long deleted = redis.execute(RELEASE,
+                                List.of(KEY_PREFIX + taskName),
+                                List.of(InstanceIdentity.id()))
+                        .next()
+                        .blockOptional(ACQUIRE_TIMEOUT)
+                        .orElse(null);
+                if (!Long.valueOf(1L).equals(deleted)) {
+                    log.debug("定时任务 {} 的锁已不在本副本名下，无需释放", taskName);
+                }
+            } catch (RuntimeException e) {
+                log.warn("定时任务 {} 释放锁异常，等待租约到期: {}", taskName, e.toString());
+            }
         }
     }
 }

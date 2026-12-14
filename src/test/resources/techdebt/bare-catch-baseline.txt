@@ -171,8 +171,6 @@ org/unreal/modelrouter/persistence/store/persistence/FileStatePersistenceService
 org/unreal/modelrouter/persistence/store/persistence/H2StatePersistenceServiceImpl.java 3
 org/unreal/modelrouter/persistence/store/persistence/adapter/CircuitBreakerStatePersistenceAdapter.java 1
 org/unreal/modelrouter/persistence/store/persistence/adapter/LoadBalancerStatePersistenceAdapter.java 3
-org/unreal/modelrouter/persistence/store/persistence/adapter/RateLimiterStatePersistenceAdapter.java 1
-org/unreal/modelrouter/persistence/store/persistence/integration/RateLimiterPersistenceIntegration.java 5
 org/unreal/modelrouter/router/adapter/AdapterRegistry.java 3
 org/unreal/modelrouter/router/adapter/BaseAdapter.java 4
 org/unreal/modelrouter/router/adapter/builder/RequestBuilder.java 1

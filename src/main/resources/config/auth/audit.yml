@@ -13,12 +13,6 @@ jairouter:
       # 日志级别
       log-level: "INFO"
       
-      # 是否记录请求体（生产环境建议关闭）
-      include-request-body: false
-      
-      # 是否记录响应体（生产环境建议关闭）
-      include-response-body: false
-      
       # 日志保留天数
       retention-days: 90
       

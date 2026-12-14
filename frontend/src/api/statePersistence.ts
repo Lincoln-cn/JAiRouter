@@ -36,7 +36,6 @@ export interface StateDetail {
 export interface PersistenceStats {
   circuitBreakerCount: number
   loadBalancerCount: number
-  rateLimiterCount: number
   pendingSync: number
 }
 
@@ -76,11 +75,8 @@ export const recoverSingle = (stateType: string, id: string) => {
   if (stateType === 'LOAD_BALANCER') {
     return request.post<RouterResponse<OperationResult>>(`${BASE}/recovery/load-balancer/${id}`)
   }
-  return request.post<RouterResponse<OperationResult>>(`${BASE}/recovery/rate-limiter/${id}`)
+  return Promise.reject(new Error(`Unsupported state type for recovery: ${stateType}`))
 }
-
-/** 手动同步 */
-export const syncStates = () => request.post<RouterResponse<OperationResult>>(`${BASE}/sync`)
 
 /** 切换持久层分层 */
 export const switchTier = (tier: string) =>

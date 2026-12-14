@@ -1,4 +1,4 @@
-﻿# ========================================
+# ========================================
 # 开发环境配置（v2.8.x 精简版）
 # ========================================
 # 此文件仅包含开发环境特定的差异化配置
@@ -88,8 +88,6 @@ jairouter:
       
     audit:
       log-level: "DEBUG"
-      include-request-body: true
-      include-response-body: true
     
     sanitization:
       response:

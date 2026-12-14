@@ -67,13 +67,13 @@ class AuditLogCleanupTaskTest {
         @DisplayName("#1663 第 2 条：取不到跨副本锁时不执行清理")
         void cleanupSkippedWhenLockNotAcquired() {
             ScheduledTaskLock denied = mock(ScheduledTaskLock.class);
-            when(denied.tryAcquire(anyString(), any())).thenReturn(false);
+            when(denied.acquire(anyString(), any())).thenReturn(null);
             AuditLogCleanupTask guarded = new AuditLogCleanupTask(auditService, auditConfig, denied);
 
             guarded.cleanupExpiredAuditLogs();
 
             verify(auditService, never()).cleanupExpiredLogs(anyInt(), any());
-            verify(denied).tryAcquire(eq("audit.cleanup"), any());
+            verify(denied).acquire(eq("audit.cleanup"), any());
         }
 
         @Test

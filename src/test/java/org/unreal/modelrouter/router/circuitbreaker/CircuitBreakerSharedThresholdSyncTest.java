@@ -191,7 +191,7 @@ class CircuitBreakerSharedThresholdSyncTest {
         final ReactiveStringRedisTemplate redis = redisBacking(backing);
         final AdaptiveThresholdManager adaptive = newAdaptive(manager, redis);
         adaptive.setAdaptiveEnabled(true);
-        when(scheduledTaskLock.tryAcquire(eq(TASK), any())).thenReturn(true);
+        when(scheduledTaskLock.acquire(eq(TASK), any())).thenReturn(mock(ScheduledTaskLock.Lease.class));
         when(metricsRepository.findByWindowEndBetween(any(), any()))
                 .thenReturn(List.of(metrics(100, 20, 80)));
 
@@ -234,7 +234,7 @@ class CircuitBreakerSharedThresholdSyncTest {
         assertEquals(3, intValueFor(manager, "inst-a", "failureThreshold"),
                 "没开自适应的副本也要跟着集群的阈值走");
         // 但不评估、不写共享存储
-        verify(scheduledTaskLock, never()).tryAcquire(anyString(), any());
+        verify(scheduledTaskLock, never()).acquire(anyString(), any());
         verifyNoInteractions(metricsRepository);
     }
 }

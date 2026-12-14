@@ -1,14 +1,14 @@
 {
   "statePersistence": {
     "pageTitle": "状态持久化管理",
-    "pageDesc": "状态持久化把熔断器、负载均衡器与限流器的运行状态写入 Redis、H2 或文件存储。本页所有操作点一下即生效，没有需要保存的草稿。",
+    "pageDesc": "状态持久化把熔断器与负载均衡器的运行状态写入 Redis、H2 或文件存储。本页所有操作点一下即生效，没有需要保存的草稿。",
     "tabConfig": "配置",
     "tabOperations": "操作与详情",
     "currentTierTitle": "当前存储",
     "currentTierDesc": "当前实际生效的存储层，由优先级与健康检查共同决定。",
     "readonlyTag": "只读",
-    "switchTierDesc": "切换后新的状态写入目标层；已存在的状态不会自动迁移，需要手动同步。",
-    "switchTierConfirm": "切换到 {tier}？切换后新的状态写入该层，进行中的同步不会中断。",
+    "switchTierDesc": "切换后新的状态写入目标层；已存在的状态不会自动迁移。",
+    "switchTierConfirm": "切换到 {tier}？切换后新的状态写入该层，进行中的写入不会中断。",
     "tierCardTitle": "存储层状态",
     "tiersDesc": "各存储层的实时健康状态，仅用于展示，不能在这里修改。",
     "refresh": "刷新",
@@ -21,13 +21,11 @@
     "statsTitle": "状态统计",
     "cbStatLabel": "熔断器状态",
     "lbStatLabel": "负载均衡器状态",
-    "rlStatLabel": "限流器状态",
     "pendingSyncLabel": "待同步",
     "actionsTitle": "管理操作",
     "actionsDesc": "全部为即时操作，点击即执行，不需要保存。",
     "recoverAll": "全部恢复",
     "switchTier": "切换存储层",
-    "syncNow": "手动同步",
     "viewDetail": "查看详情",
     "detailsTitle": "状态详情列表",
     "detailsDesc": "当前已持久化的状态明细，可对单条记录执行恢复。",
@@ -55,8 +53,7 @@
     "priority3": "优先级 3",
     "stateTypes": {
       "circuitBreaker": "熔断器",
-      "loadBalancer": "负载均衡器",
-      "rateLimiter": "限流器"
+      "loadBalancer": "负载均衡器"
     },
     "messages": {
       "loadFailed": "加载状态失败，使用默认值",
@@ -68,9 +65,6 @@
       "recoverAllFailed": "状态恢复失败",
       "recoverNotSupported": "该状态类型不支持单独恢复",
       "recoverSuccess": "{id} 状态已恢复",
-      "syncSuccess": "状态同步完成",
-      "syncFailed": "同步失败",
-      "syncError": "状态同步失败",
       "alreadyUsingTier": "当前已在使用该存储层",
       "tierSwitched": "已切换到 {tier} 存储层",
       "tierSwitchFailed": "切换失败",

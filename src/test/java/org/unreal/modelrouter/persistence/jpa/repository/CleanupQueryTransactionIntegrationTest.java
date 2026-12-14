@@ -4,12 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -123,7 +125,9 @@ class CleanupQueryTransactionIntegrationTest {
                     .createdAt(now).expiresAt(now.plusDays(1)).build());
         });
 
-        int deleted = piiTokenVaultRepository.deleteByExpiresAtBefore(now);
+        List<Long> ids = piiTokenVaultRepository.findIdsByExpiresAtBefore(now, PageRequest.of(0, 100));
+        piiTokenVaultRepository.deleteAllByIdInBatch(ids);
+        int deleted = ids.size();
 
         assertThat(deleted).isEqualTo(1);
         assertThat(piiTokenVaultRepository.findAll())

@@ -1,8 +1,8 @@
 package org.unreal.modelrouter.persistence.jpa.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.unreal.modelrouter.persistence.jpa.entity.SlaRefreshTokenEntity;
@@ -71,15 +71,14 @@ public interface SlaRefreshTokenRepository extends JpaRepository<SlaRefreshToken
     List<Object[]> countActiveByAccountIds(@Param("accountIds") Collection<String> accountIds);
 
     /**
-     * 删除「过期或已吊销」且早于保留期下界的凭据（issue #1218）。
+     * 分页取「过期或已吊销」且早于保留期下界的凭据 id（#1218 / #1857 分片清理）。
      *
-     * <p>批量删除而不是逐行删：这类表只增不减，逐行加载会把整表拉进堆里。保留期由调用方
-     * 换算成时间点，SQL 侧只做一次比较。</p>
-     *
-     * @param cutoff 保留期下界（早于它的行会被删）
-     * @return 删除行数
+     * @param cutoff 保留期下界
+     * @param pageable 分页参数
+     * @return tokenId 列表
      */
-    @Modifying
-    @Query("delete from SlaRefreshTokenEntity t where t.expiresAt < :cutoff or t.revokedAt < :cutoff")
-    int deleteStale(@Param("cutoff") LocalDateTime cutoff);
+    @Query("select t.tokenId from SlaRefreshTokenEntity t "
+            + "where t.expiresAt < :cutoff or t.revokedAt < :cutoff "
+            + "order by t.expiresAt asc, t.tokenId asc")
+    List<String> findStaleIds(@Param("cutoff") LocalDateTime cutoff, Pageable pageable);
 }

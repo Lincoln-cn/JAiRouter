@@ -41,7 +41,8 @@ public class SecurityAlertScheduler {
      */
     @Scheduled(fixedDelayString = "${jairouter.security.monitoring.alerts.window-check-interval-ms:300000}")
     public void checkWindowAggregatedAlerts() {
-        if (!taskLock.tryAcquire(WINDOW_CHECK_LOCK_KEY, Duration.ofMinutes(5))) {
+        final ScheduledTaskLock.Lease lease = taskLock.acquire(WINDOW_CHECK_LOCK_KEY, Duration.ofMinutes(5));
+        if (lease == null) {
             return;
         }
 
@@ -52,6 +53,7 @@ public class SecurityAlertScheduler {
                     log.warn("窗口聚合安全告警检查失败: {}", e.getMessage(), e);
                     return Mono.empty();
                 })
+                .doFinally(signal -> lease.close())
                 .subscribe();
     }
 }

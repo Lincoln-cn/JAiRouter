@@ -1,11 +1,10 @@
 package org.unreal.modelrouter.persistence.jpa.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Transactional;
 import org.unreal.modelrouter.persistence.jpa.entity.PiiTokenVaultEntity;
 
 import java.time.LocalDateTime;
@@ -26,13 +25,13 @@ public interface PiiTokenVaultRepository extends JpaRepository<PiiTokenVaultEnti
     List<PiiTokenVaultEntity> findByScopeIdAndExpiresAtAfter(String scopeId, LocalDateTime now);
 
     /**
-     * 删除过期映射，返回删除条数。
+     * 分页取过期映射 id（#1857：分片清理）。
      *
-     * <p>用批量删除而不是「先查再逐条删」：这张表在高流量下增长很快，
-     * 逐条删会把一次清理变成 N 次往返。</p>
+     * @param cutoff 早于该时间的映射会被清理
+     * @param pageable 分页参数
+     * @return id 列表
      */
-    @Transactional
-    @Modifying
-    @Query("DELETE FROM PiiTokenVaultEntity e WHERE e.expiresAt < :cutoff")
-    int deleteByExpiresAtBefore(@Param("cutoff") LocalDateTime cutoff);
+    @Query("SELECT e.id FROM PiiTokenVaultEntity e "
+            + "WHERE e.expiresAt < :cutoff ORDER BY e.expiresAt ASC, e.id ASC")
+    List<Long> findIdsByExpiresAtBefore(@Param("cutoff") LocalDateTime cutoff, Pageable pageable);
 }

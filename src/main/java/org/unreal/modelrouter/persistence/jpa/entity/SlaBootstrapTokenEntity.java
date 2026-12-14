@@ -35,7 +35,12 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 @Entity
 @Table(name = "sla_bootstrap_tokens",
-       indexes = @Index(name = "idx_sla_bootstrap_tokens_account", columnList = "account_id"),
+       indexes = {
+               @Index(name = "idx_sla_bootstrap_tokens_account", columnList = "account_id"),
+               @Index(name = "idx_sla_bootstrap_tokens_expires", columnList = "expires_at"),
+               @Index(name = "idx_sla_bootstrap_tokens_used", columnList = "used_at"),
+               @Index(name = "idx_sla_bootstrap_tokens_revoked", columnList = "revoked_at")
+       },
        uniqueConstraints = @UniqueConstraint(
                name = "uk_sla_bootstrap_tokens_hash", columnNames = "token_hash"))
 public class SlaBootstrapTokenEntity {

@@ -46,6 +46,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -709,15 +710,34 @@ class SlaAccessServiceTest {
         @Test
         @DisplayName("回收任务按保留期删除两类凭据并回报行数（#1218）")
         void cleansUpExpiredCredentials() {
-            when(refreshTokenRepository.deleteStale(any())).thenReturn(3);
-            when(bootstrapTokenRepository.deleteStale(any())).thenReturn(5);
+            when(refreshTokenRepository.findStaleIds(any(), any()))
+                    .thenReturn(List.of("r-1", "r-2", "r-3"));
+            when(bootstrapTokenRepository.findStaleIds(any(), any()))
+                    .thenReturn(List.of("b-1", "b-2", "b-3", "b-4", "b-5"));
 
             SlaAccessService.CleanupResult result = service.cleanupExpiredCredentials(30);
 
             assertEquals(3, result.refreshTokens());
             assertEquals(5, result.bootstrapTokens());
-            verify(refreshTokenRepository).deleteStale(any());
-            verify(bootstrapTokenRepository).deleteStale(any());
+            verify(refreshTokenRepository).deleteAllByIdInBatch(List.of("r-1", "r-2", "r-3"));
+            verify(bootstrapTokenRepository).deleteAllByIdInBatch(List.of("b-1", "b-2", "b-3", "b-4", "b-5"));
+        }
+
+        @Test
+        @DisplayName("回收任务按批分片并受单轮上限约束（#1857）")
+        void cleanupExpiredCredentialsBatchesAndCaps() {
+            List<String> fullBatch = new java.util.ArrayList<>();
+            for (int i = 0; i < 1000; i++) {
+                fullBatch.add("r-" + i);
+            }
+            when(refreshTokenRepository.findStaleIds(any(), any())).thenReturn(fullBatch);
+            when(bootstrapTokenRepository.findStaleIds(any(), any())).thenReturn(List.of());
+
+            SlaAccessService.CleanupResult result = service.cleanupExpiredCredentials(30);
+
+            assertEquals(200_000, result.refreshTokens());
+            assertEquals(0, result.bootstrapTokens());
+            verify(refreshTokenRepository, times(200)).deleteAllByIdInBatch(fullBatch);
         }
     }
 

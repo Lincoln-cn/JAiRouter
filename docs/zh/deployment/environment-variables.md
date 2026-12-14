@@ -99,7 +99,7 @@ docker run --rm sodlinken/jairouter:latest --generate-key
 | 内置测试 API Key | 无 | 有（`test-key-001`） | 无 | 无 |
 | `jairouter.security.jwt.persistence.enabled` | `false` | `false` | `true`（`application-staging.yml:38-41`） | `false` |
 | `jairouter.security.jwt.persistence.redis.enabled` | `false` | `false` | `true` | `false` |
-| `jairouter.security.audit.log-level` | `INFO` | `DEBUG`（含请求/响应体） | `INFO`（保留 30 天） | `WARN`（不含请求/响应体，保留 90 天） |
+| `jairouter.security.audit.log-level` | `INFO` | `DEBUG` | `INFO`（保留 30 天） | `WARN`（保留 90 天） |
 | `jairouter.security.sanitization.response.enabled` | `false` | `false` | `true` | `true` |
 | 日志级别 / 文件 | 控制台 | `DEBUG` | `root INFO`、应用 `INFO`、Spring `WARN` → `logs/jairouter-staging.log` | `root WARN`、应用 `WARN`、Spring `ERROR` → `logs/jairouter-prod.log` |
 | `management.endpoints.web.exposure.include` | `health,info,metrics,prometheus,jairouter-metrics,error-tracking`（`config/base/monitoring-base.yml:16`） | `*`（`application-dev.yml:49`） | 继承基础值，`show-details: when-authorized` | `health,info,prometheus`（`application-prod.yml:33`） |

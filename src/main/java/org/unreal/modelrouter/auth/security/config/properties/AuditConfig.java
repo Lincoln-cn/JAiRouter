@@ -31,39 +31,14 @@ public class AuditConfig {
     private String logLevel = "INFO";
 
     /**
-     * 是否在审计日志中包含请求体
-     */
-    private boolean includeRequestBody = false;
-
-    /**
-     * 是否在审计日志中包含响应体
-     */
-    private boolean includeResponseBody = false;
-
-    /**
      * 清理任务执行时间（Cron表达式）
      */
     private String cleanupSchedule = "0 0 2 * * *";  // 每天凌晨2点
 
     /**
-     * 每次清理的最大记录数
-     */
-    private int cleanupBatchSize = 10000;
-
-    /**
      * 最大存储大小（MB），0表示不限制
      */
     private long maxStorageSizeMb = 0;
-
-    /**
-     * 是否启用压缩归档
-     */
-    private boolean enableArchive = true;
-
-    /**
-     * 归档路径
-     */
-    private String archivePath = "logs/audit/archive";
 
     /**
      * 按风险等级的保留策略。
@@ -73,42 +48,6 @@ public class AuditConfig {
      * <b>合并</b>而非替换，用户配置会被预置的大写键遮蔽而静默失效（issue #1428）。</p>
      */
     private Map<String, Integer> retentionByRiskLevel = new HashMap<>();
-
-    /**
-     * 按事件类型的保留策略
-     */
-    private Map<String, Integer> retentionByEventType = new HashMap<>();
-
-    /**
-     * 导出配置
-     */
-    private ExportConfig export = new ExportConfig();
-
-    /**
-     * 导出配置
-     */
-    @Data
-    public static class ExportConfig {
-        /**
-         * 最大导出记录数
-         */
-        private int maxExportRecords = 100000;
-
-        /**
-         * 导出文件格式
-         */
-        private String defaultFormat = "CSV";
-
-        /**
-         * 导出临时目录
-         */
-        private String tempPath = "logs/audit/export";
-
-        /**
-         * 导出文件保留时间（小时）
-         */
-        private int fileRetentionHours = 24;
-    }
 
     /**
      * 根据风险等级获取保留天数
@@ -158,10 +97,4 @@ public class AuditConfig {
         return null;
     }
 
-    /**
-     * 根据事件类型获取保留天数
-     */
-    public int getRetentionDaysByEventType(final String eventType) {
-        return retentionByEventType.getOrDefault(eventType, retentionDays);
-    }
 }

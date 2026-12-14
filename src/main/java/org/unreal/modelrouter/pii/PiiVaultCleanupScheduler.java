@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 
 /**
  * 清理 {@code pii_token_vault} 里的过期映射。
@@ -25,7 +26,8 @@ public class PiiVaultCleanupScheduler {
     }
 
     /** 每小时的第 20 分钟执行一次。 */
-    @Scheduled(cron = "${jairouter.pii.reversible.cleanup-cron:0 20 * * * ?}")
+    @Scheduled(cron = "${jairouter.pii.reversible.cleanup-cron:0 20 * * * ?}",
+            scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME)
     public void cleanup() {
         try {
             final int removed = reversiblePiiService.cleanupExpired();

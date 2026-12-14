@@ -1,14 +1,14 @@
 {
   "statePersistence": {
     "pageTitle": "State Persistence Management",
-    "pageDesc": "State persistence writes the runtime state of circuit breakers, load balancers and rate limiters to Redis, H2 or file storage. Every action on this page takes effect immediately; there is no draft to save.",
+    "pageDesc": "State persistence writes the runtime state of circuit breakers and load balancers to Redis, H2 or file storage. Every action on this page takes effect immediately; there is no draft to save.",
     "tabConfig": "Configuration",
     "tabOperations": "Operations & Details",
     "currentTierTitle": "Current Storage",
     "currentTierDesc": "The storage tier actually in effect, determined by priority and health checks.",
     "readonlyTag": "Read-only",
-    "switchTierDesc": "After switching, new state is written to the target tier; existing state is not migrated automatically and must be synced manually.",
-    "switchTierConfirm": "Switch to {tier}? New state will be written to this tier; running syncs are not interrupted.",
+    "switchTierDesc": "After switching, new state is written to the target tier; existing state is not migrated automatically.",
+    "switchTierConfirm": "Switch to {tier}? New state will be written to this tier; ongoing writes are not interrupted.",
     "tierCardTitle": "Storage Tier Status",
     "tiersDesc": "Live health of each storage tier. Display only — it cannot be modified here.",
     "refresh": "Refresh",
@@ -21,13 +21,11 @@
     "statsTitle": "State Statistics",
     "cbStatLabel": "Circuit Breaker States",
     "lbStatLabel": "Load Balancer States",
-    "rlStatLabel": "Rate Limiter States",
     "pendingSyncLabel": "Pending Sync",
     "actionsTitle": "Management Actions",
     "actionsDesc": "All actions take effect immediately on click; nothing needs saving.",
     "recoverAll": "Recover All",
     "switchTier": "Switch Storage Tier",
-    "syncNow": "Sync Now",
     "viewDetail": "View Details",
     "detailsTitle": "State Details",
     "detailsDesc": "Persisted state entries. Recovery can be run on individual records.",
@@ -55,8 +53,7 @@
     "priority3": "Priority 3",
     "stateTypes": {
       "circuitBreaker": "Circuit Breaker",
-      "loadBalancer": "Load Balancer",
-      "rateLimiter": "Rate Limiter"
+      "loadBalancer": "Load Balancer"
     },
     "messages": {
       "loadFailed": "Failed to load status. Using default values",
@@ -68,9 +65,6 @@
       "recoverAllFailed": "Failed to recover states",
       "recoverNotSupported": "This state type cannot be recovered individually",
       "recoverSuccess": "State of {id} recovered",
-      "syncSuccess": "State sync completed",
-      "syncFailed": "Sync failed",
-      "syncError": "Failed to sync states",
       "alreadyUsingTier": "This storage tier is already in use",
       "tierSwitched": "Switched to {tier} storage tier",
       "tierSwitchFailed": "Switch failed",

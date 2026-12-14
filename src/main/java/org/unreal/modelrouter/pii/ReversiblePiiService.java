@@ -2,6 +2,7 @@ package org.unreal.modelrouter.pii;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.unreal.modelrouter.monitor.callhistory.crypto.RecordContentCipher;
 import org.unreal.modelrouter.persistence.jpa.entity.PiiTokenVaultEntity;
@@ -38,6 +39,10 @@ import java.util.regex.Pattern;
 public class ReversiblePiiService {
 
     private static final Logger log = LoggerFactory.getLogger(ReversiblePiiService.class);
+    /** 清理单批行数（#1857）. */
+    private static final int CLEANUP_BATCH_SIZE = 1000;
+    /** 单轮清理上限，避免一次调度无限期占用连接（#1857）. */
+    private static final int CLEANUP_MAX_ROWS_PER_RUN = 200_000;
 
     /** 内置规则：身份证（18 位，末位可为 X）。 */
     private static final String ID_CARD = "[1-9]\\d{5}(?:18|19|20)\\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01])\\d{3}[\\dXx]";
@@ -237,7 +242,23 @@ public class ReversiblePiiService {
      */
     public int cleanupExpired() {
         final LocalDateTime now = LocalDateTime.now();
-        return repository.deleteByExpiresAtBefore(now);
+        int total = 0;
+        while (total < CLEANUP_MAX_ROWS_PER_RUN) {
+            final List<Long> ids = repository.findIdsByExpiresAtBefore(
+                    now, PageRequest.of(0, CLEANUP_BATCH_SIZE));
+            if (ids.isEmpty()) {
+                break;
+            }
+            repository.deleteAllByIdInBatch(ids);
+            total += ids.size();
+            if (ids.size() < CLEANUP_BATCH_SIZE) {
+                break;
+            }
+        }
+        if (total >= CLEANUP_MAX_ROWS_PER_RUN) {
+            log.warn("过期可逆脱敏映射清理达到单轮上限 {} 条，剩余留到下一轮", CLEANUP_MAX_ROWS_PER_RUN);
+        }
+        return total;
     }
 
     /**

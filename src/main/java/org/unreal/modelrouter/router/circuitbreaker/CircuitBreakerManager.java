@@ -7,6 +7,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.config.core.SchedulerConfig;
@@ -28,6 +29,17 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class CircuitBreakerManager {
     private static final Logger logger = LoggerFactory.getLogger(CircuitBreakerManager.class);
+
+    /**
+     * #1870：仅当共享 hash 里该字段仍等于本副本发布的值时才删除。
+     * 其它副本已把字段刷新成更晚的 until 时保留新值，避免提前恢复。
+     */
+    private static final DefaultRedisScript<Long> COMPARE_AND_DELETE_HASH_FIELD = new DefaultRedisScript<>(
+            "local current = redis.call('HGET', KEYS[1], ARGV[1])\n"
+                    + "if current == false then return 1 end\n"
+                    + "if current == ARGV[2] then return redis.call('HDEL', KEYS[1], ARGV[1]) end\n"
+                    + "return 0",
+            Long.class);
 
     // 默认熔断器配置
     private static final int DEFAULT_FAILURE_THRESHOLD = 5;
@@ -734,15 +746,24 @@ public class CircuitBreakerManager {
     }
 
     private void dropExpiredPublishedEntries(final ReactiveStringRedisTemplate redis, final long now) {
-        final List<String> expired = publishedOpenUntil.entrySet().stream()
-                .filter(entry -> entry.getValue() == null || entry.getValue() <= now)
-                .map(Map.Entry::getKey)
+        final List<Map.Entry<String, Long>> expired = publishedOpenUntil.entrySet().stream()
+                .filter(entry -> entry.getValue() <= now)
+                .map(entry -> Map.entry(entry.getKey(), entry.getValue()))
                 .toList();
         if (expired.isEmpty()) {
             return;
         }
-        redis.opsForHash().remove(SHARED_OPEN_KEY, expired.toArray()).block(SHARED_SYNC_TIMEOUT);
-        expired.forEach(publishedOpenUntil::remove);
+        for (final Map.Entry<String, Long> entry : expired) {
+            final String breakerKey = entry.getKey();
+            final Long publishedUntil = entry.getValue();
+            // #1870：无条件 HDEL 会删掉其它副本刚刷新的更晚 until；只删仍等于本副本发布值的字段。
+            redis.execute(COMPARE_AND_DELETE_HASH_FIELD, List.of(SHARED_OPEN_KEY),
+                            breakerKey, String.valueOf(publishedUntil))
+                    .next()
+                    .block(SHARED_SYNC_TIMEOUT);
+            // 本地记录也只在值未变化时移除，防止删除刚被重新发布的新记录。
+            publishedOpenUntil.remove(breakerKey, publishedUntil);
+        }
     }
 
     private void adoptRemoteSnapshot(final ReactiveStringRedisTemplate redis, final long now) {

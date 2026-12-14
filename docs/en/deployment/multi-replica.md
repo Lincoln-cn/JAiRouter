@@ -206,8 +206,8 @@ unavailability.
 - **Tasks writing files to a shared directory** (security log archiving, metric dumping) name their
   artifacts per replica, removing the race outright rather than locking — so artifacts cannot
   overwrite each other even when Redis is unavailable.
-- **Tasks merging this replica's delta into shared storage** (quota snapshot flush, rate limiter state
-  sync) **must run on every replica**. Locking them would make the lock holder the only writer and
+- **Tasks merging this replica's delta into shared storage** (quota snapshot flush) **must run on
+  every replica**. Locking them would make the lock holder the only writer and
   silently drop every other replica's delta.
 - Tasks whose side effects are externally observable (emitting alerts, daily reports, key rotation)
   take a cross-replica exclusive lock, controlled by
@@ -266,9 +266,9 @@ volume is roughly `configured value × replica count`.
 
 **Since v3.8.6 the global / service / instance / rule level limiters follow the same switch** (#1114):
 with it on they also write to Redis, so the allowed volume equals the configured value instead of
-`configured value × replicas`; with it off each pod keeps its own. What is still not wired is persisting the
-**local limiter state** (`RateLimiterStatePersistenceAdapter` only knows the local implementation) — that is a
-restart-recovery capability, unrelated to the counting semantics.
+`configured value × replicas`; with it off each pod keeps its own. **Local limiter state is not persisted** —
+after a restart every limiter starts from its initial state (full bucket / empty window), which is unrelated to
+the counting semantics.
 
 So, for a multi-replica deployment with the switch off:
 
@@ -343,9 +343,9 @@ replica counts on its own.
   initial burst; the Redis path is a one-second sliding window and only honours `rate`. Turning distributed
   counting on flattens bursts and makes the cap accurate — a deliberate trade-off so that multi-replica
   deployments get a predictable global limit.
-- **Local limiter state persistence does not cover the Redis path**: `RateLimiterStatePersistenceAdapter`
-  only reads and writes the local bucket state, so restart recovery applies to deployments **without**
-  distributed counting; Redis-side counters expire via their own TTL and need no cleanup job.
+- **Local limiter state is not persisted**: regardless of whether distributed counting is on, limiter windows
+  start from their initial state after a restart; Redis-side counters expire via their own TTL and need no
+  cleanup job.
 
 ## Cross-replica real-time event broadcast
 

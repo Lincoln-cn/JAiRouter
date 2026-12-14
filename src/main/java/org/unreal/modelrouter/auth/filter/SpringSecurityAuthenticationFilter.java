@@ -1,5 +1,6 @@
 package org.unreal.modelrouter.auth.filter;
 
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -533,15 +534,8 @@ public class SpringSecurityAuthenticationFilter implements WebFilter {
             } else if (V1ErrorBodyMapper.isV1Path(path)) {
                 errorResponse = buildOpenAiAuthErrorBody(errorCode, message, errorType);
             } else {
-                // 非 /v1 路径：沿用既有硬编码形状（401 时逐字节不变）
-                errorResponse = String.format(
-                        "{\"error\": {\"message\": \"%s\", "
-                                + "\"type\": \"%s\", "
-                                + "\"code\": \"%s\"}}",
-                        message.replace("\"", "\\\""),
-                        errorType,
-                        errorCode
-                );
+                // #1876：非 /v1 路径改由 Jackson 序列化，避免手工转义遗漏反斜杠/换行等控制字符。
+                errorResponse = buildRouterAuthErrorBody(message, errorType, errorCode);
             }
 
             return response.writeWith(Mono.just(response.bufferFactory()
@@ -569,11 +563,36 @@ public class SpringSecurityAuthenticationFilter implements WebFilter {
         body.put("error", error);
         try {
             return objectMapper.writeValueAsString(body);
-        } catch (Exception e) {
+        } catch (JacksonException e) {
             log.error("序列化 Anthropic 认证错误体失败", e);
             return "{\"type\":\"error\","
                     + "\"error\":{\"type\":\"" + errorType + "\","
                     + "\"message\":\"internal serialization error\"}}";
+        }
+    }
+
+    /**
+     * 构建非 /v1 路径的认证错误体（Jackson 序列化，反转义/控制字符由 Jackson 负责）。
+     *
+     * @param message   错误消息
+     * @param errorType 错误类型
+     * @param errorCode 错误码
+     * @return JSON 文本
+     */
+    private String buildRouterAuthErrorBody(final String message, final String errorType,
+                                            final String errorCode) {
+        final Map<String, Object> body = new LinkedHashMap<>();
+        final Map<String, Object> error = new LinkedHashMap<>();
+        error.put("message", message);
+        error.put("type", errorType);
+        error.put("code", errorCode);
+        body.put("error", error);
+        try {
+            return objectMapper.writeValueAsString(body);
+        } catch (Exception e) {
+            log.error("序列化认证错误体失败", e);
+            return "{\"error\":{\"message\":\"internal serialization error\","
+                    + "\"type\":\"" + errorType + "\",\"code\":\"" + errorCode + "\"}}";
         }
     }
 

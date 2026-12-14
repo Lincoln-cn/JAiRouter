@@ -307,9 +307,9 @@ class PermissionClosureTest {
         }
 
         @Test
-        @DisplayName("POST /api/state-persistence/sync - 仅 read 无 write → 拒绝")
+        @DisplayName("POST /api/state-persistence/recovery/all - 仅 read 无 write → 拒绝")
         void persistenceWriteWithOnlyReadDenied() {
-            AuthorizationContext ctx = context(HttpMethod.POST, "/api/state-persistence/sync");
+            AuthorizationContext ctx = context(HttpMethod.POST, "/api/state-persistence/recovery/all");
             JwtAuthentication auth = authenticated(
                     "user", List.of("USER"), List.of(PermissionCodes.CONFIG_PERSISTENCE_READ));
 
@@ -319,9 +319,9 @@ class PermissionClosureTest {
         }
 
         @Test
-        @DisplayName("POST /api/state-persistence/sync - 携带 config:persistence:write → 放行")
+        @DisplayName("POST /api/state-persistence/recovery/all - 携带 config:persistence:write → 放行")
         void persistenceWriteWithPermissionGranted() {
-            AuthorizationContext ctx = context(HttpMethod.POST, "/api/state-persistence/sync");
+            AuthorizationContext ctx = context(HttpMethod.POST, "/api/state-persistence/recovery/all");
             JwtAuthentication auth = authenticated(
                     "operator", List.of("OPERATOR"), List.of(PermissionCodes.CONFIG_PERSISTENCE_WRITE));
 

@@ -1,9 +1,9 @@
 package org.unreal.modelrouter.persistence.jpa.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 import org.unreal.modelrouter.persistence.jpa.entity.CacheCrossTenantAuditEntity;
 
@@ -33,12 +33,13 @@ public interface CacheCrossTenantAuditRepository extends JpaRepository<CacheCros
     List<CacheCrossTenantAuditEntity> findByScopeIdAndCreatedAtAfter(String scopeId, LocalDateTime since);
 
     /**
-     * 删除过期记录.
+     * 分页取过期记录 id（#1857：分片清理）.
      *
-     * @param cutoff 早于该时间的记录会被删除
-     * @return 删除条数
+     * @param cutoff 早于该时间的记录会被清理
+     * @param pageable 分页参数
+     * @return 记录 id 列表
      */
-    @Modifying
-    @Query("DELETE FROM CacheCrossTenantAuditEntity e WHERE e.createdAt < :cutoff")
-    int deleteByCreatedAtBefore(@Param("cutoff") LocalDateTime cutoff);
+    @Query("SELECT e.id FROM CacheCrossTenantAuditEntity e "
+            + "WHERE e.createdAt < :cutoff ORDER BY e.createdAt ASC, e.id ASC")
+    List<Long> findIdsByCreatedAtBefore(@Param("cutoff") LocalDateTime cutoff, Pageable pageable);
 }

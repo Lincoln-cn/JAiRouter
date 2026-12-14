@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 
 /**
  * 语义缓存命中审计的过期清理.
@@ -23,7 +24,8 @@ public class SemanticCacheAuditCleanupScheduler {
     /**
      * 每天清理一次过期的审计记录.
      */
-    @Scheduled(cron = "${jairouter.semantic-cache.audit-cleanup-cron:0 20 4 * * ?}")
+    @Scheduled(cron = "${jairouter.semantic-cache.audit-cleanup-cron:0 20 4 * * ?}",
+            scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME)
     public void cleanup() {
         try {
             final int removed = auditService.cleanupExpired();

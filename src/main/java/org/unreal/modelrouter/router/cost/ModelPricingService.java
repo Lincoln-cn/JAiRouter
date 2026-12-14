@@ -5,7 +5,10 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.unreal.modelrouter.persistence.jpa.entity.ModelPricingEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.ModelPricingRepository;
 
@@ -52,13 +55,25 @@ public class ModelPricingService {
 
     private final ModelPricingRepository pricingRepository;
 
+    /**
+     * 写入事务模板（REQUIRES_NEW）。
+     *
+     * <p>#1864：原先 {@code @Transactional} 方法内 catch {@link DataIntegrityViolationException}
+     * 捕不到 —— 新实体只 persist、冲突在方法返回后的提交 flush 时才抛（同仓 #1453 判据）。
+     * 改为 REQUIRES_NEW 模板后提交点落在调用之内，重试分支才能生效。</p>
+     */
+    private final TransactionTemplate transactionTemplate;
+
     private final Cache<String, Optional<ModelPrice>> currentPriceCache = Caffeine.newBuilder()
             .expireAfterWrite(CACHE_TTL)
             .maximumSize(CACHE_MAX_SIZE)
             .build();
 
-    public ModelPricingService(final ModelPricingRepository pricingRepository) {
+    public ModelPricingService(final ModelPricingRepository pricingRepository,
+                               final PlatformTransactionManager transactionManager) {
         this.pricingRepository = pricingRepository;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     /**
@@ -120,7 +135,6 @@ public class ModelPricingService {
      * @param currency             币种；留空或空白按 USD
      * @param effectiveFrom        生效时间；为 {@code null} 时用基线时间
      */
-    @Transactional
     public void upsert(final String provider, final String modelName,
                        final BigDecimal inputPricePerMillion,
                        final BigDecimal outputPricePerMillion,
@@ -152,18 +166,21 @@ public class ModelPricingService {
         // issue #1816：「先查后插」在并发下会同时落到 insert，撞上唯一约束
         // uk_model_pricing_provider_model_effective。撞键说明另一条请求刚建好同一行，
         // 重查一次改成更新即可；重查仍为空才把原异常抛出去（真异常不能吞）。
+        // #1864：唯一键冲突在提交 flush 时才抛，必须让提交点落在 try 内（REQUIRES_NEW 模板）。
         try {
-            pricingRepository.save(entity);
+            transactionTemplate.executeWithoutResult(status -> pricingRepository.save(entity));
         } catch (DataIntegrityViolationException conflict) {
-            final ModelPricingEntity existing = pricingRepository
-                    .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEffectiveFrom(
-                            normalizedProvider, normalizedModel, effective)
-                    .orElseThrow(() -> conflict);
-            existing.setInputPricePerMillion(inputPricePerMillion);
-            existing.setOutputPricePerMillion(outputPricePerMillion);
-            existing.setCurrency(normalizedCurrency);
-            existing.setEnabled(true);
-            pricingRepository.save(existing);
+            transactionTemplate.executeWithoutResult(status -> {
+                final ModelPricingEntity existing = pricingRepository
+                        .findFirstByProviderIgnoreCaseAndModelNameIgnoreCaseAndEffectiveFrom(
+                                normalizedProvider, normalizedModel, effective)
+                        .orElseThrow(() -> conflict);
+                existing.setInputPricePerMillion(inputPricePerMillion);
+                existing.setOutputPricePerMillion(outputPricePerMillion);
+                existing.setCurrency(normalizedCurrency);
+                existing.setEnabled(true);
+                pricingRepository.save(existing);
+            });
         }
         invalidate(normalizedProvider, normalizedModel);
     }
