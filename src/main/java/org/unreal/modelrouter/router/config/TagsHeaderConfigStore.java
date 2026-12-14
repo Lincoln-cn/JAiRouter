@@ -47,30 +47,63 @@ public class TagsHeaderConfigStore {
     public record Snapshot(boolean enabled, String allowedPrefix, long updatedAt, String updatedBy) {
     }
 
+    /** 持久化配置的读取来源（#1824）：区分「从没配过」与「读不出来」. */
+    public enum Source {
+        /** 存储里有合法记录 */
+        PERSISTED,
+        /** 存储里没有记录，仍用 yml 默认值 */
+        DEFAULT,
+        /** 存储里有记录但读取/解析失败（结构不完整、字段取值非法） */
+        UNREADABLE
+    }
+
+    /** 读取结果：快照（不存在或不可读时为空）与来源. */
+    public record LoadOutcome(Optional<Snapshot> snapshot, Source source) {
+        static LoadOutcome absent() {
+            return new LoadOutcome(Optional.empty(), Source.DEFAULT);
+        }
+
+        static LoadOutcome unreadable() {
+            return new LoadOutcome(Optional.empty(), Source.UNREADABLE);
+        }
+    }
+
     /**
-     * 读取持久化配置；没有记录或结构不完整时返回空（调用方继续用 yml 值）。
+     * 读取持久化配置；没有记录或读取/解析失败时返回空（需要区分来源时用 {@link #loadOutcome()}）。
      */
     public Optional<Snapshot> load() {
+        return loadOutcome().snapshot();
+    }
+
+    /**
+     * 读取持久化配置并返回来源（#1824）.
+     *
+     * <p>与控制台 GET 的 {@code source} 字段对应：存储无记录 = {@link Source#DEFAULT}；
+     * 读取异常、结构不完整或字段取值非法 = {@link Source#UNREADABLE}（打 warn，且不回退
+     * 成「从未配置」——那样运维会以为配置丢了而不是读坏了）。</p>
+     */
+    public LoadOutcome loadOutcome() {
         final Map<String, Object> raw;
         try {
             raw = storeManager.getConfig(STORE_KEY);
         } catch (RuntimeException e) {
-            log.warn("读取标签头配置失败，按未持久化处理：{}", e.getMessage());
-            return Optional.empty();
+            log.warn("读取标签头配置失败，按不可读处理（不回退 yml 默认值）：{}", e.getMessage());
+            return LoadOutcome.unreadable();
         }
         if (raw == null || raw.isEmpty()) {
-            return Optional.empty();
+            return LoadOutcome.absent();
         }
         final Boolean enabled = asBoolean(raw.get("enabled"));
         final Object prefix = raw.get("allowedPrefix");
-        if (enabled == null || prefix == null) {
-            log.warn("标签头配置结构不完整（enabled={}，allowedPrefix={}），按未持久化处理",
+        if (enabled == null || !(prefix instanceof String prefixText)) {
+            log.warn("标签头配置结构不完整或取值非法（enabled={}，allowedPrefix={}），按不可读处理",
                     raw.get("enabled"), prefix);
-            return Optional.empty();
+            return LoadOutcome.unreadable();
         }
         final Object by = raw.get("updatedBy");
-        return Optional.of(new Snapshot(enabled, String.valueOf(prefix),
-                asLong(raw.get("updatedAt")), by == null ? null : String.valueOf(by)));
+        final Snapshot snapshot = new Snapshot(enabled, prefixText,
+                asLong(raw.get("updatedAt")), by == null ? null : String.valueOf(by));
+        return new LoadOutcome(Optional.of(snapshot), Source.PERSISTED);
     }
 
     /**
@@ -95,7 +128,13 @@ public class TagsHeaderConfigStore {
             return b;
         }
         if (value instanceof String s) {
-            return Boolean.parseBoolean(s);
+            final String trimmed = s.trim();
+            if ("true".equalsIgnoreCase(trimmed)) {
+                return Boolean.TRUE;
+            }
+            if ("false".equalsIgnoreCase(trimmed)) {
+                return Boolean.FALSE;
+            }
         }
         return null;
     }
@@ -106,10 +145,14 @@ public class TagsHeaderConfigStore {
         }
         if (value instanceof String s) {
             try {
-                return Long.parseLong(s);
+                return Long.parseLong(s.trim());
             } catch (NumberFormatException ignored) {
+                log.warn("标签头配置 updatedAt 不是数字（'{}'），按 0 处理", s);
                 return 0L;
             }
+        }
+        if (value != null) {
+            log.warn("标签头配置 updatedAt 类型非法（{}），按 0 处理", value);
         }
         return 0L;
     }

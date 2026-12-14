@@ -7,6 +7,7 @@ import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 import org.unreal.modelrouter.common.dto.ChatDTO;
 import org.unreal.modelrouter.common.dto.EmbeddingDTO;
+import org.unreal.modelrouter.common.dto.RerankDTO;
 import org.unreal.modelrouter.config.core.ResponseCacheProperties;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType;
 
@@ -134,6 +135,24 @@ class ResponseCacheUserIsolationTest {
         assertEquals(ResponseCacheKeyBuilder.ISOLATION_OFF, ResponseCacheKeyBuilder.normalizeIsolation(" Off "));
         assertEquals(ResponseCacheKeyBuilder.ISOLATION_OPTIONAL, ResponseCacheKeyBuilder.normalizeIsolation("tenant"));
         assertEquals(ResponseCacheKeyBuilder.ISOLATION_OPTIONAL, ResponseCacheKeyBuilder.normalizeIsolation(null));
+    }
+
+    @Test
+    @DisplayName("#1824: rerank 无 user 字段：strict 恒无键，optional/off 共享同键")
+    void rerankRespectsIsolation() {
+        RerankDTO.Request request = new RerankDTO.Request("rerank-model", "问题",
+                List.of("文档A", "文档B"), 2, false, null);
+
+        String optional = ResponseCacheKeyBuilder.build(TENANT, ServiceType.rerank, request,
+                ResponseCacheKeyBuilder.ISOLATION_OPTIONAL);
+        String off = ResponseCacheKeyBuilder.build(TENANT, ServiceType.rerank, request,
+                ResponseCacheKeyBuilder.ISOLATION_OFF);
+        String strict = ResponseCacheKeyBuilder.build(TENANT, ServiceType.rerank, request,
+                ResponseCacheKeyBuilder.ISOLATION_STRICT);
+
+        assertNotNull(optional);
+        assertEquals(optional, off);
+        assertNull(strict, "rerank 请求无 user 字段，strict 下不能建键");
     }
 
     @Test

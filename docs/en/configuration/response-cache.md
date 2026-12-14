@@ -29,7 +29,7 @@ jairouter:
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `enabled` | `false` | Master switch; when off, cache reads and writes short-circuit with zero overhead |
+| `enabled` | `false` | Master switch; when off, lookup short-circuits, but invalidation/clear operations still execute so stale entries can be removed (#1824) |
 | `ttl` | `1h` | Cache entry TTL (aligned with the liteLLM default); must be within `1s`–`7d`, otherwise startup warns and falls back to `1h` (#1765) |
 | `max-size` | `10000` | Maximum number of cached entries; beyond that, Caffeine's capacity policy evicts entries automatically |
 | `only-deterministic` | `true` | Cache only deterministic requests (see below) |

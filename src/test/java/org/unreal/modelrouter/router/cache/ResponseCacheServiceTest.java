@@ -73,6 +73,15 @@ class ResponseCacheServiceTest {
     }
 
     @Test
+    @DisplayName("#1824: lookup 键为 null 或空白时短路，不触碰存储也不计指标")
+    void lookupWithNullOrBlankKeyShortCircuits() {
+        assertTrue(service.lookup(null, "chat", "gpt-4").isEmpty());
+        assertTrue(service.lookup("   ", "chat", "gpt-4").isEmpty());
+
+        verifyNoInteractions(cacheStore, metricsCollector);
+    }
+
+    @Test
     @DisplayName("buildKey: 仅确定性请求生成键")
     void buildKeyGatesDeterministicRequests() {
         ChatDTO.Request deterministic = chatRequest("hello", 0.0, null);
@@ -233,14 +242,15 @@ class ResponseCacheServiceTest {
     // ==================== v2.9.10: invalidation 测试 ====================
 
     @Test
-    @DisplayName("invalidate: enabled=false 时不执行，返回 false")
-    void invalidateWhenDisabledReturnsFalse() {
+    @DisplayName("#1824: enabled=false 时失效仍执行，清掉关闭前留下的残留条目")
+    void invalidateWhenDisabledStillClearsResidue() {
         properties.setEnabled(false);
 
-        assertFalse(service.invalidate(ServiceType.chat, "gpt-4"));
-        assertFalse(service.invalidateAll());
+        assertTrue(service.invalidate(ServiceType.chat, "gpt-4"));
+        assertTrue(service.invalidateAll());
 
-        verifyNoInteractions(cacheStore);
+        verify(cacheStore).deleteByPrefix("rc:chat:gpt-4:");
+        verify(cacheStore).clear();
     }
 
     @Test
@@ -331,13 +341,13 @@ class ResponseCacheServiceTest {
     }
 
     @Test
-    @DisplayName("invalidateAll: enabled=false 时不执行，返回 false")
-    void invalidateAllWhenDisabledReturnsFalse() {
+    @DisplayName("#1824: enabled=false 时 invalidateAll 仍清空")
+    void invalidateAllWhenDisabledStillClears() {
         properties.setEnabled(false);
 
-        assertFalse(service.invalidateAll());
+        assertTrue(service.invalidateAll());
 
-        verifyNoInteractions(cacheStore);
+        verify(cacheStore).clear();
     }
 
     @Test

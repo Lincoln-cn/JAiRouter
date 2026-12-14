@@ -126,8 +126,8 @@ public final class ResponseCacheKeyBuilder {
         input.append(modelSegment).append(DELIMITER);
         input.append(canonicalJson(body));
         String hash = sha256Hex(input.toString());
-        // 三段式: rc:{serviceType}:{model}:{sha256}
-        return KEY_PREFIX + serviceType.name() + ":" + modelSegment + ":" + hash;
+        // 三段式: rc:{serviceType}:{model}:{sha256}；模型段转义 ':' 与 '%' 防止前缀互相误匹配（#1824）
+        return KEY_PREFIX + serviceType.name() + ":" + encodeModelSegment(modelSegment) + ":" + hash;
     }
 
     /**
@@ -149,9 +149,24 @@ public final class ResponseCacheKeyBuilder {
         }
         String prefix = KEY_PREFIX + serviceType.name() + ":";
         if (model != null && !model.isBlank()) {
-            prefix += model.trim() + ":";
+            prefix += encodeModelSegment(model.trim()) + ":";
         }
         return prefix;
+    }
+
+    /**
+     * 转义模型名里的 ':' 与 '%'（#1824）.
+     *
+     * <p>键格式以 ':' 分隔段；模型名里本就可能有 ':'（如 {@code gpt-4:latest}），
+     * 不转义时 {@code buildPrefix(chat, "gpt-4")} 的 {@code rc:chat:gpt-4:} 会误删
+     * {@code gpt-4:latest} 的条目。先转 '%' 再转 ':'；不含这两个字符的模型名
+     * 生成的历史键保持不变。</p>
+     */
+    static String encodeModelSegment(final String model) {
+        if (model == null) {
+            return "";
+        }
+        return model.replace("%", "%25").replace(":", "%3A");
     }
 
     /**

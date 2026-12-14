@@ -377,7 +377,7 @@ jairouter:
     tags-header:
       enabled: true           # false ignores the header entirely
       allowed-prefix: x-      # blank removes namespace isolation (internal networks only)
-      sync-interval-ms: 30000 # replica fallback poll interval (event channel disabled)
+      sync-interval-ms: 30000 # replica fallback poll interval (event channel disabled; minimum 1000ms)
 ```
 
 > Rules are exempt from the prefix: `TARGET_TAGS` is administrator configuration, so its `tags` may use any key, including internal dimensions such as `provider` and `model`.
@@ -386,7 +386,7 @@ Changes made in the console (**Config → Routing Behavior**) are **persisted** 
 when the event channel is disabled (`jairouter.cluster.events.enabled=false`, the default) or the event is lost, the `sync-interval-ms` poll converges.
 After a restart the persisted record wins; `config/router/tags-header.yml` only supplies first-start defaults.
 
-`GET /api/config/routing/tags-header` reports a `source` field: `persisted` when the console has changed the value, `default` while the yml default still applies.
+`GET /api/config/routing/tags-header` reports a `source` field: `persisted` (changed in the console and stored), `default` (no persisted record, the yml default still applies), or `unreadable` (a persisted record exists but cannot be read or parsed; the response then carries this replica's in-memory value and the backend logs a warning — check the store and logs). `sync-interval-ms` values below `1000` are clamped to `1000`.
 
 > Capability isolation (vision, function calling, …) is also tag-based: the gateway does **not** parse the request body to infer capabilities. To select instances by modality or capability, tag them and list the tags in the rule's `tags`; see the [roadmap](../reference/roadmap.md#capability-matching-current-shape).
 

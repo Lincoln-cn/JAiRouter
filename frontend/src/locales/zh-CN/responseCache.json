@@ -57,7 +57,7 @@
     "configUpdatedSuccess": "运行时配置已更新",
     "saveFailedError": "保存失败，请检查参数",
     "cacheClearedSuccess": "缓存已清空",
-    "cacheNotEnabledWarning": "缓存未启用，操作未执行",
+    "cacheNotEnabledWarning": "缓存失效操作未执行",
     "operationFailedError": "操作失败",
     "invalidatedByServiceType": "已按服务类型 [{serviceType}] 失效缓存",
     "invalidatedByModel": "已按模型 [{model}] 失效缓存",

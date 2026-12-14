@@ -39,6 +39,9 @@ public class TagsHeaderConfigSyncService {
     /** 配置变更事件的逻辑通道名。 */
     public static final String CHANNEL = "router.tags-header.changed";
 
+    /** 兜底轮询间隔的下限（毫秒，#1824）：防止配置成 0 或极小值让轮询空转刷库. */
+    public static final long MIN_POLL_INTERVAL_MS = 1_000L;
+
     private static final Logger log = LoggerFactory.getLogger(TagsHeaderConfigSyncService.class);
 
     private final TagsHeaderConfigStore store;
@@ -91,11 +94,24 @@ public class TagsHeaderConfigSyncService {
 
     /**
      * 兜底轮询：没有事件加速（或事件丢失）时，在 {@code sync-interval-ms} 内收敛到最新.
+     *
+     * <p>间隔经 {@link #effectivePollIntervalMs(long)} 钳到下限（#1824）：配置成 0 或更小的
+     * 值不会让轮询线程空转。</p>
      */
-    @Scheduled(fixedDelayString = "${jairouter.routing.tags-header.sync-interval-ms:30000}",
-            initialDelayString = "${jairouter.routing.tags-header.sync-interval-ms:30000}")
+    @Scheduled(
+            fixedDelayString = "#{T(org.unreal.modelrouter.router.config.TagsHeaderConfigSyncService)"
+                    + ".effectivePollIntervalMs(${jairouter.routing.tags-header.sync-interval-ms:30000})}",
+            initialDelayString = "#{T(org.unreal.modelrouter.router.config.TagsHeaderConfigSyncService)"
+                    + ".effectivePollIntervalMs(${jairouter.routing.tags-header.sync-interval-ms:30000})}")
     public void poll() {
         pullFromStore();
+    }
+
+    /**
+     * 把配置的轮询间隔钳到下限（供 {@code @Scheduled} 的 SpEL 与单测共用）.
+     */
+    public static long effectivePollIntervalMs(final long configured) {
+        return Math.max(MIN_POLL_INTERVAL_MS, configured);
     }
 
     /**

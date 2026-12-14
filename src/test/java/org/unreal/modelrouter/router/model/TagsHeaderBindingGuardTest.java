@@ -48,4 +48,15 @@ class TagsHeaderBindingGuardTest {
         assertTrue(props.isEnabled(), "默认应接受调用方标签，保持既有部署行为");
         assertEquals("x-", props.getAllowedPrefix(), "默认前缀应为 x-");
     }
+
+    @Test
+    @DisplayName("TAG-BIND-003: sync-interval-ms 小于 1 秒下限时被钳到 1000（#1824）")
+    void pollIntervalClampedToMinimum() {
+        TagsHeaderProperties props = binder(Map.of(
+                        "jairouter.routing.tags-header.sync-interval-ms", "10"))
+                .bind("jairouter.routing.tags-header", TagsHeaderProperties.class)
+                .get();
+
+        assertEquals(1_000L, props.getSyncIntervalMs());
+    }
 }

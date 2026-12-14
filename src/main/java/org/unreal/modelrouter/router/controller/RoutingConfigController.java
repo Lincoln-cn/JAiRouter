@@ -71,12 +71,16 @@ public class RoutingConfigController {
      *
      * <p>{@code allowedPrefix} 传空串是合法输入，语义为「不做命名空间隔离、接受任意键」，
      * 因此这里只做 trim，不把空串当缺省值处理。</p>
+     *
+     * <p>{@code synchronized}（#1824）：同一副本内两个并发 PUT 的「读当前值 → 落库 → 改内存」
+     * 必须串行，否则后写入的库快照可能先改内存、被另一个请求的旧值覆盖。跨副本仍以库中
+     * 最后落库的记录为准（事件/轮询收敛）。</p>
      */
     @PutMapping("/tags-header")
     @Operation(summary = "更新调用方标签头配置",
             description = "部分更新 enabled / allowedPrefix，null 字段不修改；"
                     + "allowedPrefix 传空串表示不做命名空间隔离")
-    public ResponseEntity<RouterResponse<Map<String, Object>>> updateTagsHeaderConfig(
+    public synchronized ResponseEntity<RouterResponse<Map<String, Object>>> updateTagsHeaderConfig(
             @RequestBody final TagsHeaderUpdateRequest request) {
         if (request == null) {
             return ResponseEntity.badRequest()
@@ -113,7 +117,12 @@ public class RoutingConfigController {
         Map<String, Object> snap = new LinkedHashMap<>();
         snap.put("enabled", tagsHeaderProperties.isEnabled());
         snap.put("allowedPrefix", tagsHeaderProperties.getAllowedPrefix());
-        snap.put("source", configStore.load().isPresent() ? "persisted" : "default");
+        final TagsHeaderConfigStore.LoadOutcome outcome = configStore.loadOutcome();
+        snap.put("source", switch (outcome.source()) {
+            case PERSISTED -> "persisted";
+            case DEFAULT -> "default";
+            case UNREADABLE -> "unreadable";
+        });
         return snap;
     }
 

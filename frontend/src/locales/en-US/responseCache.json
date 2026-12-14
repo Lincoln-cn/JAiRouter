@@ -57,7 +57,7 @@
     "configUpdatedSuccess": "Runtime configuration updated",
     "saveFailedError": "Failed to save; please check the parameters",
     "cacheClearedSuccess": "Cache cleared",
-    "cacheNotEnabledWarning": "Cache is not enabled; operation was not executed",
+    "cacheNotEnabledWarning": "Cache invalidation was not executed",
     "operationFailedError": "Operation failed",
     "invalidatedByServiceType": "Cache invalidated for service type [{serviceType}]",
     "invalidatedByModel": "Cache invalidated for model [{model}]",

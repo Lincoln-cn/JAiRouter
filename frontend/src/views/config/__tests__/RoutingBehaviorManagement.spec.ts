@@ -72,7 +72,14 @@ const ElSwitchStub = defineComponent({
     '<button class="el-switch-stub" :disabled="disabled" @click="$emit(\'update:modelValue\', !modelValue)">toggle</button>'
 })
 
-const mountPage = async (snapshot = { enabled: true, allowedPrefix: 'x-' }, reject = false) => {
+const mountPage = async (
+  snapshot: {
+    enabled: boolean
+    allowedPrefix: string
+    source?: 'persisted' | 'default' | 'unreadable'
+  } = { enabled: true, allowedPrefix: 'x-' },
+  reject = false
+) => {
   if (reject) {
     routingApi.getTagsHeaderConfig.mockRejectedValue(
       Object.assign(new Error('boom'), { response: { status: 500 } })
@@ -115,6 +122,27 @@ describe('RoutingBehaviorManagement 标签头总闸', () => {
   it('读取失败时给出错误条，不静默显示默认值（issue #1822）', async () => {
     const wrapper = await mountPage(undefined as never, true)
     expect(wrapper.text()).toContain('标签头配置加载失败')
+  })
+
+  it('source=unreadable 时显示存储不可读提示，而不是 default（issue #1824）', async () => {
+    const wrapper = await mountPage({
+      enabled: true,
+      allowedPrefix: 'x-',
+      source: 'unreadable'
+    })
+
+    expect(wrapper.text()).toContain('读取网关存储失败')
+    expect(wrapper.text()).not.toContain('还没有在控制台改过')
+  })
+
+  it('source=persisted 时显示已持久化提示', async () => {
+    const wrapper = await mountPage({
+      enabled: true,
+      allowedPrefix: 'x-',
+      source: 'persisted'
+    })
+
+    expect(wrapper.text()).toContain('已保存到网关存储')
   })
 
   it('一次拨动只提交一次（回归：旧模板 @@update:model-value 与 :submit 双写）', async () => {
