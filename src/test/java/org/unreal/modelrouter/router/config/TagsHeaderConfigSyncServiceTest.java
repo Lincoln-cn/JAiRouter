@@ -117,4 +117,13 @@ class TagsHeaderConfigSyncServiceTest {
         verify(clusterEventBus).subscribe(TagsHeaderConfigSyncService.CHANNEL);
         verify(store, never()).load();
     }
+
+    @Test
+    @DisplayName("#1824: 轮询间隔被钳到 1 秒下限")
+    void pollIntervalHasLowerBound() {
+        assertEquals(1_000L, TagsHeaderConfigSyncService.effectivePollIntervalMs(0));
+        assertEquals(1_000L, TagsHeaderConfigSyncService.effectivePollIntervalMs(10));
+        assertEquals(1_000L, TagsHeaderConfigSyncService.effectivePollIntervalMs(-5));
+        assertEquals(15_000L, TagsHeaderConfigSyncService.effectivePollIntervalMs(15_000));
+    }
 }

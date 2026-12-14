@@ -377,7 +377,7 @@ jairouter:
     tags-header:
       enabled: true           # 关闭后整条 header 不参与选路
       allowed-prefix: x-      # 置空表示不做命名空间隔离（仅建议内网使用）
-      sync-interval-ms: 30000 # 多副本兜底轮询间隔（事件通道未启用时靠它收敛）
+      sync-interval-ms: 30000 # 多副本兜底轮询间隔（事件通道未启用时靠它收敛，下限 1000ms）
 ```
 
 > 规则侧不受前缀限制：`TARGET_TAGS` 是管理员配置，`tags` 里可以写任意键（含 `provider`、`model` 这类内部维度）。
@@ -386,7 +386,7 @@ jairouter:
 事件通道未启用（`jairouter.cluster.events.enabled=false`，默认）或事件丢失时，`sync-interval-ms` 轮询兜底。
 重启后以持久化记录为准，`config/router/tags-header.yml` 只是首次启动的默认值。
 
-`GET /api/config/routing/tags-header` 返回的 `source` 字段标明当前值来自 `persisted`（控制台改过）还是 `default`（仍是 yml 默认值）。
+`GET /api/config/routing/tags-header` 返回的 `source` 字段标明当前值来源：`persisted`（控制台改过并已落库）、`default`（没有持久化记录，仍是 yml 默认值）或 `unreadable`（持久化记录存在但读取/解析失败，此时返回的是本副本内存值，后端会打 warn —— 请检查存储与日志）。`sync-interval-ms` 小于 `1000` 会被钳到 `1000`。
 
 > 能力隔离（如 vision、function calling）同样靠标签实现：网关**不解析请求体推断能力**，需要按模态/能力选实例时，给实例打标签并在规则的 `tags` 里圈选；见[路线图](../reference/roadmap.md#能力匹配当前形态)。
 

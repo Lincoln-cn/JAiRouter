@@ -157,7 +157,7 @@ public class ResponseCacheController {
         result.put("executed", executed);
         result.put("serviceType", resolvedType != null ? resolvedType.name() : null);
         result.put("model", resolvedModel);
-        String message = executed ? "缓存失效操作已执行" : "缓存未启用，操作未执行";
+        String message = executed ? "缓存失效操作已执行" : "缓存失效操作未执行";
         return ResponseEntity.ok(RouterResponse.success(result, message));
     }
 

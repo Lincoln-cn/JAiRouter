@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -108,6 +109,31 @@ class ResponseCacheKeyBuilderTest {
 
         assertNotEquals(ResponseCacheKeyBuilder.build(TENANT_A, ServiceType.chat, gpt4),
                 ResponseCacheKeyBuilder.build(TENANT_A, ServiceType.chat, gpt35));
+    }
+
+    @Test
+    @DisplayName("#1824: 模型名含 ':' 时前缀不互相误匹配，'%' 也一并转义")
+    void modelWithColonDoesNotSharePrefix() {
+        ChatDTO.Request base = chatRequest("hello");
+        ChatDTO.Request colonModel = new ChatDTO.Request("gpt-4:latest",
+                List.of(new ChatDTO.Message("user", "hello", null)),
+                false, 100, 0.0, null, null, null, null, null, null, null);
+
+        String baseKey = ResponseCacheKeyBuilder.build(TENANT_A, ServiceType.chat, base);
+        String colonKey = ResponseCacheKeyBuilder.build(TENANT_A, ServiceType.chat, colonModel);
+        String basePrefix = ResponseCacheKeyBuilder.buildPrefix(ServiceType.chat, "gpt-4");
+        String colonPrefix = ResponseCacheKeyBuilder.buildPrefix(ServiceType.chat, "gpt-4:latest");
+
+        assertNotNull(baseKey);
+        assertNotNull(colonKey);
+        assertFalse(colonKey.startsWith(basePrefix),
+                "按 gpt-4 失效不应命中 gpt-4:latest: " + colonKey);
+        assertTrue(colonKey.startsWith(colonPrefix));
+        assertTrue(colonPrefix.contains("gpt-4%3Alatest"));
+        assertFalse(baseKey.startsWith(colonPrefix));
+        assertNotEquals(ResponseCacheKeyBuilder.buildPrefix(ServiceType.chat, "a:b"),
+                ResponseCacheKeyBuilder.buildPrefix(ServiceType.chat, "a%3Ab"),
+                "转义需可逆，字面 %3A 与 ':' 不能撞前缀");
     }
 
     @Test

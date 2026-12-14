@@ -60,12 +60,12 @@
             style="max-width: 320px"
           />
           <p class="prefix-field-hint">{{ t('routing.allowedPrefixHint') }}</p>
-          <p v-if="config.source" class="prefix-field-hint">
-            {{
-              config.source === 'persisted'
-                ? t('routing.storagePersistedHint')
-                : t('routing.storageDefaultHint')
-            }}
+          <p
+            v-if="config.source"
+            class="prefix-field-hint"
+            :class="{ 'prefix-field-hint--warning': config.source === 'unreadable' }"
+          >
+            {{ sourceHint }}
           </p>
         </div>
       </ConfigSectionCard>
@@ -121,6 +121,12 @@ const form = reactive({ allowedPrefix: 'x-' })
 const baseline = reactive({ allowedPrefix: 'x-' })
 
 const dirtyCount = computed(() => (form.allowedPrefix !== baseline.allowedPrefix ? 1 : 0))
+
+const sourceHint = computed(() => {
+  if (config.value?.source === 'persisted') return t('routing.storagePersistedHint')
+  if (config.value?.source === 'unreadable') return t('routing.storageUnreadableHint')
+  return t('routing.storageDefaultHint')
+})
 
 const applyConfig = (snapshot: TagsHeaderConfig): void => {
   config.value = snapshot
@@ -216,5 +222,9 @@ onMounted(() => {
   margin: 0;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+.prefix-field-hint--warning {
+  color: var(--el-color-warning);
 }
 </style>

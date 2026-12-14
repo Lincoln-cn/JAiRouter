@@ -48,8 +48,14 @@ public class TagsHeaderProperties {
      * 多副本兜底轮询间隔（毫秒）；集群事件通道未启用、或事件丢失时靠它收敛。
      *
      * <p>不是持久化项：它是部署参数，运行时改控制台的配置不会覆盖它。</p>
+     *
+     * <p>下限 {@link #MIN_SYNC_INTERVAL_MS}（issue #1824）：配置成 0 或极小值会让轮询线程
+     * 空转刷库，读写锁争用下把配置读取打成热点；绑定到更小的值会被钳到下限。</p>
      */
     private long syncIntervalMs = 30_000L;
+
+    /** 兜底轮询间隔的下限（毫秒）。 */
+    public static final long MIN_SYNC_INTERVAL_MS = 1_000L;
 
     public boolean isEnabled() {
         return enabled;
@@ -72,6 +78,6 @@ public class TagsHeaderProperties {
     }
 
     public void setSyncIntervalMs(final long syncIntervalMs) {
-        this.syncIntervalMs = syncIntervalMs;
+        this.syncIntervalMs = Math.max(MIN_SYNC_INTERVAL_MS, syncIntervalMs);
     }
 }

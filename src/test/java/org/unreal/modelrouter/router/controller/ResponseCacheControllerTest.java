@@ -115,16 +115,16 @@ class ResponseCacheControllerTest {
     }
 
     @Test
-    @DisplayName("缓存禁用 → 返回 executed=false")
-    void cacheDisabledReturnsNotExecuted() {
-        when(responseCacheService.invalidateAll()).thenReturn(false);
+    @DisplayName("#1824: 缓存禁用后仍可手动清空，返回 executed=true")
+    void cacheDisabledStillExecutesInvalidate() {
+        when(responseCacheService.invalidateAll()).thenReturn(true);
 
         ResponseEntity<RouterResponse<Map<String, Object>>> response =
                 controller.invalidateCache(null, null);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        assertFalse((Boolean) response.getBody().getData().get("executed"));
-        assertEquals("缓存未启用，操作未执行", response.getBody().getMessage());
+        assertTrue((Boolean) response.getBody().getData().get("executed"));
+        assertEquals("缓存失效操作已执行", response.getBody().getMessage());
     }
 
     @Test

@@ -11,6 +11,8 @@ import org.unreal.modelrouter.router.config.TagsHeaderConfigSyncService;
 import org.unreal.modelrouter.router.controller.RoutingConfigController.TagsHeaderUpdateRequest;
 import org.unreal.modelrouter.router.model.TagsHeaderProperties;
 
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Map;
 import java.util.Optional;
 
@@ -51,7 +53,8 @@ class RoutingConfigControllerTest {
         when(store.save(anyBoolean(), anyString(), nullable(String.class)))
                 .thenAnswer(invocation -> new TagsHeaderConfigStore.Snapshot(
                         invocation.getArgument(0), invocation.getArgument(1), 1L, invocation.getArgument(2)));
-        when(store.load()).thenReturn(Optional.empty());
+        when(store.loadOutcome()).thenReturn(new TagsHeaderConfigStore.LoadOutcome(
+                Optional.empty(), TagsHeaderConfigStore.Source.DEFAULT));
         controller = new RoutingConfigController(properties, store, syncService);
     }
 
@@ -83,6 +86,38 @@ class RoutingConfigControllerTest {
         assertEquals("app-", properties.getAllowedPrefix());
         assertEquals("app-", response.getBody().getData().get("allowedPrefix"));
         assertTrue(properties.isEnabled());
+    }
+
+    @Test
+    @DisplayName("#1824: GET 在存储有记录时 source=persisted")
+    void getReturnsPersistedSource() {
+        when(store.loadOutcome()).thenReturn(new TagsHeaderConfigStore.LoadOutcome(
+                Optional.of(new TagsHeaderConfigStore.Snapshot(true, "app-", 1L, "admin")),
+                TagsHeaderConfigStore.Source.PERSISTED));
+
+        final ResponseEntity<RouterResponse<Map<String, Object>>> response = controller.getTagsHeaderConfig();
+
+        assertEquals("persisted", response.getBody().getData().get("source"));
+    }
+
+    @Test
+    @DisplayName("#1824: GET 在存储不可读时 source=unreadable，不伪装成 default")
+    void getReturnsUnreadableSource() {
+        when(store.loadOutcome()).thenReturn(new TagsHeaderConfigStore.LoadOutcome(
+                Optional.empty(), TagsHeaderConfigStore.Source.UNREADABLE));
+
+        final ResponseEntity<RouterResponse<Map<String, Object>>> response = controller.getTagsHeaderConfig();
+
+        assertEquals("unreadable", response.getBody().getData().get("source"));
+    }
+
+    @Test
+    @DisplayName("#1824: PUT 是 synchronized，避免同副本并发读改写交错")
+    void putIsSynchronized() throws NoSuchMethodException {
+        final Method method = RoutingConfigController.class.getMethod(
+                "updateTagsHeaderConfig", TagsHeaderUpdateRequest.class);
+
+        assertTrue(Modifier.isSynchronized(method.getModifiers()));
     }
 
     @Test

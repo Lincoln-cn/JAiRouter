@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.unreal.modelrouter.persistence.store.StoreManager;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -75,6 +76,84 @@ class TagsHeaderConfigStoreTest {
         when(storeManager.getConfig(TagsHeaderConfigStore.STORE_KEY)).thenReturn(raw);
 
         assertTrue(new TagsHeaderConfigStore(storeManager).load().isEmpty());
+    }
+
+    @Test
+    @DisplayName("#1824: 无记录时来源为 DEFAULT，合法记录为 PERSISTED")
+    void loadOutcomeDistinguishesDefaultAndPersisted() {
+        final StoreManager absent = mock(StoreManager.class);
+        when(absent.getConfig(TagsHeaderConfigStore.STORE_KEY)).thenReturn(null);
+        final TagsHeaderConfigStore.LoadOutcome missing =
+                new TagsHeaderConfigStore(absent).loadOutcome();
+        assertEquals(TagsHeaderConfigStore.Source.DEFAULT, missing.source());
+        assertTrue(missing.snapshot().isEmpty());
+
+        final StoreManager present = mock(StoreManager.class);
+        when(present.getConfig(TagsHeaderConfigStore.STORE_KEY)).thenReturn(sample(true, "x-", 1L, "admin"));
+        final TagsHeaderConfigStore.LoadOutcome loaded =
+                new TagsHeaderConfigStore(present).loadOutcome();
+        assertEquals(TagsHeaderConfigStore.Source.PERSISTED, loaded.source());
+        assertTrue(loaded.snapshot().isPresent());
+    }
+
+    @Test
+    @DisplayName("#1824: 存储读取异常时来源为 UNREADABLE，不伪装成从未配置")
+    void loadOutcomeIsUnreadableOnStoreError() {
+        final StoreManager storeManager = mock(StoreManager.class);
+        when(storeManager.getConfig(TagsHeaderConfigStore.STORE_KEY))
+                .thenThrow(new IllegalStateException("db down"));
+
+        final TagsHeaderConfigStore.LoadOutcome outcome =
+                new TagsHeaderConfigStore(storeManager).loadOutcome();
+
+        assertTrue(outcome.snapshot().isEmpty());
+        assertEquals(TagsHeaderConfigStore.Source.UNREADABLE, outcome.source());
+    }
+
+    @Test
+    @DisplayName("#1824: enabled 取值非法（yes/1/on）按 UNREADABLE，不静默当成 false")
+    void loadOutcomeRejectsDirtyBoolean() {
+        for (String bad : List.of("yes", "1", "on")) {
+            final StoreManager storeManager = mock(StoreManager.class);
+            final Map<String, Object> raw = sample(true, "x-", 1L, "admin");
+            raw.put("enabled", bad);
+            when(storeManager.getConfig(TagsHeaderConfigStore.STORE_KEY)).thenReturn(raw);
+
+            final TagsHeaderConfigStore.LoadOutcome outcome =
+                    new TagsHeaderConfigStore(storeManager).loadOutcome();
+
+            assertEquals(TagsHeaderConfigStore.Source.UNREADABLE, outcome.source(), "enabled=" + bad);
+            assertTrue(outcome.snapshot().isEmpty());
+        }
+    }
+
+    @Test
+    @DisplayName("#1824: allowedPrefix 非字符串按 UNREADABLE")
+    void loadOutcomeRejectsNonStringPrefix() {
+        final StoreManager storeManager = mock(StoreManager.class);
+        final Map<String, Object> raw = sample(true, "x-", 1L, "admin");
+        raw.put("allowedPrefix", 42);
+        when(storeManager.getConfig(TagsHeaderConfigStore.STORE_KEY)).thenReturn(raw);
+
+        final TagsHeaderConfigStore.LoadOutcome outcome =
+                new TagsHeaderConfigStore(storeManager).loadOutcome();
+
+        assertEquals(TagsHeaderConfigStore.Source.UNREADABLE, outcome.source());
+    }
+
+    @Test
+    @DisplayName("#1824: updatedAt 非数字时保留快照并按 0 处理（内容比较仍能收敛）")
+    void loadOutcomeNonNumericUpdatedAtFallsBackToZero() {
+        final StoreManager storeManager = mock(StoreManager.class);
+        final Map<String, Object> raw = sample(true, "x-", 1L, "admin");
+        raw.put("updatedAt", "not-a-number");
+        when(storeManager.getConfig(TagsHeaderConfigStore.STORE_KEY)).thenReturn(raw);
+
+        final TagsHeaderConfigStore.LoadOutcome outcome =
+                new TagsHeaderConfigStore(storeManager).loadOutcome();
+
+        assertEquals(TagsHeaderConfigStore.Source.PERSISTED, outcome.source());
+        assertEquals(0L, outcome.snapshot().orElseThrow().updatedAt());
     }
 
     @Test

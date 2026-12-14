@@ -24,7 +24,8 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * <p>统一封装缓存读/写/键构建与 hit/miss 指标：
  * <ul>
- *   <li>enabled=false 时全部短路：lookup 恒 empty、store no-op、buildKey 返回 null</li>
+ *   <li>enabled=false 时读写短路：lookup 恒 empty、store no-op、buildKey 返回 null；
+ *       失效操作仍执行以清空残留条目（#1824）</li>
  *   <li>buildKey 内做确定性判定（only-deterministic / skip-streaming 属性），
  *       不可缓存请求返回 null（处理器据此不生成键 → 读写天然双关闭）</li>
  *   <li>lookup 命中记 {@code recordResponseCacheHit}，未命中记
@@ -241,7 +242,7 @@ public class ResponseCacheService {
     }
 
     /**
-     * 按服务类型与模型失效缓存（enabled=false 时 no-op）.
+     * 按服务类型与模型失效缓存（enabled=false 时仍会清空残留条目，只是不再命中）.
      *
      * <p>通过键前缀寻址批量删除：
      * <ul>
@@ -253,12 +254,12 @@ public class ResponseCacheService {
      *
      * @param serviceType 服务类型（可选，null 时按 model 处理，model 也为空则清空全部）
      * @param model 模型名称（可选，serviceType=null 时表示跨服务类型按模型失效）
-     * @return 失效操作是否执行（enabled=false 时返回 false）
+     * <p>关闭缓存后条目仍可能残留（TTL 未过期），此时再开回来会重新命中旧内容（#1824）；
+     * 因此失效不因 enabled=false 短路，调用方仍可清空。</p>
+     *
+     * @return 失效操作是否执行
      */
     public boolean invalidate(final ServiceType serviceType, final String model) {
-        if (!isEnabled()) {
-            return false;
-        }
         if (serviceType == null) {
             if (model == null || model.isBlank()) {
                 cacheStore.clear();
@@ -277,14 +278,11 @@ public class ResponseCacheService {
     }
 
     /**
-     * 清空全部响应缓存（enabled=false 时 no-op）.
+     * 清空全部响应缓存（enabled=false 时仍执行：关闭状态下可能有残留条目，见 #1824）.
      *
      * @return 清空操作是否执行
      */
     public boolean invalidateAll() {
-        if (!isEnabled()) {
-            return false;
-        }
         cacheStore.clear();
         return true;
     }
