@@ -28,6 +28,7 @@ import org.unreal.modelrouter.monitor.monitoring.collector.MetricsCollector;
 import org.unreal.modelrouter.monitor.service.TokenUsageRecorder;
 import org.unreal.modelrouter.monitor.tracing.TracingContextHolder;
 import org.unreal.modelrouter.router.adapter.OutboundRequestUriGuard;
+import org.unreal.modelrouter.router.adapter.UpstreamStreamErrorException;
 import org.unreal.modelrouter.router.adapter.metrics.AdapterMetricsRecorder;
 import org.unreal.modelrouter.monitor.monitoring.metrics.SseConnectionMetrics;
 import org.unreal.modelrouter.router.adapter.transformer.ResponseTransformer;
@@ -372,6 +373,9 @@ public class StreamingRequestProcessor {
             Flux<ServerSentEvent<String>> streamResponse = rawChunks
                 .map(chunk -> {
                     firstChunkEmitted.set(true);
+                    // #1844：上游以流内错误事件回报失败（Anthropic error / Cohere stream-error）
+                    // 时不能当普通块放行 —— 否则会走正常收尾（补 [DONE]、记成功、写缓存）。
+                    throwIfUpstreamErrorEvent(chunk);
                     // #720：上游自带 usage 帧时只透传，不重复补
                     if (includeUsage && chunk.contains("\"usage\"")) {
                         usageFrameSeen.set(true);
@@ -379,18 +383,22 @@ public class StreamingRequestProcessor {
                     // 提取 usage 信息和累积内容。
                     // v3.2.3: contentBuilder 与 doOnCancel/doOnError 的缓冲释放共享监视器
                     // （Reactor 不保证 cancel 与 onNext 串行，StringBuilder 非线程安全）。
+                    int rawContentLenBefore;
+                    int rawContentLenAfter;
                     synchronized (contentBuilder) {
-                        final int contentLenBefore = contentBuilder.length();
+                        rawContentLenBefore = contentBuilder.length();
                         extractUsageAndContent(chunk, promptTokens, completionTokens, totalTokens,
                                 cacheHitTokens, cacheMissTokens, contentBuilder, modelRef);
                         // v3.2.3 (#127): 独立计数（截断前）+ 累积上界
-                        accountAppendedChars(contentBuilder, contentLenBefore,
+                        accountAppendedChars(contentBuilder, rawContentLenBefore,
                                 contentChineseChars, contentOtherChars, contentSawAnyChar);
+                        rawContentLenAfter = contentBuilder.length();
                         if (contentBuilder.length() > maxContentChars) {
                             contentBuilder.setLength(maxContentChars);
                             contentTruncated.set(true);
                         }
                     }
+                    final boolean rawAppendedContent = rawContentLenAfter > rawContentLenBefore;
                     // v2.9.10: 提取 finish_reason 用于流式缓存
                     if (cacheKeyForWrite != null) {
                         extractFinishReason(chunk, finishReasonRef);
@@ -423,6 +431,26 @@ public class StreamingRequestProcessor {
                     if (sse == droppedChunk()) {
                         // #1242：适配器判定该上游事件无需下发，整块跳过（计数、缓存、记账都不参与）
                         return sse;
+                    }
+                    // #1846：某些上游（Cohere）的 usage 要到适配器变换成 OpenAI chunk 后才出现，
+                    // 只提取用量字段、不再累积正文（raw chunk 的正文已经由 extractUsageAndContent 记过）。
+                    if (transformChunkFn != null && sse.data() != null) {
+                        synchronized (contentBuilder) {
+                            extractUsageOnly(sse.data(), promptTokens, completionTokens, totalTokens,
+                                    cacheHitTokens, cacheMissTokens);
+                            // #1846：raw chunk 无法识别正文的上游（如 Cohere 的 content-delta）在变换后
+                            // 补提取一次正文；raw 已提取过正文的路径（OpenAI/Anthropic）不重复追加。
+                            if (!rawAppendedContent) {
+                                final int transformedLenBefore = contentBuilder.length();
+                                extractTransformedContentOnly(sse.data(), contentBuilder);
+                                accountAppendedChars(contentBuilder, transformedLenBefore,
+                                        contentChineseChars, contentOtherChars, contentSawAnyChar);
+                                if (contentBuilder.length() > maxContentChars) {
+                                    contentBuilder.setLength(maxContentChars);
+                                    contentTruncated.set(true);
+                                }
+                            }
+                        }
                     }
                     // issue #1287: 可逆脱敏内容不进缓存 —— detokenize 前的占位符形态回放会漏出
                     // 占位符，detokenize 后的明文是 PII 直存；还原不完整（映射过期/丢失）时
@@ -1026,6 +1054,44 @@ public class StreamingRequestProcessor {
     }
 
     /**
+     * #1844：上游以流内错误事件回报失败时（Anthropic {@code error} 事件 / Cohere
+     * {@code stream-error} / {@code message-end} 的 {@code finish_reason: ERROR}），在进入
+     * 内容与缓存处理之前抛出，统一走失败路径：不写缓存、不记成功、不补 {@code [DONE]}；
+     * {@code /v1} OpenAI 面由 onErrorResume 补协议 error 帧。
+     *
+     * <p>检测放在处理器而不是只放在适配器：#1847 的 Anthropic 入站直通不再经过适配器转换，
+     * 错误帧会原样到达这里。</p>
+     */
+    private void throwIfUpstreamErrorEvent(final String chunk) {
+        if (chunk == null) {
+            return;
+        }
+        String jsonPart = chunk;
+        if (jsonPart.startsWith("data: ")) {
+            jsonPart = jsonPart.substring(6);
+        }
+        final String trimmed = jsonPart.trim();
+        if (trimmed.isEmpty() || "[DONE]".equals(trimmed) || trimmed.charAt(0) != '{') {
+            return;
+        }
+        try {
+            final JsonNode node = objectMapper.readTree(trimmed);
+            final String type = node.path("type").asText("");
+            if ("error".equals(type) || "stream-error".equals(type) || "ERROR".equals(type)) {
+                throw new UpstreamStreamErrorException("上游流式返回错误事件");
+            }
+            if ("message-end".equals(type)
+                    && "ERROR".equalsIgnoreCase(node.path("delta").path("finish_reason").asText(""))) {
+                throw new UpstreamStreamErrorException("上游流式返回错误结束原因");
+            }
+        } catch (UpstreamStreamErrorException e) {
+            throw e;
+        } catch (Exception e) {
+            logger.trace("Failed to detect upstream error event: {}", e.getMessage());
+        }
+    }
+
+    /**
      * 从 SSE chunk 提取 usage 信息和累积响应内容
      *
      * @param chunk              SSE 数据块
@@ -1057,43 +1123,13 @@ public class StreamingRequestProcessor {
 
             JsonNode jsonNode = objectMapper.readTree(jsonPart);
 
-            // 本块是否自带 total_tokens；没有时由 prompt+completion 补齐（见方法末尾）
-            boolean explicitTotal = false;
-
             // 提取模型名称
             if (jsonNode.has("model")) {
                 modelRef.set(jsonNode.get("model").asText());
             }
 
-            // 提取 usage 信息（如果后端提供）
-            if (jsonNode.has("usage")) {
-                JsonNode usage = jsonNode.get("usage");
-                if (usage.has("prompt_tokens")) {
-                    promptTokens.set(usage.get("prompt_tokens").asLong());
-                }
-                if (usage.has("completion_tokens")) {
-                    completionTokens.set(usage.get("completion_tokens").asLong());
-                }
-                if (usage.has("total_tokens")) {
-                    totalTokens.set(usage.get("total_tokens").asLong());
-                    explicitTotal = true;
-                }
-                // v2.9.0: 提取 KV 缓存命中/未命中 token 数
-                // DeepSeek 形态
-                if (usage.has("prompt_cache_hit_tokens")) {
-                    cacheHitTokens.set(usage.get("prompt_cache_hit_tokens").asLong());
-                }
-                if (usage.has("prompt_cache_miss_tokens")) {
-                    cacheMissTokens.set(usage.get("prompt_cache_miss_tokens").asLong());
-                }
-                // OpenAI/vLLM 形态: prompt_tokens_details.cached_tokens
-                if (cacheHitTokens.get() == 0 && usage.has("prompt_tokens_details")) {
-                    JsonNode details = usage.get("prompt_tokens_details");
-                    if (details.has("cached_tokens")) {
-                        cacheHitTokens.set(details.get("cached_tokens").asLong());
-                    }
-                }
-            }
+            extractUsageFields(jsonNode, promptTokens, completionTokens, totalTokens,
+                    cacheHitTokens, cacheMissTokens);
 
             // 累积响应内容（从 choices 中提取）
             if (jsonNode.has("choices")) {
@@ -1110,11 +1146,6 @@ public class StreamingRequestProcessor {
             // choices[].delta.content。不在原始 chunk 上解析，整条流式请求就会既拿不到真实用量、
             // 又拿不到内容供降级估算，最终按 0 token 落库（配额与账单都算漏）。
             final String eventType = jsonNode.path("type").asText("");
-            if ("message_start".equals(eventType)) {
-                applyAnthropicUsage(jsonNode.path("message").path("usage"), promptTokens, completionTokens);
-            } else if ("message_delta".equals(eventType)) {
-                applyAnthropicUsage(jsonNode.path("usage"), promptTokens, completionTokens);
-            }
             if ("content_block_delta".equals(eventType)) {
                 final JsonNode text = jsonNode.path("delta").path("text");
                 if (text.isTextual()) {
@@ -1122,19 +1153,6 @@ public class StreamingRequestProcessor {
                 }
             }
 
-            final JsonNode usageMetadata = jsonNode.path("usageMetadata");
-            if (usageMetadata.isObject()) {
-                if (usageMetadata.has("promptTokenCount")) {
-                    promptTokens.set(usageMetadata.get("promptTokenCount").asLong());
-                }
-                if (usageMetadata.has("candidatesTokenCount")) {
-                    completionTokens.set(usageMetadata.get("candidatesTokenCount").asLong());
-                }
-                if (usageMetadata.has("totalTokenCount")) {
-                    totalTokens.set(usageMetadata.get("totalTokenCount").asLong());
-                    explicitTotal = true;
-                }
-            }
             final JsonNode candidates = jsonNode.path("candidates");
             if (candidates.isArray() && !candidates.isEmpty()) {
                 final JsonNode parts = candidates.get(0).path("content").path("parts");
@@ -1146,17 +1164,137 @@ public class StreamingRequestProcessor {
                     }
                 }
             }
+        } catch (Exception e) {
+            logger.trace("Failed to parse chunk for usage extraction: {}", e.getMessage());
+        }
+    }
 
-            // Anthropic / Gemini 都不给 total_tokens。total 保持 0 会被上层误判成「后端没给用量」，
-            // 于是用字符估算覆盖真实值，所以在这里补齐。
-            if (!explicitTotal) {
-                final long derived = promptTokens.get() + completionTokens.get();
-                if (derived > 0) {
-                    totalTokens.set(derived);
+    /**
+     * #1846：适配器变换后可能才出现可识别的 usage（Cohere 的 message-end 事件只有
+     * {@code billed_units}/{@code tokens}，变换成 OpenAI chunk 后才是标准 usage 帧）。
+     * 只取用量字段、不再累积正文 —— raw chunk 的正文已经由 extractUsageAndContent 记过。
+     */
+    private void extractUsageOnly(final String chunk,
+                                  final AtomicLong promptTokens,
+                                  final AtomicLong completionTokens,
+                                  final AtomicLong totalTokens,
+                                  final AtomicLong cacheHitTokens,
+                                  final AtomicLong cacheMissTokens) {
+        try {
+            String jsonPart = chunk;
+            if (chunk.startsWith("data: ")) {
+                jsonPart = chunk.substring(6);
+            }
+            if ("[DONE]".equals(jsonPart.trim())) {
+                return;
+            }
+            extractUsageFields(objectMapper.readTree(jsonPart), promptTokens, completionTokens,
+                    totalTokens, cacheHitTokens, cacheMissTokens);
+        } catch (Exception e) {
+            logger.trace("Failed to parse transformed chunk for usage extraction: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * #1846：只在变换后的 chunk 上补提取 OpenAI 形状的正文（{@code choices[0].delta.content}）。
+     * 只在 raw chunk 没有提取到正文时调用，避免同一段文本被追加两次。
+     */
+    private void extractTransformedContentOnly(final String chunk, final StringBuilder contentBuilder) {
+        try {
+            String jsonPart = chunk;
+            if (chunk.startsWith("data: ")) {
+                jsonPart = chunk.substring(6);
+            }
+            if ("[DONE]".equals(jsonPart.trim())) {
+                return;
+            }
+            final JsonNode jsonNode = objectMapper.readTree(jsonPart);
+            final JsonNode choices = jsonNode.path("choices");
+            if (choices.isArray() && choices.size() > 0) {
+                final JsonNode delta = choices.get(0).path("delta");
+                if (delta.has("content")) {
+                    contentBuilder.append(delta.get("content").asText());
                 }
             }
         } catch (Exception e) {
-            logger.trace("Failed to parse chunk for usage extraction: {}", e.getMessage());
+            logger.trace("Failed to parse transformed chunk for content extraction: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * 解析一个 JSON 片段里的用量字段，兼容 OpenAI / Anthropic / Gemini 三种形状。
+     */
+    private void extractUsageFields(final JsonNode jsonNode,
+                                    final AtomicLong promptTokens,
+                                    final AtomicLong completionTokens,
+                                    final AtomicLong totalTokens,
+                                    final AtomicLong cacheHitTokens,
+                                    final AtomicLong cacheMissTokens) {
+        // 本块是否自带 total_tokens；没有时由 prompt+completion 补齐（见方法末尾）
+        boolean explicitTotal = false;
+
+        // 提取 usage 信息（如果后端提供）
+        if (jsonNode.has("usage")) {
+            JsonNode usage = jsonNode.get("usage");
+            if (usage.has("prompt_tokens")) {
+                promptTokens.set(usage.get("prompt_tokens").asLong());
+            }
+            if (usage.has("completion_tokens")) {
+                completionTokens.set(usage.get("completion_tokens").asLong());
+            }
+            if (usage.has("total_tokens")) {
+                totalTokens.set(usage.get("total_tokens").asLong());
+                explicitTotal = true;
+            }
+            // v2.9.0: 提取 KV 缓存命中/未命中 token 数
+            // DeepSeek 形态
+            if (usage.has("prompt_cache_hit_tokens")) {
+                cacheHitTokens.set(usage.get("prompt_cache_hit_tokens").asLong());
+            }
+            if (usage.has("prompt_cache_miss_tokens")) {
+                cacheMissTokens.set(usage.get("prompt_cache_miss_tokens").asLong());
+            }
+            // OpenAI/vLLM 形态: prompt_tokens_details.cached_tokens
+            if (cacheHitTokens.get() == 0 && usage.has("prompt_tokens_details")) {
+                JsonNode details = usage.get("prompt_tokens_details");
+                if (details.has("cached_tokens")) {
+                    cacheHitTokens.set(details.get("cached_tokens").asLong());
+                }
+            }
+        }
+
+        // Anthropic 原生事件（message_start / message_delta）
+        final String eventType = jsonNode.path("type").asText("");
+        if ("message_start".equals(eventType)) {
+            applyAnthropicUsage(jsonNode.path("message").path("usage"),
+                    promptTokens, completionTokens, cacheHitTokens, cacheMissTokens);
+        } else if ("message_delta".equals(eventType)) {
+            applyAnthropicUsage(jsonNode.path("usage"),
+                    promptTokens, completionTokens, cacheHitTokens, cacheMissTokens);
+        }
+
+        // Gemini usageMetadata
+        final JsonNode usageMetadata = jsonNode.path("usageMetadata");
+        if (usageMetadata.isObject()) {
+            if (usageMetadata.has("promptTokenCount")) {
+                promptTokens.set(usageMetadata.get("promptTokenCount").asLong());
+            }
+            if (usageMetadata.has("candidatesTokenCount")) {
+                completionTokens.set(usageMetadata.get("candidatesTokenCount").asLong());
+            }
+            if (usageMetadata.has("totalTokenCount")) {
+                totalTokens.set(usageMetadata.get("totalTokenCount").asLong());
+                explicitTotal = true;
+            }
+        }
+
+        // Anthropic / Gemini 都不给 total_tokens。total 保持 0 会被上层误判成「后端没给用量」，
+        // 于是用字符估算覆盖真实值，所以在这里补齐。
+        if (!explicitTotal) {
+            final long derived = promptTokens.get() + completionTokens.get();
+            if (derived > 0) {
+                totalTokens.set(derived);
+            }
         }
     }
 
@@ -1166,15 +1304,29 @@ public class StreamingRequestProcessor {
      * <p>Anthropic 分两处给用量：{@code message_start.message.usage} 带 {@code input_tokens}，
      * {@code message_delta.usage} 带累计的 {@code output_tokens}。两处都是绝对值而非增量，
      * 所以直接覆盖写。</p>
+     *
+     * <p>#1848：{@code input_tokens} 不含缓存读/写 token，但两者同样计费且占满上下文，
+     * OpenAI 口径的 prompt_tokens 必须把它们加回来；缓存读记为命中、其余记为未命中。</p>
      */
     private static void applyAnthropicUsage(final JsonNode usage,
                                             final AtomicLong promptTokens,
-                                            final AtomicLong completionTokens) {
+                                            final AtomicLong completionTokens,
+                                            final AtomicLong cacheHitTokens,
+                                            final AtomicLong cacheMissTokens) {
         if (usage == null || !usage.isObject()) {
             return;
         }
-        if (usage.has("input_tokens")) {
-            promptTokens.set(usage.get("input_tokens").asLong());
+        final long cacheRead = usage.path("cache_read_input_tokens").asLong(0L);
+        final long cacheCreation = usage.path("cache_creation_input_tokens").asLong(0L);
+        if (usage.has("input_tokens") || cacheRead > 0 || cacheCreation > 0) {
+            final long prompt = usage.path("input_tokens").asLong(0L) + cacheRead + cacheCreation;
+            promptTokens.set(prompt);
+            if (cacheRead > 0) {
+                cacheHitTokens.set(cacheRead);
+            }
+            if (cacheRead > 0 || cacheCreation > 0) {
+                cacheMissTokens.set(Math.max(0L, prompt - cacheRead));
+            }
         }
         if (usage.has("output_tokens")) {
             completionTokens.set(usage.get("output_tokens").asLong());

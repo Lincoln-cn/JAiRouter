@@ -184,6 +184,7 @@ public class AnthropicMessagesController {
         final ChatDTO.Request chatRequest = requestTranslator.toChatRequest(request);
 
         exchange.getAttributes().put(ServiceRequestHandler.NATIVE_RESPONSE_ATTRIBUTE, Boolean.TRUE);
+        exchange.getAttributes().put(ServiceRequestHandler.ANTHROPIC_INBOUND_ATTRIBUTE, Boolean.TRUE);
         exchange.getAttributes().put(ServiceRequestHandler.REQUEST_DTO_ATTRIBUTE, chatRequest);
 
         return requestHandler.handleRequest(
@@ -236,6 +237,7 @@ public class AnthropicMessagesController {
         final long inputTokens = AnthropicTokenEstimator.estimateRequest(request);
 
         exchange.getAttributes().put(ServiceRequestHandler.NATIVE_RESPONSE_ATTRIBUTE, Boolean.TRUE);
+        exchange.getAttributes().put(ServiceRequestHandler.ANTHROPIC_INBOUND_ATTRIBUTE, Boolean.TRUE);
         exchange.getAttributes().put(ServiceRequestHandler.REQUEST_DTO_ATTRIBUTE, chatRequest);
 
         return requestHandler.handleRequest(

@@ -25,6 +25,7 @@ import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import org.unreal.modelrouter.config.core.StreamingSafetyProperties;
+import org.unreal.modelrouter.router.adapter.UpstreamStreamErrorException;
 import reactor.core.publisher.Flux;
 
 import java.util.ArrayList;
@@ -244,7 +245,7 @@ public class AnthropicStreamingTranslator {
         }
         final String value = type.asText();
         return value.startsWith("message_") || value.startsWith("content_block_")
-                || "ping".equals(value);
+                || "ping".equals(value) || "error".equals(value);
     }
 
     /**
@@ -255,13 +256,22 @@ public class AnthropicStreamingTranslator {
      */
     private Flux<ServerSentEvent<String>> passthrough(final Flux<ServerSentEvent<?>> firstAndRest) {
         return firstAndRest.map(event -> {
+            final String data = event.data() == null ? null : String.valueOf(event.data());
+            // #1844：原生错误事件（{"type":"error",...}）不能当普通事件原样转发，
+            // 转成异常由下方 onErrorResume 统一收尾为 Anthropic event: error。
+            if (isAnthropicErrorEvent(data)) {
+                throw new UpstreamStreamErrorException("上游流式响应返回错误事件");
+            }
             final ServerSentEvent.Builder<String> builder = ServerSentEvent.<String>builder()
-                    .data(event.data() == null ? null : String.valueOf(event.data()));
+                    .data(data);
             if (event.id() != null) {
                 builder.id(event.id());
             }
-            if (event.event() != null) {
-                builder.event(event.event());
+            final String eventName = event.event() != null
+                    ? event.event()
+                    : nativeEventNameOf(data);
+            if (eventName != null) {
+                builder.event(eventName);
             }
             if (event.comment() != null) {
                 builder.comment(event.comment());
@@ -270,7 +280,42 @@ public class AnthropicStreamingTranslator {
                 builder.retry(event.retry());
             }
             return builder.build();
+        }).onErrorResume(error -> {
+            log.error("Anthropic 流式翻译: 下游流异常, 以 event: error 收尾", error);
+            return Flux.just(errorEvent(error));
         });
+    }
+
+    /**
+     * #1844：判断事件载荷是不是 Anthropic 原生错误事件（{@code type == "error"}）.
+     */
+    private boolean isAnthropicErrorEvent(final String payload) {
+        if (payload == null || payload.isEmpty()) {
+            return false;
+        }
+        final JsonNode root = readTree(payload);
+        return root != null && root.isObject() && "error".equals(root.path("type").asText(""));
+    }
+
+    /**
+     * #1847：流式处理器重建 SSE 事件时只保留 data 段，事件名（{@code event: message_start}）
+     * 在 {@code Flux<String>} 上游链路里已经丢失；直通时按载荷 {@code type} 补回事件名，
+     * 否则 Anthropic 客户端读不到 {event: ...} 字段。
+     */
+    private String nativeEventNameOf(final String payload) {
+        if (payload == null || payload.isEmpty()) {
+            return null;
+        }
+        final JsonNode root = readTree(payload);
+        if (root == null || !root.isObject()) {
+            return null;
+        }
+        final String type = root.path("type").asText("");
+        if (type.startsWith("message_") || type.startsWith("content_block_")
+                || "ping".equals(type) || "error".equals(type)) {
+            return type;
+        }
+        return null;
     }
 
     /**

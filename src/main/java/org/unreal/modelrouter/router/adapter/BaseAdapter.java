@@ -28,6 +28,7 @@ import org.unreal.modelrouter.router.model.ModelRouterProperties;
 import org.unreal.modelrouter.common.util.IpUtils;
 import org.unreal.modelrouter.router.fallback.FallbackRequestKey;
 import org.unreal.modelrouter.router.fallback.FallbackStrategy;
+import org.unreal.modelrouter.router.handler.ServiceRequestHandler;
 import org.unreal.modelrouter.router.fallback.impl.CacheFallbackStrategy;
 import org.unreal.modelrouter.router.loadbalancer.AffinityContextHolder;
 import org.unreal.modelrouter.router.loadbalancer.SelectedInstanceHolder;
@@ -491,12 +492,22 @@ public abstract class BaseAdapter implements ServiceCapability {
                     StreamingRequestProcessor.INCLUDE_USAGE_ATTRIBUTE, chatRequest.includeUsage());
         }
         Object transformedRequest = transformRequest(request, adapterType);
+        // #1847：Anthropic 入站 + Claude 上游时，响应侧保持 Anthropic 原生协议，
+        // 由 AnthropicStreamingTranslator 的直通分支原样转发（保留 usage / ping / thinking 块）。
+        // 若再经 ClaudeAdapter 转成 OpenAI chunk 再翻译回来，usage 归一化与 thinking 块会丢失。
+        final boolean anthropicNativePassthrough = httpRequest != null
+                && Boolean.TRUE.equals(httpRequest.getAttributes().get(
+                        ServiceRequestHandler.ANTHROPIC_INBOUND_ATTRIBUTE))
+                && "claude".equals(adapterType);
+        final Function<String, String> transformChunkFn = anthropicNativePassthrough
+                ? Function.identity()
+                : createStreamTransform();
         // #1242：把适配器自己的分块变换交给处理器（虚方法引用 ⇒ 子类 override 生效）。
         // 之前走的是不带 transformFn 的重载，ClaudeAdapter / GeminiAdapter 的
         // transformStreamChunk 从来不参与调用链，OpenAI 入站 + Anthropic/Gemini 上游时正文整段丢失。
         return processor.processStreamingRequest(transformedRequest, finalAuth, client,
                 finalPath, selectedInstance, serviceType, adapterType,
-                createStreamTransform(), httpRequest);
+                transformChunkFn, httpRequest);
     }
 
     // ==================== 抽象方法 ====================

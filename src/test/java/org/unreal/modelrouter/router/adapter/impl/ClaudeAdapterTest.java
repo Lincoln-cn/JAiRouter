@@ -12,6 +12,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.unreal.modelrouter.common.dto.ChatDTO;
 import org.unreal.modelrouter.common.dto.EmbeddingDTO;
 import org.unreal.modelrouter.router.adapter.AdapterCapabilities;
+import org.unreal.modelrouter.router.adapter.UpstreamStreamErrorException;
 import org.unreal.modelrouter.router.adapter.support.AdapterContext;
 import org.unreal.modelrouter.router.adapter.support.RequestProcessingSupport;
 import org.unreal.modelrouter.router.adapter.support.ResilienceSupport;
@@ -353,6 +354,28 @@ class ClaudeAdapterTest {
         }
 
         @Test
+        @DisplayName("#1848: Anthropic 缓存读/写 token 计入 prompt_tokens 与 total_tokens")
+        void shouldIncludeCacheTokensInPromptUsage() throws Exception {
+            String claudeResponse = """
+                {
+                    "id": "msg_cache",
+                    "type": "message",
+                    "role": "assistant",
+                    "content": [{"type": "text", "text": "ok"}],
+                    "model": "claude-3-sonnet-20240229",
+                    "stop_reason": "end_turn",
+                    "usage": {"input_tokens": 10, "output_tokens": 5,
+                              "cache_read_input_tokens": 100, "cache_creation_input_tokens": 20}
+                }
+                """;
+
+            JsonNode json = toJsonNode(adapter.transformResponsePublic(claudeResponse, "claude"));
+            assertEquals(130, json.get("usage").get("prompt_tokens").asInt());
+            assertEquals(5, json.get("usage").get("completion_tokens").asInt());
+            assertEquals(135, json.get("usage").get("total_tokens").asInt());
+        }
+
+        @Test
         @DisplayName("stop_reason 映射为 finish_reason")
         void shouldMapStopReasonCorrectly() throws Exception {
             String[] stopReasons = {"end_turn", "max_tokens", "stop_sequence"};
@@ -496,6 +519,14 @@ class ClaudeAdapterTest {
             assertEquals(unknown, adapter.transformStreamChunkPublic(unknown));
             String plain = "not-json-at-all";
             assertEquals(plain, adapter.transformStreamChunkPublic(plain));
+        }
+
+        @Test
+        @DisplayName("#1844: 上游 error 事件抛异常，而不是作为普通块放行")
+        void errorEventThrows() {
+            assertThrows(UpstreamStreamErrorException.class, () ->
+                    adapter.transformStreamChunkPublic(
+                            "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"busy\"}}"));
         }
     }
 

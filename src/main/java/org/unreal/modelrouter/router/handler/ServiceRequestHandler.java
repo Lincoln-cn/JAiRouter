@@ -178,6 +178,16 @@ public class ServiceRequestHandler {
     public static final String NATIVE_RESPONSE_ATTRIBUTE = "JAIR_NATIVE_RESPONSE";
 
     /**
+     * #1847: 入站协议标记 —— 本请求来自 Anthropic 原生 {@code /v1/messages} 面.
+     *
+     * <p>由 {@code AnthropicMessagesController} 在 exchange 上置为 {@link Boolean#TRUE}。
+     * 流式链路读到该标记且上游是 claude 适配器时，响应侧跳过适配器的「Anthropic 事件 →
+     * OpenAI chunk」转换，让 Anthropic 原生事件直达 {@code AnthropicStreamingTranslator}
+     * 的直通分支（保留 usage 精确值、ping 与 thinking 块）。</p>
+     */
+    public static final String ANTHROPIC_INBOUND_ATTRIBUTE = "JAIR_ANTHROPIC_INBOUND";
+
+    /**
      * v3.1 PR-2: 429 响应头 — 本次命中的限额值（{@code ApiKey} 限额配置值）。
      */
     public static final String QUOTA_HEADER_LIMIT = "X-Quota-Limit";
