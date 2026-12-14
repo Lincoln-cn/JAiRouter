@@ -1086,7 +1086,7 @@ public class StreamingRequestProcessor {
             }
         } catch (UpstreamStreamErrorException e) {
             throw e;
-        } catch (Exception e) {
+        } catch (JacksonException e) {
             logger.trace("Failed to detect upstream error event: {}", e.getMessage());
         }
     }
@@ -1190,7 +1190,7 @@ public class StreamingRequestProcessor {
             }
             extractUsageFields(objectMapper.readTree(jsonPart), promptTokens, completionTokens,
                     totalTokens, cacheHitTokens, cacheMissTokens);
-        } catch (Exception e) {
+        } catch (JacksonException e) {
             logger.trace("Failed to parse transformed chunk for usage extraction: {}", e.getMessage());
         }
     }
@@ -1216,7 +1216,7 @@ public class StreamingRequestProcessor {
                     contentBuilder.append(delta.get("content").asText());
                 }
             }
-        } catch (Exception e) {
+        } catch (JacksonException e) {
             logger.trace("Failed to parse transformed chunk for content extraction: {}", e.getMessage());
         }
     }

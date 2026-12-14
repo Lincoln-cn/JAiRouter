@@ -4,6 +4,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.core.JacksonException;
 import lombok.extern.slf4j.Slf4j;
 import org.unreal.modelrouter.router.adapter.AdapterCapabilities;
 import org.unreal.modelrouter.router.adapter.BaseAdapter;
@@ -412,7 +413,7 @@ public class ClaudeAdapter extends BaseAdapter {
         try {
             final JsonNode parsed = objectMapper.readTree(raw);
             return parsed != null && parsed.isObject() ? parsed : objectMapper.createObjectNode();
-        } catch (Exception e) {
+        } catch (JacksonException e) {
             log.warn("Invalid tool_call arguments JSON, falling back to empty object: {}", e.getMessage());
             return objectMapper.createObjectNode();
         }
