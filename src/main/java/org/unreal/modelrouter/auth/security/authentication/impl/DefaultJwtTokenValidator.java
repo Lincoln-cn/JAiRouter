@@ -407,7 +407,7 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
                     }
                     return checkTokenIdOrRedisBlacklisted(token);
                 });
-        } catch (Exception e) {
+        } catch (IllegalArgumentException e) {
             // #1513：这里的兜底同样要走 failClosed —— 否则黑名单存储异常时
             // 无论配置如何都把令牌当作「不在黑名单」放行，failClosed 形同虚设。
             boolean failClosed = isBlacklistFailClosedWhenUnavailable();
