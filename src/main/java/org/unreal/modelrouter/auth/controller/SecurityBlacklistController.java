@@ -36,7 +36,7 @@ import org.unreal.modelrouter.common.exception.ClientErrors;
 @RestController
 @RequestMapping("/api/security/blacklist")
 @RequiredArgsConstructor
-@Tag(name = "黑名单管理", description = "统一安全黑名单管理接口，支持Token/IP/Device多种类型")
+@Tag(name = "黑名单管理", description = "统一安全黑名单管理接口，支持 IP / Device 类型（JWT 令牌请使用 /api/auth/jwt/revoke）")
 public class SecurityBlacklistController {
 
     private final SecurityBlacklistService blacklistService;
@@ -103,7 +103,7 @@ public class SecurityBlacklistController {
      * 添加到黑名单
      */
     @PostMapping("/add")
-    @Operation(summary = "添加黑名单", description = "手动添加条目到黑名单，支持Token/IP/Device类型")
+    @Operation(summary = "添加黑名单", description = "手动添加条目到黑名单，支持 IP / Device 类型（TOKEN 类型会被拒绝，请使用 /api/auth/jwt/revoke）")
     public ResponseEntity<RouterResponse<BlacklistEntryDTO>> addToBlacklist(
             @Valid @RequestBody final AddBlacklistRequest request,
             final Principal principal) {

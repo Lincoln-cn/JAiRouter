@@ -101,6 +101,12 @@ public class SecurityBlacklistServiceImpl implements SecurityBlacklistService {
 
         BlacklistType type = BlacklistType.valueOf(request.getBlacklistType().toUpperCase());
 
+        // issue #1863：TOKEN 台账无拦截消费方，令牌封禁请走 JWT 吊销（JwtBlacklistService）
+        if (type == BlacklistType.TOKEN) {
+            throw new IllegalArgumentException(
+                    "TOKEN 类型不在本台账支持范围，请使用令牌吊销接口（/api/auth/jwt/revoke）");
+        }
+
         Optional<SecurityBlacklistEntity> existing =
                 repository.findByBlacklistTypeAndTargetValue(type, request.getTargetValue());
         if (existing.isPresent()) {

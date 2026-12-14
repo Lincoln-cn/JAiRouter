@@ -126,7 +126,6 @@
             </el-button>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item command="TOKEN">{{ t('jwtTokens.banToken') }}</el-dropdown-item>
                 <el-dropdown-item command="IP" :disabled="!scope.row.ipAddress">{{ t('jwtTokens.banIp', { ip: scope.row.ipAddress }) }}</el-dropdown-item>
                 <el-dropdown-item command="DEVICE" :disabled="!scope.row.deviceInfo">{{ t('jwtTokens.banDevice') }}</el-dropdown-item>
               </el-dropdown-menu>
@@ -391,7 +390,7 @@ const batchRevokeForm = ref({
 // 加入黑名单的待确认目标（确认动作在抽屉里完成）
 const blacklistVisible = ref(false)
 const blacklistTarget = ref<{
-  type: 'TOKEN' | 'IP' | 'DEVICE'
+  type: 'IP' | 'DEVICE'
   value: string
   userId: string
   reason: string
@@ -429,8 +428,6 @@ const metricItems = computed<MetricStripItem[]>(() => {
 const blacklistTypeText = computed(() => {
   if (!blacklistTarget.value) return ''
   switch (blacklistTarget.value.type) {
-    case 'TOKEN':
-      return t('jwtTokens.token')
     case 'IP':
       return t('jwtTokens.ip')
     default:
@@ -580,10 +577,6 @@ const handleAddToBlacklist = (token: JwtTokenInfo, type: string) => {
   let reason = ''
 
   switch (type) {
-    case 'TOKEN':
-      targetValue = token.tokenHash
-      reason = '可疑令牌封禁'
-      break
     case 'IP':
       targetValue = token.ipAddress || ''
       reason = '可疑IP封禁'
@@ -600,7 +593,7 @@ const handleAddToBlacklist = (token: JwtTokenInfo, type: string) => {
   }
 
   blacklistTarget.value = {
-    type: type as 'TOKEN' | 'IP' | 'DEVICE',
+    type: type as 'IP' | 'DEVICE',
     value: targetValue,
     userId: token.userId,
     reason

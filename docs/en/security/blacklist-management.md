@@ -9,7 +9,7 @@
 
 ## Overview
 
-JAiRouter's **security blacklist** is a unified ledger of things you want to block: token hashes, IP addresses and device identifiers are recorded in the `security_blacklist` table, together with management endpoints for create, list, detail, remove, statistics and expiry cleanup.
+JAiRouter's **security blacklist** is a unified ledger of targets you want to manage: IP addresses and device identifiers (plus historical token rows that remain listable) are recorded in the `security_blacklist` table, together with management endpoints for create, list, detail, remove, statistics and expiry cleanup.
 
 It solves "**record the blocked targets in one auditable place**". It does not itself perform enforcement on the request path — read the next section before relying on it.
 
@@ -19,29 +19,29 @@ It solves "**record the blocked targets in one auditable place**". It does not i
 |------|---------------|
 | Blacklist ledger (create/list/detail/remove, stats, expiry marking) | ✅ Implemented — the API on this page |
 | Console page | ✅ Implemented at `/security/blacklist` (permissions `security:blacklist:read` / `security:blacklist:manage`) |
-| **Automatic IP enforcement** | ⚠️ No caller on the request path today: `isIpInBlacklist(...)` exists only as interface and implementation, and no gateway filter invokes it |
-| **Automatic device enforcement** | ⚠️ Same as above — `isDeviceInBlacklist(...)` has no automatic caller |
+| **Automatic IP enforcement** | ⚠️ Implemented but off by default: `IpBlacklistEnforcementFilter` calls `isIpInBlacklist(...)` on the request path, controlled by `jairouter.security.blacklist.ip-enforcement-enabled` (default `false`, only records, does not block) |
+| **Automatic device enforcement** | ⚠️ `isDeviceInBlacklist(...)` has no automatic caller |
 | **JWT token enforcement** | ✅ Effective, but through a **different** implementation (see below) |
 | Dedicated metrics | ⚠️ No Micrometer metric is exported today |
 
 ### Two different token blacklists — do not mix them
 
-- **This page** (`/api/security/blacklist`, table `security_blacklist`, types `TOKEN`/`IP`/`DEVICE`): an administrator-facing ledger. The `TOKEN` type stores a **SHA-256 hash** for matching.
+- **This page** (`/api/security/blacklist`, table `security_blacklist`, types `IP`/`DEVICE`, with historical `TOKEN` rows retained in the database): an administrator-facing ledger. Adding the `TOKEN` type is rejected (issue #1863); historical `TOKEN` rows remain listable and removable.
 - **The JWT authentication path** (`jairouter.security.jwt.blacklist-enabled`, Redis + JPA implementations): called by `DefaultJwtTokenValidator` on every token validation. **This** is what actually invalidates a token immediately.
 
-To revoke a single JWT token, prefer `/api/auth/jwt/revoke` and friends as described in [JWT authentication](jwt-authentication.md). Recording the token in the `TOKEN` ledger here is bookkeeping only and adds no enforcement layer.
+To revoke a single JWT token, use `/api/auth/jwt/revoke` and friends as described in [JWT authentication](jwt-authentication.md). This page no longer accepts `TOKEN` type additions (they return `INVALID_PARAM`).
 
-**To block an IP at the gateway entrance**: configure it in your reverse proxy or WAF, or wait for the future change that wires the IP ledger into the request path. Do not treat this API as an IP firewall today.
+**To block an IP at the gateway entrance**: the request path is wired, but `jairouter.security.blacklist.ip-enforcement-enabled` defaults to `false` (record only) — set it to `true` to have listed IPs rejected with 403; alternatively block them in a reverse proxy or WAF.
 
 ## Blacklist types
 
 | Type (`blacklistType`) | Description | Target value | Matching | Enforced automatically |
 |------|-------------|--------------|----------|------------------------|
-| `TOKEN` | JWT token | Raw token (a SHA-256 hash is also stored in `target_hash`) | Exact hash match | No (JWT enforcement uses the other implementation) |
-| `IP` | Client IP | IPv4 / IPv6 address string | Exact string match | No (no caller today) |
+| `TOKEN` | JWT token (historical) | Historical value (a SHA-256 hash is also stored in `target_hash`) | Exact hash match | No (not enforced; new additions rejected) |
+| `IP` | Client IP | IPv4 / IPv6 address string | Exact string match | Yes (requires `ip-enforcement-enabled`, default off) |
 | `DEVICE` | Device identifier | Device fingerprint / User-Agent digest, etc. | Exact string match | No (no caller today) |
 
-> There is no `USER` type, and no CIDR or IP-range matching: `target_value` is matched as an exact string. The schema enforces `check (blacklist_type in ('TOKEN','IP','DEVICE'))`.
+> There is no `USER` type, and no CIDR or IP-range matching: `target_value` is matched as an exact string. The schema enforces `check (blacklist_type in ('TOKEN','IP','DEVICE'))`; `TOKEN` is retained for historical rows only and new additions return `INVALID_PARAM`.
 
 ## Data model
 
@@ -50,8 +50,8 @@ Table `security_blacklist` (unique constraint on `(blacklist_type, target_value)
 | Column | Type | Notes |
 |--------|------|-------|
 | `id` | bigint identity | Primary key |
-| `blacklist_type` | varchar(20) | `TOKEN` / `IP` / `DEVICE` |
-| `target_value` | varchar(255) | Target value (IP, device identifier or raw token) |
+| `blacklist_type` | varchar(20) | `IP` / `DEVICE` (historical rows may be `TOKEN`) |
+| `target_value` | varchar(255) | Target value (IP, device identifier; historical `TOKEN` rows hold their own value) |
 | `target_hash` | varchar(255) | SHA-256 used for fast matching; the raw value is still stored |
 | `user_id` | varchar(255) | Related user |
 | `reason` | varchar(1000) | Why the entry was added |
@@ -112,7 +112,7 @@ Request body (`AddBlacklistRequest`):
 
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
-| `blacklistType` | string | yes | `TOKEN` / `IP` / `DEVICE` |
+| `blacklistType` | string | yes | `IP` / `DEVICE` (`TOKEN` is rejected and returns `INVALID_PARAM`) |
 | `targetValue` | string | yes | Target value |
 | `userId` | string | no | Related user |
 | `reason` | string | no | Why it was added |
@@ -121,7 +121,7 @@ Request body (`AddBlacklistRequest`):
 | `source` | string | no | `MANUAL` / `AUTO` / `SYSTEM` |
 | `metadata` | string | no | Free-form extra data |
 
-`data` is a `BlacklistEntryDTO`. An invalid type returns `INVALID_PARAM`; a failed write returns `ADD_FAILED`. Following the repository convention, exception details only go to the log and the response carries a generic message.
+`data` is a `BlacklistEntryDTO`. An invalid type, or `TOKEN`, returns `INVALID_PARAM` (use `/api/auth/jwt/revoke` to revoke tokens); a failed write returns `ADD_FAILED`. Following the repository convention, exception details only go to the log and the response carries a generic message.
 
 ### List entries
 
@@ -131,7 +131,7 @@ GET /api/security/blacklist/list?type=IP&status=ACTIVE&page=0&size=20
 
 | Parameter | Required | Default | Notes |
 |-----------|----------|---------|-------|
-| `type` | no | all | `TOKEN` / `IP` / `DEVICE` (case-insensitive; an invalid value returns `INVALID_TYPE`) |
+| `type` | no | all | `IP` / `DEVICE` (historical `TOKEN` rows remain listable; case-insensitive; an invalid value returns `INVALID_TYPE`) |
 | `status` | no | all | `ACTIVE` / `EXPIRED` / `REMOVED` |
 | `page` | no | 0 | Zero-based page index |
 | `size` | no | 20 | Page size |
@@ -270,9 +270,10 @@ Cleanup is **scheduled independently per replica**, with no cross-replica lock:
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| A listed IP is still allowed through | IP / DEVICE dimensions have **no caller on the request path**; the ledger is not a firewall | Block it in the reverse proxy / WAF, or wait until that dimension is wired into the request path |
+| A listed IP is still allowed through | IP enforcement is off by default (`jairouter.security.blacklist.ip-enforcement-enabled=false`); DEVICE has no caller | Set `jairouter.security.blacklist.ip-enforcement-enabled` to `true`, or block it in the reverse proxy / WAF |
+| Adding `TOKEN` returns `400 INVALID_PARAM` | This ledger no longer accepts `TOKEN` additions (issue #1863) | Use `/api/auth/jwt/revoke`; historical `TOKEN` rows remain listable/removable |
 | A revoked token still works | Revocation uses the JWT authentication blacklist, not the `TOKEN` ledger | Use `/api/auth/jwt/revoke`; make sure `jairouter.security.jwt.blacklist-enabled` is `true`, and share the blacklist store (Redis) across replicas |
-| `400 INVALID_TYPE` | `type` was set to a type that does not exist, such as `USER` | Use only `TOKEN` / `IP` / `DEVICE` |
+| `400 INVALID_TYPE` | `type` was set to a type that does not exist, such as `USER` | Use only `IP` / `DEVICE` (`TOKEN` may be used to list historical rows) |
 | Adding the same target fails | The unique constraint on `(blacklist_type, target_value)` applies | Remove the original entry or use a different target value |
 | `expiresAt` did not expire as expected | The add endpoint accepts `expiresInSeconds` (relative seconds), not an `expiresAt` timestamp | Convert to seconds, or correct it in the console afterwards |
 | Only part of a batch was added | The response is just the success count; failure reasons only go to the log | Look for `批量添加黑名单失败: type=…` in the warn log |

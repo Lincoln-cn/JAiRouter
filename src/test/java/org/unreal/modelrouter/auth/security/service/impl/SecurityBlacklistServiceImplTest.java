@@ -25,6 +25,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.unreal.modelrouter.common.dto.BlacklistStatsDTO;
+import org.unreal.modelrouter.common.dto.AddBlacklistRequest;
+import org.unreal.modelrouter.persistence.jpa.entity.SecurityBlacklistEntity;
 import org.unreal.modelrouter.persistence.jpa.entity.SecurityBlacklistEntity.BlacklistStatus;
 import org.unreal.modelrouter.persistence.jpa.entity.SecurityBlacklistEntity.BlacklistType;
 import org.unreal.modelrouter.persistence.jpa.entity.SecurityBlacklistEntity.RiskLevel;
@@ -32,9 +34,12 @@ import org.unreal.modelrouter.persistence.jpa.repository.SecurityBlacklistReposi
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -61,6 +66,41 @@ class SecurityBlacklistServiceImplTest {
         when(repository.countByStatusAndRiskLevelIn(any(), any())).thenReturn(0L);
         when(repository.findMaxAddedAt(any())).thenReturn(null);
         when(repository.findMaxExpiresAt(any())).thenReturn(null);
+    }
+
+    @Test
+    @DisplayName("TOKEN 类型不再接受新增（issue #1863）")
+    void tokenTypeAdditionIsRejected() {
+        AddBlacklistRequest request = AddBlacklistRequest.builder()
+                .blacklistType("TOKEN")
+                .targetValue("token-hash")
+                .build();
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.addToBlacklist(request, "admin"));
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    @DisplayName("批量添加中的 TOKEN 条目被跳过、其余类型照常登记（issue #1863）")
+    void batchSkipsTokenAndKeepsOtherTypes() {
+        when(repository.findByBlacklistTypeAndTargetValue(BlacklistType.IP, "10.0.0.1"))
+                .thenReturn(Optional.empty());
+        SecurityBlacklistEntity saved = SecurityBlacklistEntity.builder()
+                .blacklistType(BlacklistType.IP)
+                .targetValue("10.0.0.1")
+                .targetHash("hash")
+                .status(BlacklistStatus.ACTIVE)
+                .build();
+        when(repository.save(any(SecurityBlacklistEntity.class))).thenReturn(saved);
+
+        int added = service.batchAddToBlacklist(List.of(
+                AddBlacklistRequest.builder().blacklistType("TOKEN").targetValue("token-hash").build(),
+                AddBlacklistRequest.builder().blacklistType("IP").targetValue("10.0.0.1").build()),
+                "admin");
+
+        assertEquals(1, added);
+        verify(repository).save(any(SecurityBlacklistEntity.class));
     }
 
     @Test

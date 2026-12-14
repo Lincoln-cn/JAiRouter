@@ -175,8 +175,8 @@ class SecurityBlacklistControllerTest {
         void testAddToBlacklist_success() {
             // Given
             AddBlacklistRequest request = new AddBlacklistRequest();
-            request.setBlacklistType("TOKEN");
-            request.setTargetValue("token-to-block");
+            request.setBlacklistType("IP");
+            request.setTargetValue("10.0.0.1");
             
             when(blacklistService.addToBlacklist(any(), anyString())).thenReturn(testEntry);
 
@@ -217,8 +217,8 @@ class SecurityBlacklistControllerTest {
         void testBatchAddToBlacklist_success() {
             // Given
             AddBlacklistRequest request1 = new AddBlacklistRequest();
-            request1.setBlacklistType("TOKEN");
-            request1.setTargetValue("token-1");
+            request1.setBlacklistType("IP");
+            request1.setTargetValue("10.0.0.1");
             
             AddBlacklistRequest request2 = new AddBlacklistRequest();
             request2.setBlacklistType("IP");

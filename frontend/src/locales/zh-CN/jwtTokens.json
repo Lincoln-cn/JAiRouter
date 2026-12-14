@@ -20,7 +20,6 @@
     "actions": "操作",
     "blacklist": "黑名单",
     "join": "加入",
-    "banToken": "封禁此令牌",
     "banIp": "封禁IP: {ip}",
     "banDevice": "封禁设备",
     "details": "详情",

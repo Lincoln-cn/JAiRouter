@@ -20,7 +20,6 @@
     "actions": "Actions",
     "blacklist": "Blacklist",
     "join": "Add",
-    "banToken": "Ban This Token",
     "banIp": "Ban IP: {ip}",
     "banDevice": "Ban Device",
     "details": "Details",
