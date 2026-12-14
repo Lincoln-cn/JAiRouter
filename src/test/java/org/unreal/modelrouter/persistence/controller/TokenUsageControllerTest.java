@@ -15,6 +15,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.unreal.modelrouter.auth.security.config.properties.ApiKey;
 import org.unreal.modelrouter.auth.security.model.ApiKeyAuthentication;
 import org.unreal.modelrouter.common.controller.response.RouterResponse;
 import org.unreal.modelrouter.monitor.dto.TokenUsageRecordDTO;
@@ -138,6 +139,12 @@ class TokenUsageControllerTest {
             return new ApiKeyAuthentication(keyId, "sk-test", List.of("chat"));
         }
 
+        private Authentication apiKeyOf(final String keyId, final String owner) {
+            final ApiKeyAuthentication auth = new ApiKeyAuthentication(keyId, "sk-test", List.of("chat"));
+            auth.setDetails(ApiKey.builder().keyId(keyId).createdBy(owner).build());
+            return auth;
+        }
+
         private Authentication jwtPrincipal() {
             return new UsernamePasswordAuthenticationToken(
                     "admin", null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
@@ -237,6 +244,106 @@ class TokenUsageControllerTest {
 
             assertEquals(HttpStatus.OK, result.getStatusCode());
             verify(tokenUsageService).recordTokenUsageBatch(anyList());
+        }
+
+        // ==================== #1860：API Key 主体的 userId 归属 ====================
+
+        @Test
+        @DisplayName("#1860 API Key 声明他人 userId：403 且不落库")
+        void apiKeyClaimingForeignUserId_isRejected() {
+            testRecord.setApiKeyId("my-key");
+            testRecord.setUserId("victim");
+
+            final ResponseEntity<RouterResponse<Void>> result =
+                    controller.recordTokenUsage(testRecord, apiKeyOf("my-key", "owner"));
+
+            assertEquals(HttpStatus.FORBIDDEN, result.getStatusCode());
+            assertFalse(result.getBody().isSuccess());
+            verify(tokenUsageService, never()).recordTokenUsage(any());
+        }
+
+        @Test
+        @DisplayName("#1860 apiKeyId 为空但声明他人 userId：403")
+        void apiKeyIdNullButForeignUserId_isRejected() {
+            testRecord.setApiKeyId(null);
+            testRecord.setUserId("victim");
+
+            final ResponseEntity<RouterResponse<Void>> result =
+                    controller.recordTokenUsage(testRecord, apiKeyOf("my-key", "owner"));
+
+            assertEquals(HttpStatus.FORBIDDEN, result.getStatusCode());
+            verify(tokenUsageService, never()).recordTokenUsage(any());
+        }
+
+        @Test
+        @DisplayName("#1860 API Key 声明与属主一致的 userId：放行")
+        void apiKeyWithMatchingUserId_isAccepted() {
+            testRecord.setApiKeyId("my-key");
+            testRecord.setUserId("owner");
+
+            final ResponseEntity<RouterResponse<Void>> result =
+                    controller.recordTokenUsage(testRecord, apiKeyOf("my-key", "owner"));
+
+            assertEquals(HttpStatus.OK, result.getStatusCode());
+            verify(tokenUsageService).recordTokenUsage(testRecord);
+        }
+
+        @Test
+        @DisplayName("#1860 API Key 未声明 userId/apiKeyId：由 Key 属主与当前 Key 补写")
+        void apiKeyWithoutClaims_fillsOwnership() {
+            testRecord.setApiKeyId(null);
+            testRecord.setUserId(null);
+
+            final ResponseEntity<RouterResponse<Void>> result =
+                    controller.recordTokenUsage(testRecord, apiKeyOf("my-key", "owner"));
+
+            assertEquals(HttpStatus.OK, result.getStatusCode());
+            assertEquals("my-key", testRecord.getApiKeyId());
+            assertEquals("owner", testRecord.getUserId());
+            verify(tokenUsageService).recordTokenUsage(testRecord);
+        }
+
+        @Test
+        @DisplayName("#1860 认证详情缺失时声明 userId：403（无法核对属主即拒绝）")
+        void apiKeyWithoutDetailsClaimingUserId_isRejected() {
+            testRecord.setApiKeyId("my-key");
+            testRecord.setUserId("victim");
+
+            final ResponseEntity<RouterResponse<Void>> result =
+                    controller.recordTokenUsage(testRecord, apiKeyOf("my-key"));
+
+            assertEquals(HttpStatus.FORBIDDEN, result.getStatusCode());
+            verify(tokenUsageService, never()).recordTokenUsage(any());
+        }
+
+        @Test
+        @DisplayName("#1860 批量任一条 userId 与属主不符：整批 403 且不落库")
+        void batchWithAnyForeignUserId_isRejectedEntirely() {
+            final TokenUsageRecordDTO own = new TokenUsageRecordDTO();
+            own.setApiKeyId("my-key");
+            own.setUserId("owner");
+            final TokenUsageRecordDTO foreign = new TokenUsageRecordDTO();
+            foreign.setApiKeyId("my-key");
+            foreign.setUserId("victim");
+
+            final ResponseEntity<RouterResponse<Void>> result =
+                    controller.recordTokenUsageBatch(List.of(own, foreign), apiKeyOf("my-key", "owner"));
+
+            assertEquals(HttpStatus.FORBIDDEN, result.getStatusCode());
+            verify(tokenUsageService, never()).recordTokenUsageBatch(anyList());
+        }
+
+        @Test
+        @DisplayName("#1860 管理员代报他人 userId：保留放行")
+        void administratorClaimingOtherUserId_isAccepted() {
+            testRecord.setApiKeyId("other-key");
+            testRecord.setUserId("victim");
+
+            final ResponseEntity<RouterResponse<Void>> result =
+                    controller.recordTokenUsage(testRecord, jwtPrincipal());
+
+            assertEquals(HttpStatus.OK, result.getStatusCode());
+            verify(tokenUsageService).recordTokenUsage(testRecord);
         }
     }
 

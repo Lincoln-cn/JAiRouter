@@ -9,7 +9,7 @@
 
 ## 概述
 
-JAiRouter 的**安全黑名单**是一套统一的黑名单台账：把要阻断的目标（令牌哈希、IP 地址、设备标识）登记到 `security_blacklist` 表，并提供管理面接口用于增删查、统计与过期清理。
+JAiRouter 的**安全黑名单**是一套统一的黑名单台账：把要管理的目标（IP 地址、设备标识；历史遗留的令牌行仍可查看）登记到 `security_blacklist` 表，并提供管理面接口用于增删查、统计与过期清理。
 
 它解决的是「**把阻断对象集中登记并可审计**」的问题，本身不承担请求链路上的自动拦截——两者的边界见下一节，请先读完再决定怎么用它。
 
@@ -19,29 +19,29 @@ JAiRouter 的**安全黑名单**是一套统一的黑名单台账：把要阻断
 |------|----------|
 | 黑名单台账（增删查改、统计、过期标记） | ✅ 已实现，即本页 API |
 | 控制台管理页 | ✅ 已实现，路径 `/security/blacklist`（权限码 `security:blacklist:read` / `security:blacklist:manage`） |
-| **IP 维度的自动拦截** | ⚠️ 当前**没有请求链路调用方**：`isIpInBlacklist(...)` 仅有接口与实现，网关过滤器不会自动调用它 |
-| **设备维度的自动拦截** | ⚠️ 同上，`isDeviceInBlacklist(...)` 当前无自动调用方 |
+| **IP 维度的自动拦截** | ⚠️ 已实现但默认关闭：`IpBlacklistEnforcementFilter` 在请求链路上调用 `isIpInBlacklist(...)`，受 `jairouter.security.blacklist.ip-enforcement-enabled` 控制（默认 `false`，只记录、不拦截） |
+| **设备维度的自动拦截** | ⚠️ `isDeviceInBlacklist(...)` 当前无自动调用方 |
 | **JWT 令牌维度的拦截** | ✅ 生效，但走的是**另一套**实现（见下） |
 | 专用监控指标 | ⚠️ 当前未导出 Micrometer 指标 |
 
 ### 两套「令牌黑名单」不要混用
 
-- **本页这套**（`/api/security/blacklist`，表 `security_blacklist`，类型 `TOKEN`/`IP`/`DEVICE`）：面向管理员的统一台账，`TOKEN` 类型按 **SHA-256 哈希**存储与匹配。
+- **本页这套**（`/api/security/blacklist`，表 `security_blacklist`，类型 `IP`/`DEVICE`，数据库另保留历史 `TOKEN` 行）：面向管理员的统一台账；`TOKEN` 类型的新增会被拒绝（issue #1863），历史 `TOKEN` 行仍可查询与移除。
 - **JWT 鉴权链路那套**（`jairouter.security.jwt.blacklist-enabled`，Redis + JPA 双实现）：由 `DefaultJwtTokenValidator` 在每次令牌校验时调用，**这才是让令牌立即失效的原因**。
 
-撤销单个 JWT 令牌请优先使用 [JWT 认证](jwt-authentication.md) 中的 `/api/auth/jwt/revoke` 系列接口；把令牌额外登记进本页的 `TOKEN` 台账只作记录用途，不会因此多一层拦截。
+撤销单个 JWT 令牌请使用 [JWT 认证](jwt-authentication.md) 中的 `/api/auth/jwt/revoke` 系列接口；本页不再接受 `TOKEN` 类型新增（返回 `INVALID_PARAM`）。
 
-**若需要在网关入口阻断 IP**：请在上游反向代理 / WAF 配置，或关注后续把 IP 台账接入请求链路的改动；当前不要把本页 API 当作 IP 防火墙使用。
+**若需要在网关入口阻断 IP**：本页已接入请求链路，但 `jairouter.security.blacklist.ip-enforcement-enabled` 默认为 `false`（只记录、不拦截）——将其设为 `true` 后登记在册的 IP 才会被 403 拦截；也可以直接在上游反向代理 / WAF 配置阻断。
 
 ## 黑名单类型
 
 | 类型（`blacklistType`） | 说明 | 目标值形态 | 匹配方式 | 是否自动拦截 |
 |------|------|-----------|---------|-------------|
-| `TOKEN` | JWT 令牌 | 令牌原文（入库时同时落 SHA-256 到 `target_hash`） | 哈希精确匹配 | 否（JWT 拦截走另一套，见上） |
-| `IP` | 客户端 IP | IPv4 / IPv6 地址字符串 | 字符串精确匹配 | 否（当前无调用方） |
+| `TOKEN` | JWT 令牌（历史遗留） | 历史值（入库时同时落 SHA-256 到 `target_hash`） | 哈希精确匹配 | 否（不参与拦截；新增被拒） |
+| `IP` | 客户端 IP | IPv4 / IPv6 地址字符串 | 字符串精确匹配 | 是（需开启 `ip-enforcement-enabled`，默认关闭） |
 | `DEVICE` | 设备标识 | 设备指纹 / User-Agent 摘要等 | 字符串精确匹配 | 否（当前无调用方） |
 
-> 注：不支持 `USER` 类型，也不做 CIDR 网段或 IP 范围匹配——`target_value` 是精确匹配的字符串。数据库层用 `check (blacklist_type in ('TOKEN','IP','DEVICE'))` 强约束。
+> 注：不支持 `USER` 类型，也不做 CIDR 网段或 IP 范围匹配——`target_value` 是精确匹配的字符串。数据库层用 `check (blacklist_type in ('TOKEN','IP','DEVICE'))` 强约束；其中 `TOKEN` 只为历史行保留，新增会返回 `INVALID_PARAM`。
 
 ## 数据模型
 
@@ -50,8 +50,8 @@ JAiRouter 的**安全黑名单**是一套统一的黑名单台账：把要阻断
 | 列 | 类型 | 说明 |
 |----|------|------|
 | `id` | bigint identity | 主键 |
-| `blacklist_type` | varchar(20) | `TOKEN` / `IP` / `DEVICE` |
-| `target_value` | varchar(255) | 目标值（IP、设备标识或令牌原文） |
+| `blacklist_type` | varchar(20) | `IP` / `DEVICE`（历史行可为 `TOKEN`） |
+| `target_value` | varchar(255) | 目标值（IP、设备标识；历史 `TOKEN` 行另有其值） |
 | `target_hash` | varchar(255) | SHA-256（用于快速匹配，不改变 `target_value` 的存储） |
 | `user_id` | varchar(255) | 关联用户 |
 | `reason` | varchar(1000) | 加入原因 |
@@ -112,7 +112,7 @@ Content-Type: application/json
 
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
-| `blacklistType` | string | 是 | `TOKEN` / `IP` / `DEVICE` |
+| `blacklistType` | string | 是 | `IP` / `DEVICE`（`TOKEN` 会被拒绝并返回 `INVALID_PARAM`） |
 | `targetValue` | string | 是 | 目标值 |
 | `userId` | string | 否 | 关联用户 |
 | `reason` | string | 否 | 加入原因 |
@@ -121,7 +121,7 @@ Content-Type: application/json
 | `source` | string | 否 | `MANUAL` / `AUTO` / `SYSTEM` |
 | `metadata` | string | 否 | 附加信息 |
 
-响应中的 `data` 为 `BlacklistEntryDTO`。类型非法返回 `INVALID_PARAM`，写入失败返回 `ADD_FAILED`；按仓库约定，异常原文只进日志，响应里是通用文案。
+响应中的 `data` 为 `BlacklistEntryDTO`。类型非法或传 `TOKEN` 返回 `INVALID_PARAM`（撤销令牌请用 `/api/auth/jwt/revoke`），写入失败返回 `ADD_FAILED`；按仓库约定，异常原文只进日志，响应里是通用文案。
 
 ### 获取黑名单列表
 
@@ -131,7 +131,7 @@ GET /api/security/blacklist/list?type=IP&status=ACTIVE&page=0&size=20
 
 | 参数 | 必填 | 默认值 | 说明 |
 |------|------|--------|------|
-| `type` | 否 | 全部 | `TOKEN` / `IP` / `DEVICE`（大小写不敏感，非法值返回 `INVALID_TYPE`） |
+| `type` | 否 | 全部 | `IP` / `DEVICE`（历史 `TOKEN` 行仍可查询；大小写不敏感，非法值返回 `INVALID_TYPE`） |
 | `status` | 否 | 全部 | `ACTIVE` / `EXPIRED` / `REMOVED` |
 | `page` | 否 | 0 | 页码（从 0 开始） |
 | `size` | 否 | 20 | 每页条数 |
@@ -270,9 +270,10 @@ POST /api/security/blacklist/cleanup
 
 | 现象 | 原因 | 处理 |
 |------|------|------|
-| 登记了 IP，请求仍然放行 | IP / DEVICE 维度当前**没有请求链路调用方**，台账不等于防火墙 | 在上游反向代理 / WAF 配置阻断；或等待该维度接入请求链路 |
+| 登记了 IP，请求仍然放行 | IP 维度默认关闭（`jairouter.security.blacklist.ip-enforcement-enabled=false`）；DEVICE 维度无调用方 | 将 `jairouter.security.blacklist.ip-enforcement-enabled` 设为 `true`；或在反向代理 / WAF 配置阻断 |
+| 添加 `TOKEN` 类型返回 `400 INVALID_PARAM` | 本页台账已不再接受 `TOKEN` 类型新增（issue #1863） | 用 `/api/auth/jwt/revoke` 撤销令牌；历史 `TOKEN` 行仍可查询/移除 |
 | 撤销令牌后仍能用 | 撤销走的是 JWT 鉴权链路那套黑名单，不是本页 `TOKEN` 台账 | 用 `/api/auth/jwt/revoke`；确认 `jairouter.security.jwt.blacklist-enabled` 为 `true`，多副本还需共享黑名单存储（Redis） |
-| `400 INVALID_TYPE` | `type` 传了 `USER` 之类不存在的类型 | 只用 `TOKEN` / `IP` / `DEVICE` |
+| `400 INVALID_TYPE` | `type` 传了 `USER` 之类不存在的类型 | 只用 `IP` / `DEVICE`（查询历史行可用 `TOKEN`） |
 | 同一目标重复添加报错 | 唯一约束 `(blacklist_type, target_value)` 生效 | 先删除原条目，或改用新目标值 |
 | `expiresAt` 设置后没按预期过期 | 添加接口接受的是 `expiresInSeconds`（相对秒数），不是 `expiresAt` 时间戳 | 换算成秒数传入，或添加后通过控制台修正 |
 | 批量添加只成功一部分 | 返回的是成功条数，失败条目原因只进日志 | 查服务端 warn 日志中的 `批量添加黑名单失败: type=…` |

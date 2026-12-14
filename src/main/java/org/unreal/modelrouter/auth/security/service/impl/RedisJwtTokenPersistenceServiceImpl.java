@@ -243,11 +243,13 @@ public class RedisJwtTokenPersistenceServiceImpl implements JwtPersistenceServic
             String tokenKey = TOKEN_PREFIX + tokenInfo.getTokenHash();
             Duration ttl = calculateTokenTTL(tokenInfo);
             
-            return redisTemplate.opsForValue().set(tokenKey, tokenJson, ttl)
-                .then(updateUserIndexInRedis(tokenInfo.getUserId(), tokenInfo.getTokenHash(), true))
-                .then(updateStatusIndexInRedis(tokenInfo.getStatus(), tokenInfo.getTokenHash(), true))
-                .then(incrementTokenCounterInRedis())
-                .then(saveTokenToFallback(tokenInfo)); // 同时保存到fallback存储
+            // #1862：同 hash 的更新不重复递增计数器
+            return redisTemplate.hasKey(tokenKey)
+                .flatMap(existed -> redisTemplate.opsForValue().set(tokenKey, tokenJson, ttl)
+                    .then(updateUserIndexInRedis(tokenInfo.getUserId(), tokenInfo.getTokenHash(), true))
+                    .then(updateStatusIndexInRedis(tokenInfo.getStatus(), tokenInfo.getTokenHash(), true))
+                    .then(Boolean.TRUE.equals(existed) ? Mono.empty() : incrementTokenCounterInRedis())
+                    .then(saveTokenToFallback(tokenInfo))); // 同时保存到fallback存储
         });
     }
     

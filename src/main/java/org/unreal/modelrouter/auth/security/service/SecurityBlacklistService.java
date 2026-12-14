@@ -18,13 +18,18 @@ import org.unreal.modelrouter.persistence.jpa.entity.SecurityBlacklistEntity.Bla
  *   <li><b>DEVICE 维度仅记录、不参与拦截</b>：当前没有可靠的设备标识来源
  *       （{@code X-Device-Id} 之类的请求头可由客户端任意伪造），因此
  *       {@link #isDeviceInBlacklist(String)} 只被管理侧/查询使用，不参与任何拦截判定。</li>
- *   <li><b>TOKEN 维度不在本接口</b>：走 {@code JwtBlacklistService} 另一套机制，与本表无关。</li>
+ *   <li><b>TOKEN 维度不在本接口</b>：新增 `TOKEN` 条目会被拒绝（issue #1863），令牌封禁请走
+ *       {@code JwtBlacklistService} 另一套机制（{@code /api/auth/jwt/revoke}）；历史 `TOKEN`
+ *       台账行仍可查询/移除。</li>
  * </ul>
  */
 public interface SecurityBlacklistService {
 
     /**
      * 添加到黑名单
+     *
+     * <p>issue #1863：{@code TOKEN} 类型不在本台账管理范围，传入时抛
+     * {@link IllegalArgumentException}。</p>
      */
     BlacklistEntryDTO addToBlacklist(AddBlacklistRequest request, String addedBy);
 

@@ -151,15 +151,35 @@ class ApiKeyServicePersistenceFailureTest {
     }
 
     @Test
-    @DisplayName("更新落库失败：报错（不再静默返回成功）")
+    @DisplayName("更新落库失败：报错且缓存字段恢复（#1861）")
     void updateFailsVisiblyWhenPersistenceFails() {
         failPersistence();
         ApiKeyUpdateRequest req = new ApiKeyUpdateRequest();
         req.setDescription("changed");
+        req.setEnabled(false);
+        req.setDailyTokenLimit(99999L);
 
         StepVerifier.create(service.updateApiKey(KID, req))
                 .expectError(IllegalStateException.class)
                 .verify();
+
+        assertEquals("persist test", apiKey.getDescription(), "没落库就不该在本副本里改描述");
+        assertTrue(apiKey.isEnabled(), "没落库就不该在本副本里改启用状态");
+        assertEquals(0L, apiKey.getDailyTokenLimit(), "没落库就不该在本副本里改限额");
+    }
+
+    @Test
+    @DisplayName("更新校验中途失败：先前已改的字段也恢复（#1861）")
+    void updateRestoresFieldsWhenValidationFailsMidway() {
+        ApiKeyUpdateRequest req = new ApiKeyUpdateRequest();
+        req.setDescription("changed");
+        req.setQuotaAlertThreshold(2.0);
+
+        StepVerifier.create(service.updateApiKey(KID, req))
+                .expectError(org.unreal.modelrouter.common.exception.ApiException.class)
+                .verify();
+
+        assertEquals("persist test", apiKey.getDescription(), "校验失败也不该留下半套更新");
     }
 
     @Test

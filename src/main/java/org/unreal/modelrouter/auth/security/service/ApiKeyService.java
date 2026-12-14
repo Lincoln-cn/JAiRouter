@@ -233,34 +233,67 @@ public class ApiKeyService {
             if (kh == null) throw new IllegalArgumentException("API Key不存在: " + kid);
             ApiKey ak = apiKeyCache.get(kh);
             if (ak == null) throw new IllegalArgumentException("API Key缓存不一致: " + kid);
-            if (req.getDescription() != null) ak.setDescription(req.getDescription());
-            if (req.getEnabled() != null) ak.setEnabled(req.getEnabled());
-            if (req.getExpiresAt() != null) ak.setExpiresAt(req.getExpiresAt());
-            if (req.getPermissions() != null) {
-                List<String> updatedPermissions = validatePermissions(req.getPermissions());
-                if (!req.getPermissions().isEmpty()
-                        && (updatedPermissions == null || updatedPermissions.isEmpty())) {
-                    throw new IllegalArgumentException("permissions 中没有可识别的服务类型：" + req.getPermissions()
-                        + "；可选值：chat, embedding, rerank, tts, stt, imgGen, imgEdit");
+            // #1861：先快照，校验或落库抛错时整体恢复，避免本副本缓存带着错误更新生效
+            final String prevDescription = ak.getDescription();
+            final boolean prevEnabled = ak.isEnabled();
+            final LocalDateTime prevExpiresAt = ak.getExpiresAt();
+            final List<String> prevPermissions = ak.getPermissions();
+            final List<String> prevAllowedIpAddresses = ak.getAllowedIpAddresses();
+            final long prevHourlyRequestLimit = ak.getHourlyRequestLimit();
+            final long prevHourlyTokenLimit = ak.getHourlyTokenLimit();
+            final long prevDailyRequestLimit = ak.getDailyRequestLimit();
+            final long prevDailyTokenLimit = ak.getDailyTokenLimit();
+            final long prevMonthlyRequestLimit = ak.getMonthlyRequestLimit();
+            final long prevMonthlyTokenLimit = ak.getMonthlyTokenLimit();
+            final int prevRateLimitPerMinute = ak.getRateLimitPerMinute();
+            final int prevRotationPeriodDays = ak.getRotationPeriodDays();
+            final double prevQuotaAlertThreshold = ak.getQuotaAlertThreshold();
+            try {
+                if (req.getDescription() != null) ak.setDescription(req.getDescription());
+                if (req.getEnabled() != null) ak.setEnabled(req.getEnabled());
+                if (req.getExpiresAt() != null) ak.setExpiresAt(req.getExpiresAt());
+                if (req.getPermissions() != null) {
+                    List<String> updatedPermissions = validatePermissions(req.getPermissions());
+                    if (!req.getPermissions().isEmpty()
+                            && (updatedPermissions == null || updatedPermissions.isEmpty())) {
+                        throw new IllegalArgumentException("permissions 中没有可识别的服务类型：" + req.getPermissions()
+                            + "；可选值：chat, embedding, rerank, tts, stt, imgGen, imgEdit");
+                    }
+                    ak.setPermissions(updatedPermissions);
                 }
-                ak.setPermissions(updatedPermissions);
+                if (req.getAllowedIpAddresses() != null) ak.setAllowedIpAddresses(req.getAllowedIpAddresses());
+                if (req.getHourlyRequestLimit() != null) ak.setHourlyRequestLimit(req.getHourlyRequestLimit());
+                if (req.getHourlyTokenLimit() != null) ak.setHourlyTokenLimit(req.getHourlyTokenLimit());
+                if (req.getDailyRequestLimit() != null) ak.setDailyRequestLimit(req.getDailyRequestLimit());
+                if (req.getRotationPeriodDays() != null) ak.setRotationPeriodDays(req.getRotationPeriodDays());
+                if (req.getDailyTokenLimit() != null) ak.setDailyTokenLimit(req.getDailyTokenLimit());
+                if (req.getMonthlyRequestLimit() != null) ak.setMonthlyRequestLimit(req.getMonthlyRequestLimit());
+                if (req.getMonthlyTokenLimit() != null) ak.setMonthlyTokenLimit(req.getMonthlyTokenLimit());
+                if (req.getRateLimitPerMinute() != null) ak.setRateLimitPerMinute(req.getRateLimitPerMinute());
+                if (req.getQuotaAlertThreshold() != null) {
+                    // issue #96：更新路径与创建路径统一区间
+                    QuotaLimits.validateAlertThreshold(req.getQuotaAlertThreshold());
+                    ak.setQuotaAlertThreshold(req.getQuotaAlertThreshold());
+                }
+                // #1245：失败要冒出去（接口返回错误），不能改了内存就报成功
+                apiKeyPersistenceService.upsertSingleApiKey(apiKeyCache, kh);
+            } catch (RuntimeException e) {
+                ak.setDescription(prevDescription);
+                ak.setEnabled(prevEnabled);
+                ak.setExpiresAt(prevExpiresAt);
+                ak.setPermissions(prevPermissions);
+                ak.setAllowedIpAddresses(prevAllowedIpAddresses);
+                ak.setHourlyRequestLimit(prevHourlyRequestLimit);
+                ak.setHourlyTokenLimit(prevHourlyTokenLimit);
+                ak.setDailyRequestLimit(prevDailyRequestLimit);
+                ak.setDailyTokenLimit(prevDailyTokenLimit);
+                ak.setMonthlyRequestLimit(prevMonthlyRequestLimit);
+                ak.setMonthlyTokenLimit(prevMonthlyTokenLimit);
+                ak.setRateLimitPerMinute(prevRateLimitPerMinute);
+                ak.setRotationPeriodDays(prevRotationPeriodDays);
+                ak.setQuotaAlertThreshold(prevQuotaAlertThreshold);
+                throw e;
             }
-            if (req.getAllowedIpAddresses() != null) ak.setAllowedIpAddresses(req.getAllowedIpAddresses());
-            if (req.getHourlyRequestLimit() != null) ak.setHourlyRequestLimit(req.getHourlyRequestLimit());
-            if (req.getHourlyTokenLimit() != null) ak.setHourlyTokenLimit(req.getHourlyTokenLimit());
-            if (req.getDailyRequestLimit() != null) ak.setDailyRequestLimit(req.getDailyRequestLimit());
-            if (req.getRotationPeriodDays() != null) ak.setRotationPeriodDays(req.getRotationPeriodDays());
-            if (req.getDailyTokenLimit() != null) ak.setDailyTokenLimit(req.getDailyTokenLimit());
-            if (req.getMonthlyRequestLimit() != null) ak.setMonthlyRequestLimit(req.getMonthlyRequestLimit());
-            if (req.getMonthlyTokenLimit() != null) ak.setMonthlyTokenLimit(req.getMonthlyTokenLimit());
-            if (req.getRateLimitPerMinute() != null) ak.setRateLimitPerMinute(req.getRateLimitPerMinute());
-            if (req.getQuotaAlertThreshold() != null) {
-                // issue #96：更新路径与创建路径统一区间
-                QuotaLimits.validateAlertThreshold(req.getQuotaAlertThreshold());
-                ak.setQuotaAlertThreshold(req.getQuotaAlertThreshold());
-            }
-            // #1245：失败要冒出去（接口返回错误），不能改了内存就报成功
-            apiKeyPersistenceService.upsertSingleApiKey(apiKeyCache, kh);
             log.info("更新API Key成功: {}", kid);
             return convertToVO(ak);
         });

@@ -178,18 +178,9 @@ public class JwtAuthController {
                     response.setMessage("令牌刷新成功");
                     response.setTimestamp(LocalDateTime.now());
 
-                    if (jwtPersistenceService != null) {
-                        return tokenRefreshService.saveTokenOnRefreshWithContext(
-                                request.getToken(), newToken,
-                                userAgent, clientIp, userAgent)
-                                .then(Mono.just(RouterResponse.success(response, "令牌刷新成功")))
-                                .onErrorResume(ex -> {
-                                    log.warn("刷新时保存令牌元数据失败: {}", ex.getMessage());
-                                    return Mono.just(RouterResponse.success(response, "令牌刷新成功"));
-                                });
-                    } else {
-                        return Mono.just(RouterResponse.success(response, "令牌刷新成功"));
-                    }
+                    // #1862：持久化由 JwtTokenRefreshService.refreshToken 统一做一次（带上下文），
+                    // 控制器不再二次保存；否则计数器每次 +2 且元数据被覆盖。
+                    return Mono.just(RouterResponse.success(response, "令牌刷新成功"));
                 })
                 .onErrorResume(ex -> {
                     if (ex instanceof SecurityException securityEx) {

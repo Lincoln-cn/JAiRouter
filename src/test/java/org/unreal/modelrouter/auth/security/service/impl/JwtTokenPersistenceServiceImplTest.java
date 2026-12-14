@@ -217,6 +217,26 @@ class JwtTokenPersistenceServiceImplTest {
             .assertNext(token -> assertNotNull(token))
             .verifyComplete();
     }
+
+    @Test
+    void testSaveToken_CounterNotIncrementedOnSameHashUpdate() {
+        // #1862：同 hash 更新（元数据回写/状态变更）不重复递增计数器
+        JwtTokenInfo tokenInfo = createTestTokenInfo();
+        persistenceService.saveToken(tokenInfo).block();
+        long afterFirstSave = counterValue();
+        assertEquals(1L, afterFirstSave);
+
+        tokenInfo.setIpAddress("10.0.0.2");
+        persistenceService.saveToken(tokenInfo).block();
+
+        assertEquals(afterFirstSave, counterValue(), "同 hash 第二次保存不应递增计数器");
+    }
+
+    private long counterValue() {
+        java.util.Map<String, Object> counter = storeManager.getConfig("jwt_token_counter");
+        assertNotNull(counter, "应已写入计数器");
+        return ((Number) counter.get("count")).longValue();
+    }
     
     private JwtTokenInfo createTestTokenInfo() {
         JwtTokenInfo tokenInfo = new JwtTokenInfo();
