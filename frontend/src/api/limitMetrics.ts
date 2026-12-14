@@ -1,7 +1,8 @@
 /**
  * 治理链路 API 封装 — Dashboard v2 治理指挥台专用
  *
- * 所有函数在失败时返回降级默认值，不抛异常，保证面板不白屏。
+ * 失败时抛出异常（或把后端的 success=false 转成异常），由调用方决定展示错误占位，
+ * 不得用全 0/全健康默认值伪装成正常数据（#1855）。
  * @since 2.10.1
  */
 import request from '@/utils/request'
@@ -40,17 +41,6 @@ export interface ServiceRoutingStats {
   clientInstanceMap: Record<string, string>
 }
 
-/* ────────────────────────── 降级默认值 ────────────────────────── */
-
-const DEFAULT_RATE_LIMITER_SUMMARY: RateLimiterSummary = {
-  totalLimiters: 0,
-  globalLimiters: 0,
-  serviceLimiters: 0,
-  instanceLimiters: 0,
-  averageUsageRatio: 0,
-  highUsageLimiters: 0,
-}
-
 /* ────────────────────────── 导出函数 ────────────────────────── */
 
 /**
@@ -58,12 +48,11 @@ const DEFAULT_RATE_LIMITER_SUMMARY: RateLimiterSummary = {
  * 后端直接返回 JSON（无 RouterResponse 包装）
  */
 export async function getRateLimiterSummary(): Promise<RateLimiterSummary> {
-  try {
-    const res = await request.get('/rate-limiter/summary')
-    return (res.data as RateLimiterSummary) ?? DEFAULT_RATE_LIMITER_SUMMARY
-  } catch {
-    return DEFAULT_RATE_LIMITER_SUMMARY
+  const res = await request.get('/rate-limiter/summary')
+  if (!res.data || typeof res.data !== 'object') {
+    throw new Error('rate limiter summary unavailable')
   }
+  return res.data as RateLimiterSummary
 }
 
 /**
@@ -71,17 +60,13 @@ export async function getRateLimiterSummary(): Promise<RateLimiterSummary> {
  * 后端返回 RouterResponse<CircuitBreakerState[]>
  */
 export async function getCircuitBreakerStates(): Promise<CircuitBreakerState[]> {
-  try {
-    const res = await request.get<RouterResponse<CircuitBreakerState[]>>(
-      '/config/instance/circuit-breaker/states'
-    )
-    if (res.data?.success && Array.isArray(res.data.data)) {
-      return res.data.data
-    }
-    return []
-  } catch {
-    return []
+  const res = await request.get<RouterResponse<CircuitBreakerState[]>>(
+    '/config/instance/circuit-breaker/states'
+  )
+  if (!res.data?.success || !Array.isArray(res.data.data)) {
+    throw new Error(res.data?.message || 'circuit breaker states unavailable')
   }
+  return res.data.data
 }
 
 /**
@@ -89,10 +74,9 @@ export async function getCircuitBreakerStates(): Promise<CircuitBreakerState[]> 
  * 后端直接返回 JSON（Record<serviceType, ServiceRoutingStats>）
  */
 export async function getRoutingMonitorStats(): Promise<Record<string, ServiceRoutingStats>> {
-  try {
-    const res = await request.get('/v1/routing-monitor/stats')
-    return (res.data as Record<string, ServiceRoutingStats>) ?? {}
-  } catch {
-    return {}
+  const res = await request.get('/v1/routing-monitor/stats')
+  if (!res.data || typeof res.data !== 'object') {
+    throw new Error('routing monitor stats unavailable')
   }
+  return res.data as Record<string, ServiceRoutingStats>
 }

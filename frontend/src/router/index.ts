@@ -354,7 +354,13 @@ const router = createRouter({
           path: 'page-heat',
           name: 'page-access-heat',
           component: () => import('../views/system/PageAccessHeat.vue'),
-          meta: { titleKey: 'route.pageHeat', icon: 'data-line', permissions: ['security:audit:read'] }
+          meta: {
+            titleKey: 'route.pageHeat',
+            icon: 'data-line',
+            permissions: ['security:audit:read'],
+            // 与菜单同一口径：这是「别人的访问记录」，不收 maintainer/observer（#1868）
+            audience: ['admin', 'auditor']
+          }
         }
       ]
     },

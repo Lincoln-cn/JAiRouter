@@ -57,6 +57,16 @@
       <el-table :data="filteredRows" v-loading="loading" size="small">
         <template #empty>
           <EmptyState
+            v-if="loadError"
+            :title="t('pageAccessHeat.loadFailedTitle')"
+            :description="t('pageAccessHeat.loadFailedHint', { message: loadError })"
+          >
+            <template #actions>
+              <el-button :loading="loading" @click="load">{{ t('pageAccessHeat.reload') }}</el-button>
+            </template>
+          </EmptyState>
+          <EmptyState
+            v-else
             :title="hasFilter ? t('pageAccessHeat.noMatchTitle') : t('pageAccessHeat.emptyTitle')"
             :description="hasFilter ? t('pageAccessHeat.noMatchHint') : t('pageAccessHeat.emptyHint')"
           />
@@ -96,14 +106,17 @@ import PageSkeleton from '@/components/PageSkeleton.vue'
 import MetricStrip, { type MetricStripItem } from '@/components/MetricStrip.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { getPageViewSummary, type UiPageViewSummary } from '@/api/uiAccess'
+import { getErrorMessage } from '@/utils/error'
 
 const { t } = useI18n()
 
 const rows = ref<UiPageViewSummary[]>([])
 const loading = ref(false)
+const loadError = ref('')
 const days = ref(7)
 const roleFilter = ref<string | null>(null)
 const keyword = ref('')
+let requestSeq = 0
 
 const roleOptions = computed(() => {
   const set = new Set<string>()
@@ -120,7 +133,7 @@ const filteredRows = computed(() => {
   return rows.value.filter(row => {
     if (roleFilter.value && row.role !== roleFilter.value) return false
     if (!kw) return true
-    return row.path.toLowerCase().includes(kw) || row.role.toLowerCase().includes(kw)
+    return (row.path || '').toLowerCase().includes(kw) || (row.role || '').toLowerCase().includes(kw)
   })
 })
 
@@ -145,19 +158,25 @@ const metricItems = computed<MetricStripItem[]>(() => {
     {
       key: 'top',
       label: t('pageAccessHeat.metrics.topPage'),
-      value: top ? top.path : '—'
+      value: top ? (top.path || '—') : '—'
     }
   ]
 })
 
 async function load(): Promise<void> {
+  const seq = ++requestSeq
   loading.value = true
+  loadError.value = ''
   try {
-    rows.value = await getPageViewSummary(days.value, 100)
-  } catch {
+    const result = await getPageViewSummary(days.value, 100)
+    if (seq !== requestSeq) return
+    rows.value = result
+  } catch (error) {
+    if (seq !== requestSeq) return
     rows.value = []
+    loadError.value = getErrorMessage(error) || t('pageAccessHeat.loadFailedFallback')
   } finally {
-    loading.value = false
+    if (seq === requestSeq) loading.value = false
   }
 }
 
