@@ -39,16 +39,22 @@ class ServiceInstanceSelectorRateLimitFallbackTest {
 
     private LoadBalancer loadBalancer;
 
+    private CircuitBreakerManager circuitBreakerManager;
+
     private ServiceInstanceSelector selector;
 
     @BeforeEach
     void setUp() {
         rateLimitManager = mock(RateLimitManager.class);
         loadBalancer = mock(LoadBalancer.class);
+        circuitBreakerManager = mock(CircuitBreakerManager.class);
+        // #1850: 选择器在限流放行后还会获取一次熔断准入，这里默认放行（本测试聚焦限流回退）
+        when(circuitBreakerManager.isAvailable(anyString(), anyString())).thenReturn(true);
+        when(circuitBreakerManager.canExecute(anyString(), anyString())).thenReturn(true);
         selector = new ServiceInstanceSelector(
                 mock(ServiceStateManager.class),
                 rateLimitManager,
-                mock(CircuitBreakerManager.class),
+                circuitBreakerManager,
                 mock(RoutingMonitorService.class));
 
         // 负载均衡器始终返回当前候选列表的第一个：被拒的实例会被移除，因此下一次自然轮到下一个

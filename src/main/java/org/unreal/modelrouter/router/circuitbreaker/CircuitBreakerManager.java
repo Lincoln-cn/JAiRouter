@@ -518,7 +518,7 @@ public class CircuitBreakerManager {
                 available = false;
             }
             return available;
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             logger.warn("检查熔断器可用性时出错: instance={}",
                     instanceUrl != null ? instanceUrl : instanceId, e);
             return true;
