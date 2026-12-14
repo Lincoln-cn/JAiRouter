@@ -10,6 +10,7 @@ import org.unreal.modelrouter.common.util.InstanceIdentity;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -131,17 +132,18 @@ public class ScheduledTaskLock {
             return Lease.NOOP;
         }
         Duration lease = leaseOf(period);
+        String token = InstanceIdentity.id() + ":" + UUID.randomUUID();
         try {
             boolean acquired = Boolean.TRUE.equals(
                     redis.opsForValue()
-                            .setIfAbsent(KEY_PREFIX + taskName, InstanceIdentity.id(), lease)
+                            .setIfAbsent(KEY_PREFIX + taskName, token, lease)
                             .blockOptional(ACQUIRE_TIMEOUT)
                             .orElse(null));
             if (!acquired) {
                 log.debug("定时任务 {} 由其他副本执行中，本副本跳过", taskName);
                 return null;
             }
-            return new Lease(taskName, redis, lease);
+            return new Lease(taskName, redis, lease, token);
         } catch (RuntimeException e) {
             // fail-open：宁可重复执行，也不要因 Redis 故障让清理/巡检长期停摆
             warnDegradedOnce("取锁异常（" + e.getClass().getSimpleName() + "）");
@@ -244,18 +246,22 @@ public class ScheduledTaskLock {
     public static class Lease implements AutoCloseable {
 
         /** 降级路径返回的空租约：不续租、不释放。 */
-        private static final Lease NOOP = new Lease(null, null, null);
+        private static final Lease NOOP = new Lease(null, null, null, null);
 
         private final String taskName;
         private final ReactiveStringRedisTemplate redis;
         private final Duration lease;
+        /** 本次租约的唯一 token：续租/释放只认它，避免旧租约误删/误续同副本新取得的锁。 */
+        private final String token;
         private final AtomicBoolean closed = new AtomicBoolean();
         private volatile ScheduledFuture<?> renewal;
 
-        private Lease(final String taskName, final ReactiveStringRedisTemplate redis, final Duration lease) {
+        private Lease(final String taskName, final ReactiveStringRedisTemplate redis,
+                      final Duration lease, final String token) {
             this.taskName = taskName;
             this.redis = redis;
             this.lease = lease;
+            this.token = token;
             if (redis != null) {
                 long intervalMs = Math.max(100L, lease.toMillis() / 3);
                 this.renewal = RENEWER.scheduleWithFixedDelay(
@@ -270,7 +276,7 @@ public class ScheduledTaskLock {
             try {
                 Long renewed = redis.execute(RENEW,
                                 List.of(KEY_PREFIX + taskName),
-                                List.of(InstanceIdentity.id(), String.valueOf(lease.toMillis())))
+                                List.of(token, String.valueOf(lease.toMillis())))
                         .next()
                         .blockOptional(ACQUIRE_TIMEOUT)
                         .orElse(null);
@@ -303,7 +309,7 @@ public class ScheduledTaskLock {
             try {
                 Long deleted = redis.execute(RELEASE,
                                 List.of(KEY_PREFIX + taskName),
-                                List.of(InstanceIdentity.id()))
+                                List.of(token))
                         .next()
                         .blockOptional(ACQUIRE_TIMEOUT)
                         .orElse(null);

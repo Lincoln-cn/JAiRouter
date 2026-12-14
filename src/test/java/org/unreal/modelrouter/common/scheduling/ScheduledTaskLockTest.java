@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -176,9 +177,11 @@ class ScheduledTaskLockTest {
 
     /**
      * 带过期时间的假 Redis：setIfAbsent 只在 key 不存在或已过期时成功；
-     * execute 区分续租（args 长度 2：本副本标识 + 新 TTL 毫秒）与释放（args 长度 1）。
+     * execute 区分续租（args 长度 2：租约 token + 新 TTL 毫秒）与释放（args 长度 1：租约 token），
+     * 并按 Redis 脚本语义校验持有者是否一致。
      */
     private ReactiveStringRedisTemplate expiringFakeRedis(final Map<String, Long> expiryMs,
+                                                          final Map<String, String> values,
                                                           final AtomicInteger renewCount) {
         HELD_KEYS.clear();
         ReactiveStringRedisTemplate template = mock(ReactiveStringRedisTemplate.class);
@@ -192,6 +195,7 @@ class ScheduledTaskLockTest {
                     boolean acquired = expiresAt == null || expiresAt <= now;
                     if (acquired) {
                         expiryMs.put(key, now + ((Duration) invocation.getArgument(2)).toMillis());
+                        values.put(key, invocation.getArgument(1));
                     }
                     return Mono.just(acquired);
                 });
@@ -204,14 +208,20 @@ class ScheduledTaskLockTest {
                     if (args.size() == 2) {
                         renewCount.incrementAndGet();
                         Long expiresAt = expiryMs.get(key);
-                        if (expiresAt != null && expiresAt > now) {
+                        if (expiresAt != null && expiresAt > now
+                                && String.valueOf(args.get(0)).equals(values.get(key))) {
                             expiryMs.put(key, now + Long.parseLong(String.valueOf(args.get(1))));
                             return Flux.just(1L);
                         }
                         return Flux.just(0L);
                     }
-                    boolean removed = expiryMs.remove(key) != null;
-                    return Flux.just(removed ? 1L : 0L);
+                    boolean owner = String.valueOf(args.get(0)).equals(values.get(key));
+                    if (!owner) {
+                        return Flux.just(0L);
+                    }
+                    expiryMs.remove(key);
+                    values.remove(key);
+                    return Flux.just(1L);
                 });
         return template;
     }
@@ -220,8 +230,9 @@ class ScheduledTaskLockTest {
     @DisplayName("acquire：持有期间看门狗持续续租，超过原租约后其他副本仍无法获取")
     void acquire_renewsLeaseBeyondInitialLease() throws Exception {
         Map<String, Long> expiryMs = new ConcurrentHashMap<>();
+        Map<String, String> values = new ConcurrentHashMap<>();
         AtomicInteger renewCount = new AtomicInteger();
-        ReactiveStringRedisTemplate template = expiringFakeRedis(expiryMs, renewCount);
+        ReactiveStringRedisTemplate template = expiringFakeRedis(expiryMs, values, renewCount);
         ScheduledTaskLock lockA = new ScheduledTaskLock(providerReturning(template), true);
         ScheduledTaskLock lockB = new ScheduledTaskLock(providerReturning(template), true);
 
@@ -246,8 +257,9 @@ class ScheduledTaskLockTest {
     @DisplayName("acquire：close 后停止续租，不再向 Redis 续租")
     void acquire_closeStopsRenewal() throws Exception {
         Map<String, Long> expiryMs = new ConcurrentHashMap<>();
+        Map<String, String> values = new ConcurrentHashMap<>();
         AtomicInteger renewCount = new AtomicInteger();
-        ReactiveStringRedisTemplate template = expiringFakeRedis(expiryMs, renewCount);
+        ReactiveStringRedisTemplate template = expiringFakeRedis(expiryMs, values, renewCount);
         ScheduledTaskLock lock = new ScheduledTaskLock(providerReturning(template), true);
 
         ScheduledTaskLock.Lease lease = lock.acquire("long.task", Duration.ofSeconds(1));
@@ -265,8 +277,9 @@ class ScheduledTaskLockTest {
     @DisplayName("acquire：续租发现锁已不属于本副本时停止续租")
     void acquire_stopsRenewalWhenLockLost() throws Exception {
         Map<String, Long> expiryMs = new ConcurrentHashMap<>();
+        Map<String, String> values = new ConcurrentHashMap<>();
         AtomicInteger renewCount = new AtomicInteger();
-        ReactiveStringRedisTemplate template = expiringFakeRedis(expiryMs, renewCount);
+        ReactiveStringRedisTemplate template = expiringFakeRedis(expiryMs, values, renewCount);
         ScheduledTaskLock lock = new ScheduledTaskLock(providerReturning(template), true);
 
         ScheduledTaskLock.Lease lease = lock.acquire("long.task", Duration.ofSeconds(1));
@@ -274,6 +287,7 @@ class ScheduledTaskLockTest {
         // 模拟租约被其他副本接管：清掉 key
         int beforeLoss = renewCount.get();
         expiryMs.clear();
+        values.clear();
         long deadline = System.currentTimeMillis() + 2000;
         while (renewCount.get() <= beforeLoss && System.currentTimeMillis() < deadline) {
             Thread.sleep(20);
@@ -282,6 +296,33 @@ class ScheduledTaskLockTest {
         Thread.sleep(900);
         assertEquals(afterLoss, renewCount.get(), "续租失败（返回 0）后应停止续租");
         lease.close();
+    }
+
+    @Test
+    @DisplayName("acquire：旧租约失效后同副本取得新租约，旧租约 close 不删除新锁")
+    void acquire_staleLeaseCloseDoesNotDeleteNewLease() {
+        Map<String, Long> expiryMs = new ConcurrentHashMap<>();
+        Map<String, String> values = new ConcurrentHashMap<>();
+        AtomicInteger renewCount = new AtomicInteger();
+        ReactiveStringRedisTemplate template = expiringFakeRedis(expiryMs, values, renewCount);
+        ScheduledTaskLock lock = new ScheduledTaskLock(providerReturning(template), true);
+
+        ScheduledTaskLock.Lease first = lock.acquire("same.task", Duration.ofSeconds(1));
+        assertNotNull(first, "第一个租约应取得锁");
+        // 模拟旧租约过期/丢锁后，同副本的下一触发周期重新取得同一任务名的锁
+        expiryMs.clear();
+        values.clear();
+        ScheduledTaskLock.Lease second = lock.acquire("same.task", Duration.ofSeconds(1));
+        assertNotNull(second, "旧租约失效后应能重新取得锁");
+
+        first.close();
+        assertNull(lock.acquire("same.task", Duration.ofSeconds(1)),
+                "旧租约 close 不应删除新租约持有的锁");
+
+        second.close();
+        ScheduledTaskLock.Lease third = lock.acquire("same.task", Duration.ofSeconds(1));
+        assertNotNull(third, "新租约 close 后应可重新获取");
+        third.close();
     }
 
     @Test
