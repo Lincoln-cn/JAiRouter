@@ -581,15 +581,13 @@ public class SpringSecurityAuthenticationFilter implements WebFilter {
      */
     private String buildRouterAuthErrorBody(final String message, final String errorType,
                                             final String errorCode) {
-        final Map<String, Object> body = new LinkedHashMap<>();
-        final Map<String, Object> error = new LinkedHashMap<>();
-        error.put("message", message);
-        error.put("type", errorType);
-        error.put("code", errorCode);
-        body.put("error", error);
         try {
-            return objectMapper.writeValueAsString(body);
-        } catch (Exception e) {
+            // 保持既有非 /v1 错误体的字节形状（冒号/逗号后带空格），转义交给 Jackson，
+            // 避免手工拼接遗漏反斜杠/换行等控制字符（#1876）。
+            return "{\"error\": {\"message\": " + objectMapper.writeValueAsString(message)
+                    + ", \"type\": " + objectMapper.writeValueAsString(errorType)
+                    + ", \"code\": " + objectMapper.writeValueAsString(errorCode) + "}}";
+        } catch (JacksonException e) {
             log.error("序列化认证错误体失败", e);
             return "{\"error\":{\"message\":\"internal serialization error\","
                     + "\"type\":\"" + errorType + "\",\"code\":\"" + errorCode + "\"}}";
