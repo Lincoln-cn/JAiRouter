@@ -962,10 +962,10 @@
     },
     "docs/en/security/blacklist-management.md": {
       "FilePath": "docs/en/security/blacklist-management.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-12-11T15:06:14.318098",
-      "ContentHash": "6c7709ae2ee06f5f",
-      "GitCommit": "37fa0c3f",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-14T15:21:08.378740",
+      "ContentHash": "a266779f736b1e0a",
+      "GitCommit": "f449e15b",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2151,10 +2151,10 @@
     },
     "docs/zh/security/blacklist-management.md": {
       "FilePath": "docs/zh/security/blacklist-management.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-12-11T15:06:15.331755",
-      "ContentHash": "68cfa1d3ee737618",
-      "GitCommit": "37fa0c3f",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-14T15:21:09.264735",
+      "ContentHash": "a972f7e8e073b745",
+      "GitCommit": "f449e15b",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -11234,7 +11234,23 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-14T10:55:45.359173",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/security/blacklist-management.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-14T15:21:08.378753",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/security/blacklist-management.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-14T15:21:09.264745",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-14T10:55:46.238421"
+  "last_updated": "2026-12-14T15:21:09.439520"
 }
