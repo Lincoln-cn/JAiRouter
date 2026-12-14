@@ -28,7 +28,9 @@ import org.unreal.modelrouter.auth.security.model.JwtPrincipal;
 import org.unreal.modelrouter.auth.security.service.AccountManager;
 import org.unreal.modelrouter.auth.security.service.EnhancedJwtBlacklistService;
 import org.unreal.modelrouter.auth.security.service.JwtAccountStatusVerifier;
+import org.unreal.modelrouter.auth.security.service.JwtBlacklistService;
 import org.unreal.modelrouter.auth.security.service.RolePermissionService;
+import org.unreal.modelrouter.common.util.TokenHashUtils;
 import org.unreal.modelrouter.common.exception.SecurityException;
 import org.unreal.modelrouter.monitor.monitoring.security.SecurityMetrics;
 import reactor.core.publisher.Mono;
@@ -81,6 +83,13 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
     // 使用增强的黑名单服务（可选依赖）
     @Autowired(required = false)
     private EnhancedJwtBlacklistService enhancedBlacklistService;
+
+    // 按 tokenHash 维度写入的黑名单（revokeTokenByHash / 撤销刷新路径，issue #1845）
+    @Autowired(required = false)
+    private JwtBlacklistService jwtBlacklistService;
+
+    /** 按哈希维度检查黑名单失败是否已告警（避免每个请求刷屏）。 */
+    private final AtomicBoolean hashBlacklistFailureLogged = new AtomicBoolean(false);
 
     /**
      * 安全指标（issue #456）。可选依赖：单元测试直接 new 出本类时该字段为 null，埋点自动跳过。
@@ -387,6 +396,64 @@ public class DefaultJwtTokenValidator implements JwtTokenValidator {
             return Mono.just(false);
         }
 
+        try {
+            // issue #1845：校验链必须同时校验 hash 维度——revokeTokenByHash 写入的是
+            // TokenHashUtils 的 SHA-256 hex 黑名单键，而增强黑名单按 jti / extractTokenId 存取，
+            // 只看 jti 维度会让按 hash 撤销的令牌继续通过校验。两个维度取并集。
+            return checkTokenHashBlacklisted(token)
+                .flatMap(hashBlacklisted -> {
+                    if (Boolean.TRUE.equals(hashBlacklisted)) {
+                        return Mono.just(true);
+                    }
+                    return checkTokenIdOrRedisBlacklisted(token);
+                });
+        } catch (Exception e) {
+            // #1513：这里的兜底同样要走 failClosed —— 否则黑名单存储异常时
+            // 无论配置如何都把令牌当作「不在黑名单」放行，failClosed 形同虚设。
+            boolean failClosed = isBlacklistFailClosedWhenUnavailable();
+            log.error("检查JWT令牌黑名单状态时发生严重错误: {}（failClosed={}）", e.getMessage(), failClosed, e);
+            return Mono.just(failClosed);
+        }
+    }
+
+    /**
+     * 按 tokenHash 维度查询黑名单（issue #1845）。
+     *
+     * <p>撤销写入方（{@code JwtTokenManagementService#revokeTokenByHash}、{@code JwtTokenRefreshService}
+     * 的撤销路径）用的是 {@link TokenHashUtils#hashToken(String)} 的 SHA-256 十六进制哈希，与
+     * {@link #extractTokenId(String)} 返回的 jti / Base64 哈希不是同一套键。查询可能落到同步阻塞的
+     * {@code StoreManager}，因此订阅到 boundedElastic，避免占用 Netty 事件循环。</p>
+     */
+    private Mono<Boolean> checkTokenHashBlacklisted(final String token) {
+        if (jwtBlacklistService == null) {
+            return Mono.just(false);
+        }
+        final String tokenHash = TokenHashUtils.hashToken(token);
+        return Mono.defer(() -> jwtBlacklistService.isBlacklisted(tokenHash))
+            .subscribeOn(Schedulers.boundedElastic())
+            .doOnNext(isBlacklisted -> {
+                hashBlacklistFailureLogged.set(false);
+                if (isBlacklisted) {
+                    log.warn("令牌在按哈希维度的黑名单中被发现: tokenHash={}", tokenHash);
+                }
+            })
+            .onErrorResume(ex -> {
+                boolean failClosed = isBlacklistFailClosedWhenUnavailable();
+                if (hashBlacklistFailureLogged.compareAndSet(false, true)) {
+                    log.error("按哈希维度检查JWT黑名单失败（后续同类失败降为 DEBUG）: tokenHash={}, failClosed={}, error={}",
+                            tokenHash, failClosed, ex.getMessage());
+                } else {
+                    log.debug("按哈希维度检查JWT黑名单仍失败: tokenHash={}, failClosed={}, error={}",
+                            tokenHash, failClosed, ex.getMessage());
+                }
+                return Mono.just(failClosed);
+            });
+    }
+
+    /**
+     * 原校验链（jti 维度的增强黑名单，或从 Redis 降级到旧的 jti/Base64 哈希键）。
+     */
+    private Mono<Boolean> checkTokenIdOrRedisBlacklisted(final String token) {
         try {
             // 优先使用增强的黑名单服务
             if (enhancedBlacklistService != null) {
