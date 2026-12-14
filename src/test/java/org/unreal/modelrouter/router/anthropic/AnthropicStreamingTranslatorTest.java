@@ -573,5 +573,30 @@ class AnthropicStreamingTranslatorTest {
                     .anyMatch(event -> AnthropicStreamEvent.EVENT_MESSAGE_STOP.equals(event.event())),
                     "OpenAI 风格流仍应产出 message_stop");
         }
+
+        @Test
+        @DisplayName("#1844: 原生 error 事件 → event: error，不得再发 message_stop")
+        void nativeErrorEventBecomesErrorFrame() {
+            final String errorEvent = "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"busy\"}}";
+            final List<ServerSentEvent<String>> events = events(translator.toEventStream(
+                    downstream(NATIVE_START, NATIVE_BLOCK_START, NATIVE_DELTA, errorEvent),
+                    "claude-3", 12L));
+
+            assertEquals(4, events.size());
+            assertEquals(AnthropicStreamEvent.EVENT_ERROR, names(events).get(3));
+            assertEquals("error", payload(events.get(3)).get("type").asText());
+            assertFalse(names(events).contains(AnthropicStreamEvent.EVENT_MESSAGE_STOP));
+        }
+
+        @Test
+        @DisplayName("#1847: 直通流补回 event 事件名（处理器只保留 data 段）")
+        void passthroughRestoresEventNames() {
+            final List<ServerSentEvent<String>> events = events(translator.toEventStream(
+                    downstream(NATIVE_START, NATIVE_BLOCK_START, NATIVE_DELTA, NATIVE_STOP),
+                    "claude-3", 12L));
+
+            assertEquals(List.of("message_start", "content_block_start", "content_block_delta", "message_stop"),
+                    names(events));
+        }
     }
 }

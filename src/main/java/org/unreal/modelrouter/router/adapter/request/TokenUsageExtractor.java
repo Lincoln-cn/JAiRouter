@@ -149,6 +149,13 @@ public class TokenUsageExtractor {
                 // 只认前者会让 claude 上游的非流式响应落到下面的文本估算分支，用量偏差无法察觉。
                 promptTokens = firstPresentLong(usage, "prompt_tokens", "input_tokens");
                 completionTokens = firstPresentLong(usage, "completion_tokens", "output_tokens");
+                // #1848：Anthropic 的 input_tokens 不含缓存读/写 token，但两者同样计费并占用上下文，
+                // OpenAI 口径的 prompt_tokens 必须把它们加回来，否则账单与配额都低估。
+                if (usage.has("input_tokens")
+                        && (usage.has("cache_read_input_tokens") || usage.has("cache_creation_input_tokens"))) {
+                    promptTokens += usage.path("cache_read_input_tokens").asLong(0L)
+                            + usage.path("cache_creation_input_tokens").asLong(0L);
+                }
                 totalTokens = usage.has("total_tokens") ? usage.get("total_tokens").asLong() : 0L;
                 cacheHitTokens = extractCacheHitTokens(usage);
                 cacheMissTokens = extractCacheMissTokens(usage);
@@ -283,6 +290,10 @@ public class TokenUsageExtractor {
     private static long extractCacheHitTokens(final JsonNode usage) {
         if (usage.has("prompt_cache_hit_tokens")) {
             return usage.get("prompt_cache_hit_tokens").asLong();
+        }
+        // #1848：Anthropic 的缓存读 token
+        if (usage.has("cache_read_input_tokens")) {
+            return usage.get("cache_read_input_tokens").asLong();
         }
         if (usage.has("prompt_tokens_details")) {
             final JsonNode details = usage.get("prompt_tokens_details");

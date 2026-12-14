@@ -4,9 +4,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.core.JacksonException;
 import lombok.extern.slf4j.Slf4j;
 import org.unreal.modelrouter.router.adapter.AdapterCapabilities;
 import org.unreal.modelrouter.router.adapter.BaseAdapter;
+import org.unreal.modelrouter.router.adapter.UpstreamStreamErrorException;
 import org.unreal.modelrouter.router.adapter.support.AdapterContext;
 import org.unreal.modelrouter.router.adapter.support.RequestProcessingSupport;
 import org.unreal.modelrouter.router.adapter.support.ResilienceSupport;
@@ -16,6 +18,7 @@ import org.unreal.modelrouter.router.adapter.transformer.OpenAiResponseTransform
 import org.unreal.modelrouter.common.dto.ChatDTO;
 import org.unreal.modelrouter.common.dto.EmbeddingDTO;
 
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -119,25 +122,32 @@ public class ClaudeAdapter extends BaseAdapter {
 
             // 提取 system 消息作为独立的 system 字段
             ArrayNode messages = objectMapper.createArrayNode();
-            String systemPrompt = null;
+            final List<Map<String, Object>> wireMessages = request.wireMessages();
+            if (wireMessages != null && !wireMessages.isEmpty()) {
+                // #1843：Anthropic 入站带工具会话时，文本视图（messages()）会把
+                // assistant.tool_calls / role:"tool" 的语义丢掉；这里优先用 OpenAI wire
+                // 形状还原成 Claude 的 tool_use / tool_result 内容块。
+                appendClaudeMessagesFromWire(wireMessages, messages, claudeRequest);
+            } else {
+                String systemPrompt = null;
+                if (request.messages() != null) {
+                    for (Object msgObj : request.messages()) {
+                        JsonNode msgNode = objectMapper.valueToTree(msgObj);
+                        String role = msgNode.has("role") ? msgNode.get("role").asText() : "";
+                        String content = msgNode.has("content") ? msgNode.get("content").asText() : "";
 
-            if (request.messages() != null) {
-                for (Object msgObj : request.messages()) {
-                    JsonNode msgNode = objectMapper.valueToTree(msgObj);
-                    String role = msgNode.has("role") ? msgNode.get("role").asText() : "";
-                    String content = msgNode.has("content") ? msgNode.get("content").asText() : "";
-
-                    if ("system".equalsIgnoreCase(role)) {
-                        // Claude 将 system 消息放在顶级 system 字段
-                        systemPrompt = content;
-                    } else {
-                        messages.add(msgNode);
+                        if ("system".equalsIgnoreCase(role)) {
+                            // Claude 将 system 消息放在顶级 system 字段
+                            systemPrompt = content;
+                        } else {
+                            messages.add(msgNode);
+                        }
                     }
                 }
-            }
 
-            if (systemPrompt != null) {
-                claudeRequest.put("system", systemPrompt);
+                if (systemPrompt != null) {
+                    claudeRequest.put("system", systemPrompt);
+                }
             }
 
             claudeRequest.set("messages", messages);
@@ -232,6 +242,220 @@ public class ClaudeAdapter extends BaseAdapter {
             log.warn("Failed to transform request to Claude format: {}", e.getMessage());
             return request;
         }
+    }
+
+    /**
+     * 把 OpenAI wire 形状的消息还原成 Claude 的 messages / system（#1843）.
+     *
+     * <p>只负责把 {@link ChatDTO.Request#wireMessages()} 里的结构映射回 Anthropic 协议：
+     * {@code system} 拼进顶级 {@code system}；assistant 的 {@code tool_calls} 变成
+     * {@code tool_use} 块；{@code role:"tool"} 消息合并为 {@code user} 消息内的
+     * {@code tool_result} 块。相邻同角色消息合并到同一条 messages 里，避免 Claude 收到
+     * 不必要角色交替。</p>
+     */
+    private void appendClaudeMessagesFromWire(final List<Map<String, Object>> wireMessages,
+                                              final ArrayNode messages,
+                                              final ObjectNode claudeRequest) {
+        final StringBuilder systemPrompt = new StringBuilder();
+        for (final Map<String, Object> msgObj : wireMessages) {
+            if (msgObj == null) {
+                continue;
+            }
+            final JsonNode msgNode = objectMapper.valueToTree(msgObj);
+            final String role = msgNode.path("role").asText("");
+            if ("system".equalsIgnoreCase(role)) {
+                final String text = wireContentText(msgNode.get("content"));
+                if (!text.isEmpty()) {
+                    if (systemPrompt.length() > 0) {
+                        systemPrompt.append("\n\n");
+                    }
+                    systemPrompt.append(text);
+                }
+                continue;
+            }
+            final ObjectNode claudeMessage;
+            if ("assistant".equalsIgnoreCase(role)) {
+                claudeMessage = convertWireAssistantMessage(msgNode);
+            } else if ("tool".equalsIgnoreCase(role)) {
+                claudeMessage = convertWireToolMessage(msgNode);
+            } else {
+                claudeMessage = convertWireUserMessage(msgNode, role);
+            }
+            if (claudeMessage != null) {
+                appendClaudeMessage(messages, claudeMessage);
+            }
+        }
+        if (!systemPrompt.isEmpty()) {
+            claudeRequest.put("system", systemPrompt.toString());
+        }
+    }
+
+    private static String wireContentText(final JsonNode content) {
+        if (content == null || content.isNull()) {
+            return "";
+        }
+        if (content.isTextual()) {
+            return content.asText();
+        }
+        if (content.isArray()) {
+            final StringBuilder text = new StringBuilder();
+            for (final JsonNode block : content) {
+                if (block.isTextual()) {
+                    text.append(block.asText());
+                } else if (block.has("text")) {
+                    text.append(block.path("text").asText(""));
+                }
+            }
+            return text.toString();
+        }
+        return content.asText("");
+    }
+
+    private ObjectNode convertWireAssistantMessage(final JsonNode msgNode) {
+        final ArrayNode blocks = objectMapper.createArrayNode();
+        appendWireContentBlocks(msgNode.get("content"), blocks);
+        final JsonNode toolCalls = msgNode.get("tool_calls");
+        if (toolCalls != null && toolCalls.isArray()) {
+            for (final JsonNode call : toolCalls) {
+                final ObjectNode toolUse = objectMapper.createObjectNode();
+                toolUse.put("type", "tool_use");
+                toolUse.put("id", call.path("id").asText(""));
+                final JsonNode function = call.path("function");
+                toolUse.put("name", function.path("name").asText(""));
+                toolUse.set("input", parseToolArguments(function.get("arguments")));
+                blocks.add(toolUse);
+            }
+        }
+        if (blocks.isEmpty()) {
+            return null;
+        }
+        final ObjectNode claudeMessage = objectMapper.createObjectNode();
+        claudeMessage.put("role", "assistant");
+        claudeMessage.set("content", blocks);
+        return claudeMessage;
+    }
+
+    private ObjectNode convertWireUserMessage(final JsonNode msgNode, final String role) {
+        final ObjectNode claudeMessage = objectMapper.createObjectNode();
+        claudeMessage.put("role", role.isBlank() ? "user" : role);
+        final JsonNode content = msgNode.get("content");
+        if (content != null && content.isTextual()) {
+            claudeMessage.put("content", content.asText());
+            return claudeMessage;
+        }
+        final ArrayNode blocks = objectMapper.createArrayNode();
+        appendWireContentBlocks(content, blocks);
+        if (blocks.isEmpty()) {
+            claudeMessage.put("content", "");
+            return claudeMessage;
+        }
+        claudeMessage.set("content", blocks);
+        return claudeMessage;
+    }
+
+    private ObjectNode convertWireToolMessage(final JsonNode msgNode) {
+        final ObjectNode claudeMessage = objectMapper.createObjectNode();
+        claudeMessage.put("role", "user");
+        final ArrayNode blocks = objectMapper.createArrayNode();
+        final ObjectNode toolResult = objectMapper.createObjectNode();
+        toolResult.put("type", "tool_result");
+        toolResult.put("tool_use_id", msgNode.path("tool_call_id").asText(""));
+        final JsonNode content = msgNode.get("content");
+        if (content != null && !content.isNull()) {
+            toolResult.set("content", content.isTextual()
+                    ? content
+                    : objectMapper.getNodeFactory().textNode(wireContentText(content)));
+        }
+        blocks.add(toolResult);
+        claudeMessage.set("content", blocks);
+        return claudeMessage;
+    }
+
+    private void appendWireContentBlocks(final JsonNode content, final ArrayNode blocks) {
+        if (content == null || content.isNull()) {
+            return;
+        }
+        if (content.isTextual()) {
+            final String text = content.asText();
+            if (!text.isEmpty()) {
+                final ObjectNode block = objectMapper.createObjectNode();
+                block.put("type", "text");
+                block.put("text", text);
+                blocks.add(block);
+            }
+            return;
+        }
+        if (content.isArray()) {
+            for (final JsonNode item : content) {
+                if (item.isTextual()) {
+                    final ObjectNode block = objectMapper.createObjectNode();
+                    block.put("type", "text");
+                    block.put("text", item.asText());
+                    blocks.add(block);
+                } else if (item.isObject()) {
+                    blocks.add(item);
+                }
+            }
+        }
+    }
+
+    private JsonNode parseToolArguments(final JsonNode argumentsNode) {
+        if (argumentsNode == null || argumentsNode.isNull()) {
+            return objectMapper.createObjectNode();
+        }
+        if (argumentsNode.isObject()) {
+            return argumentsNode;
+        }
+        final String raw = argumentsNode.asText("");
+        if (raw.isBlank()) {
+            return objectMapper.createObjectNode();
+        }
+        try {
+            final JsonNode parsed = objectMapper.readTree(raw);
+            return parsed != null && parsed.isObject() ? parsed : objectMapper.createObjectNode();
+        } catch (JacksonException e) {
+            log.warn("Invalid tool_call arguments JSON, falling back to empty object: {}", e.getMessage());
+            return objectMapper.createObjectNode();
+        }
+    }
+
+    private void appendClaudeMessage(final ArrayNode messages, final ObjectNode claudeMessage) {
+        if (!messages.isEmpty()) {
+            final JsonNode last = messages.get(messages.size() - 1);
+            if (last.isObject()
+                    && claudeMessage.path("role").asText("").equals(last.path("role").asText(""))) {
+                mergeClaudeContent((ObjectNode) last, claudeMessage);
+                return;
+            }
+        }
+        messages.add(claudeMessage);
+    }
+
+    private void mergeClaudeContent(final ObjectNode target, final ObjectNode incoming) {
+        final ArrayNode merged = objectMapper.createArrayNode();
+        appendRawClaudeContent(target.get("content"), merged);
+        appendRawClaudeContent(incoming.get("content"), merged);
+        target.set("content", merged);
+    }
+
+    private void appendRawClaudeContent(final JsonNode content, final ArrayNode target) {
+        if (content == null || content.isNull()) {
+            return;
+        }
+        if (content.isTextual()) {
+            final ObjectNode block = objectMapper.createObjectNode();
+            block.put("type", "text");
+            block.put("text", content.asText());
+            target.add(block);
+            return;
+        }
+        if (content.isArray()) {
+            for (final JsonNode item : content) {
+                target.add(item);
+            }
+            return;
+        }
+        target.add(content);
     }
 
     @Override
@@ -341,12 +565,19 @@ public class ClaudeAdapter extends BaseAdapter {
             if (claudeResponse.has("usage")) {
                 JsonNode usage = claudeResponse.get("usage");
                 ObjectNode openAiUsage = objectMapper.createObjectNode();
-                openAiUsage.put("prompt_tokens",
-                        usage.has("input_tokens") ? usage.get("input_tokens").asInt() : 0);
-                openAiUsage.put("completion_tokens",
-                        usage.has("output_tokens") ? usage.get("output_tokens").asInt() : 0);
-                openAiUsage.put("total_tokens",
-                        openAiUsage.get("prompt_tokens").asInt() + openAiUsage.get("completion_tokens").asInt());
+                // #1848：Anthropic 的缓存读/写 token 不计入 input_tokens，
+                // 但同样计费且占满上下文，OpenAI 形状的 prompt_tokens 必须把它们加回来；
+                // 缓存命中另记 prompt_tokens_details.cached_tokens，供用量统计识别。
+                final long cacheRead = usage.path("cache_read_input_tokens").asLong(0L);
+                final long cacheCreation = usage.path("cache_creation_input_tokens").asLong(0L);
+                final long promptTokens = usage.path("input_tokens").asLong(0L) + cacheRead + cacheCreation;
+                final long completionTokens = usage.path("output_tokens").asLong(0L);
+                openAiUsage.put("prompt_tokens", promptTokens);
+                openAiUsage.put("completion_tokens", completionTokens);
+                openAiUsage.put("total_tokens", promptTokens + completionTokens);
+                if (cacheRead > 0) {
+                    openAiUsage.putObject("prompt_tokens_details").put("cached_tokens", cacheRead);
+                }
                 openAiResponse.set("usage", openAiUsage);
             }
 
@@ -436,6 +667,9 @@ public class ClaudeAdapter extends BaseAdapter {
                     // 终止标记交给处理器：它会在补 usage 帧后统一重发 [DONE]（#720 的既有约定）
                     case "message_stop" -> "[DONE]";
                     case "ping" -> null;
+                    // #1844：上游以 error 事件报告失败时不能当普通块放行 —— 放行会让处理器
+                    // 走到正常收尾（补 [DONE]、记成功、写缓存）。抛出异常走统一的失败路径。
+                    case "error" -> throw new UpstreamStreamErrorException("Claude 上游流式返回错误事件");
                     default -> chunk;
                 };
             } catch (tools.jackson.core.JacksonException e) {

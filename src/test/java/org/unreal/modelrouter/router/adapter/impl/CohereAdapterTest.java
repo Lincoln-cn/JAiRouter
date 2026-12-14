@@ -11,6 +11,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.unreal.modelrouter.common.dto.ChatDTO;
 import org.unreal.modelrouter.router.adapter.AdapterCapabilities;
+import org.unreal.modelrouter.router.adapter.UpstreamStreamErrorException;
 import org.unreal.modelrouter.router.adapter.support.AdapterContext;
 import org.unreal.modelrouter.router.adapter.support.RequestProcessingSupport;
 import org.unreal.modelrouter.router.adapter.support.ResilienceSupport;
@@ -24,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.lenient;
 
@@ -310,6 +312,23 @@ class CohereAdapterTest {
                     "{\"type\":\"content-delta\",\"delta\":{\"message\":{\"content\":{\"text\":\"x\"}}}}"));
             // 第二帧复用 message-start 的 id
             assertEquals("chatcmpl-evt-9", second.path("id").asText());
+        }
+
+        @Test
+        @DisplayName("#1844: stream-error / error 事件抛异常（不再当未知事件丢弃）")
+        void streamErrorEventThrows() {
+            assertThrows(UpstreamStreamErrorException.class, () ->
+                    adapter.transformStreamChunk("{\"type\":\"stream-error\",\"message\":\"x\"}"));
+            assertThrows(UpstreamStreamErrorException.class, () ->
+                    adapter.transformStreamChunk("{\"type\":\"error\",\"message\":\"x\"}"));
+        }
+
+        @Test
+        @DisplayName("#1844: message-end 的 ERROR 结束原因抛异常（不再映射成 stop）")
+        void messageEndErrorFinishReasonThrows() {
+            assertThrows(UpstreamStreamErrorException.class, () ->
+                    adapter.transformStreamChunk(
+                            "{\"type\":\"message-end\",\"delta\":{\"finish_reason\":\"ERROR\"}}"));
         }
     }
 }

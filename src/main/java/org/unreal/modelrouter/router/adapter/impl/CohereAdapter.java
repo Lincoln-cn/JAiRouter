@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.unreal.modelrouter.common.dto.ChatDTO;
 import org.unreal.modelrouter.router.adapter.AdapterCapabilities;
 import org.unreal.modelrouter.router.adapter.BaseAdapter;
+import org.unreal.modelrouter.router.adapter.UpstreamStreamErrorException;
 import org.unreal.modelrouter.router.adapter.support.AdapterContext;
 import org.unreal.modelrouter.router.adapter.support.RequestProcessingSupport;
 import org.unreal.modelrouter.router.adapter.support.ResilienceSupport;
@@ -330,10 +331,20 @@ public class CohereAdapter extends BaseAdapter {
                     final String text = event.path("delta").path("message").path("content").path("text").asText(null);
                     yield text == null ? null : buildChunk(deltaWithContent(text), null, null);
                 }
-                case "message-end" -> buildChunk(
-                        mapper.createObjectNode(),
-                        mapFinishReason(event.path("delta").path("finish_reason").asText(null)),
-                        event.path("delta").path("usage"));
+                case "message-end" -> {
+                    final String finishReason = event.path("delta").path("finish_reason").asText(null);
+                    if (isErrorFinishReason(finishReason)) {
+                        throw new UpstreamStreamErrorException("Cohere 上游流式返回错误事件");
+                    }
+                    yield buildChunk(
+                            mapper.createObjectNode(),
+                            mapFinishReason(finishReason),
+                            event.path("delta").path("usage"));
+                }
+                // #1844：Cohere 以流内事件/结束原因报告失败时不能当普通事件放行或映射成 stop，
+                // 否则处理器会把它当正常收尾（补 [DONE]、记成功、写缓存）。
+                case "stream-error", "error" -> throw new UpstreamStreamErrorException(
+                        "Cohere 上游流式返回错误事件");
                 case "tool-call-start", "tool-call-delta", "tool-plan-delta" -> {
                     if (!toolCallWarned) {
                         toolCallWarned = true;
@@ -343,6 +354,11 @@ public class CohereAdapter extends BaseAdapter {
                 }
                 default -> null;
             };
+        }
+
+        /** message-end 的 finish_reason 是否为失败标记（Cohere 用大写 ERROR）。 */
+        private static boolean isErrorFinishReason(final String finishReason) {
+            return "ERROR".equalsIgnoreCase(finishReason);
         }
 
         private ObjectNode deltaWithRole() {
