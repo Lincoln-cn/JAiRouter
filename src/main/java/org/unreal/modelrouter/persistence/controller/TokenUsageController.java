@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.unreal.modelrouter.auth.security.config.properties.ApiKey;
 import org.unreal.modelrouter.auth.security.model.ApiKeyAuthentication;
 import org.unreal.modelrouter.auth.security.permission.DataScopeResolver;
 import org.unreal.modelrouter.auth.security.permission.PermissionCodes;
@@ -58,7 +59,7 @@ public class TokenUsageController {
             @Valid @RequestBody final TokenUsageRecordDTO record,
             final Authentication authentication) {
 
-        final String rejection = crossPrincipalWriteError(authentication, record.getApiKeyId());
+        final String rejection = crossPrincipalWriteError(authentication, record);
         if (rejection != null) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body(RouterResponse.error(rejection, ErrorCode.FORBIDDEN_TOKEN_USAGE.code()));
@@ -79,7 +80,7 @@ public class TokenUsageController {
 
         if (records != null) {
             for (final TokenUsageRecordDTO record : records) {
-                final String rejection = crossPrincipalWriteError(authentication, record.getApiKeyId());
+                final String rejection = crossPrincipalWriteError(authentication, record);
                 if (rejection != null) {
                     return ResponseEntity.status(HttpStatus.FORBIDDEN)
                             .body(RouterResponse.error(rejection, ErrorCode.FORBIDDEN_TOKEN_USAGE.code()));
@@ -110,20 +111,43 @@ public class TokenUsageController {
      * <p>主体为 {@code null} 时放行：该端点仍要求认证，未认证请求在安全链上已被拒绝，
      * 此处不会成为绕过点。</p>
      *
-     * @param authentication  当前认证主体，可为 {@code null}
-     * @param claimedApiKeyId 请求体声明的 apiKeyId，可为 {@code null}
+     * <p><b>API Key 主体的属主/归属（#1860）</b>：声明的 {@code apiKeyId} 为空时补写当前 Key；
+     * 声明的 {@code userId} 必须与 Key 属主（认证详情里的 {@code createdBy}）一致，
+     * 非空且不一致即 403；未声明 {@code userId} 时由 Key 属主推导补写。
+     * 无法识别属主（认证详情缺失或 Key 无 {@code createdBy}）且声明了 {@code userId} 时同样拒绝。</p>
+     *
+     * @param authentication 当前认证主体，可为 {@code null}
+     * @param record         请求体（允许为 {@code null}）；通过校验时可能被补写归属字段
      * @return 拒绝原因；{@code null} 表示放行
      */
-    private String crossPrincipalWriteError(final Authentication authentication, final String claimedApiKeyId) {
+    private String crossPrincipalWriteError(final Authentication authentication, final TokenUsageRecordDTO record) {
         if (authentication == null) {
             return null;
         }
         if (authentication instanceof ApiKeyAuthentication) {
             final String ownKeyId = authentication.getName();
-            if (ownKeyId == null || claimedApiKeyId == null || ownKeyId.equals(claimedApiKeyId)) {
-                return null;
+            if (ownKeyId == null || ownKeyId.isBlank() || "anonymous".equals(ownKeyId)) {
+                return "API Key 主体无法识别（缺少 keyId），已拒绝";
             }
-            return "API Key 主体只能上报自身的 Token 用量（声明他人 apiKeyId 已拒绝）";
+            final String claimedApiKeyId = record != null ? record.getApiKeyId() : null;
+            if (claimedApiKeyId != null && !claimedApiKeyId.isBlank() && !ownKeyId.equals(claimedApiKeyId)) {
+                return "API Key 主体只能上报自身的 Token 用量（声明他人 apiKeyId 已拒绝）";
+            }
+            final String ownerUserId = apiKeyOwner(authentication);
+            final String claimedUserId = record != null ? record.getUserId() : null;
+            if (claimedUserId != null && !claimedUserId.isBlank()
+                    && (ownerUserId == null || !ownerUserId.equals(claimedUserId))) {
+                return "API Key 主体只能上报自身属主的 Token 用量（声明的 userId 与 Key 属主不一致，已拒绝）";
+            }
+            if (record != null) {
+                if (claimedApiKeyId == null || claimedApiKeyId.isBlank()) {
+                    record.setApiKeyId(ownKeyId);
+                }
+                if ((claimedUserId == null || claimedUserId.isBlank()) && ownerUserId != null) {
+                    record.setUserId(ownerUserId);
+                }
+            }
+            return null;
         }
         if (hasAdministratorAuthority(authentication)) {
             return null;
@@ -143,6 +167,18 @@ public class TokenUsageController {
     private static boolean hasAdministratorAuthority(final Authentication authentication) {
         return authentication.getAuthorities().stream()
                 .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+    }
+
+    /**
+     * 取 API Key 属主（认证详情里 {@code ApiKey.createdBy}），不可得时返回 {@code null}。
+     */
+    private static String apiKeyOwner(final Authentication authentication) {
+        final Object details = authentication.getDetails();
+        if (details instanceof ApiKey apiKey) {
+            final String createdBy = apiKey.getCreatedBy();
+            return createdBy != null && !createdBy.isBlank() ? createdBy : null;
+        }
+        return null;
     }
 
     /**

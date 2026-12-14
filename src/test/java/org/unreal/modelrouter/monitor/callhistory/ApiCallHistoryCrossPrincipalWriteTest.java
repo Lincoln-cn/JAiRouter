@@ -12,6 +12,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.unreal.modelrouter.auth.security.audit.SecurityAuditService;
+import org.unreal.modelrouter.auth.security.config.properties.ApiKey;
 import org.unreal.modelrouter.auth.security.model.ApiKeyAuthentication;
 import org.unreal.modelrouter.auth.security.permission.DataScopeResolver;
 import org.unreal.modelrouter.common.constants.ErrorCode;
@@ -68,6 +69,12 @@ class ApiCallHistoryCrossPrincipalWriteTest {
         return UsernamePasswordAuthenticationToken.authenticated(
                 name, null,
                 List.of(roles).stream().map(SimpleGrantedAuthority::new).toList());
+    }
+
+    private static ApiKeyAuthentication apiKeyOf(final String keyId, final String owner) {
+        final ApiKeyAuthentication auth = new ApiKeyAuthentication(keyId, "sk-a", List.of("chat"));
+        auth.setDetails(ApiKey.builder().keyId(keyId).createdBy(owner).build());
+        return auth;
     }
 
     @Nested
@@ -136,7 +143,7 @@ class ApiCallHistoryCrossPrincipalWriteTest {
         void apiKeyCanWriteOwn() {
             final ResponseEntity<RouterResponse<Void>> response = controller.record(
                     recordClaiming("key-a", "user-a"),
-                    new ApiKeyAuthentication("key-a", "sk-a", List.of("chat")));
+                    apiKeyOf("key-a", "user-a"));
 
             assertEquals(200, response.getStatusCode().value());
             verify(callHistoryService).record(any());
@@ -151,6 +158,76 @@ class ApiCallHistoryCrossPrincipalWriteTest {
 
             assertEquals(ErrorCode.FORBIDDEN.status().value(), response.getStatusCode().value());
             verify(callHistoryService, never()).record(any());
+        }
+
+        // ==================== #1860：userId 归属 ====================
+
+        @Test
+        @DisplayName("#1860 声明他人 userId：403 且不落库")
+        void apiKeyClaimingForeignUserId_isRejected() {
+            final ResponseEntity<RouterResponse<Void>> response = controller.record(
+                    recordClaiming("key-a", "victim"),
+                    apiKeyOf("key-a", "owner"));
+
+            assertEquals(ErrorCode.FORBIDDEN.status().value(), response.getStatusCode().value());
+            verify(callHistoryService, never()).record(any());
+        }
+
+        @Test
+        @DisplayName("#1860 apiKeyId 为空但声明他人 userId：403")
+        void apiKeyWithoutKeyIdClaimingForeignUserId_isRejected() {
+            final ResponseEntity<RouterResponse<Void>> response = controller.record(
+                    recordClaiming(null, "victim"),
+                    apiKeyOf("key-a", "owner"));
+
+            assertEquals(ErrorCode.FORBIDDEN.status().value(), response.getStatusCode().value());
+            verify(callHistoryService, never()).record(any());
+        }
+
+        @Test
+        @DisplayName("#1860 声明与属主一致的 userId：放行")
+        void apiKeyWithMatchingUserId_isAccepted() {
+            final CallHistoryRecordDTO record = recordClaiming("key-a", "owner");
+            final ResponseEntity<RouterResponse<Void>> response = controller.record(
+                    record, apiKeyOf("key-a", "owner"));
+
+            assertEquals(200, response.getStatusCode().value());
+            verify(callHistoryService).record(record);
+        }
+
+        @Test
+        @DisplayName("#1860 未声明 userId/apiKeyId：由 Key 属主与当前 Key 补写")
+        void apiKeyWithoutClaims_fillsOwnership() {
+            final CallHistoryRecordDTO record = recordClaiming(null, null);
+            final ResponseEntity<RouterResponse<Void>> response = controller.record(
+                    record, apiKeyOf("key-a", "owner"));
+
+            assertEquals(200, response.getStatusCode().value());
+            assertEquals("key-a", record.getApiKeyId());
+            assertEquals("owner", record.getUserId());
+            verify(callHistoryService).record(record);
+        }
+
+        @Test
+        @DisplayName("#1860 认证详情缺失时声明 userId：403（无法核对属主即拒绝）")
+        void apiKeyWithoutDetailsClaimingUserId_isRejected() {
+            final ResponseEntity<RouterResponse<Void>> response = controller.record(
+                    recordClaiming("key-a", "victim"),
+                    new ApiKeyAuthentication("key-a", "sk-a", List.of("chat")));
+
+            assertEquals(ErrorCode.FORBIDDEN.status().value(), response.getStatusCode().value());
+            verify(callHistoryService, never()).record(any());
+        }
+
+        @Test
+        @DisplayName("#1860 管理员代报他人 userId：保留放行")
+        void administratorClaimingOtherUserId_isAccepted() {
+            final ResponseEntity<RouterResponse<Void>> response = controller.record(
+                    recordClaiming("key-victim", "user-victim"),
+                    jwtUser("root", "ROLE_ADMIN"));
+
+            assertEquals(200, response.getStatusCode().value());
+            verify(callHistoryService).record(any());
         }
     }
 }

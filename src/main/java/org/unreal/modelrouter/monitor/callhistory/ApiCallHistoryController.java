@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.unreal.modelrouter.auth.security.audit.SecurityAuditService;
+import org.unreal.modelrouter.auth.security.config.properties.ApiKey;
 import org.unreal.modelrouter.auth.security.model.ApiKeyAuthentication;
 import org.unreal.modelrouter.auth.security.permission.DataScope;
 import org.unreal.modelrouter.auth.security.permission.DataScopeResolver;
@@ -129,9 +130,12 @@ public class ApiCallHistoryController {
      *       #698 当时只补了第一支，普通 JWT 账号仍可任意写他人 {@code apiKeyId} / {@code userId}。</li>
      * </ul>
      *
-     * <p>未声明 {@code apiKeyId} 时 API Key 主体放行（无从矛盾）；主体为 {@code null} 时放行 ——
-     * 该端点仍要求认证，未认证请求在安全链上已被拒绝。与 {@code TokenUsageController} 的属主校验
-     * （issue #254 / #1059）同口径。</p>
+     * <p><b>API Key 主体的属主/归属（#1860）</b>：声明的 {@code apiKeyId} 为空时补写当前 Key；
+     * 声明的 {@code userId} 必须与 Key 属主（认证详情里的 {@code createdBy}）一致，非空不一致即 403；
+     * 未声明 {@code userId} 时由 Key 属主推导补写；无法识别属主且声明了 {@code userId} 时同样拒绝。</p>
+     *
+     * <p>主体为 {@code null} 时放行 —— 该端点仍要求认证，未认证请求在安全链上已被拒绝。
+     * 与 {@code TokenUsageController} 的属主校验（issue #254 / #1059 / #1860）同口径。</p>
      *
      * @param authentication 当前认证主体，可为 {@code null}
      * @param record         请求体，可为 {@code null}
@@ -143,11 +147,28 @@ public class ApiCallHistoryController {
         }
         if (authentication instanceof ApiKeyAuthentication) {
             final String ownKeyId = authentication.getName();
-            final String claimedApiKeyId = record != null ? record.getApiKeyId() : null;
-            if (ownKeyId == null || claimedApiKeyId == null || ownKeyId.equals(claimedApiKeyId)) {
-                return null;
+            if (ownKeyId == null || ownKeyId.isBlank() || "anonymous".equals(ownKeyId)) {
+                return "API Key 主体无法识别（缺少 keyId），已拒绝";
             }
-            return "API Key 主体只能写入自身的调用记录（声明的 apiKeyId 与当前 Key 不一致，已拒绝）";
+            final String claimedApiKeyId = record != null ? record.getApiKeyId() : null;
+            if (claimedApiKeyId != null && !claimedApiKeyId.isBlank() && !ownKeyId.equals(claimedApiKeyId)) {
+                return "API Key 主体只能写入自身的调用记录（声明的 apiKeyId 与当前 Key 不一致，已拒绝）";
+            }
+            final String ownerUserId = apiKeyOwner(authentication);
+            final String claimedUserId = record != null ? record.getUserId() : null;
+            if (claimedUserId != null && !claimedUserId.isBlank()
+                    && (ownerUserId == null || !ownerUserId.equals(claimedUserId))) {
+                return "API Key 主体只能写入自身属主的调用记录（声明的 userId 与 Key 属主不一致，已拒绝）";
+            }
+            if (record != null) {
+                if (claimedApiKeyId == null || claimedApiKeyId.isBlank()) {
+                    record.setApiKeyId(ownKeyId);
+                }
+                if ((claimedUserId == null || claimedUserId.isBlank()) && ownerUserId != null) {
+                    record.setUserId(ownerUserId);
+                }
+            }
+            return null;
         }
         if (hasAdministratorAuthority(authentication)) {
             return null;
@@ -167,6 +188,18 @@ public class ApiCallHistoryController {
     private static boolean hasAdministratorAuthority(final Authentication authentication) {
         return authentication.getAuthorities().stream()
                 .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+    }
+
+    /**
+     * 取 API Key 属主（认证详情里 {@code ApiKey.createdBy}），不可得时返回 {@code null}。
+     */
+    private static String apiKeyOwner(final Authentication authentication) {
+        final Object details = authentication.getDetails();
+        if (details instanceof ApiKey apiKey) {
+            final String createdBy = apiKey.getCreatedBy();
+            return createdBy != null && !createdBy.isBlank() ? createdBy : null;
+        }
+        return null;
     }
 
     /**
