@@ -41,10 +41,10 @@ public class ClusterConfigSyncProperties {
      * <p>单副本部署下轮询只是每 5 秒查一次版本号，开销可以忽略；关掉它之后
      * 多副本会退化为「重启才生效」的旧行为。</p>
      */
-    private boolean enabled = true;
+    private volatile boolean enabled = true;
 
     /** 轮询间隔（毫秒），钳制在 1,000 ~ 600,000。 */
-    private long pollIntervalMs = DEFAULT_POLL_INTERVAL_MS;
+    private volatile long pollIntervalMs = DEFAULT_POLL_INTERVAL_MS;
 
     /**
      * 是否使用集群事件总线做即时通知（默认 true）。
@@ -52,7 +52,7 @@ public class ClusterConfigSyncProperties {
      * <p>事件总线未启用（{@code jairouter.cluster.events.enabled=false}，单副本的默认值）时
      * 订阅得到空流，本开关不产生任何效果——不会因为打开它而在单副本上引入 Redis 依赖。</p>
      */
-    private boolean eventBusEnabled = true;
+    private volatile boolean eventBusEnabled = true;
 
     /**
      * 生效的轮询间隔。

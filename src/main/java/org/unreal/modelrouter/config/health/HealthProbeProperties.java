@@ -27,6 +27,6 @@ public class HealthProbeProperties {
          * <p>默认关闭（与 3.8.6 之前的行为一致）。打开后依赖故障会让副本退出就绪集合，
          * 代价是依赖故障期间滚动发布会卡住 —— 所以只在「依赖故障必须摘流」的部署里开。</p>
          */
-        private boolean includeDependencies = false;
+        private volatile boolean includeDependencies = false;
     }
 }

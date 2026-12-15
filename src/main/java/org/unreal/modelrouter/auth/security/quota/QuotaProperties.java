@@ -74,12 +74,12 @@ public class QuotaProperties {
      * 是否启用配额账本（默认 true）。关闭后小时/天/月窗口的账本判定与预留整体停用，
      * 残留的每日统计仍由 {@code ApiKey} 上的内存用量字段承担。
      */
-    private boolean enabled = true;
+    private volatile boolean enabled = true;
 
     /**
      * 账本异常时是否 fail-open（默认 true）：true = 放行请求并标记降级，false = 拒绝请求
      */
-    private boolean failOpen = true;
+    private volatile boolean failOpen = true;
 
     /**
      * 内存账本快照落库间隔（秒，默认 60）
@@ -93,7 +93,7 @@ public class QuotaProperties {
      * 但每分钟速率判定已转移到 {@code ApiKeyMinuteRateLimitService}，两处同时开启会造成
      * 同一个阈值被判定两次（见 {@link #DEFAULT_WINDOWS} 的说明）。</p>
      */
-    private List<QuotaWindow> windows = new ArrayList<>(DEFAULT_WINDOWS);
+    private volatile List<QuotaWindow> windows = new ArrayList<>(DEFAULT_WINDOWS);
 
     /**
      * 各级窗口保留期，键为窗口名（minute / hour / day / month）

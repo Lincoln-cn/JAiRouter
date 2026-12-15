@@ -42,7 +42,7 @@ public class ApiKeyMinuteRateLimitProperties {
     /**
      * 是否启用 API Key 级每分钟限流（默认 true：旧的两条判定已删除，关闭即等于不限流）
      */
-    private boolean enabled = true;
+    private volatile boolean enabled = true;
 
     /**
      * 本地计数缓存条目上限（Caffeine maximumSize，钳制在 1 ~ 1,000,000）

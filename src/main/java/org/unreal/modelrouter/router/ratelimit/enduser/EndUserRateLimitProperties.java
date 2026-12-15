@@ -59,12 +59,12 @@ public class EndUserRateLimitProperties {
     /**
      * 是否启用终端用户级限流（默认 false：零行为变更）
      */
-    private boolean enabled = false;
+    private volatile boolean enabled = false;
 
     /**
      * 每用户每分钟请求上限（钳制在 1 ~ 1,000,000）
      */
-    private int requestsPerMinute = DEFAULT_REQUESTS_PER_MINUTE;
+    private volatile int requestsPerMinute = DEFAULT_REQUESTS_PER_MINUTE;
 
     /**
      * 是否读取请求头 {@value #HEADER_NAME}（默认 true）。
@@ -72,12 +72,12 @@ public class EndUserRateLimitProperties {
      * <p>把请求头当作<b>优先</b>来源：网关 / 调用方显式注入时最准确；若部署环境中该请求头
      * 可能由客户端直传且不可信，可关掉它，只保留请求体 {@code user}。</p>
      */
-    private boolean headerEnabled = true;
+    private volatile boolean headerEnabled = true;
 
     /**
      * 终端用户标识缺失时的处置（默认 {@link MissingIdentity#SKIP}）
      */
-    private MissingIdentity missingIdentity = MissingIdentity.SKIP;
+    private volatile MissingIdentity missingIdentity = MissingIdentity.SKIP;
 
     /**
      * 本地计数缓存条目上限（Caffeine maximumSize，钳制在 1 ~ 1,000,000）

@@ -51,7 +51,7 @@ public final class CallHistoryProperties {
     /**
      * 是否保存请求体摘要
      */
-    private boolean requestBodySummaryEnabled = true;
+    private volatile boolean requestBodySummaryEnabled = true;
 
     /**
      * 请求体摘要最大长度
@@ -61,7 +61,7 @@ public final class CallHistoryProperties {
     /**
      * 是否保存响应体摘要
      */
-    private boolean responseBodySummaryEnabled = true;
+    private volatile boolean responseBodySummaryEnabled = true;
 
     /**
      * 响应体摘要最大长度
@@ -79,7 +79,7 @@ public final class CallHistoryProperties {
      * SUMMARY: 脱敏摘要
      * FULL: 完整内容（加密存储）
      */
-    private RecordLevel recordLevel = RecordLevel.METADATA_ONLY;
+    private volatile RecordLevel recordLevel = RecordLevel.METADATA_ONLY;
 
     /**
      * 捕获内容的最大字符长度（硬上限）
