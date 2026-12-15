@@ -7,6 +7,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import lombok.AllArgsConstructor;
@@ -29,6 +30,8 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "security_blacklist", uniqueConstraints = {
     @UniqueConstraint(columnNames = {"blacklist_type", "target_value"})
+}, indexes = {
+    @Index(name = "idx_security_blacklist_status_expires_at", columnList = "status, expires_at")
 })
 public class SecurityBlacklistEntity {
 

@@ -157,8 +157,11 @@ public final class InMemoryQuotaLedgerRepository implements InvocationHandler {
                 return deleteByApiKeyId((String) args[0]);
             case "deleteByApiKeyIdAndWindowTypes":
                 return deleteByApiKeyIdAndWindowTypes((String) args[0], (Collection<String>) args[1]);
-            case "deleteExpired":
-                return deleteExpired((String) args[0], (LocalDateTime) args[1]);
+            case "findIdsByWindowTypeAndWindowStartBefore":
+                return findIdsByWindowTypeAndWindowStartBefore((String) args[0],
+                    (LocalDateTime) args[1], (org.springframework.data.domain.Pageable) args[2]);
+            case "deleteAllByIdInBatch":
+                return deleteAllByIdInBatch((Iterable<Long>) args[0]);
             case "save":
                 return save((QuotaLedgerEntity) args[0]);
             case "count":
@@ -216,13 +219,29 @@ public final class InMemoryQuotaLedgerRepository implements InvocationHandler {
         return keys.size();
     }
 
-    private int deleteExpired(final String windowType, final LocalDateTime cutoff) {
-        final List<String> keys = new ArrayList<>();
+    private List<Long> findIdsByWindowTypeAndWindowStartBefore(final String windowType,
+                                                               final LocalDateTime cutoff,
+                                                               final org.springframework.data.domain.Pageable page) {
+        final List<QuotaLedgerEntity> matching = new ArrayList<>();
         for (final Map.Entry<String, QuotaLedgerEntity> entry : rows.entrySet()) {
             final QuotaLedgerEntity entity = entry.getValue();
             if (windowType.equals(entity.getWindowType()) && entity.getWindowStart() != null
                 && entity.getWindowStart().isBefore(cutoff)) {
-                keys.add(entry.getKey());
+                matching.add(entity);
+            }
+        }
+        matching.sort((a, b) -> a.getWindowStart().compareTo(b.getWindowStart()));
+        return matching.stream().limit(page.getPageSize()).map(QuotaLedgerEntity::getId).toList();
+    }
+
+    private int deleteAllByIdInBatch(final Iterable<Long> ids) {
+        final List<String> keys = new ArrayList<>();
+        for (final Map.Entry<String, QuotaLedgerEntity> entry : rows.entrySet()) {
+            for (final Long id : ids) {
+                if (id != null && id.equals(entry.getValue().getId())) {
+                    keys.add(entry.getKey());
+                    break;
+                }
             }
         }
         keys.forEach(rows::remove);

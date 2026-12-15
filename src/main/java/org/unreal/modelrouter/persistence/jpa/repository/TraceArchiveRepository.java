@@ -4,11 +4,9 @@ import java.time.Instant;
 import java.util.List;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Transactional;
 import org.unreal.modelrouter.persistence.jpa.entity.TraceArchiveEntity;
 
 /**
@@ -24,11 +22,9 @@ public interface TraceArchiveRepository extends JpaRepository<TraceArchiveEntity
     List<TraceArchiveEntity> findByCreatedAtBetweenOrderByCreatedAtDesc(
         Instant from, Instant to, Pageable pageable);
 
-    /** 清理过期归档，返回删除行数。 */
-    @Modifying
-    @Transactional
-    @Query("DELETE FROM TraceArchiveEntity t WHERE t.createdAt < :cutoff")
-    int deleteOlderThan(@Param("cutoff") Instant cutoff);
+    /** 按时间取过期归档的 traceId（清理用，按时间升序分页）。 */
+    @Query("SELECT t.traceId FROM TraceArchiveEntity t WHERE t.createdAt < :cutoff ORDER BY t.createdAt ASC")
+    List<String> findIdsByCreatedAtBefore(@Param("cutoff") Instant cutoff, Pageable pageable);
 
     long countByCreatedAtAfter(Instant since);
 }

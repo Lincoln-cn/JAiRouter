@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import org.unreal.modelrouter.persistence.jpa.entity.SecurityBlacklistEntity;
 import org.unreal.modelrouter.persistence.jpa.entity.SecurityBlacklistEntity.BlacklistStatus;
 import org.unreal.modelrouter.persistence.jpa.entity.SecurityBlacklistEntity.BlacklistType;
@@ -94,15 +95,25 @@ public interface SecurityBlacklistRepository extends JpaRepository<SecurityBlack
     LocalDateTime findMaxExpiresAt(@Param("status") BlacklistStatus status);
 
     @Modifying
+    @Transactional
     @Query("UPDATE SecurityBlacklistEntity e SET e.status = :expired "
            + "WHERE e.status = :active AND e.expiresAt IS NOT NULL AND e.expiresAt < :now")
     int markExpired(@Param("active") BlacklistStatus active,
                     @Param("expired") BlacklistStatus expired,
                     @Param("now") LocalDateTime now);
 
-    @Modifying
-    @Query("DELETE FROM SecurityBlacklistEntity e "
-           + "WHERE e.status = :expired AND e.expiresAt < :threshold")
-    int cleanupExpired(@Param("expired") BlacklistStatus expired,
-                       @Param("threshold") LocalDateTime threshold);
+    /**
+     * 按时间取已过期黑名单条目的 id（清理用，按过期时间升序分页）。
+     *
+     * @param expired   过期状态
+     * @param threshold 过期截止时间
+     * @param pageable  分页（页大小即单批上限）
+     * @return 条目 id 列表
+     */
+    @Query("SELECT e.id FROM SecurityBlacklistEntity e "
+           + "WHERE e.status = :expired AND e.expiresAt IS NOT NULL AND e.expiresAt < :threshold "
+           + "ORDER BY e.expiresAt ASC")
+    List<Long> findIdsByStatusAndExpiresAtBefore(@Param("expired") BlacklistStatus expired,
+                                                 @Param("threshold") LocalDateTime threshold,
+                                                 Pageable pageable);
 }

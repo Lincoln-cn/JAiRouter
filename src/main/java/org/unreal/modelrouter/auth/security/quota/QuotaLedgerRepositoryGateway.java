@@ -2,6 +2,7 @@ package org.unreal.modelrouter.auth.security.quota;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
 import org.unreal.modelrouter.persistence.jpa.entity.QuotaLedgerEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.QuotaLedgerRepository;
 
@@ -26,6 +27,9 @@ import java.util.Set;
  */
 @Slf4j
 final class QuotaLedgerRepositoryGateway {
+
+    private static final int CLEANUP_BATCH_SIZE = 1000;
+    private static final int CLEANUP_MAX_ROWS_PER_RUN = 200_000;
 
     private final QuotaLedgerRepository repository;
 
@@ -167,8 +171,25 @@ final class QuotaLedgerRepositoryGateway {
      * <p>捕获范围与 {@link #insert} 一致：只吞非受检异常，保留 fail-open 语义。</p>
      */
     int deleteExpired(final QuotaWindow window, final LocalDateTime cutoff) {
+        int removed = 0;
         try {
-            return repository.deleteExpired(window.name(), cutoff);
+            while (removed < CLEANUP_MAX_ROWS_PER_RUN) {
+                final List<Long> ids = repository.findIdsByWindowTypeAndWindowStartBefore(
+                    window.name(), cutoff, PageRequest.of(0, CLEANUP_BATCH_SIZE));
+                if (ids.isEmpty()) {
+                    break;
+                }
+                repository.deleteAllByIdInBatch(ids);
+                removed += ids.size();
+                if (ids.size() < CLEANUP_BATCH_SIZE) {
+                    break;
+                }
+            }
+            if (removed >= CLEANUP_MAX_ROWS_PER_RUN) {
+                log.warn("配额账本过期行清理达到单轮上限 {} 条（window={}），剩余留到下一轮",
+                    CLEANUP_MAX_ROWS_PER_RUN, window);
+            }
+            return removed;
         } catch (RuntimeException e) {
             log.warn("配额账本过期行清理失败: window={}, error={}", window, e.toString());
             return 0;

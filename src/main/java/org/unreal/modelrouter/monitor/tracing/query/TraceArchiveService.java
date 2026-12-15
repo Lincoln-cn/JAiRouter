@@ -9,10 +9,11 @@ import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 import org.unreal.modelrouter.monitor.tracing.config.TracingArchiveProperties;
 import org.unreal.modelrouter.persistence.jpa.entity.TraceArchiveEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.TraceArchiveRepository;
@@ -33,6 +34,9 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @RequiredArgsConstructor
 public class TraceArchiveService {
+
+    private static final int CLEANUP_BATCH_SIZE = 1000;
+    private static final int CLEANUP_MAX_ROWS_PER_RUN = 200_000;
 
     private final TraceArchiveRepository repository;
     private final TracingArchiveProperties properties;
@@ -69,14 +73,30 @@ public class TraceArchiveService {
 
     /** 每小时清理一次过期归档。 */
     @Scheduled(fixedDelayString = "${jairouter.tracing.archive.cleanup-interval-ms:3600000}",
-        initialDelayString = "${jairouter.tracing.archive.cleanup-initial-delay-ms:600000}")
-    @Transactional
+        initialDelayString = "${jairouter.tracing.archive.cleanup-initial-delay-ms:600000}",
+        scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME)
     public void cleanup() {
         if (!properties.isEnabled() || properties.getRetentionDays() <= 0) {
             return;
         }
         final Instant cutoff = Instant.now().minus(Duration.ofDays(properties.getRetentionDays()));
-        final int removed = repository.deleteOlderThan(cutoff);
+        int removed = 0;
+        while (removed < CLEANUP_MAX_ROWS_PER_RUN) {
+            final List<String> ids = repository.findIdsByCreatedAtBefore(
+                cutoff, PageRequest.of(0, CLEANUP_BATCH_SIZE));
+            if (ids.isEmpty()) {
+                break;
+            }
+            repository.deleteAllByIdInBatch(ids);
+            removed += ids.size();
+            if (ids.size() < CLEANUP_BATCH_SIZE) {
+                break;
+            }
+        }
+        if (removed >= CLEANUP_MAX_ROWS_PER_RUN) {
+            log.warn("过期链路归档清理达到单轮上限 {} 条（保留 {} 天），剩余留到下一轮",
+                CLEANUP_MAX_ROWS_PER_RUN, properties.getRetentionDays());
+        }
         if (removed > 0) {
             log.info("清理过期链路归档 {} 条（保留 {} 天）", removed, properties.getRetentionDays());
         }

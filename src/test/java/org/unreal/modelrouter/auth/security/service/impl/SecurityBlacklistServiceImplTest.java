@@ -135,7 +135,7 @@ class SecurityBlacklistServiceImplTest {
     void cleanupSetsLastCleanupAtOnlyWhenItMarksEntries() {
         stubEmptyBaseline();
         when(repository.markExpired(any(), any(), any())).thenReturn(0);
-        when(repository.cleanupExpired(any(), any())).thenReturn(0);
+        when(repository.findIdsByStatusAndExpiresAtBefore(any(), any(), any())).thenReturn(List.of());
 
         service.cleanupExpiredEntries();
         assertNull(service.getBlacklistStats().getLastCleanupAt(),
@@ -145,5 +145,17 @@ class SecurityBlacklistServiceImplTest {
         service.cleanupExpiredEntries();
         assertNotNull(service.getBlacklistStats().getLastCleanupAt(),
                 "标记了过期条目后应记录清理时间");
+    }
+
+    @Test
+    @DisplayName("清理过期条目按批删除并受单轮上限约束")
+    void cleanupExpiredEntriesBatchesAndCapsPerRun() {
+        stubEmptyBaseline();
+        when(repository.markExpired(any(), any(), any())).thenReturn(0);
+        final List<Long> fullBatch = java.util.stream.LongStream.rangeClosed(1, 1000).boxed().toList();
+        when(repository.findIdsByStatusAndExpiresAtBefore(any(), any(), any())).thenReturn(fullBatch);
+
+        assertEquals(200_000, service.cleanupExpiredEntries());
+        verify(repository, org.mockito.Mockito.times(200)).deleteAllByIdInBatch(fullBatch);
     }
 }

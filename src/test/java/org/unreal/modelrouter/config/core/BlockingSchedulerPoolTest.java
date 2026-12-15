@@ -61,7 +61,8 @@ class BlockingSchedulerPoolTest {
             "SlaCredentialCleanupScheduler#cleanup",
             "StorageHealthMetricsService#checkStorageHealth",
             "TagsHeaderConfigSyncService#poll",
-            "TokenUsageCleanupScheduler#cleanup"
+            "TokenUsageCleanupScheduler#cleanup",
+            "TraceArchiveService#cleanup"
     ));
 
     @Test

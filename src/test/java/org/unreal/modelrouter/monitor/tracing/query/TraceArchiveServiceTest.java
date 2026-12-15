@@ -3,16 +3,19 @@ package org.unreal.modelrouter.monitor.tracing.query;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Pageable;
 import org.unreal.modelrouter.monitor.tracing.config.TracingArchiveProperties;
 import org.unreal.modelrouter.persistence.jpa.entity.TraceArchiveEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.TraceArchiveRepository;
@@ -85,13 +88,29 @@ class TraceArchiveServiceTest {
     }
 
     @Test
-    @DisplayName("清理按保留天数删除过期行")
+    @DisplayName("清理按保留天数分片删除过期行")
     void cleanupDeletesOldRows() {
-        when(repository.deleteOlderThan(any(Instant.class))).thenReturn(3);
+        final List<String> ids = List.of("old-1", "old-2", "old-3");
+        when(repository.findIdsByCreatedAtBefore(any(Instant.class), any(Pageable.class))).thenReturn(ids);
 
         service.cleanup();
 
-        verify(repository).deleteOlderThan(any(Instant.class));
+        verify(repository).deleteAllByIdInBatch(ids);
+    }
+
+    @Test
+    @DisplayName("清理按单批上限分片，达到单轮上限后停止")
+    void cleanupBatchesAndCapsPerRun() {
+        final List<String> fullBatch = new ArrayList<>();
+        for (int i = 0; i < 1000; i++) {
+            fullBatch.add("trace-" + i);
+        }
+        when(repository.findIdsByCreatedAtBefore(any(Instant.class), any(Pageable.class))).thenReturn(fullBatch);
+
+        service.cleanup();
+
+        verify(repository, times(200)).findIdsByCreatedAtBefore(any(Instant.class), any(Pageable.class));
+        verify(repository, times(200)).deleteAllByIdInBatch(fullBatch);
     }
 
     private static TraceQueryService.TraceRecord record(final String traceId, final boolean error) {

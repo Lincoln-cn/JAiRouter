@@ -11,6 +11,7 @@ import org.unreal.modelrouter.persistence.jpa.repository.UiPageViewRepository;
 import reactor.test.StepVerifier;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -21,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -155,15 +157,31 @@ class UiAccessServiceTest {
     @DisplayName("清理：非正数保留期不触发删除")
     void skipsPurgeForNonPositiveRetention() {
         assertEquals(0, service.purge(0).block());
-        verify(repository, never()).deleteOlderThan(any());
+        verify(repository, never()).findIdsByViewedAtBefore(any(), any());
     }
 
     @Test
-    @DisplayName("清理：按 cutoff 删除并返回行数")
+    @DisplayName("清理：按 cutoff 分片删除并返回行数")
     void purgesOldRows() {
-        when(repository.deleteOlderThan(any())).thenReturn(42);
-        assertEquals(42, service.purge(90).block());
-        verify(repository).deleteOlderThan(any());
+        final List<Long> ids = List.of(1L, 2L);
+        when(repository.findIdsByViewedAtBefore(any(), any())).thenReturn(ids);
+        assertEquals(2, service.purge(90).block());
+        verify(repository).deleteAllByIdInBatch(ids);
+    }
+
+    @Test
+    @DisplayName("清理：按单批上限分片，达到单轮上限后停止")
+    void purgeBatchesAndCapsPerRun() {
+        final List<Long> fullBatch = new ArrayList<>();
+        for (long i = 0; i < 1000; i++) {
+            fullBatch.add(i);
+        }
+        when(repository.findIdsByViewedAtBefore(any(), any())).thenReturn(fullBatch);
+
+        assertEquals(200_000, service.purge(90).block());
+
+        verify(repository, times(200)).findIdsByViewedAtBefore(any(), any());
+        verify(repository, times(200)).deleteAllByIdInBatch(fullBatch);
     }
 
     @Test

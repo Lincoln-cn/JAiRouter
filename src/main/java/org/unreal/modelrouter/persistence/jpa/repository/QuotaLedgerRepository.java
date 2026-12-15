@@ -1,5 +1,6 @@
 package org.unreal.modelrouter.persistence.jpa.repository;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -124,14 +125,16 @@ public interface QuotaLedgerRepository extends JpaRepository<QuotaLedgerEntity, 
                                        @Param("windowTypes") Collection<String> windowTypes);
 
     /**
-     * 删除指定窗口类型中早于截止时间的账本行（保留期清理）。
+     * 按窗口类型分页取早于截止时间的账本行 id（保留期清理用）。
      *
      * @param windowType 窗口类型
      * @param cutoff     保留期截止时间
-     * @return 删除行数
+     * @param page       分页（页大小即单批上限）
+     * @return 行 id 列表
      */
-    @Modifying
-    @Transactional
-    @Query("DELETE FROM QuotaLedgerEntity q WHERE q.windowType = :windowType AND q.windowStart < :cutoff")
-    int deleteExpired(@Param("windowType") String windowType, @Param("cutoff") LocalDateTime cutoff);
+    @Query("SELECT q.id FROM QuotaLedgerEntity q WHERE q.windowType = :windowType AND q.windowStart < :cutoff"
+           + " ORDER BY q.windowStart ASC")
+    List<Long> findIdsByWindowTypeAndWindowStartBefore(@Param("windowType") String windowType,
+                                                       @Param("cutoff") LocalDateTime cutoff,
+                                                       Pageable page);
 }

@@ -54,6 +54,10 @@ public class UiAccessService {
 
     private static final int MAX_SUMMARY_LIMIT = 100;
 
+    private static final int CLEANUP_BATCH_SIZE = 1000;
+
+    private static final int CLEANUP_MAX_ROWS_PER_RUN = 200_000;
+
     private final UiPageViewRepository repository;
 
     public UiAccessService(final UiPageViewRepository repository) {
@@ -114,7 +118,26 @@ public class UiAccessService {
             return Mono.just(0);
         }
         final LocalDateTime cutoff = LocalDateTime.now().minusDays(retentionDays);
-        return Mono.fromCallable(() -> repository.deleteOlderThan(cutoff))
+        return Mono.fromCallable(() -> {
+            int removed = 0;
+            while (removed < CLEANUP_MAX_ROWS_PER_RUN) {
+                final List<Long> ids = repository.findIdsByViewedAtBefore(
+                        cutoff, PageRequest.of(0, CLEANUP_BATCH_SIZE));
+                if (ids.isEmpty()) {
+                    break;
+                }
+                repository.deleteAllByIdInBatch(ids);
+                removed += ids.size();
+                if (ids.size() < CLEANUP_BATCH_SIZE) {
+                    break;
+                }
+            }
+            if (removed >= CLEANUP_MAX_ROWS_PER_RUN) {
+                log.warn("页面访问记录清理达到单轮上限 {} 条（保留 {} 天），剩余留到下一轮",
+                        CLEANUP_MAX_ROWS_PER_RUN, retentionDays);
+            }
+            return removed;
+        })
                 .subscribeOn(Schedulers.boundedElastic());
     }
 
