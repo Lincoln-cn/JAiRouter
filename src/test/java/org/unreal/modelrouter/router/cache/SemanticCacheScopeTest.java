@@ -58,6 +58,28 @@ class SemanticCacheScopeTest {
     }
 
     @Test
+    @DisplayName("转义必须可逆：| 与 /、%7C 与 | 不得归一成同一个 scope")
+    void escapingIsReversibleAndDoesNotCollide() {
+        assertThat(SemanticCacheScope.tenant("key-1", "a|b", "m"))
+                .isNotEqualTo(SemanticCacheScope.tenant("key-1", "a/b", "m"));
+        assertThat(SemanticCacheScope.tenant("key-1", "|", "m"))
+                .isNotEqualTo(SemanticCacheScope.tenant("key-1", "%7C", "m"));
+        assertThat(SemanticCacheScope.tenant("key-1", "a%b", "m"))
+                .isNotEqualTo(SemanticCacheScope.tenant("key-1", "a%25b", "m"));
+        assertThat(SemanticCacheScope.publicScope("a|b"))
+                .isNotEqualTo(SemanticCacheScope.publicScope("a/b"));
+    }
+
+    @Test
+    @DisplayName("转义后仍能满足 belongsToTenant 的租户归属判断")
+    void belongsToTenantWithEscapedSeparator() {
+        String scope = SemanticCacheScope.tenant("key-1", "a|b", "m");
+
+        assertThat(SemanticCacheScope.belongsToTenant(scope, "key-1")).isTrue();
+        assertThat(SemanticCacheScope.belongsToTenant(scope, "key-2")).isFalse();
+    }
+
+    @Test
     @DisplayName("公共池 scope 与租户 scope 不同命名空间")
     void publicScopeIsDistinct() {
         assertThat(SemanticCacheScope.publicScope("qwen3:4b"))
