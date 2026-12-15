@@ -5,6 +5,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.unreal.modelrouter.common.controller.response.RouterResponse;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,7 +48,13 @@ public class ClusterStatusController {
      * @return 形态、判定依据、本副本快照、成员表与汇总
      */
     @GetMapping("/status")
-    public RouterResponse<Map<String, Object>> status() {
+    public Mono<RouterResponse<Map<String, Object>>> status() {
+        // 成员读取走 Redis 同步 block（#1910），必须移出 WebFlux 事件循环线程
+        return Mono.fromCallable(this::buildStatus)
+                .subscribeOn(Schedulers.boundedElastic());
+    }
+
+    private RouterResponse<Map<String, Object>> buildStatus() {
         boolean clusterMode = registry.isClusterMode();
         List<ClusterMember> members = clusterMode ? registry.members() : List.of();
         int clusterConfigVersion = members.stream()
