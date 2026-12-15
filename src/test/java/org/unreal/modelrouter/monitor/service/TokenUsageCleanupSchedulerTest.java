@@ -15,6 +15,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * {@link TokenUsageCleanupScheduler} 的用例。
@@ -94,5 +95,13 @@ class TokenUsageCleanupSchedulerTest {
         TokenUsageRetentionProperties p = new TokenUsageRetentionProperties();
         assertThat(p.getRetentionDays()).isEqualTo(90);
         assertThat(p.isCleanupEnabled()).isTrue();
+    }
+
+    @Test
+    @DisplayName("cleanup 不挂 @Transactional：逐批提交由仓库方法自己开事务")
+    void cleanupHasNoMethodLevelTransactional() throws Exception {
+        assertThat(TokenUsageCleanupScheduler.class.getMethod("cleanup").getAnnotation(Transactional.class))
+                .as("外层事务会吞并 deleteOldUsageRecords 的逐批提交")
+                .isNull();
     }
 }

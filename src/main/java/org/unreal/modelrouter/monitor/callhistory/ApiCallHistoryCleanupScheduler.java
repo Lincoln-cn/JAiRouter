@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 import org.unreal.modelrouter.monitor.callhistory.config.CallHistoryProperties;
 
 /**
@@ -27,7 +28,9 @@ public class ApiCallHistoryCleanupScheduler {
      * 定期清理过期数据
      * 默认每天凌晨 2 点执行
      */
-    @Scheduled(cron = "${jairouter.call-history.cleanup-cron:0 0 2 * * ?}")
+    @Scheduled(
+            cron = "${jairouter.call-history.cleanup-cron:0 0 2 * * ?}",
+            scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME)
     public void cleanup() {
         try {
             log.info("Starting API call history cleanup...");
