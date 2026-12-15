@@ -8,10 +8,10 @@ import org.unreal.modelrouter.config.version.VersionInfo;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * 版本元数据管理器
@@ -29,8 +29,8 @@ public class VersionMetadataManager {
 
     private static final String CURRENT_KEY = "model-router-config";
 
-    // 版本元数据映射表
-    private final Map<String, ConfigMetadata> configMetadataMap = new HashMap<>();
+    // 版本元数据映射表（并发安全：版本管理接口在 boundedElastic 线程上并发访问，见 #1918）
+    private final Map<String, ConfigMetadata> configMetadataMap = new ConcurrentHashMap<>();
 
     // 版本历史记录映射表
     private final Map<String, List<VersionInfo>> versionHistoryMap = new ConcurrentHashMap<>();
@@ -90,7 +90,7 @@ public class VersionMetadataManager {
      * @return 版本历史列表（可修改）
      */
     public List<VersionInfo> getVersionHistoryForUpdate(final String key) {
-        return versionHistoryMap.computeIfAbsent(key, k -> new ArrayList<>());
+        return versionHistoryMap.computeIfAbsent(key, k -> new CopyOnWriteArrayList<>());
     }
 
     /**
@@ -118,7 +118,7 @@ public class VersionMetadataManager {
      * @param versionHistory 版本历史
      */
     public void saveVersionHistory(final String key, final List<VersionInfo> versionHistory) {
-        versionHistoryMap.put(key, versionHistory);
+        versionHistoryMap.put(key, new CopyOnWriteArrayList<>(versionHistory));
         logger.debug("版本历史已保存：{}，版本数：{}", key, versionHistory.size());
     }
 
@@ -129,7 +129,7 @@ public class VersionMetadataManager {
      * @param versionInfo 版本信息
      */
     public void addVersionToHistory(final String key, final VersionInfo versionInfo) {
-        List<VersionInfo> history = versionHistoryMap.computeIfAbsent(key, k -> new ArrayList<>());
+        List<VersionInfo> history = versionHistoryMap.computeIfAbsent(key, k -> new CopyOnWriteArrayList<>());
         history.add(versionInfo);
         logger.debug("版本已添加到历史：{} - 版本 {}", key, versionInfo.getVersion());
     }
@@ -160,7 +160,7 @@ public class VersionMetadataManager {
      * @param initialVersion 初始版本号
      * @return 创建的元数据
      */
-    public ConfigMetadata initializeMetadata(final String key, final int initialVersion) {
+    public synchronized ConfigMetadata initializeMetadata(final String key, final int initialVersion) {
         ConfigMetadata metadata = new ConfigMetadata();
         metadata.setConfigKey(key);
         metadata.setInitialVersion(initialVersion);
@@ -179,7 +179,7 @@ public class VersionMetadataManager {
      * @param newVersion     新版本号
      * @param userId         操作用户
      */
-    public void updateMetadataVersion(final String key, final int newVersion, final String userId) {
+    public synchronized void updateMetadataVersion(final String key, final int newVersion, final String userId) {
         ConfigMetadata metadata = getMetadata(key);
         if (metadata != null) {
             metadata.setCurrentVersion(newVersion);
@@ -198,7 +198,7 @@ public class VersionMetadataManager {
      * @param version 版本号
      * @param userId  操作用户
      */
-    public void updateCurrentVersion(final String key, final int version, final String userId) {
+    public synchronized void updateCurrentVersion(final String key, final int version, final String userId) {
         ConfigMetadata metadata = getMetadata(key);
         if (metadata != null) {
             metadata.setCurrentVersion(version);
@@ -215,7 +215,7 @@ public class VersionMetadataManager {
      * @param version 要移除的版本号
      * @param userId  操作用户
      */
-    public void decrementVersionCount(final String key, final int version, final String userId) {
+    public synchronized void decrementVersionCount(final String key, final int version, final String userId) {
         ConfigMetadata metadata = getMetadata(key);
         if (metadata != null) {
             metadata.setTotalVersions(Math.max(0, metadata.getTotalVersions() - 1));

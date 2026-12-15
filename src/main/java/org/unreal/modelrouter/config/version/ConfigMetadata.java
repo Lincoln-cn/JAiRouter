@@ -1,20 +1,20 @@
 package org.unreal.modelrouter.config.version;
 
 import java.time.LocalDateTime;
-import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 // 配置元数据内部类
 public final class ConfigMetadata {
 
-    private String configKey;
-    private int currentVersion;
-    private int initialVersion;
-    private LocalDateTime createdAt;
-    private LocalDateTime lastModified;
-    private String lastModifiedBy;
-    private int totalVersions;
-    private Set<Integer> existingVersions; // 存在的版本号列表
+    private volatile String configKey;
+    private volatile int currentVersion;
+    private volatile int initialVersion;
+    private volatile LocalDateTime createdAt;
+    private volatile LocalDateTime lastModified;
+    private volatile String lastModifiedBy;
+    private volatile int totalVersions;
+    private volatile Set<Integer> existingVersions; // 存在的版本号列表
 
     // Getters and setters
     public String getConfigKey() {
@@ -74,7 +74,7 @@ public final class ConfigMetadata {
     }
 
     public Set<Integer> getExistingVersions() {
-        return existingVersions != null ? existingVersions : new HashSet<>();
+        return existingVersions != null ? existingVersions : ConcurrentHashMap.newKeySet();
     }
 
     public void setExistingVersions(final Set<Integer> existingVersions) {
@@ -84,9 +84,9 @@ public final class ConfigMetadata {
     /**
      * 添加版本到存在列表
      */
-    public void addVersion(final int version) {
+    public synchronized void addVersion(final int version) {
         if (existingVersions == null) {
-            existingVersions = new HashSet<>();
+            existingVersions = ConcurrentHashMap.newKeySet();
         }
         existingVersions.add(version);
     }
@@ -94,7 +94,7 @@ public final class ConfigMetadata {
     /**
      * 从存在列表中移除版本
      */
-    public void removeVersion(final int version) {
+    public synchronized void removeVersion(final int version) {
         if (existingVersions != null) {
             existingVersions.remove(version);
         }
@@ -108,7 +108,7 @@ public final class ConfigMetadata {
     }
 
 
-    public void clean() {
+    public synchronized void clean() {
         configKey = "";
         currentVersion = -99;
         initialVersion = -99;
@@ -116,6 +116,6 @@ public final class ConfigMetadata {
         lastModified = LocalDateTime.now();
         lastModifiedBy = "Merge";
         totalVersions = 0;
-        existingVersions = new HashSet<>();
+        existingVersions = ConcurrentHashMap.newKeySet();
     }
 }
