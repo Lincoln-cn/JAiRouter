@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 public class HealthSharingProperties {
 
     /** 是否启用上游实例健康状态共享。 */
-    private boolean enabled = false;
+    private volatile boolean enabled = false;
 
     /**
      * 判定语义：
@@ -24,13 +24,13 @@ public class HealthSharingProperties {
      *   <li>{@code quorum} —— 本地健康 或 共享视图中「认为健康的副本数 ≥ tolerance-count」才算健康（折中，默认）</li>
      * </ul>
      */
-    private String mode = "quorum";
+    private volatile String mode = "quorum";
 
     /** quorum 模式下，认为健康所需的最小副本数。 */
-    private int toleranceCount = 1;
+    private volatile int toleranceCount = 1;
 
     /** 共享视图的有效期（秒）：超过该时长未更新的上报不再参与判定。 */
-    private int graceSeconds = 30;
+    private volatile int graceSeconds = 30;
 
     public boolean isEnabled() {
         return enabled;

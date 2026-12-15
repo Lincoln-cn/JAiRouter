@@ -21,12 +21,12 @@ public final class ResponseCacheProperties {
     /**
      * 是否启用响应缓存（默认关闭，opt-in）
      */
-    private boolean enabled = false;
+    private volatile boolean enabled = false;
 
     /**
      * 缓存条目有效期（默认 1h，对齐 liteLLM 默认）
      */
-    private Duration ttl = Duration.ofHours(1);
+    private volatile Duration ttl = Duration.ofHours(1);
 
     /**
      * 缓存最大条目数（默认 10000）
@@ -38,12 +38,12 @@ public final class ResponseCacheProperties {
      *
      * <p>#723: 未显式指定 temperature 视为随机采样（协议缺省 1.0），不缓存。
      */
-    private boolean onlyDeterministic = true;
+    private volatile boolean onlyDeterministic = true;
 
     /**
      * 跳过流式请求（默认 true；P0 仅支持非流式缓存）
      */
-    private boolean skipStreaming = true;
+    private volatile boolean skipStreaming = true;
 
     /**
      * 租户内 user 隔离粒度（#1730，默认 {@code optional}）：
@@ -60,5 +60,5 @@ public final class ResponseCacheProperties {
      * <p>键名用 {@code user-isolation} 而不是 {@code scope}，是为避免与本仓语义缓存里的
      * {@code scope}（L1/L2/L3 匹配层级，见 {@code SemanticCacheScope}）混淆 —— 两者含义无关。</p>
      */
-    private String userIsolation = "optional";
+    private volatile String userIsolation = "optional";
 }

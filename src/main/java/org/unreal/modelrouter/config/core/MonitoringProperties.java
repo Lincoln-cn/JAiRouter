@@ -12,10 +12,10 @@ import java.util.Set;
 @ConfigurationProperties(prefix = "monitoring")
 public final class MonitoringProperties {
 
-    private boolean enabled = true;
-    private String prefix = "jairouter";
-    private Duration collectionInterval = Duration.ofSeconds(10);
-    private Set<String> enabledCategories = new HashSet<String>() {{
+    private volatile boolean enabled = true;
+    private volatile String prefix = "jairouter";
+    private volatile Duration collectionInterval = Duration.ofSeconds(10);
+    private volatile Set<String> enabledCategories = new HashSet<String>() {{
         add("system");
         add("business");
         add("infrastructure");
@@ -27,12 +27,12 @@ public final class MonitoringProperties {
     private Thresholds thresholds = new Thresholds();
 
     public static final class Sampling {
-        private double requestMetrics = 1.0;
-        private double backendMetrics = 1.0;
-        private double infrastructureMetrics = 0.1;
-        private double traceMetrics = 1.0;
-        private double traceProcessingMetrics = 1.0;
-        private double traceAnalysisMetrics = 1.0;
+        private volatile double requestMetrics = 1.0;
+        private volatile double backendMetrics = 1.0;
+        private volatile double infrastructureMetrics = 0.1;
+        private volatile double traceMetrics = 1.0;
+        private volatile double traceProcessingMetrics = 1.0;
+        private volatile double traceAnalysisMetrics = 1.0;
 
         // Getters and setters
         public double getRequestMetrics() {
@@ -85,9 +85,9 @@ public final class MonitoringProperties {
     }
 
     public static final class Performance {
-        private boolean asyncProcessing = true;
-        private int batchSize = 100;
-        private int bufferSize = 1000;
+        private volatile boolean asyncProcessing = true;
+        private volatile int batchSize = 100;
+        private volatile int bufferSize = 1000;
 
         // Getters and setters
         public boolean isAsyncProcessing() {

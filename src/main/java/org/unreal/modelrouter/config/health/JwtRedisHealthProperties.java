@@ -23,5 +23,5 @@ public class JwtRedisHealthProperties {
      * 组件 details（{@code redis=unavailable} + 影响面说明），整体 {@code /actuator/health}
      * 不再因此返回 503，从而避免编排层把仍在正常服务的副本摘流或重启。</p>
      */
-    private boolean failHealth = true;
+    private volatile boolean failHealth = true;
 }
