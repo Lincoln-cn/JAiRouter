@@ -13,6 +13,7 @@ import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.HealthIndicator;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 import org.unreal.modelrouter.monitor.tracing.config.TracingConfiguration;
 import org.unreal.modelrouter.monitor.tracing.config.TracingMonitoringConfig;
 
@@ -95,7 +96,9 @@ public class ExporterHealthChecker implements HealthIndicator {
     /**
      * 定期健康检查
      */
-    @Scheduled(fixedDelayString = "${jairouter.tracing.monitoring.health.check-interval:30000}")
+    @Scheduled(
+            fixedDelayString = "${jairouter.tracing.monitoring.health.check-interval:30000}",
+            scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME)
     public void performHealthCheck() {
         if (!tracingConfig.getMonitoring().getHealth().isEnabled()) {
             return;

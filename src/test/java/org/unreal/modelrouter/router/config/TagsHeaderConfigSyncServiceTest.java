@@ -8,6 +8,9 @@ import org.unreal.modelrouter.router.model.TagsHeaderProperties;
 import reactor.core.publisher.Flux;
 
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -116,6 +119,27 @@ class TagsHeaderConfigSyncServiceTest {
 
         verify(clusterEventBus).subscribe(TagsHeaderConfigSyncService.CHANNEL);
         verify(store, never()).load();
+    }
+
+    @Test
+    @DisplayName("#1895: 集群事件回调在 boundedElastic 线程执行")
+    void subscribeCallbackRunsOnBoundedElastic() throws Exception {
+        when(clusterEventBus.subscribe(anyString()))
+                .thenReturn(Flux.just(new ClusterEventBus.ClusterEvent("other", "{}")));
+        final CountDownLatch latch = new CountDownLatch(1);
+        final AtomicReference<String> threadName = new AtomicReference<>();
+        when(store.load()).thenAnswer(invocation -> {
+            threadName.set(Thread.currentThread().getName());
+            latch.countDown();
+            return Optional.empty();
+        });
+
+        service.subscribeClusterEvents();
+
+        assertTrue(latch.await(2, TimeUnit.SECONDS), "事件回调未执行");
+        assertTrue(threadName.get().startsWith("boundedElastic"),
+                "回调应运行在 boundedElastic 线程，实际：" + threadName.get());
+        service.unsubscribeClusterEvents();
     }
 
     @Test

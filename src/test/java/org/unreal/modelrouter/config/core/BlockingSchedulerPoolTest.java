@@ -47,6 +47,7 @@ class BlockingSchedulerPoolTest {
             "CircuitBreakerManager#reconcileSharedOpenStates",
             "ClusterConfigSyncService#tick",
             "ClusterHealthShareService#refresh",
+            "ExporterHealthChecker#performHealthCheck",
             "JwtCleanupServiceImpl#performScheduledCleanup",
             "JwtBlacklistCacheManager#syncLocalCacheWithRedis",
             "MetricsBatchReporter#reportBatch",
@@ -58,6 +59,8 @@ class BlockingSchedulerPoolTest {
             "SecurityBlacklistServiceImpl#cleanupExpiredEntries",
             "SecurityLogArchiveService#scheduleArchive",
             "SlaCredentialCleanupScheduler#cleanup",
+            "StorageHealthMetricsService#checkStorageHealth",
+            "TagsHeaderConfigSyncService#poll",
             "TokenUsageCleanupScheduler#cleanup"
     ));
 

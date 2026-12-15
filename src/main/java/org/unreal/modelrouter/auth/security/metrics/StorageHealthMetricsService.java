@@ -8,6 +8,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -59,7 +60,9 @@ public class StorageHealthMetricsService {
     /**
      * 定期检查存储系统健康状态
      */
-    @Scheduled(fixedRateString = "${jairouter.security.monitoring.jwt-persistence.health-checks.check-interval:60}000")
+    @Scheduled(
+            fixedRateString = "${jairouter.security.monitoring.jwt-persistence.health-checks.check-interval:60}000",
+            scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME)
     public void checkStorageHealth() {
         checkRedisHealth();
         checkMemoryHealth();
