@@ -97,8 +97,8 @@ public class StartupSecretKeyChecker implements CommandLineRunner {
      * @param propertyKey 可能被直接写死的配置键；没有这类键时传 {@code null}
      * @return 生效值；三处都没有则返回 {@code null}
      */
-    static String resolveConfiguredValue(final Environment environment, final String envName,
-                                         final String propertyKey) {
+    public static String resolveConfiguredValue(final Environment environment, final String envName,
+                                                final String propertyKey) {
         if (environment != null) {
             final String fromEnvironment = environment.getProperty(envName);
             if (fromEnvironment != null && !fromEnvironment.isBlank()) {

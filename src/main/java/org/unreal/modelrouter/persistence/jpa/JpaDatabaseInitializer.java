@@ -6,8 +6,10 @@ import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.DependsOn;
+import org.springframework.core.env.Environment;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
+import org.unreal.modelrouter.auth.security.config.StartupSecretKeyChecker;
 import org.unreal.modelrouter.config.core.ModelInstanceConfigValidator;
 import org.unreal.modelrouter.config.core.helper.ConfigConverterHelper;
 import org.unreal.modelrouter.persistence.jpa.entity.ConfigEntity;
@@ -30,6 +32,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * JPA 数据库初始化器
@@ -51,6 +54,7 @@ public class JpaDatabaseInitializer {
     private final SecurityProperties securityProperties;
     private final PasswordEncoder passwordEncoder;
     private final ObjectMapper objectMapper;
+    private final Environment environment;
 
     @PostConstruct
     public void initialize() {
@@ -386,11 +390,7 @@ public class JpaDatabaseInitializer {
      * 「本次没有生成可用的新口令」，不再打印一个必然登录失败的口令。</p>
      */
     private void announceBootstrapPasswordIfNeeded(final JwtAccountProperties account) {
-        if (!isAdminAccount(account)) {
-            return;
-        }
-        AdminBootstrapPasswordNotice
-                .plaintextToAnnounce(true, isInitialAdminPasswordEnvSet(), account.getPassword())
+        resolveBootstrapPasswordToAnnounce(account)
                 .ifPresent(plaintext -> log.warn("""
                         ============================================================
                          首次启动已创建管理员账号：{}
@@ -401,13 +401,33 @@ public class JpaDatabaseInitializer {
                         account.getUsername(), plaintext));
     }
 
+    /**
+     * 计算本次首次初始化需要公告的管理员口令。
+     *
+     * <p>口令「是否已由外部设置」必须与启动门闩使用同一口径：{@link StartupSecretKeyChecker}
+     * 经 Spring {@link Environment} 解析 {@code INITIAL_ADMIN_PASSWORD}（环境变量、系统属性、
+     * 命令行参数统一），为空时才回退 {@code System.getenv}。只检查 {@code System.getenv}
+     * 会把 {@code -DINITIAL_ADMIN_PASSWORD=...} / {@code --INITIAL_ADMIN_PASSWORD=...} 传入的
+     * 口令误判为「未设置」，从而在首次写库时把真实口令以明文打进日志。</p>
+     *
+     * @param account YAML 中的 JWT 账户
+     * @return 需要打印的明文口令；空表示不打印
+     */
+    Optional<String> resolveBootstrapPasswordToAnnounce(final JwtAccountProperties account) {
+        if (!isAdminAccount(account)) {
+            return Optional.empty();
+        }
+        return AdminBootstrapPasswordNotice
+                .plaintextToAnnounce(true, isInitialAdminPasswordEnvSet(), account.getPassword());
+    }
+
     private static boolean isAdminAccount(final JwtAccountProperties account) {
         return account != null && account.getRoles() != null
                 && account.getRoles().stream().anyMatch(role -> "ADMIN".equalsIgnoreCase(role));
     }
 
-    private static boolean isInitialAdminPasswordEnvSet() {
-        final String value = System.getenv("INITIAL_ADMIN_PASSWORD");
-        return value != null && !value.isBlank();
+    private boolean isInitialAdminPasswordEnvSet() {
+        return StartupSecretKeyChecker.resolveConfiguredValue(
+                environment, "INITIAL_ADMIN_PASSWORD", null) != null;
     }
 }
