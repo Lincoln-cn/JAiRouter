@@ -16,10 +16,12 @@ import org.unreal.modelrouter.router.circuitbreaker.AdaptiveThresholdManager;
 import org.unreal.modelrouter.router.circuitbreaker.CircuitBreaker;
 import org.unreal.modelrouter.router.circuitbreaker.CircuitBreakerManager;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -254,6 +256,60 @@ class CircuitBreakerAdminServiceTest {
         assertTrue(result.reset().isEmpty());
         verify(circuitBreakerManager, never()).resetCircuitBreakerInPlace(any());
         verifyNoInteractions(persistenceAdapter, circuitBreakerConfigService, monitorService);
+    }
+
+    @Test
+    @DisplayName("#1912 重置：实例查询与状态重置不在非阻塞事件循环线程上执行")
+    void resetRunsBlockingWorkOffEventLoop() {
+        ServiceInstanceEntity instance = instance("uuid-1", 5L);
+        ServiceConfigEntity config = config(5L, "chat");
+        AtomicBoolean lookupOnNonBlocking = new AtomicBoolean(false);
+        AtomicBoolean resetOnNonBlocking = new AtomicBoolean(false);
+
+        when(serviceInstanceRepository.findByInstanceId("uuid-1")).thenAnswer(invocation -> {
+            lookupOnNonBlocking.set(Schedulers.isInNonBlockingThread());
+            return Optional.of(instance);
+        });
+        when(serviceConfigRepository.findById(5L)).thenReturn(Optional.of(config));
+        when(circuitBreakerManager.resetCircuitBreakerInPlace("uuid-1")).thenAnswer(invocation -> {
+            resetOnNonBlocking.set(Schedulers.isInNonBlockingThread());
+            return CircuitBreaker.State.OPEN;
+        });
+        when(adaptiveThresholdManager.getMetrics("uuid-1")).thenReturn(null);
+        when(persistenceAdapter.deleteCircuitBreakerState("uuid-1")).thenReturn(Mono.just(true));
+
+        CircuitBreakerResetResult result = Mono.defer(() -> adminService.reset("uuid-1", "test"))
+                .subscribeOn(Schedulers.parallel())
+                .block();
+
+        assertNotNull(result);
+        assertFalse(lookupOnNonBlocking.get(), "实例查询不应在非阻塞事件循环线程上执行");
+        assertFalse(resetOnNonBlocking.get(), "熔断器重置不应在非阻塞事件循环线程上执行");
+    }
+
+    @Test
+    @DisplayName("#1912 批量重置：目标解析的实例查询不在非阻塞事件循环线程上执行")
+    void resetBatchResolvesTargetsOffEventLoop() {
+        AtomicBoolean queryOnNonBlocking = new AtomicBoolean(false);
+        when(circuitBreakerManager.getAllCircuitBreakerDetails()).thenReturn(Map.of(
+                "uuid-1", Map.of("state", "OPEN", "failureCount", 5, "successCount", 0,
+                        "failureThreshold", 3, "successThreshold", 2, "timeout", 60000L)));
+        when(serviceInstanceRepository.findAll()).thenAnswer(invocation -> {
+            queryOnNonBlocking.set(Schedulers.isInNonBlockingThread());
+            return List.of(instance("uuid-1", 5L));
+        });
+        when(serviceConfigRepository.findAll()).thenReturn(List.of(config(5L, "chat")));
+        when(serviceInstanceRepository.findByInstanceId("uuid-1")).thenReturn(Optional.empty());
+        when(circuitBreakerManager.resetCircuitBreakerInPlace("uuid-1")).thenReturn(CircuitBreaker.State.OPEN);
+        when(persistenceAdapter.deleteCircuitBreakerState("uuid-1")).thenReturn(Mono.just(true));
+
+        CircuitBreakerBatchResetResult result = Mono.defer(() -> adminService.resetBatch(null, "chat", null, null))
+                .subscribeOn(Schedulers.parallel())
+                .block();
+
+        assertNotNull(result);
+        assertEquals(1, result.matched());
+        assertFalse(queryOnNonBlocking.get(), "批量重置的目标查询不应在非阻塞事件循环线程上执行");
     }
 
     private ServiceInstanceEntity instance(final String uuid, final Long configId) {

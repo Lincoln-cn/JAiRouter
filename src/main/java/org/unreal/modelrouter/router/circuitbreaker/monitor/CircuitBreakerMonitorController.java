@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.unreal.modelrouter.common.constants.ErrorCode;
 import org.unreal.modelrouter.common.controller.response.RouterResponse;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.util.List;
 import java.util.Map;
@@ -43,8 +44,11 @@ public class CircuitBreakerMonitorController {
      * @return 当前内存中的所有熔断器
      */
     @GetMapping("/instances")
-    public ResponseEntity<List<CircuitBreakerInstanceView>> listInstances() {
-        return ResponseEntity.ok(adminService.listInstances());
+    public Mono<ResponseEntity<List<CircuitBreakerInstanceView>>> listInstances() {
+        // #1912：listInstances() 会同步查询实例表与配置表，不能占用事件循环线程。
+        return Mono.fromCallable(adminService::listInstances)
+                .subscribeOn(Schedulers.boundedElastic())
+                .map(ResponseEntity::ok);
     }
 
     /**
