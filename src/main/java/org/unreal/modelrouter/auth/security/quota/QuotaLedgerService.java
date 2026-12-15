@@ -868,7 +868,7 @@ public class QuotaLedgerService {
      *
      * @return 清理的数据库行数（计数清理数量见日志）
      */
-    @Scheduled(cron = CLEANUP_CRON)
+    @Scheduled(cron = CLEANUP_CRON, scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME)
     public int cleanupExpired() {
         if (!isEnabled()) {
             return 0;

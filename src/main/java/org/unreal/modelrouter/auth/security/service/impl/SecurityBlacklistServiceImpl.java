@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.unreal.modelrouter.common.dto.AddBlacklistRequest;
 import org.unreal.modelrouter.common.dto.BlacklistEntryDTO;
 import org.unreal.modelrouter.common.dto.BlacklistStatsDTO;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 import org.unreal.modelrouter.persistence.jpa.entity.SecurityBlacklistEntity;
 import org.unreal.modelrouter.persistence.jpa.entity.SecurityBlacklistEntity.BlacklistSource;
 import org.unreal.modelrouter.persistence.jpa.entity.SecurityBlacklistEntity.BlacklistStatus;
@@ -301,7 +302,7 @@ public class SecurityBlacklistServiceImpl implements SecurityBlacklistService {
     }
 
     @Override
-    @Scheduled(fixedRate = 300000)
+    @Scheduled(fixedRate = 300000, scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME)
     @Transactional
     public int cleanupExpiredEntries() {
         log.info("开始清理过期黑名单条目");

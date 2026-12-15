@@ -7,6 +7,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.common.scheduling.ScheduledTaskLock;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
@@ -40,7 +41,7 @@ public class ApiKeyExpirationScheduler {
     /**
      * 每小时检查一次过期密钥
      */
-    @Scheduled(fixedRate = 3600000) // 1小时 = 3600000毫秒
+    @Scheduled(fixedRate = 3600000, scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME) // 1小时 = 3600000毫秒
     public void checkExpiredKeys() {
         if (apiKeyService == null) {
             log.debug("API Key 服务未启用，跳过过期密钥检查");
@@ -72,7 +73,7 @@ public class ApiKeyExpirationScheduler {
     /**
      * 每天凌晨4点执行一次完整的过期密钥清理和统计
      */
-    @Scheduled(cron = "0 0 4 * * ?")
+    @Scheduled(cron = "0 0 4 * * ?", scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME)
     public void dailyExpirationCleanup() {
         if (apiKeyService == null) {
             log.debug("API Key 服务未启用，跳过每日过期密钥清理");

@@ -6,6 +6,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.common.scheduling.ScheduledTaskLock;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
@@ -39,7 +40,8 @@ public class SecurityAlertScheduler {
      *
      * <p>默认每 5 分钟一次（与两条检查的 60 / 10 分钟窗口匹配）。</p>
      */
-    @Scheduled(fixedDelayString = "${jairouter.security.monitoring.alerts.window-check-interval-ms:300000}")
+    @Scheduled(fixedDelayString = "${jairouter.security.monitoring.alerts.window-check-interval-ms:300000}",
+            scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME)
     public void checkWindowAggregatedAlerts() {
         final ScheduledTaskLock.Lease lease = taskLock.acquire(WINDOW_CHECK_LOCK_KEY, Duration.ofMinutes(5));
         if (lease == null) {

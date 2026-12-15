@@ -7,6 +7,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.common.scheduling.ScheduledTaskLock;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
@@ -36,7 +37,7 @@ public class ApiKeyRotationScheduler {
     /**
      * 每小时检查一次需要轮换的密钥
      */
-    @Scheduled(fixedRate = 3600000) // 1小时 = 3600000毫秒
+    @Scheduled(fixedRate = 3600000, scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME) // 1小时 = 3600000毫秒
     public void checkRotationNeeded() {
         if (apiKeyService == null) {
             log.debug("API Key 服务未启用，跳过密钥轮换检查");
@@ -69,7 +70,7 @@ public class ApiKeyRotationScheduler {
     /**
      * 每天凌晨3点执行一次完整的轮换状态检查和统计
      */
-    @Scheduled(cron = "0 0 3 * * ?")
+    @Scheduled(cron = "0 0 3 * * ?", scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME)
     public void dailyRotationStatusCheck() {
         if (apiKeyService == null) {
             log.debug("API Key 服务未启用，跳过每日轮换状态检查");
