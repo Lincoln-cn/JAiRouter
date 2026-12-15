@@ -9,8 +9,10 @@ import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.common.cluster.ClusterEventBus;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 import org.unreal.modelrouter.router.model.TagsHeaderProperties;
 import reactor.core.Disposable;
+import reactor.core.scheduler.Schedulers;
 
 import java.util.Objects;
 
@@ -67,6 +69,7 @@ public class TagsHeaderConfigSyncService {
     @PostConstruct
     public void subscribeClusterEvents() {
         subscription = clusterEventBus.subscribe(CHANNEL)
+                .publishOn(Schedulers.boundedElastic())
                 .subscribe(event -> {
                     log.info("收到其它副本的标签头配置变更（来源 {}），立即重读", event.sourceInstance());
                     pullFromStore();
@@ -102,7 +105,8 @@ public class TagsHeaderConfigSyncService {
             fixedDelayString = "#{T(org.unreal.modelrouter.router.config.TagsHeaderConfigSyncService)"
                     + ".effectivePollIntervalMs(${jairouter.routing.tags-header.sync-interval-ms:30000})}",
             initialDelayString = "#{T(org.unreal.modelrouter.router.config.TagsHeaderConfigSyncService)"
-                    + ".effectivePollIntervalMs(${jairouter.routing.tags-header.sync-interval-ms:30000})}")
+                    + ".effectivePollIntervalMs(${jairouter.routing.tags-header.sync-interval-ms:30000})}",
+            scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME)
     public void poll() {
         pullFromStore();
     }
