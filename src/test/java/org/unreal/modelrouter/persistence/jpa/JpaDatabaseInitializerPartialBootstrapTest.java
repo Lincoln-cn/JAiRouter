@@ -16,6 +16,7 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.env.Environment;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.unreal.modelrouter.auth.security.config.properties.SecurityProperties;
 import org.unreal.modelrouter.auth.security.service.ApiKeyService;
@@ -59,7 +60,8 @@ class JpaDatabaseInitializerPartialBootstrapTest {
                 mock(ApiKeyService.class),
                 new SecurityProperties(),
                 mock(PasswordEncoder.class),
-                new tools.jackson.databind.ObjectMapper());
+                new tools.jackson.databind.ObjectMapper(),
+                mock(Environment.class));
     }
 
     @Test
