@@ -8,6 +8,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import org.unreal.modelrouter.auth.security.audit.SecurityAuditService;
 import org.unreal.modelrouter.auth.security.permission.DataScopeResolver;
@@ -77,5 +78,14 @@ class ApiCallHistoryCleanupGuardTest {
         // cutoff 应约为「现在 - 1 天」，而不是「现在 + 1 天」
         assertThat(cutoffMillis).isLessThan(before);
         assertThat(before - cutoffMillis).isGreaterThan(23 * 3600_000L);
+    }
+
+    @Test
+    @DisplayName("cleanupByRetentionDays 不挂 @Transactional：外层事务会吞并逐批提交")
+    void cleanupByRetentionDaysHasNoMethodLevelTransactional() throws Exception {
+        assertThat(ApiCallHistoryService.class
+                        .getMethod("cleanupByRetentionDays")
+                        .getAnnotation(Transactional.class))
+                .isNull();
     }
 }

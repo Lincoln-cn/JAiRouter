@@ -30,7 +30,7 @@ public class SchedulerConfig {
     /** 停机时等待在途任务完成的上限（秒）。 */
     public static final int AWAIT_TERMINATION_SECONDS = 30;
 
-    /** 阻塞型任务池大小：目前只有 5 个任务占用它，留一份余量避免互相等待（#1722）。 */
+    /** 阻塞型任务池大小：目前有十余个任务占用它，留一份余量避免互相等待（#1722）。 */
     public static final int BLOCKING_POOL_SIZE = 8;
 
     /** 阻塞型任务调度器的 bean 名：{@code @Scheduled(scheduler = ...)} 按名字引用。 */
@@ -52,14 +52,12 @@ public class SchedulerConfig {
      * 阻塞型任务专用调度器（#1722）。
      *
      * <p>下面这些任务会在调度线程上直接做阻塞调用（{@code .block()} 或同步 JPA 读写）：
-     * {@code AdaptiveThresholdManager}、{@code CircuitBreakerManager}、
-     * {@code JwtCleanupServiceImpl}、{@code JwtBlacklistCacheManager}、
-     * {@code QuotaLedgerService#flush}。与其余几十个毫秒级任务共用一个池时，一次上游变慢
-     * 就会把 10 个线程全占住，连带拖慢密钥清理与配额窗口重置。单独一个池后，阻塞再久
-     * 也只影响自己。
+     * 熔断器阈值调优与共享状态对账、JWT/配额/指标/清理类任务。与其余几十个毫秒级任务
+     * 共用一个池时，一次上游变慢就会把 10 个线程全占住，连带拖慢密钥清理与配额窗口重置。
+     * 单独一个池后，阻塞再久也只影响自己。完整名单由 {@code BlockingSchedulerPoolTest} 登记。
      *
      * <p>Spring 在存在多个 {@link TaskScheduler} bean 时，按约定名 {@code taskScheduler}
-     * 选取未显式指定 scheduler 的 {@code @Scheduled} 所用的池，因此那 44 个快任务不受影响。</p>
+     * 选取未显式指定 scheduler 的 {@code @Scheduled} 所用的池，因此其余快任务不受影响。</p>
      *
      * @return 阻塞型任务调度器
      */

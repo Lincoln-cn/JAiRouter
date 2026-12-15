@@ -5,10 +5,10 @@ import java.time.LocalDateTime;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 
 /**
  * Token 用量记录的过期清理任务。
@@ -35,8 +35,9 @@ public class TokenUsageCleanupScheduler {
      *
      * <p>清理失败只记日志不抛出：定时任务的异常没有接收方，抛出只会污染调度线程的日志。</p>
      */
-    @Scheduled(cron = "${jairouter.monitoring.token-usage.cleanup-cron:0 0 3 * * ?}")
-    @Transactional
+    @Scheduled(
+            cron = "${jairouter.monitoring.token-usage.cleanup-cron:0 0 3 * * ?}",
+            scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME)
     public void cleanup() {
         try {
             final int retentionDays = properties.getRetentionDays();

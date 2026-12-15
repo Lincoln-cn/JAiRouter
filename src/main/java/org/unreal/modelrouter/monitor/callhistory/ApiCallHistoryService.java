@@ -592,7 +592,6 @@ public class ApiCallHistoryService {
      *
      * @return 删除的记录数
      */
-    @Transactional
     public int cleanupByRetentionDays() {
         // #1663 第 5 条：retentionDays 配置为 0/负数时，cutoff 会落在今天或明天，
         // 夜间清理会把全表删空。使用侧夹取下界（1 天），并记录告警。

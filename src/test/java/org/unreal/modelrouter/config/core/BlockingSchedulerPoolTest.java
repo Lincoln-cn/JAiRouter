@@ -35,6 +35,7 @@ class BlockingSchedulerPoolTest {
     /** 会在调度线程上阻塞的方法（类简名#方法名）。改这个集合时必须同时改对应 {@code @Scheduled}。 */
     private static final Set<String> EXPECTED_BLOCKING = new TreeSet<>(List.of(
             "AdaptiveThresholdManager#evaluateAndAdjustThresholds",
+            "ApiCallHistoryCleanupScheduler#cleanup",
             "CircuitBreakerManager#reconcileSharedOpenStates",
             "ClusterConfigSyncService#tick",
             "ClusterHealthShareService#refresh",
@@ -44,7 +45,8 @@ class BlockingSchedulerPoolTest {
             "PiiVaultCleanupScheduler#cleanup",
             "QuotaLedgerService#flush",
             "SemanticCacheAuditCleanupScheduler#cleanup",
-            "SlaCredentialCleanupScheduler#cleanup"
+            "SlaCredentialCleanupScheduler#cleanup",
+            "TokenUsageCleanupScheduler#cleanup"
     ));
 
     @Test
