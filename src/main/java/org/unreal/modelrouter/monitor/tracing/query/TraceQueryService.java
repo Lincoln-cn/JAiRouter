@@ -11,6 +11,7 @@ import org.unreal.modelrouter.monitor.tracing.memory.model.CachedTraceData;
 import org.unreal.modelrouter.monitor.tracing.statistics.TraceStatisticsCalculator;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -90,7 +91,7 @@ public class TraceQueryService {
             } else {
                 log.debug("未找到追踪链路: traceId={}", traceId);
             }
-        });
+        }).subscribeOn(Schedulers.boundedElastic());
     }
 
     public Flux<TraceSummary> searchTraces(final TraceSearchCriteria criteria) {
