@@ -238,6 +238,15 @@ public class ConfigVersionManager {
      * @param version 版本号
      */
     public void applyVersion(final int version) {
+        versionCreationLock.lock();
+        try {
+            applyVersionInternal(version);
+        } finally {
+            versionCreationLock.unlock();
+        }
+    }
+
+    private void applyVersionInternal(final int version) {
         logger.info("开始应用配置版本：{}", version);
 
         try {
@@ -304,6 +313,15 @@ public class ConfigVersionManager {
      * @param version 版本号
      */
     public void deleteConfigVersion(final int version) {
+        versionCreationLock.lock();
+        try {
+            deleteConfigVersionInternal(version);
+        } finally {
+            versionCreationLock.unlock();
+        }
+    }
+
+    private void deleteConfigVersionInternal(final int version) {
         logger.info("开始删除配置版本：{}", version);
 
         try {
@@ -409,6 +427,15 @@ public class ConfigVersionManager {
      * v2.28.0: 从 ConfigurationService 迁移
      */
     public void cleanVersion() {
+        versionCreationLock.lock();
+        try {
+            cleanVersionInternal();
+        } finally {
+            versionCreationLock.unlock();
+        }
+    }
+
+    private void cleanVersionInternal() {
         logger.info("开始清理版本元数据和历史记录");
 
         // 清理元数据
