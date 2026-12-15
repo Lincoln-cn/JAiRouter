@@ -2405,10 +2405,10 @@
     },
     "docs/en/deployment/environment-variables.md": {
       "FilePath": "docs/en/deployment/environment-variables.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-12-14T17:41:06.769180",
-      "ContentHash": "467cadc44d8d8c89",
-      "GitCommit": "e3bfc0cf",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-15T13:11:35.051725",
+      "ContentHash": "a5c75c721210112d",
+      "GitCommit": "53c9e08b",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2417,10 +2417,10 @@
     },
     "docs/zh/deployment/environment-variables.md": {
       "FilePath": "docs/zh/deployment/environment-variables.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-12-14T17:41:07.682938",
-      "ContentHash": "a1729e37595fe790",
-      "GitCommit": "e3bfc0cf",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-15T13:11:36.185551",
+      "ContentHash": "639407ec249c5ee8",
+      "GitCommit": "53c9e08b",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -11378,7 +11378,23 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-14T17:41:08.130370",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/deployment/environment-variables.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-15T13:11:35.051737",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/deployment/environment-variables.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-15T13:11:36.185562",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-14T17:41:08.312584"
+  "last_updated": "2026-12-15T13:11:36.996904"
 }
