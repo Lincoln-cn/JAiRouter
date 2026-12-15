@@ -30,7 +30,7 @@ public class SchedulerConfig {
     /** 停机时等待在途任务完成的上限（秒）。 */
     public static final int AWAIT_TERMINATION_SECONDS = 30;
 
-    /** 阻塞型任务池大小：目前有十余个任务占用它，留一份余量避免互相等待（#1722）。 */
+    /** 阻塞型任务池大小：目前有二十余个任务占用它，留一份余量避免互相等待（#1722）。 */
     public static final int BLOCKING_POOL_SIZE = 8;
 
     /** 阻塞型任务调度器的 bean 名：{@code @Scheduled(scheduler = ...)} 按名字引用。 */

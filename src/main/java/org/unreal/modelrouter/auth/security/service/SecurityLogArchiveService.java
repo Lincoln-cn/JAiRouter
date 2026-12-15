@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.unreal.modelrouter.auth.security.audit.AuditEntityMapper;
 import org.unreal.modelrouter.auth.security.model.SecurityAuditEvent;
 import org.unreal.modelrouter.common.scheduling.ScheduledTaskLock;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 import org.unreal.modelrouter.persistence.jpa.entity.SecurityAuditEventEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.SecurityAuditEventRepository;
 import org.springframework.data.domain.Page;
@@ -62,7 +63,7 @@ public class SecurityLogArchiveService {
     /**
      * 定时归档任务 - 每天凌晨2点执行
      */
-    @Scheduled(cron = "0 0 2 * * ?")
+    @Scheduled(cron = "0 0 2 * * ?", scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME)
     public void scheduleArchive() {
         // 归档不是幂等的（会重复搬运同一批事件），且产物是共享目录下的文件：
         // 多副本下只让一个副本执行本周期。

@@ -36,6 +36,14 @@ class BlockingSchedulerPoolTest {
     private static final Set<String> EXPECTED_BLOCKING = new TreeSet<>(List.of(
             "AdaptiveThresholdManager#evaluateAndAdjustThresholds",
             "ApiCallHistoryCleanupScheduler#cleanup",
+            "ApiKeyExpirationScheduler#checkExpiredKeys",
+            "ApiKeyExpirationScheduler#dailyExpirationCleanup",
+            "ApiKeyRotationScheduler#checkRotationNeeded",
+            "ApiKeyRotationScheduler#dailyRotationStatusCheck",
+            "ApiKeyService#refreshCacheFromSharedStore",
+            "AuditLogCleanupTask#checkStorageSize",
+            "AuditLogCleanupTask#cleanupExpiredAuditLogs",
+            "AuditLogCleanupTask#generateDailyReport",
             "CircuitBreakerManager#reconcileSharedOpenStates",
             "ClusterConfigSyncService#tick",
             "ClusterHealthShareService#refresh",
@@ -43,8 +51,12 @@ class BlockingSchedulerPoolTest {
             "JwtBlacklistCacheManager#syncLocalCacheWithRedis",
             "MetricsBatchReporter#reportBatch",
             "PiiVaultCleanupScheduler#cleanup",
+            "QuotaLedgerService#cleanupExpired",
             "QuotaLedgerService#flush",
             "SemanticCacheAuditCleanupScheduler#cleanup",
+            "SecurityAlertScheduler#checkWindowAggregatedAlerts",
+            "SecurityBlacklistServiceImpl#cleanupExpiredEntries",
+            "SecurityLogArchiveService#scheduleArchive",
             "SlaCredentialCleanupScheduler#cleanup",
             "TokenUsageCleanupScheduler#cleanup"
     ));

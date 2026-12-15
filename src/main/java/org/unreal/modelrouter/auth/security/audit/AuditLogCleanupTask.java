@@ -7,6 +7,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.auth.security.config.properties.AuditConfig;
 import org.unreal.modelrouter.common.scheduling.ScheduledTaskLock;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 import org.unreal.modelrouter.persistence.jpa.entity.SecurityAuditEventEntity.RiskLevel;
 import reactor.core.publisher.Mono;
 
@@ -32,7 +33,8 @@ public class AuditLogCleanupTask {
      * 定时清理过期审计日志
      * 默认每天凌晨2点执行
      */
-    @Scheduled(cron = "${jairouter.security.audit.cleanup-schedule:0 0 2 * * *}")
+    @Scheduled(cron = "${jairouter.security.audit.cleanup-schedule:0 0 2 * * *}",
+            scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME)
     public void cleanupExpiredAuditLogs() {
         // #1663 第 2 条：清理虽幂等，但多副本同时扫同一批行会放大锁竞争与重复工作；
         // 与同类的「存储巡检 / 日报」一致，先取跨副本排他锁，取不到直接跳过本轮。
@@ -97,7 +99,7 @@ public class AuditLogCleanupTask {
     /**
      * 每小时检查存储空间
      */
-    @Scheduled(cron = "0 0 * * * *")
+    @Scheduled(cron = "0 0 * * * *", scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME)
     public void checkStorageSize() {
         long maxSizeMb = auditConfig.getMaxStorageSizeMb();
         if (maxSizeMb <= 0) {
@@ -182,7 +184,7 @@ public class AuditLogCleanupTask {
     /**
      * 生成审计统计报告
      */
-    @Scheduled(cron = "0 0 8 * * *")  // 每天早上8点
+    @Scheduled(cron = "0 0 8 * * *", scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME)  // 每天早上8点
     public void generateDailyReport() {
         // 日报会被推送/投递，属外部可观测副作用：多副本下只让一个副本生成
         final ScheduledTaskLock.Lease lease = taskLock.acquire("audit.daily-report", Duration.ofDays(1));

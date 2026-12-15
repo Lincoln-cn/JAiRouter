@@ -30,6 +30,7 @@ import org.unreal.modelrouter.auth.security.util.ApiKeyHashUtil;
 import org.unreal.modelrouter.auth.security.util.ApiKeyPermissionRules;
 import org.unreal.modelrouter.common.constants.ServiceTypeConstants;
 import org.unreal.modelrouter.common.dto.AuditEventType;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
 import org.unreal.modelrouter.persistence.store.StoreManager;
 import reactor.core.publisher.Mono;
 
@@ -442,7 +443,7 @@ public class ApiKeyService {
      * 自己的缓存，其余副本依旧停留在过期视图。</p>
      */
     @Scheduled(fixedDelayString = "${jairouter.security.api-key.cache-refresh-interval-seconds:60}",
-            timeUnit = TimeUnit.SECONDS)
+            timeUnit = TimeUnit.SECONDS, scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME)
     public void refreshCacheFromSharedStore() {
         if (!cacheRefreshEnabled) {
             return;
