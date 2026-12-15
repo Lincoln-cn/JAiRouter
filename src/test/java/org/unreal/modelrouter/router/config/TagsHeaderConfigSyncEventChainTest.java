@@ -10,6 +10,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -45,12 +46,18 @@ class TagsHeaderConfigSyncEventChainTest {
 
     @Test
     @DisplayName("TAG-SYNC-001: 另一副本广播后订阅方立即重读并应用")
-    void clusterEventTriggersImmediatePull() {
+    void clusterEventTriggersImmediatePull() throws Exception {
         when(store.load()).thenReturn(Optional.of(
                 new TagsHeaderConfigStore.Snapshot(false, "app-", 100L, "admin")));
         replicaB.subscribeClusterEvents();
 
         replicaABus.publish(TagsHeaderConfigSyncService.CHANNEL, "{}");
+
+        // #1895 起事件回调在 boundedElastic 线程执行，等待重读完成后再断言
+        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (replicaB.getAppliedUpdatedAt() != 100L && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
 
         assertFalse(replicaBProperties.isEnabled());
         assertEquals("app-", replicaBProperties.getAllowedPrefix());
