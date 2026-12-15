@@ -55,4 +55,12 @@ describe('审计页 UI 回归守卫', () => {
     expect(dashboardSource).toContain('governanceErrors.loadBalancing')
     expect(dashboardSource).toContain('dashboard.governanceSectionUnavailable')
   })
+
+  it('#1884 异常摘要区块同样按失败标记显示错误占位，而不是绿色空态', () => {
+    expect(dashboardSource).toContain('governanceErrors.exceptions')
+    const errorBranch = dashboardSource.indexOf('governanceErrors.exceptions')
+    const tableBranch = dashboardSource.indexOf('recentExceptions.length > 0', errorBranch)
+    expect(errorBranch).toBeGreaterThan(-1)
+    expect(tableBranch).toBeGreaterThan(errorBranch)
+  })
 })

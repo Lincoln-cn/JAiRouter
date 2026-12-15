@@ -96,7 +96,11 @@ export const getRecentExceptionEvents = async (limit: number = 10): Promise<Exce
     const response = await request.get<RouterResponse<ExceptionEvent[]>>('/exceptions/recent', {
       params: { limit }
     })
-    return response.data.data || []
+    // #1884：success=false 或 data 不是数组时不能当成「没有异常」，要交给调用方展示失败态
+    if (!response.data?.success || !Array.isArray(response.data.data)) {
+      throw new Error(response.data?.message || 'recent exception events unavailable')
+    }
+    return response.data.data
   } catch (error) {
     console.error('获取最近的异常事件失败:', error)
     throw error
