@@ -112,6 +112,33 @@ class QuotaConfigControllerTest {
     }
 
     @Test
+    @DisplayName("PUT /api/config/quota - 含无效窗口名时返回 400 且配置不变（#1900）")
+    void putInvalidWindowsRejectedWithoutPartialApply() throws Exception {
+        final List<QuotaWindow> before = quotaProperties.enabledWindows();
+        final boolean enabledBefore = quotaProperties.isEnabled();
+
+        final String reqBody = "{\"enabled\": true, \"windows\": [\"MINUTE\", \"BOGUS\"]}";
+        final Map<String, Object> error = putBadRequest(reqBody);
+
+        assertEquals("INVALID_REQUEST", error.get("errorCode"));
+        assertTrue(((String) error.get("message")).contains("BOGUS"));
+        assertEquals(before, quotaProperties.enabledWindows(), "非法 windows 不得写入");
+        assertEquals(enabledBefore, quotaProperties.isEnabled(), "同一请求的其他字段也不得先行生效");
+    }
+
+    @Test
+    @DisplayName("PUT /api/config/quota - windows 空列表返回 400 且配置不变（#1900）")
+    void putEmptyWindowsRejected() throws Exception {
+        final List<QuotaWindow> before = quotaProperties.enabledWindows();
+
+        final Map<String, Object> error = putBadRequest("{\"windows\": []}");
+
+        assertEquals("INVALID_REQUEST", error.get("errorCode"));
+        assertTrue(((String) error.get("message")).contains("windows 不能为空"));
+        assertEquals(before, quotaProperties.enabledWindows());
+    }
+
+    @Test
     @DisplayName("PUT /api/config/quota - 携带 flushIntervalSeconds 被拒绝（需重启）")
     void putFlushIntervalSecondsRejected() throws Exception {
         final String reqBody = "{\"flushIntervalSeconds\": 120}";

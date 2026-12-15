@@ -173,7 +173,7 @@ PUT  /api/config/cache/response/config # 运行时部分更新
 ```
 
 - **GET 状态快照**：返回 `enabled` / `ttlSeconds` / `maxSize` / `size` / `skipStreaming` / `onlyDeterministic` 及启动累计 `hits` / `misses` / `hitRatio`（无数据时为 `null`）；其中 `ttlSeconds` 是**实际生效值**（配置越界时为回落后的 `1h`）；需 `config:cache:read` 权限
-- **PUT 运行时配置**：部分更新，仅传需变更字段——`enabled` / `skipStreaming` / `onlyDeterministic` / `ttlSeconds`（范围 1~604800，非法返回 400 `INVALID_REQUEST`）；`maxSize` 保持只读（Caffeine 构造期固定）
+- **PUT 运行时配置**：部分更新，仅传需变更字段——`enabled` / `skipStreaming` / `onlyDeterministic` / `ttlSeconds`（范围 1~604800）/ `userIsolation`（`off` / `optional` / `strict`）；任一字段非法时返回 400 `INVALID_REQUEST` 且整次请求不生效（不会部分写入）；`maxSize` 保持只读（Caffeine 构造期固定）
 - 运行时改动**重启后还原为 yaml 配置**（不持久化）；持久化配置请修改 `jairouter.response-cache`（见「快速启用」）
 
 ## 限制与后续

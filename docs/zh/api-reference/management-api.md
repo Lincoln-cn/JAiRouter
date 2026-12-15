@@ -1080,6 +1080,7 @@ POST /api/v1/circuit-breaker-monitor/instances/reset              # config:circu
 - 可热改字段：`enabled`、`failOpen`、`windows`（v3.8.6 起账本不再判定每分钟速率：
   即使 `windows` 里含 `MINUTE`，该窗口也不会计数，每分钟上限由 `config:ratelimit` 那套限流器负责）
 - 需重启字段（`distributedEnabled` / `distributedKeyPrefix` / `distributedTimeoutMs` / `distributedDegradeToLocal` / `retention` / `flushIntervalSeconds`）：携带非 null 值时返回 HTTP 400 + `errorCode=RESTART_REQUIRED`，message 列出具体字段名
+- `windows` 含无法识别的名称或为空数组 → HTTP 400 + `errorCode=INVALID_REQUEST`，同一次请求的其他字段也不生效
 - 全空请求体 → HTTP 400 + `errorCode=INVALID_REQUEST`
 
 **错误响应示例:**

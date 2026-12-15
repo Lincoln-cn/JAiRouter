@@ -107,6 +107,8 @@ Partial update — only non-`null` fields in the request body are modified; `nul
 | `failOpen` | Boolean | Allow requests when the ledger fails |
 | `windows` | String[] | Enabled window list (e.g. `["HOUR", "DAY", "MONTH"]`) |
 
+Each entry in `windows` must be `MINUTE` / `HOUR` / `DAY` / `MONTH` (case-insensitive, surrounding whitespace ignored); an unrecognized name or an empty array returns HTTP 400 + `errorCode=INVALID_REQUEST`, and the other fields in the same request are not applied either.
+
 **Restart-required fields** (if any non-`null` value is sent, the request is rejected with HTTP 400 + `errorCode=RESTART_REQUIRED`; the message lists the specific field names):
 
 | Field | Description |

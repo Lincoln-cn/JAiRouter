@@ -173,7 +173,7 @@ PUT  /api/config/cache/response/config # runtime partial update
 ```
 
 - **GET status snapshot**: returns `enabled` / `ttlSeconds` / `maxSize` / `size` / `skipStreaming` / `onlyDeterministic` plus cumulative `hits` / `misses` / `hitRatio` (`null` when there is no data yet); `ttlSeconds` is the **effective** value (the `1h` fallback when the configured value is out of range); requires the `config:cache:read` permission
-- **PUT runtime config**: partial update — send only the fields to change: `enabled` / `skipStreaming` / `onlyDeterministic` / `ttlSeconds` (range 1~604800; invalid values return 400 `INVALID_REQUEST`); `maxSize` stays read-only (fixed at Caffeine construction)
+- **PUT runtime config**: partial update — send only the fields to change: `enabled` / `skipStreaming` / `onlyDeterministic` / `ttlSeconds` (range 1~604800) / `userIsolation` (`off` / `optional` / `strict`); if any field is invalid the request returns 400 `INVALID_REQUEST` and nothing is applied (no partial write); `maxSize` stays read-only (fixed at Caffeine construction)
 - Runtime changes **reset to the yaml config on restart** (not persisted); for persistent changes edit `jairouter.response-cache` (see "Quick Start")
 
 ## Limitations and Roadmap

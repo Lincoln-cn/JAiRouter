@@ -344,11 +344,22 @@ public class ResponseCacheService {
             throw new ClientFacingException("至少需要指定一个配置参数");
         }
 
-        if (ttlSeconds != null) {
-            if (ttlSeconds < TTL_MIN_SECONDS || ttlSeconds > TTL_MAX_SECONDS) {
+        // 先校验全部字段、再一次性写入，避免校验失败时已写入部分字段（#1899）
+        if (ttlSeconds != null
+                && (ttlSeconds < TTL_MIN_SECONDS || ttlSeconds > TTL_MAX_SECONDS)) {
+            throw new ClientFacingException(
+                    "ttlSeconds 超出范围 [" + TTL_MIN_SECONDS + ", " + TTL_MAX_SECONDS + "]: " + ttlSeconds);
+        }
+        String normalizedIsolation = null;
+        if (userIsolation != null) {
+            normalizedIsolation = userIsolation.trim().toLowerCase(java.util.Locale.ROOT);
+            if (!USER_ISOLATION_LEVELS.contains(normalizedIsolation)) {
                 throw new ClientFacingException(
-                        "ttlSeconds 超出范围 [" + TTL_MIN_SECONDS + ", " + TTL_MAX_SECONDS + "]: " + ttlSeconds);
+                        "userIsolation 只能是 off / optional / strict: " + userIsolation);
             }
+        }
+
+        if (ttlSeconds != null) {
             properties.setTtl(Duration.ofSeconds(ttlSeconds));
         }
         if (enabled != null) {
@@ -360,14 +371,8 @@ public class ResponseCacheService {
         if (onlyDeterministic != null) {
             properties.setOnlyDeterministic(onlyDeterministic);
         }
-
-        if (userIsolation != null) {
-            final String normalized = userIsolation.trim().toLowerCase(java.util.Locale.ROOT);
-            if (!USER_ISOLATION_LEVELS.contains(normalized)) {
-                throw new ClientFacingException(
-                        "userIsolation 只能是 off / optional / strict: " + userIsolation);
-            }
-            properties.setUserIsolation(normalized);
+        if (normalizedIsolation != null) {
+            properties.setUserIsolation(normalizedIsolation);
         }
 
         return snapshot();
