@@ -19,6 +19,10 @@ import org.unreal.modelrouter.monitor.dto.ExceptionQueryRequest;
 import org.unreal.modelrouter.monitor.dto.ExceptionStatisticsDTO;
 import org.unreal.modelrouter.common.dto.PagedResult;
 import org.unreal.modelrouter.monitor.service.ExceptionManagementService;
+import org.springframework.security.core.Authentication;
+import org.unreal.modelrouter.auth.security.permission.DataScope;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -43,6 +47,15 @@ public class ExceptionManagementController {
     private final ExceptionManagementService exceptionManagementService;
     /** 数据范围解析（issue #1189）：持本人读码时只看「本人或本人密钥」触发的异常。 */
     private final org.unreal.modelrouter.auth.security.permission.DataScopeResolver dataScopeResolver;
+
+    /**
+     * 解析数据范围并把后续同步 JPA 查询移出事件循环（issue #1914）.
+     */
+    private Mono<DataScope> scopeOf(final Authentication authentication) {
+        return dataScopeResolver.resolveWithKeys(authentication,
+                        "monitoring:exceptions:read", "monitoring:exceptions:self:read")
+                .subscribeOn(Schedulers.boundedElastic());
+    }
 
     /**
      * 查询异常事件列表
@@ -133,8 +146,7 @@ public class ExceptionManagementController {
                 .build();
 
         // 执行查询
-        return dataScopeResolver
-                .resolveWithKeys(authentication, "monitoring:exceptions:read", "monitoring:exceptions:self:read")
+        return scopeOf(authentication)
                 .map(scope -> ResponseEntity.ok(
                         RouterResponse.success(exceptionManagementService.queryExceptionEvents(request, scope))));
 
@@ -150,8 +162,7 @@ public class ExceptionManagementController {
             @PathVariable final String eventId,
             final org.springframework.security.core.Authentication authentication) {
 
-        return dataScopeResolver
-                .resolveWithKeys(authentication, "monitoring:exceptions:read", "monitoring:exceptions:self:read")
+        return scopeOf(authentication)
                 .map(scope -> {
                     // 注意：Reactor 的 map 不允许返回 null，越界/不存在都在这里就地转成 404
                     ExceptionEventDTO event = exceptionManagementService.getExceptionEventById(eventId, scope);
@@ -180,8 +191,7 @@ public class ExceptionManagementController {
             final LocalDateTime endTime,
             final org.springframework.security.core.Authentication authentication) {
 
-        return dataScopeResolver
-                .resolveWithKeys(authentication, "monitoring:exceptions:read", "monitoring:exceptions:self:read")
+        return scopeOf(authentication)
                 .map(scope -> ResponseEntity.ok(RouterResponse.success(
                         exceptionManagementService.getExceptionStatistics(startTime, endTime, scope))));
     }
@@ -197,8 +207,7 @@ public class ExceptionManagementController {
             final int limit,
             final org.springframework.security.core.Authentication authentication) {
 
-        return dataScopeResolver
-                .resolveWithKeys(authentication, "monitoring:exceptions:read", "monitoring:exceptions:self:read")
+        return scopeOf(authentication)
                 .map(scope -> ResponseEntity.ok(
                         RouterResponse.success(exceptionManagementService.getRecentExceptionEvents(limit, scope))));
     }
@@ -217,8 +226,7 @@ public class ExceptionManagementController {
             final int limit,
             final org.springframework.security.core.Authentication authentication) {
 
-        return dataScopeResolver
-                .resolveWithKeys(authentication, "monitoring:exceptions:read", "monitoring:exceptions:self:read")
+        return scopeOf(authentication)
                 .map(scope -> ResponseEntity.ok(RouterResponse.success(
                         exceptionManagementService.getRecentExceptionEventsByType(exceptionType, limit, scope))));
     }
@@ -271,8 +279,7 @@ public class ExceptionManagementController {
 
             final org.springframework.security.core.Authentication authentication) {
 
-        return dataScopeResolver
-                .resolveWithKeys(authentication, "monitoring:exceptions:read", "monitoring:exceptions:self:read")
+        return scopeOf(authentication)
                 .map(scope -> {
                     // 获取统计信息（本人视角只算自己范围内的异常）
                     ExceptionStatisticsDTO statistics =

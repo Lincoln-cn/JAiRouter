@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.unreal.modelrouter.auth.security.config.properties.ApiKey;
 import org.unreal.modelrouter.auth.security.model.ApiKeyAuthentication;
 import org.unreal.modelrouter.auth.security.permission.DataScopeResolver;
+import org.unreal.modelrouter.auth.security.permission.DataScope;
 import org.unreal.modelrouter.auth.security.permission.PermissionCodes;
 import org.unreal.modelrouter.common.constants.ErrorCode;
 import org.unreal.modelrouter.common.controller.response.RouterResponse;
@@ -49,6 +51,15 @@ public class TokenUsageController {
 
     /** 数据面范围解析（issue #1185：持「本人读」码时只统计自己的用量）。 */
     private final DataScopeResolver dataScopeResolver;
+
+    /**
+     * 解析数据范围并把后续同步 JPA 查询移出事件循环（issue #1914）.
+     */
+    private Mono<DataScope> scopeOf(final Authentication authentication) {
+        return dataScopeResolver.resolveWithKeys(authentication,
+                        PermissionCodes.MONITORING_TOKENUSAGE_READ, PermissionCodes.MONITORING_TOKENUSAGE_SELF_READ)
+                .subscribeOn(Schedulers.boundedElastic());
+    }
 
     /**
      * 记录 Token 使用量
@@ -200,9 +211,7 @@ public class TokenUsageController {
 
             Authentication authentication) {
 
-        return dataScopeResolver
-                .resolveWithKeys(authentication, PermissionCodes.MONITORING_TOKENUSAGE_READ,
-                        PermissionCodes.MONITORING_TOKENUSAGE_SELF_READ)
+        return scopeOf(authentication)
                 .map(scope -> ResponseEntity.ok(
                         RouterResponse.success(tokenUsageService.getTokenUsageStatistics(startTime, endTime, scope))));
     }
@@ -220,9 +229,7 @@ public class TokenUsageController {
 
             Authentication authentication) {
 
-        return dataScopeResolver
-                .resolveWithKeys(authentication, PermissionCodes.MONITORING_TOKENUSAGE_READ,
-                        PermissionCodes.MONITORING_TOKENUSAGE_SELF_READ)
+        return scopeOf(authentication)
                 .map(scope -> ResponseEntity.ok(
                         RouterResponse.success(tokenUsageService.getRecentUsage(limit, scope))));
     }

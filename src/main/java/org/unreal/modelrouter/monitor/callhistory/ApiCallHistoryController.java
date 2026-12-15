@@ -75,7 +75,8 @@ public class ApiCallHistoryController {
      */
     private Mono<DataScope> scopeOf(final Authentication authentication) {
         return dataScopeResolver.resolveWithKeys(authentication,
-                PermissionCodes.CALLHISTORY_READ, PermissionCodes.CALLHISTORY_SELF_READ);
+                        PermissionCodes.CALLHISTORY_READ, PermissionCodes.CALLHISTORY_SELF_READ)
+                .subscribeOn(reactor.core.scheduler.Schedulers.boundedElastic());
     }
 
     /**
