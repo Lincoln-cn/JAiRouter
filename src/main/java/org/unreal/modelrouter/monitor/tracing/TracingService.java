@@ -18,6 +18,7 @@ import org.unreal.modelrouter.monitor.tracing.query.TraceQueryService;
 import org.unreal.modelrouter.monitor.tracing.metrics.WebResourceMetrics;
 import org.unreal.modelrouter.monitor.tracing.helper.ServiceNameResolver;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -427,7 +428,7 @@ public class TracingService {
             stats.put("errorTrend", buildTrendData(false));
 
             return stats;
-        });
+        }).subscribeOn(Schedulers.boundedElastic());
     }
 
     /**
