@@ -15,6 +15,7 @@ import org.unreal.modelrouter.router.circuitbreaker.CircuitBreaker;
 import org.unreal.modelrouter.router.circuitbreaker.CircuitBreakerManager;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -92,6 +93,13 @@ public class CircuitBreakerAdminService {
      * @return 重置结果；该实例当前没有熔断器时返回空 Mono（控制器据此回 404）
      */
     public Mono<CircuitBreakerResetResult> reset(final String rawInstanceId, final String reason) {
+        // #1912：查询/重置/写历史都是同步 JPA 与内存操作，不能在事件循环线程上直接执行。
+        return Mono.fromCallable(() -> resetSync(rawInstanceId, reason))
+                .subscribeOn(Schedulers.boundedElastic())
+                .flatMap(mono -> mono);
+    }
+
+    private Mono<CircuitBreakerResetResult> resetSync(final String rawInstanceId, final String reason) {
         // #1009：对外两套实例标识 —— 管理 API 的 instanceId 是数据库主键的字符串形式，
         // 而熔断器的键是 service_instance.instance_id 里的 UUID。这里先按 UUID 找，
         // 找不到再把它当主键反查一次，两种传参都能复位，避免调用方拿到「没有记录」。
@@ -178,14 +186,9 @@ public class CircuitBreakerAdminService {
                                                            final String serviceType,
                                                            final List<String> states,
                                                            final String reason) {
-        List<String> targets = resolveTargets(instanceIds, serviceType, states);
-        if (targets.isEmpty()) {
-            return Mono.just(new CircuitBreakerBatchResetResult(0, List.of()));
-        }
-        return Flux.fromIterable(targets)
-                .concatMap(instanceId -> reset(instanceId, reason))
-                .collectList()
-                .map(results -> new CircuitBreakerBatchResetResult(targets.size(), results));
+        return Mono.fromCallable(() -> resolveTargets(instanceIds, serviceType, states))
+                .subscribeOn(Schedulers.boundedElastic())
+                .flatMap(targets -> resetTargets(targets, reason));
     }
 
     /**
@@ -200,11 +203,16 @@ public class CircuitBreakerAdminService {
      * @return 命中数与逐个结果；内存里没有任何熔断器时返回 0 与空列表
      */
     public Mono<CircuitBreakerBatchResetResult> resetAll(final String reason) {
-        List<String> targets = listInstances().stream()
-                .map(CircuitBreakerInstanceView::instanceId)
-                .filter(instanceId -> instanceId != null && !instanceId.isBlank())
-                .distinct()
-                .toList();
+        return Mono.fromCallable(() -> listInstances().stream()
+                        .map(CircuitBreakerInstanceView::instanceId)
+                        .filter(instanceId -> instanceId != null && !instanceId.isBlank())
+                        .distinct()
+                        .toList())
+                .subscribeOn(Schedulers.boundedElastic())
+                .flatMap(targets -> resetTargets(targets, reason));
+    }
+
+    private Mono<CircuitBreakerBatchResetResult> resetTargets(final List<String> targets, final String reason) {
         if (targets.isEmpty()) {
             return Mono.just(new CircuitBreakerBatchResetResult(0, List.of()));
         }
