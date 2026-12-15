@@ -12,6 +12,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.http.server.reactive.ServerHttpRequestDecorator;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.unreal.modelrouter.router.adapter.AdapterRegistry;
 import org.unreal.modelrouter.router.adapter.ServiceCapability;
@@ -20,6 +21,7 @@ import org.unreal.modelrouter.router.model.ModelRouterProperties;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 import reactor.core.publisher.Mono;
 
+import java.util.HashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -62,9 +64,18 @@ class ServiceRequestHandlerAdapterRuleTest {
     }
 
     private Mono<ResponseEntity<?>> invoke(final String modelName) throws Exception {
-        ServerHttpRequest httpRequest = MockServerHttpRequest.post("/v1/chat/completions")
+        ServerHttpRequest rawRequest = MockServerHttpRequest.post("/v1/chat/completions")
                 .header("x-routing", "vllm")
                 .build();
+        // Spring 7 的 MockServerHttpRequest 直接构造时属性 Map 不可变(真实服务器由
+        // DefaultServerWebExchange 提供可变属性)；处理器会把服务级限流已获取标志写入请求属性
+        Map<String, Object> attributes = new HashMap<>(rawRequest.getAttributes());
+        ServerHttpRequest httpRequest = new ServerHttpRequestDecorator(rawRequest) {
+            @Override
+            public Map<String, Object> getAttributes() {
+                return attributes;
+            }
+        };
         ServiceRequestExecutor executor = mock(ServiceRequestExecutor.class);
         when(executor.execute(any(), any(), any())).thenReturn(Mono.just(ResponseEntity.ok("ok")));
         return handler.handleRequest(ServiceEndpoint.CHAT, modelName, "Bearer token", httpRequest, executor);

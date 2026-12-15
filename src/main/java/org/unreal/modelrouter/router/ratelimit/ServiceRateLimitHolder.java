@@ -24,6 +24,15 @@ package org.unreal.modelrouter.router.ratelimit;
  */
 public final class ServiceRateLimitHolder {
 
+    /**
+     * #1886: 请求属性 key —— 本请求的服务级限流已获取.
+     *
+     * <p>ThreadLocal 在 handler 同步段结束即清理，异步重选线程读不到；
+     * handler 在首次选路成功后把它写到 {@code ServerHttpRequest} 属性上，
+     * 由 {@code BaseAdapter} 捕获随重选上下文跨线程回放。</p>
+     */
+    public static final String REQUEST_ATTRIBUTE = "JAIR_SERVICE_RATE_LIMIT_ACQUIRED";
+
     private static final ThreadLocal<Boolean> ACQUIRED = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
     private ServiceRateLimitHolder() {
