@@ -32,6 +32,7 @@ import org.unreal.modelrouter.router.handler.ServiceRequestHandler;
 import org.unreal.modelrouter.router.fallback.impl.CacheFallbackStrategy;
 import org.unreal.modelrouter.router.loadbalancer.AffinityContextHolder;
 import org.unreal.modelrouter.router.loadbalancer.SelectedInstanceHolder;
+import org.unreal.modelrouter.router.ratelimit.ServiceRateLimitHolder;
 import org.unreal.modelrouter.router.rule.RuleDecisionHolder;
 import reactor.core.publisher.Mono;
 import org.slf4j.Logger;
@@ -218,7 +219,8 @@ public abstract class BaseAdapter implements ServiceCapability {
      */
     private record RoutingContext(String clientIp, Map<String, String> headers,
                                   RuleDecisionHolder.Evaluated evaluated,
-                                  AffinityContextHolder.Snapshot affinity) {
+                                  AffinityContextHolder.Snapshot affinity,
+                                  boolean serviceRateLimitAcquired) {
     }
 
     private static RoutingContext captureRoutingContext(final ServerHttpRequest httpRequest) {
@@ -231,8 +233,12 @@ public abstract class BaseAdapter implements ServiceCapability {
                 }
             });
         }
+        boolean serviceRateLimitAcquired = httpRequest != null
+                && Boolean.TRUE.equals(httpRequest.getAttributes()
+                        .get(ServiceRateLimitHolder.REQUEST_ATTRIBUTE));
         return new RoutingContext(clientIp, headers,
-                RuleDecisionHolder.current(), AffinityContextHolder.snapshot());
+                RuleDecisionHolder.current(), AffinityContextHolder.snapshot(),
+                serviceRateLimitAcquired);
     }
 
     private String instanceKey(final ModelRouterProperties.ModelInstance instance) {
@@ -257,20 +263,33 @@ public abstract class BaseAdapter implements ServiceCapability {
             final RoutingContext routingContext) {
         // 最大尝试次数 = 已失败数 + 2（留余量，避免死循环）
         int maxAttempts = failedKeys.size() + 2;
-        for (int i = 0; i < maxAttempts; i++) {
-            try {
-                ModelRouterProperties.ModelInstance candidate =
-                        getRegistry().selectInstance(serviceType, modelName,
-                                routingContext.clientIp(), routingContext.headers(),
-                                routingContext.evaluated(), routingContext.affinity());
-                if (candidate != null && !failedKeys.contains(instanceKey(candidate))) {
-                    return candidate;
+        // #1886: 首次选路已获取服务级限流，异步重选不得再扣一次；
+        // 重选线程读不到 handler 的 ThreadLocal，靠请求上下文标志在重选期间补位。
+        boolean markServiceRateLimit = routingContext.serviceRateLimitAcquired()
+                && !ServiceRateLimitHolder.isAcquired();
+        if (markServiceRateLimit) {
+            ServiceRateLimitHolder.markAcquired();
+        }
+        try {
+            for (int i = 0; i < maxAttempts; i++) {
+                try {
+                    ModelRouterProperties.ModelInstance candidate =
+                            getRegistry().selectInstance(serviceType, modelName,
+                                    routingContext.clientIp(), routingContext.headers(),
+                                    routingContext.evaluated(), routingContext.affinity());
+                    if (candidate != null && !failedKeys.contains(instanceKey(candidate))) {
+                        return candidate;
+                    }
+                    // 候选已在失败列表中或为空，继续尝试
+                } catch (Exception e) {
+                    // 选择异常（如无可用实例），跳出循环
+                    logger.debug("故障转移重选实例失败: {}", e.getMessage());
+                    break;
                 }
-                // 候选已在失败列表中或为空，继续尝试
-            } catch (Exception e) {
-                // 选择异常（如无可用实例），跳出循环
-                logger.debug("故障转移重选实例失败: {}", e.getMessage());
-                break;
+            }
+        } finally {
+            if (markServiceRateLimit) {
+                ServiceRateLimitHolder.clear();
             }
         }
         return currentInstance;

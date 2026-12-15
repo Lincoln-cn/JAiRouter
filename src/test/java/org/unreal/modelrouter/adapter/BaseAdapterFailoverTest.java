@@ -10,6 +10,7 @@ import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.server.reactive.ServerHttpRequestDecorator;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpRequest;
@@ -29,6 +30,7 @@ import org.unreal.modelrouter.router.adapter.checker.CapabilityChecker;
 import org.unreal.modelrouter.router.model.ModelRouterProperties;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 import org.unreal.modelrouter.router.loadbalancer.AffinityContextHolder;
+import org.unreal.modelrouter.router.ratelimit.ServiceRateLimitHolder;
 import org.unreal.modelrouter.router.rule.RuleDecisionHolder;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -36,7 +38,9 @@ import reactor.test.StepVerifier;
 import java.net.ConnectException;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -373,6 +377,83 @@ class BaseAdapterFailoverTest {
                 argThat(snapshot -> snapshot != null
                         && "key-ctx-1".equals(snapshot.apiKeyId())
                         && "10.9.8.7".equals(snapshot.clientIp())));
+    }
+
+    @Test
+    @DisplayName("#1886: 首次选路已获取服务级限流时，异步重选期间保持已获取标志，结束后清理")
+    void shouldSkipServiceRateLimitDuringReselectWhenAlreadyAcquired() {
+        Map<String, Object> attributes = new HashMap<>();
+        attributes.put(ServiceRateLimitHolder.REQUEST_ATTRIBUTE, Boolean.TRUE);
+        ServerHttpRequest request = requestWithAttributes(attributes);
+
+        when(instanceSelector.selectInstance(any(), anyString(), anyString())).thenReturn(instanceA);
+        when(retryPolicy.canRetry(anyInt(), any(), any())).thenAnswer(inv -> (int) inv.getArgument(0) < 1);
+        when(retryPolicy.isRetryableForService(any(ConnectException.class), any())).thenReturn(true);
+        AtomicReference<Boolean> acquiredDuringReselect = new AtomicReference<>();
+        when(registry.selectInstance(any(), anyString(), any(), any(), any(), any()))
+                .thenAnswer(inv -> {
+                    acquiredDuringReselect.set(ServiceRateLimitHolder.isAcquired());
+                    return instanceB;
+                });
+
+        BaseAdapter.RequestProcessor<Object> processor = (req, auth, client, path, instance, st) ->
+                instance == instanceA
+                        ? Mono.error(new ConnectException("Connection refused to A"))
+                        : Mono.just(ResponseEntity.ok("{\"result\":\"ok\"}"));
+
+        Mono<?> result = adapter.doProcessRequest(new Object(), "Bearer test", request,
+                ModelServiceRegistry.ServiceType.chat, "test-model", processor);
+
+        StepVerifier.create(result).expectNextCount(1).verifyComplete();
+        assertEquals(Boolean.TRUE, acquiredDuringReselect.get(),
+                "重选调用 registry.selectInstance 时必须处于服务级限流已获取状态");
+        assertFalse(ServiceRateLimitHolder.isAcquired(),
+                "重选结束后必须清理重选线程上的标志");
+    }
+
+    @Test
+    @DisplayName("#1886: 未标记已获取服务级限流时，重选不设置该标志（保持旧直接调用行为）")
+    void shouldNotSetServiceRateLimitFlagWithoutRequestAttribute() {
+        ServerHttpRequest request = requestWithAttributes(new HashMap<>());
+
+        when(instanceSelector.selectInstance(any(), anyString(), anyString())).thenReturn(instanceA);
+        when(retryPolicy.canRetry(anyInt(), any(), any())).thenAnswer(inv -> (int) inv.getArgument(0) < 1);
+        when(retryPolicy.isRetryableForService(any(ConnectException.class), any())).thenReturn(true);
+        AtomicReference<Boolean> acquiredDuringReselect = new AtomicReference<>();
+        when(registry.selectInstance(any(), anyString(), any(), any(), any(), any()))
+                .thenAnswer(inv -> {
+                    acquiredDuringReselect.set(ServiceRateLimitHolder.isAcquired());
+                    return instanceB;
+                });
+
+        BaseAdapter.RequestProcessor<Object> processor = (req, auth, client, path, instance, st) ->
+                instance == instanceA
+                        ? Mono.error(new ConnectException("Connection refused to A"))
+                        : Mono.just(ResponseEntity.ok("{\"result\":\"ok\"}"));
+
+        Mono<?> result = adapter.doProcessRequest(new Object(), "Bearer test", request,
+                ModelServiceRegistry.ServiceType.chat, "test-model", processor);
+
+        StepVerifier.create(result).expectNextCount(1).verifyComplete();
+        assertEquals(Boolean.FALSE, acquiredDuringReselect.get());
+        assertFalse(ServiceRateLimitHolder.isAcquired());
+    }
+
+    /**
+     * Spring 7 的 MockServerHttpRequest 默认 getAttributes() 返回空不可变 Map
+     * （真实 Web 服务器由 DefaultServerWebExchange 挂上可变属性供应器），
+     * 需用装饰器提供可变属性。
+     */
+    private static ServerHttpRequest requestWithAttributes(final Map<String, Object> attributes) {
+        return new ServerHttpRequestDecorator(
+                MockServerHttpRequest.get("/v1/chat/completions")
+                        .remoteAddress(new InetSocketAddress("10.9.8.7", 1234))
+                        .build()) {
+            @Override
+            public Map<String, Object> getAttributes() {
+                return attributes;
+            }
+        };
     }
 
     // ================================================================

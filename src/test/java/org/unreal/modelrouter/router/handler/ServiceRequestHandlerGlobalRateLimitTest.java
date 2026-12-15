@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.web.server.ResponseStatusException;
@@ -40,8 +41,10 @@ import reactor.test.StepVerifier;
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
@@ -159,6 +162,25 @@ class ServiceRequestHandlerGlobalRateLimitTest {
         verify(executor, times(1)).execute(any(), any(), any());
     }
 
+    @Test
+    @DisplayName("#1886: 首次选路成功后把服务级限流已获取写入请求属性（供异步重选跨线程读取）")
+    void marksServiceRateLimitAcquiredOnRequestAfterSelection() throws Exception {
+        AtomicBoolean marked = new AtomicBoolean(false);
+        ServiceRequestExecutor executor = mock(ServiceRequestExecutor.class);
+        when(executor.execute(any(), any(), any())).thenAnswer(invocation -> {
+            ServerHttpRequest request = invocation.getArgument(2);
+            marked.set(Boolean.TRUE.equals(request.getAttributes()
+                    .get(ServiceRateLimitHolder.REQUEST_ATTRIBUTE)));
+            return Mono.just(ResponseEntity.ok("ok"));
+        });
+
+        StepVerifier.create(callHandler(exchange(), executor))
+                .expectNextCount(1)
+                .verifyComplete();
+
+        assertTrue(marked.get(), "选路成功后请求属性应标记服务级限流已获取");
+    }
+
     /* ---------------- 测试基建 ---------------- */
 
     /**
@@ -204,13 +226,21 @@ class ServiceRequestHandlerGlobalRateLimitTest {
 
     private Mono<ResponseEntity<?>> invoke(final ServerWebExchange exchange,
                                            final ServiceRequestExecutor executor) throws Exception {
+        lenient().when(executor.execute(any(), any(), any()))
+                .thenReturn(Mono.just(ResponseEntity.ok("ok")));
+        return callHandler(exchange, executor);
+    }
+
+    /**
+     * 不重设 executor 存根，供需要自定义 executor 行为的用例使用。
+     */
+    private Mono<ResponseEntity<?>> callHandler(final ServerWebExchange exchange,
+                                                final ServiceRequestExecutor executor) throws Exception {
         ChatDTO.Request dto = new ChatDTO.Request(
                 "gpt-4",
                 List.of(new ChatDTO.Message("user", "hello", null)),
                 false, 64, 0.0, null, null, null, null, null, null, null);
         exchange.getAttributes().put(ServiceRequestHandler.REQUEST_DTO_ATTRIBUTE, dto);
-        lenient().when(executor.execute(any(), any(), any()))
-                .thenReturn(Mono.just(ResponseEntity.ok("ok")));
         return handler.handleRequest(ServiceEndpoint.CHAT, "gpt-4", BEARER, exchange, executor)
                 .contextWrite(ReactiveSecurityContextHolder.withSecurityContext(
                         Mono.just(securityContext())));

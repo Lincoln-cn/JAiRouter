@@ -736,6 +736,12 @@ public class ServiceRequestHandler {
                     return Mono.error(e);
                 }
 
+                // #1886: 首次选路成功即表示本请求已通过（或已预扣）服务级限流。
+                // 异步重选发生在 finally 清理 ThreadLocal 之后，靠该请求属性跨线程携带「已获取」状态。
+                if (httpRequest != null) {
+                    httpRequest.getAttributes().put(ServiceRateLimitHolder.REQUEST_ATTRIBUTE, Boolean.TRUE);
+                }
+
                 // 2. 获取适配器
                 ServiceCapability adapter;
                 String adapterName;
