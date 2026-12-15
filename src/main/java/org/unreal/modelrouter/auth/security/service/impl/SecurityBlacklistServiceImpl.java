@@ -43,6 +43,10 @@ public class SecurityBlacklistServiceImpl implements SecurityBlacklistService {
 
     private final SecurityBlacklistRepository repository;
 
+    private static final int CLEANUP_BATCH_SIZE = 1000;
+
+    private static final int CLEANUP_MAX_ROWS_PER_RUN = 200_000;
+
     /**
      * 本副本最近一次"标记过期"清理的完成时间（issue #501）。
      *
@@ -303,7 +307,6 @@ public class SecurityBlacklistServiceImpl implements SecurityBlacklistService {
 
     @Override
     @Scheduled(fixedRate = 300000, scheduler = SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME)
-    @Transactional
     public int cleanupExpiredEntries() {
         log.info("开始清理过期黑名单条目");
 
@@ -314,13 +317,35 @@ public class SecurityBlacklistServiceImpl implements SecurityBlacklistService {
             lastEffectiveCleanupAt.set(LocalDateTime.now());
         }
 
-        int deleted = repository.cleanupExpired(BlacklistStatus.EXPIRED, LocalDateTime.now().minusDays(7));
+        int deleted = cleanupDeletedExpired();
         log.info("删除过期条目数量: {}", deleted);
 
         // issue #1342：过期清理会把「在名单中」变为「不在名单中」，全量失效 IP 判定缓存
         ipCache().invalidateAll();
 
         return marked + deleted;
+    }
+
+    /** 分片删除已过期黑名单条目，单轮上限 {@link #CLEANUP_MAX_ROWS_PER_RUN} 行，剩余留到下一轮。 */
+    private int cleanupDeletedExpired() {
+        final LocalDateTime threshold = LocalDateTime.now().minusDays(7);
+        int removed = 0;
+        while (removed < CLEANUP_MAX_ROWS_PER_RUN) {
+            final List<Long> ids = repository.findIdsByStatusAndExpiresAtBefore(
+                    BlacklistStatus.EXPIRED, threshold, PageRequest.of(0, CLEANUP_BATCH_SIZE));
+            if (ids.isEmpty()) {
+                break;
+            }
+            repository.deleteAllByIdInBatch(ids);
+            removed += ids.size();
+            if (ids.size() < CLEANUP_BATCH_SIZE) {
+                break;
+            }
+        }
+        if (removed >= CLEANUP_MAX_ROWS_PER_RUN) {
+            log.warn("过期黑名单清理达到单轮上限 {} 条，剩余留到下一轮", CLEANUP_MAX_ROWS_PER_RUN);
+        }
+        return removed;
     }
 
     @Override

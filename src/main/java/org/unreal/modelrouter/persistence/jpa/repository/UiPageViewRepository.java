@@ -2,11 +2,9 @@ package org.unreal.modelrouter.persistence.jpa.repository;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Transactional;
 import org.unreal.modelrouter.persistence.jpa.entity.UiPageViewEntity;
 
 import java.time.LocalDateTime;
@@ -39,15 +37,14 @@ public interface UiPageViewRepository extends JpaRepository<UiPageViewEntity, Lo
     List<Object[]> summarize(@Param("since") LocalDateTime since, Pageable page);
 
     /**
-     * 删除早于给定时间的记录（保留期清理）。
+     * 按时间取过期访问记录的 id（清理用，按访问时间升序分页）。
      *
      * @param cutoff 截止时间
-     * @return 删除行数
+     * @param page   分页（页大小即单批上限）
+     * @return 记录 id 列表
      */
-    @Transactional
-    @Modifying
-    @Query("DELETE FROM UiPageViewEntity v WHERE v.viewedAt < :cutoff")
-    int deleteOlderThan(@Param("cutoff") LocalDateTime cutoff);
+    @Query("SELECT v.id FROM UiPageViewEntity v WHERE v.viewedAt < :cutoff ORDER BY v.viewedAt ASC")
+    List<Long> findIdsByViewedAtBefore(@Param("cutoff") LocalDateTime cutoff, Pageable page);
 
     /** 统计窗口内的总访问次数（页面顶部的口径之一）。 */
     long countByViewedAtGreaterThanEqual(LocalDateTime since);

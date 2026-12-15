@@ -104,7 +104,9 @@ class CleanupQueryTransactionIntegrationTest {
                     .userId("u1").path("/new").viewedAt(cutoff.plusHours(1)).build());
         });
 
-        int deleted = uiPageViewRepository.deleteOlderThan(cutoff);
+        List<Long> ids = uiPageViewRepository.findIdsByViewedAtBefore(cutoff, PageRequest.of(0, 100));
+        uiPageViewRepository.deleteAllByIdInBatch(ids);
+        int deleted = ids.size();
 
         assertThat(deleted).isEqualTo(1);
         assertThat(uiPageViewRepository.findAll())
@@ -148,7 +150,9 @@ class CleanupQueryTransactionIntegrationTest {
                     .errorCount(0).spansJson("[]").build());
         });
 
-        int deleted = traceArchiveRepository.deleteOlderThan(cutoff);
+        List<String> ids = traceArchiveRepository.findIdsByCreatedAtBefore(cutoff, PageRequest.of(0, 100));
+        traceArchiveRepository.deleteAllByIdInBatch(ids);
+        int deleted = ids.size();
 
         assertThat(deleted).isEqualTo(1);
         assertThat(traceArchiveRepository.findAll())
