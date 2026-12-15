@@ -254,7 +254,9 @@
             </div>
           </template>
 
-          <div v-if="recentExceptions.length > 0">
+          <div v-if="governanceErrors.exceptions" class="gov-error">{{ t('dashboard.governanceSectionUnavailable') }}</div>
+
+          <div v-else-if="recentExceptions.length > 0">
             <el-table :data="recentExceptions" stripe size="small" class="alert-table">
               <el-table-column prop="occurredAt" :label="t('dashboard.time')" width="170">
                 <template #default="{ row }">

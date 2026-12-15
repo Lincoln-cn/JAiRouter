@@ -30,6 +30,7 @@ export function useGovernanceData() {
     rateLimit: false,
     circuitBreaker: false,
     loadBalancing: false,
+    exceptions: false,
   })
   const governanceLoadFailed = computed(() => Object.values(governanceErrors).some(Boolean))
 
@@ -84,9 +85,13 @@ export function useGovernanceData() {
       governanceErrors.loadBalancing = true
     }
 
-    // ⑤ 异常摘要
-    if (results[4].status === 'fulfilled') {
+    // ⑤ 异常摘要（#1884：失败时不得留空数组冒充「无异常」）
+    if (results[4].status === 'fulfilled' && Array.isArray(results[4].value)) {
       recentExceptions.value = results[4].value as ExceptionEvent[]
+      governanceErrors.exceptions = false
+    } else {
+      recentExceptions.value = []
+      governanceErrors.exceptions = true
     }
   }
 
