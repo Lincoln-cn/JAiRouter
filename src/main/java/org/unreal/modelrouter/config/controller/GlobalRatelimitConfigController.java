@@ -21,6 +21,7 @@ import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -59,6 +60,10 @@ public class GlobalRatelimitConfigController {
     /** 支持的限流算法。 */
     private static final Set<String> SUPPORTED_ALGORITHMS =
             Set.of("token-bucket", "leaky-bucket", "sliding-window");
+
+    /** 支持的限流作用域（与 ConfigurationValidator 的校验口径一致）。 */
+    private static final Set<String> SUPPORTED_SCOPES =
+            Set.of("service", "model", "client-ip", "instance");
 
     private final ModelRouterProperties properties;
     private final StoreConfigRepository storeConfigRepository;
@@ -112,17 +117,45 @@ public class GlobalRatelimitConfigController {
             return badRequest("keyDimension 需重启生效，不支持热改；请移除该字段后重试");
         }
 
-        if (updates.containsKey("capacity") && !isPositiveNumber(updates.get("capacity"))) {
-            return badRequest("capacity 必须为正数");
+        final String unknown = updates.keySet().stream()
+                .filter(key -> !HOT_EDITABLE.contains(key))
+                .findFirst()
+                .orElse(null);
+        if (unknown != null) {
+            return badRequest("不支持的配置字段: " + unknown + "，仅支持 " + HOT_EDITABLE);
         }
-        if (updates.containsKey("rate") && !isPositiveNumber(updates.get("rate"))) {
-            return badRequest("rate 必须为正数");
+        if (updates.containsKey("enabled") && !(updates.get("enabled") instanceof Boolean)) {
+            return badRequest("enabled 必须为布尔值");
+        }
+        if (updates.containsKey("capacity") && !isPositiveInteger(updates.get("capacity"))) {
+            return badRequest("capacity 必须为正整数");
+        }
+        if (updates.containsKey("rate") && !isPositiveInteger(updates.get("rate"))) {
+            return badRequest("rate 必须为正整数");
         }
         if (updates.containsKey("algorithm")) {
             final Object algorithm = updates.get("algorithm");
             if (!(algorithm instanceof String text) || !SUPPORTED_ALGORITHMS.contains(text)) {
                 return badRequest("algorithm 仅支持 " + SUPPORTED_ALGORITHMS);
             }
+        }
+        if (updates.containsKey("scope")) {
+            final Object scope = updates.get("scope");
+            if (!(scope instanceof String text)
+                    || !SUPPORTED_SCOPES.contains(text.toLowerCase(Locale.ROOT))) {
+                return badRequest("scope 仅支持 " + SUPPORTED_SCOPES);
+            }
+            updates.put("scope", text.toLowerCase(Locale.ROOT));
+        }
+        if (updates.containsKey("key")) {
+            final Object key = updates.get("key");
+            if (key != null && !(key instanceof String)) {
+                return badRequest("key 必须为字符串");
+            }
+        }
+        if (updates.containsKey("clientIpEnable")
+                && !(updates.get("clientIpEnable") instanceof Boolean)) {
+            return badRequest("clientIpEnable 必须为布尔值");
         }
 
         // ① 写入主配置顶层 rateLimit 段（未给出的键沿用原值）
@@ -186,8 +219,12 @@ public class GlobalRatelimitConfigController {
         return snapshot;
     }
 
-    private static boolean isPositiveNumber(final Object value) {
-        return value instanceof Number number && number.longValue() > 0;
+    private static boolean isPositiveInteger(final Object value) {
+        if (!(value instanceof Number number)) {
+            return false;
+        }
+        final long longValue = number.longValue();
+        return longValue > 0 && number.doubleValue() == (double) longValue;
     }
 
     private static ResponseEntity<RouterResponse<Map<String, Object>>> badRequest(final String message) {

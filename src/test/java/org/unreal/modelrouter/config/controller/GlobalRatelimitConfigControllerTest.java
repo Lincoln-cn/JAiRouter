@@ -143,6 +143,68 @@ class GlobalRatelimitConfigControllerTest {
         verify(storeConfigRepository, never()).saveConfigMap(anyMap());
     }
 
+    @Test
+    @DisplayName("GGL-007 未登记字段被拒绝且不落库不分配版本")
+    void unknownFieldIsRejected() {
+        final Map<String, Object> request = new LinkedHashMap<>();
+        request.put("bogus", 1);
+        final ResponseEntity<RouterResponse<Map<String, Object>>> response = controller.updateConfig(request);
+        assertEquals(400, response.getStatusCode().value());
+        verify(storeConfigRepository, never()).saveConfigMap(anyMap());
+        verify(configVersionManager, never()).saveAsNewVersion(anyMap(), any(String.class), any(String.class));
+        verify(modelServiceRegistry, never()).refreshFromMergedConfig();
+    }
+
+    @Test
+    @DisplayName("GGL-008 字段类型错误被拒绝且不落库")
+    void invalidFieldTypesAreRejected() {
+        final Map<String, Object> invalidTypes = new LinkedHashMap<>();
+        invalidTypes.put("enabled", "yes");
+        invalidTypes.put("scope", 123);
+        invalidTypes.put("key", 1);
+        invalidTypes.put("clientIpEnable", "true");
+        invalidTypes.put("capacity", 1.5);
+        invalidTypes.put("rate", 0.5);
+        for (final Map.Entry<String, Object> entry : invalidTypes.entrySet()) {
+            final Map<String, Object> request = new LinkedHashMap<>();
+            request.put(entry.getKey(), entry.getValue());
+            final ResponseEntity<RouterResponse<Map<String, Object>>> response = controller.updateConfig(request);
+            assertEquals(400, response.getStatusCode().value(), "字段 " + entry.getKey() + " 应被拒绝");
+        }
+        verify(storeConfigRepository, never()).saveConfigMap(anyMap());
+        verify(configVersionManager, never()).saveAsNewVersion(anyMap(), any(String.class), any(String.class));
+        verify(modelServiceRegistry, never()).refreshFromMergedConfig();
+    }
+
+    @Test
+    @DisplayName("GGL-009 全部合法热改字段可写入")
+    void allHotEditableFieldsAreAccepted() {
+        when(storeConfigRepository.getConfigAsMap()).thenReturn(new LinkedHashMap<>());
+        final Map<String, Object> request = new LinkedHashMap<>();
+        request.put("enabled", false);
+        request.put("algorithm", "sliding-window");
+        request.put("capacity", 2000);
+        request.put("rate", 500);
+        request.put("scope", "client-ip");
+        request.put("key", "tenant-a");
+        request.put("clientIpEnable", true);
+        final ResponseEntity<RouterResponse<Map<String, Object>>> response = controller.updateConfig(request);
+        assertEquals(200, response.getStatusCode().value());
+
+        final ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(storeConfigRepository).saveConfigMap(captor.capture());
+        final Map<?, ?> rateLimit = (Map<?, ?>) captor.getValue().get("rateLimit");
+        assertEquals(Boolean.FALSE, rateLimit.get("enabled"));
+        assertEquals("sliding-window", rateLimit.get("algorithm"));
+        assertEquals(2000L, ((Number) rateLimit.get("capacity")).longValue());
+        assertEquals(500L, ((Number) rateLimit.get("rate")).longValue());
+        assertEquals("client-ip", rateLimit.get("scope"));
+        assertEquals("tenant-a", rateLimit.get("key"));
+        assertEquals(Boolean.TRUE, rateLimit.get("clientIpEnable"));
+        verify(configVersionManager).saveAsNewVersion(anyMap(), any(String.class), any(String.class));
+        verify(modelServiceRegistry).refreshFromMergedConfig();
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object> dataOf(final ResponseEntity<RouterResponse<Map<String, Object>>> response) {
         return response.getBody().getData();
