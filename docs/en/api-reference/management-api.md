@@ -1037,6 +1037,7 @@ Update quota configuration at runtime (partial update; only non-null fields take
   (since v3.8.6 the ledger no longer judges the per-minute rate: a `MINUTE` entry in `windows` is not counted,
   the per-minute ceiling belongs to the `config:ratelimit` limiters)
 - Restart-required fields (`distributedEnabled` / `distributedKeyPrefix` / `distributedTimeoutMs` / `distributedDegradeToLocal` / `retention` / `flushIntervalSeconds`): if any non-null value is sent, the request returns HTTP 400 + `errorCode=RESTART_REQUIRED` with the specific field names in the message
+- An unrecognized name in `windows` or an empty array → HTTP 400 + `errorCode=INVALID_REQUEST`; the other fields in the same request are not applied either
 - All-null body → HTTP 400 + `errorCode=INVALID_REQUEST`
 
 **Error Response Example:**

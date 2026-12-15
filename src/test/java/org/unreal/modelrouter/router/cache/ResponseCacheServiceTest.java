@@ -561,6 +561,25 @@ class ResponseCacheServiceTest {
     }
 
     @Test
+    @DisplayName("运行时更新中任一字段校验失败时，其他字段不得部分生效（#1899）")
+    void updateRuntimeConfigInvalidUserIsolationDoesNotPartiallyApply() {
+        final boolean enabledBefore = properties.isEnabled();
+        final Duration ttlBefore = properties.getTtl();
+        final boolean skipStreamingBefore = properties.isSkipStreaming();
+        final boolean onlyDeterministicBefore = properties.isOnlyDeterministic();
+        final String isolationBefore = properties.getUserIsolation();
+
+        assertThrows(ClientFacingException.class,
+                () -> service.updateRuntimeConfig(false, false, false, 120L, "per-tenant"));
+
+        assertEquals(enabledBefore, properties.isEnabled(), "enabled 不应被部分写入");
+        assertEquals(ttlBefore, properties.getTtl(), "ttl 不应被部分写入");
+        assertEquals(skipStreamingBefore, properties.isSkipStreaming(), "skipStreaming 不应被部分写入");
+        assertEquals(onlyDeterministicBefore, properties.isOnlyDeterministic(), "onlyDeterministic 不应被部分写入");
+        assertEquals(isolationBefore, properties.getUserIsolation(), "userIsolation 不应被改动");
+    }
+
+    @Test
     @DisplayName("仅传 userIsolation 也视为有效更新")
     void updateRuntimeConfigAcceptsUserIsolationOnly() {
         Map<String, Object> snap = service.updateRuntimeConfig(null, null, null, null, "off");

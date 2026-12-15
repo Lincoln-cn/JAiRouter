@@ -107,6 +107,8 @@ PUT  /api/config/quota        # 运行时部分更新
 | `failOpen` | Boolean | 账本异常时是否放行 |
 | `windows` | String[] | 启用的窗口列表（如 `["HOUR", "DAY", "MONTH"]`） |
 
+`windows` 的每个元素必须是 `MINUTE` / `HOUR` / `DAY` / `MONTH`（忽略大小写与首尾空白）；含无法识别的名称或传空数组均返回 HTTP 400 + `errorCode=INVALID_REQUEST`，且同一次请求中的其他字段也不会生效。
+
 **需重启生效的字段**（携带非 `null` 值即被拒绝，返回 HTTP 400 + `errorCode=RESTART_REQUIRED`，message 列出具体字段名）：
 
 | 字段 | 说明 |

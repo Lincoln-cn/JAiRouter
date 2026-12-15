@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * 配额运行时配置管理控制器.
@@ -116,6 +117,32 @@ public class QuotaConfigController {
                     .body(RouterResponse.error("至少需要指定一个可热改的配置参数", ErrorCode.INVALID_REQUEST.code()));
         }
 
+        List<QuotaWindow> parsedWindows = null;
+        if (request.windows != null) {
+            if (request.windows.isEmpty()) {
+                return ResponseEntity.badRequest().body(RouterResponse.error(
+                        "windows 不能为空，至少指定一个窗口类型（MINUTE / HOUR / DAY / MONTH）",
+                        ErrorCode.INVALID_REQUEST.code()));
+            }
+            final List<QuotaWindow> parsed = new ArrayList<>();
+            final List<String> invalid = new ArrayList<>();
+            for (final String name : request.windows) {
+                final Optional<QuotaWindow> window = QuotaWindow.parse(name);
+                if (window.isPresent()) {
+                    parsed.add(window.get());
+                } else {
+                    invalid.add(name == null || name.trim().isEmpty() ? "(空)" : name);
+                }
+            }
+            if (!invalid.isEmpty()) {
+                return ResponseEntity.badRequest().body(RouterResponse.error(
+                        "无效的窗口类型: " + String.join(", ", invalid)
+                                + "（有效值: MINUTE, HOUR, DAY, MONTH）",
+                        ErrorCode.INVALID_REQUEST.code()));
+            }
+            parsedWindows = parsed;
+        }
+
         if (request.enabled != null) {
             quotaProperties.setEnabled(request.enabled);
             log.info("配额 enabled 已热改为: {}", request.enabled);
@@ -124,13 +151,9 @@ public class QuotaConfigController {
             quotaProperties.setFailOpen(request.failOpen);
             log.info("配额 failOpen 已热改为: {}", request.failOpen);
         }
-        if (request.windows != null) {
-            final List<QuotaWindow> parsed = new ArrayList<>();
-            for (final String name : request.windows) {
-                QuotaWindow.parse(name).ifPresent(parsed::add);
-            }
-            quotaProperties.setWindows(parsed);
-            log.info("配额 windows 已热改为: {}", parsed);
+        if (parsedWindows != null) {
+            quotaProperties.setWindows(parsedWindows);
+            log.info("配额 windows 已热改为: {}", parsedWindows);
         }
         log.info("配额运行时配置已更新");
         return ResponseEntity.ok(RouterResponse.success(buildSnapshot(), "配额配置已更新"));
