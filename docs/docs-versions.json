@@ -59,10 +59,10 @@
     },
     "docs/en/api-reference/management-api.md": {
       "FilePath": "docs/en/api-reference/management-api.md",
-      "Version": "1.0.13",
-      "LastModified": "2026-12-01T18:18:53.683456",
-      "ContentHash": "239c966b2cc2aa6f",
-      "GitCommit": "5029b014",
+      "Version": "1.0.14",
+      "LastModified": "2026-12-15T17:52:37.327692",
+      "ContentHash": "7f5c2840b3e5b9d2",
+      "GitCommit": "2a37c571",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -254,10 +254,10 @@
     },
     "docs/en/configuration/quota.md": {
       "FilePath": "docs/en/configuration/quota.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-11-12T15:06:27.834741",
-      "ContentHash": "082181e3d28f3275",
-      "GitCommit": "53ff72ac",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-15T17:52:37.447327",
+      "ContentHash": "ee0a4153faf481e9",
+      "GitCommit": "2a37c571",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -265,8 +265,7 @@
         "docs/en/configuration/response-cache.md",
         "docs/en/reference/changelog.md",
         "docs/en/security/rbac-permissions.md"
-      ],
-      "ReviewedAt": "2026-12-04T20:04:03.932467"
+      ]
     },
     "docs/en/configuration/rate-limiting.md": {
       "FilePath": "docs/en/configuration/rate-limiting.md",
@@ -288,10 +287,10 @@
     },
     "docs/en/configuration/response-cache.md": {
       "FilePath": "docs/en/configuration/response-cache.md",
-      "Version": "1.0.8",
-      "LastModified": "2026-12-14T10:55:44.296111",
-      "ContentHash": "2ceb7e42aa7df1fb",
-      "GitCommit": "263b30ab",
+      "Version": "1.0.9",
+      "LastModified": "2026-12-15T17:52:37.454203",
+      "ContentHash": "d4f74c85d80c7968",
+      "GitCommit": "2a37c571",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1243,10 +1242,10 @@
     },
     "docs/zh/api-reference/management-api.md": {
       "FilePath": "docs/zh/api-reference/management-api.md",
-      "Version": "1.0.13",
-      "LastModified": "2026-12-01T18:18:54.419114",
-      "ContentHash": "986167ab0649f57a",
-      "GitCommit": "5029b014",
+      "Version": "1.0.14",
+      "LastModified": "2026-12-15T17:52:38.422325",
+      "ContentHash": "092bbd24784f76ae",
+      "GitCommit": "2a37c571",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1437,10 +1436,10 @@
     },
     "docs/zh/configuration/quota.md": {
       "FilePath": "docs/zh/configuration/quota.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-11-12T15:06:28.562576",
-      "ContentHash": "890ba58a76058312",
-      "GitCommit": "53ff72ac",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-15T17:52:38.548986",
+      "ContentHash": "c9dfaf3fe042bcc6",
+      "GitCommit": "2a37c571",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1448,8 +1447,7 @@
         "docs/zh/configuration/response-cache.md",
         "docs/zh/reference/changelog.md",
         "docs/zh/security/rbac-permissions.md"
-      ],
-      "ReviewedAt": "2026-12-04T20:04:03.932467"
+      ]
     },
     "docs/zh/configuration/rate-limiting.md": {
       "FilePath": "docs/zh/configuration/rate-limiting.md",
@@ -1471,10 +1469,10 @@
     },
     "docs/zh/configuration/response-cache.md": {
       "FilePath": "docs/zh/configuration/response-cache.md",
-      "Version": "1.0.8",
-      "LastModified": "2026-12-14T10:55:45.357146",
-      "ContentHash": "2c1aaf07a7acc4a0",
-      "GitCommit": "263b30ab",
+      "Version": "1.0.9",
+      "LastModified": "2026-12-15T17:52:38.555479",
+      "ContentHash": "97d484aabb1ea87f",
+      "GitCommit": "2a37c571",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -11394,7 +11392,55 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-15T13:11:36.185562",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/api-reference/management-api.md",
+      "OldVersion": "1.0.13",
+      "NewVersion": "1.0.14",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-15T17:52:37.327704",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/quota.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-15T17:52:37.447340",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/response-cache.md",
+      "OldVersion": "1.0.8",
+      "NewVersion": "1.0.9",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-15T17:52:37.454212",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/api-reference/management-api.md",
+      "OldVersion": "1.0.13",
+      "NewVersion": "1.0.14",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-15T17:52:38.422336",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/quota.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-15T17:52:38.548997",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/response-cache.md",
+      "OldVersion": "1.0.8",
+      "NewVersion": "1.0.9",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-15T17:52:38.555485",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-15T13:11:36.996904"
+  "last_updated": "2026-12-15T17:52:39.490263"
 }
