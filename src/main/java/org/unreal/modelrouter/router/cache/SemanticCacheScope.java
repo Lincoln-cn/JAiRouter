@@ -75,11 +75,17 @@ public final class SemanticCacheScope {
         return scope.startsWith(TENANT_PREFIX + safe(apiKeyId) + "|");
     }
 
-    /** scope 段里不允许出现分隔符，否则会串桶。 */
+    /**
+     * scope 段里不允许出现分隔符，否则会串桶。
+     *
+     * <p>用可逆的百分号转义（{@code % → %25}、{@code | → %7C}），而不是把 {@code |} 换成 {@code /}：
+     * 后者会让本不相同的段（如 {@code "a|b"} 与 {@code "a/b"}）归一成同一个值，导致同一 API Key 下
+     * 不同的终端用户命中同一个 L2 语义缓存桶（#1916）。</p>
+     */
     private static String safe(final String value) {
         if (value == null) {
             return "";
         }
-        return value.replace('|', '/');
+        return value.replace("%", "%25").replace("|", "%7C");
     }
 }
