@@ -190,6 +190,51 @@ class TraceExporterTest {
         }
 
         @Test
+        @DisplayName("时间上下界均为 null 时导出全部记录而不抛 NPE")
+        void testNullTimeBoundsExportAll() {
+            Instant now = Instant.now();
+            TraceRecord oldTrace = createTraceWithTime("old-trace", "service-old", new ArrayList<>(), 100.0, now.minusSeconds(7200));
+            TraceRecord recentTrace = createTraceWithTime("recent-trace", "service-recent", new ArrayList<>(), 100.0, now);
+            TraceExportRequest request = new TraceExportRequest(null, null, "json", 100);
+
+            TraceExportResult result = exporter.exportTraces(List.of(oldTrace, recentTrace), request);
+
+            assertEquals(2, result.getRecordCount());
+            assertTrue(result.getData().contains("old-trace"));
+            assertTrue(result.getData().contains("recent-trace"));
+        }
+
+        @Test
+        @DisplayName("仅 startTime 为 null 时按 endTime 过滤")
+        void testNullStartTimeFiltersByEndTime() {
+            Instant now = Instant.now();
+            TraceRecord oldTrace = createTraceWithTime("old-trace", "service-old", new ArrayList<>(), 100.0, now.minusSeconds(7200));
+            TraceRecord recentTrace = createTraceWithTime("recent-trace", "service-recent", new ArrayList<>(), 100.0, now);
+            TraceExportRequest request = new TraceExportRequest(null, now.minusSeconds(3600), "json", 100);
+
+            TraceExportResult result = exporter.exportTraces(List.of(oldTrace, recentTrace), request);
+
+            assertEquals(1, result.getRecordCount());
+            assertTrue(result.getData().contains("old-trace"));
+            assertFalse(result.getData().contains("recent-trace"));
+        }
+
+        @Test
+        @DisplayName("仅 endTime 为 null 时按 startTime 过滤")
+        void testNullEndTimeFiltersByStartTime() {
+            Instant now = Instant.now();
+            TraceRecord oldTrace = createTraceWithTime("old-trace", "service-old", new ArrayList<>(), 100.0, now.minusSeconds(7200));
+            TraceRecord recentTrace = createTraceWithTime("recent-trace", "service-recent", new ArrayList<>(), 100.0, now);
+            TraceExportRequest request = new TraceExportRequest(now.minusSeconds(3600), null, "json", 100);
+
+            TraceExportResult result = exporter.exportTraces(List.of(oldTrace, recentTrace), request);
+
+            assertEquals(1, result.getRecordCount());
+            assertTrue(result.getData().contains("recent-trace"));
+            assertFalse(result.getData().contains("old-trace"));
+        }
+
+        @Test
         @DisplayName("数量限制测试")
         void testMaxRecordsLimit() {
             Instant now = Instant.now();
