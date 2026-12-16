@@ -54,6 +54,11 @@ public class ApiCallHistoryService {
     /** FULL 模式摘要占位标记：正文已加密存于加密列（issue #1397） */
     private static final String ENCRYPTED_MARKER = "[encrypted]";
 
+    /** 查询排序字段白名单：避免非法属性名进入 Spring Data 排序（#1926 同族）。 */
+    private static final java.util.Set<String> SORTABLE_FIELDS = java.util.Set.of(
+            "id", "createdAt", "responseTimeMs", "totalTokens", "promptTokens", "completionTokens",
+            "httpStatusCode", "serviceType", "modelName", "provider", "isSuccess");
+
     /**
      * 记录 API 调用
      *
@@ -127,14 +132,16 @@ public class ApiCallHistoryService {
             endTime = LocalDateTime.now();
         }
 
-        // 构建分页和排序
-        Sort sort = Sort.by(Sort.Direction.fromString(
-                query.getSortDirection() != null ? query.getSortDirection() : "desc"),
-                query.getSortField() != null ? query.getSortField() : "createdAt");
-        PageRequest pageRequest = PageRequest.of(
-                query.getPage() != null ? query.getPage() : 0,
-                query.getSize() != null ? query.getSize() : 20,
-                sort);
+        // 构建分页和排序（#1926 同族：page/size 下限与上限夹取，排序字段走白名单，避免非法参数抛异常变 500）
+        int page = Math.max(0, Math.min(query.getPage() != null ? query.getPage() : 0, 100_000));
+        int size = Math.max(1, Math.min(query.getSize() != null ? query.getSize() : 20, 100));
+        String sortField = query.getSortField() != null && SORTABLE_FIELDS.contains(query.getSortField())
+                ? query.getSortField() : "createdAt";
+        Sort.Direction direction = query.getSortDirection() != null
+                && "asc".equalsIgnoreCase(query.getSortDirection())
+                ? Sort.Direction.ASC : Sort.Direction.DESC;
+        Sort sort = Sort.by(direction, sortField);
+        PageRequest pageRequest = PageRequest.of(page, size, sort);
 
         return repository.findAll(
                 ApiCallHistorySpecifications.withFilters(

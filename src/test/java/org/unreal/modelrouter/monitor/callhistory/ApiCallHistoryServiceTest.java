@@ -192,6 +192,30 @@ class ApiCallHistoryServiceTest {
         }
 
         @Test
+        @DisplayName("非法分页参数与排序字段被夹取和回落到默认值")
+        void testQueryClampsPagingAndSort() {
+            when(repository.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(PageRequest.class)))
+                    .thenReturn(new PageImpl<>(Collections.emptyList()));
+            var query = new org.unreal.modelrouter.monitor.callhistory.dto.CallHistoryQueryDTO();
+            query.setPage(-1);
+            query.setSize(0);
+            query.setSortField("notAField; drop table");
+            query.setSortDirection("sideways");
+
+            assertDoesNotThrow(() -> service.query(query));
+
+            ArgumentCaptor<PageRequest> captor = ArgumentCaptor.forClass(PageRequest.class);
+            verify(repository).findAll(any(org.springframework.data.jpa.domain.Specification.class), captor.capture());
+            PageRequest pageRequest = captor.getValue();
+            assertEquals(0, pageRequest.getPageNumber());
+            assertEquals(1, pageRequest.getPageSize());
+            assertNotNull(pageRequest.getSort().getOrderFor("createdAt"));
+            assertEquals(org.springframework.data.domain.Sort.Direction.DESC,
+                    pageRequest.getSort().getOrderFor("createdAt").getDirection());
+            assertNull(pageRequest.getSort().getOrderFor("notAField; drop table"));
+        }
+
+        @Test
         @DisplayName("根据 traceId 查询调用链路")
         void testFindByTraceId() {
             when(repository.findByTraceId("trace-001"))
