@@ -97,7 +97,9 @@ public class CircuitBreakerConfigController {
             @RequestParam(defaultValue = "0") final int page,
             @RequestParam(defaultValue = "20") final int size) {
         
-        PageRequest pageRequest = PageRequest.of(page, size, Sort.by("changedAt").descending());
+        // #1926：page/size 下限夹取，避免非法分页参数触发 IllegalArgumentException。
+        PageRequest pageRequest = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 100)),
+                Sort.by("changedAt").descending());
         Page<CircuitBreakerStateHistoryEntity> historyPage = 
                 circuitBreakerConfigService.getHistory(pageRequest);
         
@@ -132,7 +134,9 @@ public class CircuitBreakerConfigController {
             @RequestParam(defaultValue = "0") final int page,
             @RequestParam(defaultValue = "20") final int size) {
         
-        PageRequest pageRequest = PageRequest.of(page, size, Sort.by("changedAt").descending());
+        // #1926：page/size 下限夹取，避免非法分页参数触发 IllegalArgumentException。
+        PageRequest pageRequest = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 100)),
+                Sort.by("changedAt").descending());
         Page<CircuitBreakerStateHistoryEntity> historyPage = 
                 circuitBreakerConfigService.getHistoryByServiceType(serviceType, pageRequest);
         

@@ -195,14 +195,14 @@ public class JwtTokenPersistenceServiceImpl implements JwtPersistenceService {
                 });
 
                 // 分页处理
-                int start = page * size;
-                int end = Math.min(start + size, allTokens.size());
-
+                // #1926 同族：大页码下 page*size 会 int 溢出为负，用 long 计算偏移
+                long start = (long) page * size;
                 if (start >= allTokens.size()) {
                     return new ArrayList<JwtTokenInfo>();
                 }
+                long end = Math.min(start + size, allTokens.size());
 
-                return new ArrayList<>(allTokens.subList(start, end));
+                return new ArrayList<>(allTokens.subList((int) start, (int) end));
 
             } catch (Exception e) {
                 log.error("Failed to find all tokens: {}", e.getMessage(), e);
@@ -418,14 +418,14 @@ public class JwtTokenPersistenceServiceImpl implements JwtPersistenceService {
                     .collect(Collectors.toList());
 
                 // 分页处理
-                int start = page * size;
-                int end = Math.min(start + size, tokens.size());
-
+                // #1926 同族：大页码下 page*size 会 int 溢出为负，用 long 计算偏移
+                long start = (long) page * size;
                 if (start >= tokens.size()) {
                     return new ArrayList<JwtTokenInfo>();
                 }
+                long end = Math.min(start + size, tokens.size());
 
-                return new ArrayList<>(tokens.subList(start, end));
+                return new ArrayList<>(tokens.subList((int) start, (int) end));
 
             } catch (Exception e) {
                 log.error("Failed to find tokens for user {}: {}", userId, e.getMessage(), e);

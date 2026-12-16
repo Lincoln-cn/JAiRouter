@@ -232,6 +232,22 @@ class JwtTokenPersistenceServiceImplTest {
         assertEquals(afterFirstSave, counterValue(), "同 hash 第二次保存不应递增计数器");
     }
 
+    @Test
+    void testHugePageReturnsEmptyWithoutOverflow() {
+        // #1926 同族：大页码下 page*size 会 int 溢出为负，修复后应返回空列表而不是走进异常分支
+        JwtTokenInfo tokenInfo = createTestTokenInfo();
+        persistenceService.saveToken(tokenInfo).block();
+
+        List<JwtTokenInfo> all = persistenceService.findAllTokens(Integer.MAX_VALUE, 100).block();
+        assertNotNull(all);
+        assertTrue(all.isEmpty(), "大页码应返回空列表");
+
+        List<JwtTokenInfo> userTokens =
+            persistenceService.findTokensByUserId(tokenInfo.getUserId(), Integer.MAX_VALUE, 100).block();
+        assertNotNull(userTokens);
+        assertTrue(userTokens.isEmpty(), "大页码应返回空列表");
+    }
+
     private long counterValue() {
         java.util.Map<String, Object> counter = storeManager.getConfig("jwt_token_counter");
         assertNotNull(counter, "应已写入计数器");

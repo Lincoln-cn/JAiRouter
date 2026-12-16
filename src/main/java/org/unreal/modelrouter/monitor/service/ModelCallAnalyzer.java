@@ -146,18 +146,21 @@ public class ModelCallAnalyzer {
         allStats.sort(comparator);
 
         // 分页
+        // #1926：page 下限 1、size 夹取到 1..100；long 计算避免大页码溢出。
+        int effectivePage = Math.max(1, page);
+        int effectiveSize = Math.max(1, Math.min(size, 100));
         int total = allStats.size();
-        int fromIndex = (page - 1) * size;
-        int toIndex = Math.min(fromIndex + size, total);
-
-        List<ModelCallStats> pagedStats = fromIndex < total ? allStats.subList(fromIndex, toIndex) : new ArrayList<>();
+        long fromLong = (long) (effectivePage - 1) * effectiveSize;
+        List<ModelCallStats> pagedStats = fromLong >= total
+                ? new ArrayList<>()
+                : allStats.subList((int) fromLong, (int) Math.min(fromLong + effectiveSize, total));
 
         Map<String, Object> result = new HashMap<>();
         result.put("content", pagedStats);
         result.put("total", total);
-        result.put("page", page);
-        result.put("size", size);
-        result.put("totalPages", (total + size - 1) / size);
+        result.put("page", effectivePage);
+        result.put("size", effectiveSize);
+        result.put("totalPages", (total + effectiveSize - 1) / effectiveSize);
         result.put("timestamp", System.currentTimeMillis());
 
         return result;

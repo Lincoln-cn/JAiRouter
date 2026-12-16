@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -262,5 +263,50 @@ class ExceptionManagementServiceTest {
         assertNotNull(testEntity.getEventId());
         assertNotNull(testEntity.getExceptionType());
         assertNotNull(testEntity.getOccurredAt());
+    }
+
+    // ==================== 负数 limit 夹取（#1926） ====================
+
+    @Test
+    @DisplayName("全局查询负数 limit 被夹取为 1")
+    void testGetRecentExceptionEvents_negativeLimitClampedToOne() {
+        when(exceptionEventRepository.findRecentEvents(1)).thenReturn(Arrays.asList(testEntity));
+
+        List<ExceptionEventDTO> result = exceptionManagementService.getRecentExceptionEvents(-5);
+
+        assertEquals(1, result.size());
+        verify(exceptionEventRepository).findRecentEvents(1);
+    }
+
+    @Test
+    @DisplayName("按类型查询负数 limit 被夹取为 1")
+    void testGetRecentExceptionEventsByType_negativeLimitClampedToOne() {
+        when(exceptionEventRepository.findRecentEventsByType(eq("java.lang.NullPointerException"), eq(1)))
+                .thenReturn(Arrays.asList(testEntity));
+
+        List<ExceptionEventDTO> result = exceptionManagementService.getRecentExceptionEventsByType(
+                "java.lang.NullPointerException", -5);
+
+        assertEquals(1, result.size());
+        verify(exceptionEventRepository).findRecentEventsByType("java.lang.NullPointerException", 1);
+    }
+
+    @Test
+    @DisplayName("受限范围查询负数 limit 时 PageRequest 使用夹取后的 size=1*5")
+    void testGetRecentExceptionEvents_scopedNegativeLimitClamped() {
+        testEntity.setUserId("someone-else");
+        when(exceptionEventRepository.findAll(
+                any(org.springframework.data.jpa.domain.Specification.class), any(PageRequest.class)))
+                .thenReturn(new PageImpl<>(Arrays.asList(testEntity)));
+
+        List<ExceptionEventDTO> result = exceptionManagementService.getRecentExceptionEvents(
+                -1, org.unreal.modelrouter.auth.security.permission.DataScope.of("user-001"));
+
+        assertTrue(result.isEmpty());
+        ArgumentCaptor<PageRequest> captor = ArgumentCaptor.forClass(PageRequest.class);
+        verify(exceptionEventRepository).findAll(
+                any(org.springframework.data.jpa.domain.Specification.class), captor.capture());
+        assertEquals(0, captor.getValue().getPageNumber());
+        assertEquals(5, captor.getValue().getPageSize());
     }
 }

@@ -33,6 +33,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /**
@@ -377,6 +378,106 @@ class ExtendedSecurityAuditControllerTest {
             verify(extendedAuditService).auditSecurityEvent(
                     typeCaptor.capture(), anyString(), anyString(), anyString());
             assertEquals(AuditEventType.BRUTE_FORCE_ATTEMPT, AuditEventType.valueOf(typeCaptor.getValue()));
+        }
+    }
+
+    // ==================== 非法分页/limit 参数夹取（#1926） ====================
+
+    @Nested
+    @DisplayName("非法分页与 limit 参数夹取")
+    class QueryParamBoundsTests {
+
+        @Test
+        @DisplayName("AUDIT-012: JWT 列表 page=-1、size=0 夹取为 page=0、size=1")
+        void testQueryJwtTokenAuditEvents_clampsInvalidPaging() {
+            when(extendedAuditService.countAuditEvents(any())).thenReturn(Mono.just(0L));
+            when(extendedAuditService.findAuditEvents(any())).thenReturn(Flux.empty());
+
+            StepVerifier.create(controller.queryJwtTokenAuditEvents(
+                            null, null, null, null, null, null, -1, 0))
+                    .assertNext(response -> {
+                        assertTrue(response.isSuccess());
+                        assertEquals(0, response.getData().getPage());
+                        assertEquals(1, response.getData().getSize());
+                    })
+                    .verifyComplete();
+
+            ArgumentCaptor<AuditEventQuery> captor = ArgumentCaptor.forClass(AuditEventQuery.class);
+            verify(extendedAuditService).findAuditEvents(captor.capture());
+            assertEquals(0, captor.getValue().getPage());
+            assertEquals(1, captor.getValue().getSize());
+        }
+
+        @Test
+        @DisplayName("AUDIT-013: API Key 列表 page=-3、size=500 夹取为 page=0、size=100")
+        void testQueryApiKeyAuditEvents_clampsInvalidPaging() {
+            when(extendedAuditService.countAuditEvents(any())).thenReturn(Mono.just(0L));
+            when(extendedAuditService.findAuditEvents(any())).thenReturn(Flux.empty());
+
+            StepVerifier.create(controller.queryApiKeyAuditEvents(
+                            null, null, null, null, null, null, -3, 500))
+                    .assertNext(response -> {
+                        assertTrue(response.isSuccess());
+                        assertEquals(0, response.getData().getPage());
+                        assertEquals(100, response.getData().getSize());
+                    })
+                    .verifyComplete();
+
+            ArgumentCaptor<AuditEventQuery> captor = ArgumentCaptor.forClass(AuditEventQuery.class);
+            verify(extendedAuditService).findAuditEvents(captor.capture());
+            assertEquals(0, captor.getValue().getPage());
+            assertEquals(100, captor.getValue().getSize());
+        }
+
+        @Test
+        @DisplayName("AUDIT-014: 安全事件列表 page=-5、size=-2 夹取为 page=0、size=1")
+        void testQuerySecurityEvents_clampsInvalidPaging() {
+            when(extendedAuditService.countAuditEvents(any())).thenReturn(Mono.just(0L));
+            when(extendedAuditService.findAuditEvents(any())).thenReturn(Flux.empty());
+
+            StepVerifier.create(controller.querySecurityEvents(
+                            null, null, null, null, -5, -2))
+                    .assertNext(response -> {
+                        assertTrue(response.isSuccess());
+                        assertEquals(0, response.getData().getPage());
+                        assertEquals(1, response.getData().getSize());
+                    })
+                    .verifyComplete();
+
+            ArgumentCaptor<AuditEventQuery> captor = ArgumentCaptor.forClass(AuditEventQuery.class);
+            verify(extendedAuditService).findAuditEvents(captor.capture());
+            assertEquals(0, captor.getValue().getPage());
+            assertEquals(1, captor.getValue().getSize());
+        }
+
+        @Test
+        @DisplayName("AUDIT-015: 用户事件 limit=-5 夹取为 1")
+        void testGetUserAuditEvents_clampsNegativeLimit() {
+            when(extendedAuditService.getUserAuditEvents(anyString(), any(), any(), anyInt()))
+                    .thenReturn(Flux.empty());
+
+            StepVerifier.create(controller.getUserAuditEvents("user-123", null, null, -5))
+                    .assertNext(response -> assertTrue(response.isSuccess()))
+                    .verifyComplete();
+
+            ArgumentCaptor<Integer> limitCaptor = ArgumentCaptor.forClass(Integer.class);
+            verify(extendedAuditService).getUserAuditEvents(eq("user-123"), any(), any(), limitCaptor.capture());
+            assertEquals(1, limitCaptor.getValue());
+        }
+
+        @Test
+        @DisplayName("AUDIT-016: IP 事件 limit=-1 夹取为 1")
+        void testGetIpAuditEvents_clampsNegativeLimit() {
+            when(extendedAuditService.getIpAuditEvents(anyString(), any(), any(), anyInt()))
+                    .thenReturn(Flux.empty());
+
+            StepVerifier.create(controller.getIpAuditEvents("192.168.1.100", null, null, -1))
+                    .assertNext(response -> assertTrue(response.isSuccess()))
+                    .verifyComplete();
+
+            ArgumentCaptor<Integer> limitCaptor = ArgumentCaptor.forClass(Integer.class);
+            verify(extendedAuditService).getIpAuditEvents(eq("192.168.1.100"), any(), any(), limitCaptor.capture());
+            assertEquals(1, limitCaptor.getValue());
         }
     }
 }

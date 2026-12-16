@@ -6,7 +6,9 @@ import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,6 +51,26 @@ class TraceQueryServiceTraceChainTest {
             .block(Duration.ofSeconds(5));
 
         assertThat(chain).isNull();
+    }
+
+    @Test
+    @DisplayName("大页码分页查询不因偏移量溢出抛异常")
+    void hugePageOnSearchTracesWithPaginationReturnsEmpty() {
+        Instant now = Instant.now();
+        TraceQueryService.SpanRecord span = new TraceQueryService.SpanRecord(
+            "span-1", "trace-1", "GET /v1/chat", now, now.plusMillis(10), 10.0, false, "200",
+            new HashMap<>());
+        service.recordTraceSync("trace-1", "gateway", List.of(span), 10.0);
+
+        TraceQueryService.TraceSearchCriteria criteria = new TraceQueryService.TraceSearchCriteria();
+        criteria.setPage(Integer.MAX_VALUE);
+        criteria.setSize(100);
+
+        Map<String, Object> result = service.searchTracesWithPagination(criteria).block(Duration.ofSeconds(5));
+
+        assertThat(result).isNotNull();
+        assertThat(result.get("total")).isEqualTo(1);
+        assertThat((List<?>) result.get("traces")).isEmpty();
     }
 
     @Test

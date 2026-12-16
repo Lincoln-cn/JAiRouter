@@ -5,6 +5,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
@@ -689,6 +690,72 @@ class ExtendedSecurityAuditServiceImplTest {
                     .verifyComplete();
 
             verify(auditRepository).count(any(org.springframework.data.jpa.domain.Specification.class));
+        }
+    }
+
+    // ========== 查询分页/limit 下限夹取（#1926） ==========
+
+    @Nested
+    @DisplayName("查询分页下限夹取")
+    class QueryBoundsTests {
+
+        @Test
+        @DisplayName("findAuditEvents - page=-1、size=0 夹取为 page=0、size=1")
+        void findAuditEvents_clampsNegativePageAndZeroSize() {
+            AuditEventQuery query = new AuditEventQuery();
+            query.setPage(-1);
+            query.setSize(0);
+            query.setSortBy("timestamp");
+            query.setSortDirection("DESC");
+
+            when(auditRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(PageRequest.class)))
+                    .thenReturn(new PageImpl<>(List.of(createMockEntity())));
+            when(entityMapper.entityToDto(any())).thenReturn(createMockAuditEvent());
+
+            StepVerifier.create(service.findAuditEvents(query))
+                    .expectNextCount(1)
+                    .verifyComplete();
+
+            ArgumentCaptor<PageRequest> captor = ArgumentCaptor.forClass(PageRequest.class);
+            verify(auditRepository).findAll(
+                    any(org.springframework.data.jpa.domain.Specification.class), captor.capture());
+            assertEquals(0, captor.getValue().getPageNumber());
+            assertEquals(1, captor.getValue().getPageSize());
+        }
+
+        @Test
+        @DisplayName("getUserAuditEvents - limit=-1 返回空且不抛异常")
+        void getUserAuditEvents_negativeLimitReturnsEmpty() {
+            SecurityAuditEventEntity entity = createMockEntity();
+            entity.setUserId("user-001");
+            when(auditRepository.findByTimeRange(any(), any())).thenReturn(List.of(entity));
+
+            StepVerifier.create(service.getUserAuditEvents(
+                            "user-001", LocalDateTime.now().minusDays(1), LocalDateTime.now(), -1))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("getIpAuditEvents - limit=-1 返回空且不抛异常")
+        void getIpAuditEvents_negativeLimitReturnsEmpty() {
+            SecurityAuditEventEntity entity = createMockEntity();
+            entity.setClientIp("192.168.1.1");
+            when(auditRepository.findByTimeRange(any(), any())).thenReturn(List.of(entity));
+
+            StepVerifier.create(service.getIpAuditEvents(
+                            "192.168.1.1", LocalDateTime.now().minusDays(1), LocalDateTime.now(), -1))
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("queryEvents - limit=-1 返回空且不抛异常")
+        void queryEvents_negativeLimitReturnsEmpty() {
+            SecurityAuditEventEntity entity = createMockEntity();
+            when(auditRepository.findByTimeRange(any(), any())).thenReturn(List.of(entity));
+
+            StepVerifier.create(service.queryEvents(
+                            LocalDateTime.now().minusDays(1), LocalDateTime.now(), null, null, -1))
+                    .verifyComplete();
         }
     }
 

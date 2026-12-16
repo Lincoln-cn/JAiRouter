@@ -5,6 +5,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -191,6 +192,30 @@ class ApiCallHistoryServiceTest {
         }
 
         @Test
+        @DisplayName("非法分页参数与排序字段被夹取和回落到默认值")
+        void testQueryClampsPagingAndSort() {
+            when(repository.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(PageRequest.class)))
+                    .thenReturn(new PageImpl<>(Collections.emptyList()));
+            var query = new org.unreal.modelrouter.monitor.callhistory.dto.CallHistoryQueryDTO();
+            query.setPage(-1);
+            query.setSize(0);
+            query.setSortField("notAField; drop table");
+            query.setSortDirection("sideways");
+
+            assertDoesNotThrow(() -> service.query(query));
+
+            ArgumentCaptor<PageRequest> captor = ArgumentCaptor.forClass(PageRequest.class);
+            verify(repository).findAll(any(org.springframework.data.jpa.domain.Specification.class), captor.capture());
+            PageRequest pageRequest = captor.getValue();
+            assertEquals(0, pageRequest.getPageNumber());
+            assertEquals(1, pageRequest.getPageSize());
+            assertNotNull(pageRequest.getSort().getOrderFor("createdAt"));
+            assertEquals(org.springframework.data.domain.Sort.Direction.DESC,
+                    pageRequest.getSort().getOrderFor("createdAt").getDirection());
+            assertNull(pageRequest.getSort().getOrderFor("notAField; drop table"));
+        }
+
+        @Test
         @DisplayName("根据 traceId 查询调用链路")
         void testFindByTraceId() {
             when(repository.findByTraceId("trace-001"))
@@ -237,6 +262,33 @@ class ApiCallHistoryServiceTest {
 
             assertNotNull(result);
             verify(repository).findAll(any(org.springframework.data.jpa.domain.Specification.class), any(PageRequest.class));
+        }
+
+        @Test
+        @DisplayName("负数 limit 被夹取为 1（#1926）")
+        void testNegativeLimitsAreClampedToOne() {
+            when(repository.findAll(any(PageRequest.class)))
+                    .thenReturn(new PageImpl<>(Collections.emptyList()));
+            when(repository.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(PageRequest.class)))
+                    .thenReturn(new PageImpl<>(Collections.emptyList()));
+
+            service.findRecent(-5);
+            service.findErrors(null, null, -1);
+            service.findSlowCalls(1000L, null, null, 0);
+
+            ArgumentCaptor<PageRequest> singleCaptor = ArgumentCaptor.forClass(PageRequest.class);
+            verify(repository).findAll(singleCaptor.capture());
+            assertEquals(0, singleCaptor.getValue().getPageNumber());
+            assertEquals(1, singleCaptor.getValue().getPageSize());
+
+            ArgumentCaptor<PageRequest> captor =
+                    ArgumentCaptor.forClass(PageRequest.class);
+            verify(repository, times(2)).findAll(
+                    any(org.springframework.data.jpa.domain.Specification.class), captor.capture());
+            for (PageRequest pageRequest : captor.getAllValues()) {
+                assertEquals(0, pageRequest.getPageNumber());
+                assertEquals(1, pageRequest.getPageSize());
+            }
         }
     }
 

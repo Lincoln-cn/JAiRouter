@@ -21,9 +21,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.unreal.modelrouter.common.dto.BlacklistStatsDTO;
 import org.unreal.modelrouter.common.dto.AddBlacklistRequest;
 import org.unreal.modelrouter.persistence.jpa.entity.SecurityBlacklistEntity;
@@ -38,6 +41,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -157,5 +161,23 @@ class SecurityBlacklistServiceImplTest {
 
         assertEquals(200_000, service.cleanupExpiredEntries());
         verify(repository, org.mockito.Mockito.times(200)).deleteAllByIdInBatch(fullBatch);
+    }
+
+    @Test
+    @DisplayName("分页 page/size 负值与超大值被夹取（#1926）")
+    void getBlacklistPageClampsInvalidPaging() {
+        when(repository.findAll(any(PageRequest.class))).thenReturn(Page.empty());
+
+        service.getBlacklistPage(null, null, -1, 0);
+        service.getBlacklistPage(null, null, 0, 1000);
+
+        ArgumentCaptor<PageRequest> captor = ArgumentCaptor.forClass(PageRequest.class);
+        verify(repository, times(2)).findAll(captor.capture());
+        PageRequest first = captor.getAllValues().get(0);
+        assertEquals(0, first.getPageNumber());
+        assertEquals(1, first.getPageSize());
+        PageRequest second = captor.getAllValues().get(1);
+        assertEquals(0, second.getPageNumber());
+        assertEquals(100, second.getPageSize());
     }
 }
