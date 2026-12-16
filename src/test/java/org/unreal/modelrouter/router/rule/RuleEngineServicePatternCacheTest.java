@@ -97,4 +97,29 @@ class RuleEngineServicePatternCacheTest {
                 .isLessThanOrEqualTo(limit)
                 .isPositive();
     }
+
+    @Test
+    @DisplayName("PAT-1267-005 不安全正则（嵌套量词）不匹配且缓存为空")
+    void unsafePatternIsRejectedAndCachedAsEmpty() throws Exception {
+        final RuleEngineService service = new RuleEngineService();
+        final Method matches = matchesRegex();
+        final String redos = "(a+)+$";
+
+        assertThat((Boolean) matches.invoke(service, "a".repeat(50) + "!", redos)).isFalse();
+        assertThat((Boolean) matches.invoke(service, "a".repeat(50) + "!", redos)).isFalse();
+
+        final Map<String, Optional<Pattern>> cache = cacheOf(service);
+        assertThat(cache).hasSize(1);
+        assertThat(cache.get(redos)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("PAT-1267-006 合法正则仍按原语义匹配")
+    void safePatternStillMatches() throws Exception {
+        final RuleEngineService service = new RuleEngineService();
+        final Method matches = matchesRegex();
+
+        assertThat((Boolean) matches.invoke(service, "tenant-42", "^tenant-[0-9]+$")).isTrue();
+        assertThat((Boolean) matches.invoke(service, "tenant-x", "^tenant-[0-9]+$")).isFalse();
+    }
 }
