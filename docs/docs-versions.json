@@ -761,10 +761,10 @@
     },
     "docs/en/monitoring/metrics.md": {
       "FilePath": "docs/en/monitoring/metrics.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-11-15T10:58:58.524538",
-      "ContentHash": "8cd4e39ea4ad980c",
-      "GitCommit": "c983e5df",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-16T13:22:04.314270",
+      "ContentHash": "e1149932d6aa7b32",
+      "GitCommit": "8d72fc85",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1948,10 +1948,10 @@
     },
     "docs/zh/monitoring/metrics.md": {
       "FilePath": "docs/zh/monitoring/metrics.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-11-15T10:58:59.118987",
-      "ContentHash": "3bcbe7ac6a8f5d08",
-      "GitCommit": "c983e5df",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-16T13:22:05.162215",
+      "ContentHash": "518248e384f34b83",
+      "GitCommit": "8d72fc85",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -11440,7 +11440,23 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-15T17:52:38.555485",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/metrics.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-16T13:22:04.314282",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/metrics.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-16T13:22:05.162224",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-16T13:10:47.357578"
+  "last_updated": "2026-12-16T13:22:05.492132"
 }
