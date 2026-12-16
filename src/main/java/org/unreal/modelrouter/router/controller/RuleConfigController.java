@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import org.unreal.modelrouter.common.controller.response.RouterResponse;
+import org.unreal.modelrouter.common.util.SafeRegexValidator;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 import org.unreal.modelrouter.router.rule.RuleDecision;
 import org.unreal.modelrouter.router.rule.RuleDefinitionPersistenceService;
@@ -388,6 +389,13 @@ public class RuleConfigController {
                     && condition.getType() != RuleDefinition.ConditionType.CLIENT_IP) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "CIDR_MATCH operator is only valid for CLIENT_IP conditions");
+            }
+            if (condition.getOperator() == RuleDefinition.Operator.REGEX) {
+                final String patternError = SafeRegexValidator.validateUserPattern(condition.getValue());
+                if (patternError != null) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                            "Condition regex is invalid or unsafe: " + patternError);
+                }
             }
         }
     }
