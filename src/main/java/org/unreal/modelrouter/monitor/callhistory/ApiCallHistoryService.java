@@ -228,7 +228,8 @@ public class ApiCallHistoryService {
 
     @Transactional(readOnly = true)
     public List<ApiCallHistoryEntity> findRecent(int limit) {
-        PageRequest pageRequest = PageRequest.of(0, Math.min(limit, 100),
+        // #1926：负数 limit 会让 PageRequest.of 抛异常。
+        PageRequest pageRequest = PageRequest.of(0, Math.max(1, Math.min(limit, 100)),
                 Sort.by(Sort.Direction.DESC, "createdAt"));
         return repository.findAll(pageRequest).getContent();
     }
@@ -247,7 +248,7 @@ public class ApiCallHistoryService {
                 ApiCallHistorySpecifications.errors(
                         startTime != null ? startTime : LocalDateTime.now().minusDays(7),
                         endTime != null ? endTime : LocalDateTime.now()),
-                PageRequest.of(0, Math.min(limit, 100))).getContent();
+                PageRequest.of(0, Math.max(1, Math.min(limit, 100)))).getContent();
     }
 
     /**
@@ -268,7 +269,7 @@ public class ApiCallHistoryService {
                         effectiveThreshold,
                         startTime != null ? startTime : LocalDateTime.now().minusDays(7),
                         endTime != null ? endTime : LocalDateTime.now()),
-                PageRequest.of(0, Math.min(limit, 100))).getContent();
+                PageRequest.of(0, Math.max(1, Math.min(limit, 100)))).getContent();
     }
 
     /**

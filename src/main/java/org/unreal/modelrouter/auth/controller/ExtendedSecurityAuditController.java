@@ -61,11 +61,13 @@ public class ExtendedSecurityAuditController {
 
         final LocalDateTime finalStartTime = startTime != null ? startTime : LocalDateTime.now().minusDays(7);
         final LocalDateTime finalEndTime = endTime != null ? endTime : LocalDateTime.now();
-        final int finalSize = Math.min(size, 100);
+        // #1926：page/size 下限夹取，避免 PageRequest.of 抛异常或 total/size 除零。
+        final int finalPage = Math.max(0, page);
+        final int finalSize = Math.max(1, Math.min(size, 100));
 
         AuditEventQuery query = buildQuery(
                 finalStartTime, finalEndTime, userId, tokenId,
-                ipAddress, success, page, finalSize);
+                ipAddress, success, finalPage, finalSize);
         query.setEventTypes(List.of(
             AuditEventType.JWT_TOKEN_ISSUED, AuditEventType.JWT_TOKEN_REFRESHED,
             AuditEventType.JWT_TOKEN_REVOKED,
@@ -75,7 +77,7 @@ public class ExtendedSecurityAuditController {
         return extendedAuditService.countAuditEvents(query)
                 .flatMap(total -> extendedAuditService.findAuditEvents(query)
                         .collectList()
-                        .map(events -> buildResponse(events, page, finalSize, total,
+                        .map(events -> buildResponse(events, finalPage, finalSize, total,
                                 finalStartTime, finalEndTime, "JWT_TOKEN")))
                 .map(RouterResponse::success);
     }
@@ -99,11 +101,13 @@ public class ExtendedSecurityAuditController {
 
         final LocalDateTime finalStartTime = startTime != null ? startTime : LocalDateTime.now().minusDays(7);
         final LocalDateTime finalEndTime = endTime != null ? endTime : LocalDateTime.now();
-        final int finalSize = Math.min(size, 100);
+        // #1926：page/size 下限夹取，避免 PageRequest.of 抛异常或 total/size 除零。
+        final int finalPage = Math.max(0, page);
+        final int finalSize = Math.max(1, Math.min(size, 100));
 
         AuditEventQuery query = buildQuery(
                 finalStartTime, finalEndTime, operatorId, keyId,
-                ipAddress, success, page, finalSize);
+                ipAddress, success, finalPage, finalSize);
         query.setEventTypes(List.of(
             AuditEventType.API_KEY_CREATED, AuditEventType.API_KEY_USED,
             AuditEventType.API_KEY_REVOKED,
@@ -113,7 +117,7 @@ public class ExtendedSecurityAuditController {
         return extendedAuditService.countAuditEvents(query)
                 .flatMap(total -> extendedAuditService.findAuditEvents(query)
                         .collectList()
-                        .map(events -> buildResponse(events, page, finalSize, total,
+                        .map(events -> buildResponse(events, finalPage, finalSize, total,
                                 finalStartTime, finalEndTime, "API_KEY")))
                 .map(RouterResponse::success);
     }
@@ -135,11 +139,13 @@ public class ExtendedSecurityAuditController {
 
         final LocalDateTime finalStartTime = startTime != null ? startTime : LocalDateTime.now().minusDays(7);
         final LocalDateTime finalEndTime = endTime != null ? endTime : LocalDateTime.now();
-        final int finalSize = Math.min(size, 100);
+        // #1926：page/size 下限夹取，避免 PageRequest.of 抛异常或 total/size 除零。
+        final int finalPage = Math.max(0, page);
+        final int finalSize = Math.max(1, Math.min(size, 100));
 
         AuditEventQuery query = buildQuery(
                 finalStartTime, finalEndTime, userId, null,
-                ipAddress, null, page, finalSize);
+                ipAddress, null, finalPage, finalSize);
         query.setEventTypes(List.of(
             AuditEventType.SECURITY_ALERT, AuditEventType.SUSPICIOUS_ACTIVITY,
             AuditEventType.AUTHENTICATION_FAILED, AuditEventType.AUTHORIZATION_FAILED
@@ -148,7 +154,7 @@ public class ExtendedSecurityAuditController {
         return extendedAuditService.countAuditEvents(query)
                 .flatMap(total -> extendedAuditService.findAuditEvents(query)
                         .collectList()
-                        .map(events -> buildResponse(events, page, finalSize, total,
+                        .map(events -> buildResponse(events, finalPage, finalSize, total,
                                 finalStartTime, finalEndTime, "SECURITY")))
                 .map(RouterResponse::success);
     }
@@ -206,7 +212,8 @@ public class ExtendedSecurityAuditController {
 
         final LocalDateTime finalStartTime = startTime != null ? startTime : LocalDateTime.now().minusDays(30);
         final LocalDateTime finalEndTime = endTime != null ? endTime : LocalDateTime.now();
-        final int finalLimit = Math.min(limit, 200);
+        // #1926：负数 limit 会让 Stream.limit 抛 IllegalArgumentException。
+        final int finalLimit = Math.max(1, Math.min(limit, 200));
 
         return extendedAuditService.getUserAuditEvents(userId, finalStartTime, finalEndTime, finalLimit)
                 .collectList()
@@ -240,7 +247,8 @@ public class ExtendedSecurityAuditController {
 
         final LocalDateTime finalStartTime = startTime != null ? startTime : LocalDateTime.now().minusDays(7);
         final LocalDateTime finalEndTime = endTime != null ? endTime : LocalDateTime.now();
-        final int finalLimit = Math.min(limit, 200);
+        // #1926：负数 limit 会让 Stream.limit 抛 IllegalArgumentException。
+        final int finalLimit = Math.max(1, Math.min(limit, 200));
 
         return extendedAuditService.getIpAuditEvents(ipAddress, finalStartTime, finalEndTime, finalLimit)
                 .collectList()

@@ -296,8 +296,8 @@ public class RedisJwtTokenPersistenceServiceImpl implements JwtPersistenceServic
                 LocalDateTime timeB = b.getCreatedAt() != null ? b.getCreatedAt() : LocalDateTime.MIN;
                 return timeB.compareTo(timeA);
             })
-            .skip(page * size)
-            .take(size)
+            .skip(Math.max(0L, (long) page * size))
+            .take(Math.max(0, size))
             .collectList();
     }
     
@@ -383,8 +383,8 @@ public class RedisJwtTokenPersistenceServiceImpl implements JwtPersistenceServic
                 LocalDateTime timeB = b.getCreatedAt() != null ? b.getCreatedAt() : LocalDateTime.MIN;
                 return timeB.compareTo(timeA);
             })
-            .skip(page * size)
-            .take(size)
+            .skip(Math.max(0L, (long) page * size))
+            .take(Math.max(0, size))
             .collectList();
     }
     

@@ -238,7 +238,10 @@ public class SecurityBlacklistServiceImpl implements SecurityBlacklistService {
     public Page<BlacklistEntryDTO> getBlacklistPage(
             final BlacklistType type, final String status,
             final int page, final int size) {
-        PageRequest pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "addedAt"));
+        // #1926：page/size 下限夹取，避免非法分页参数把仓储调用变成 500。
+        PageRequest pageRequest = PageRequest.of(
+                Math.max(0, page), Math.max(1, Math.min(size, 100)),
+                Sort.by(Sort.Direction.DESC, "addedAt"));
 
         Page<SecurityBlacklistEntity> entityPage;
         if (type != null && status != null) {

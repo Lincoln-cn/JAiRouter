@@ -111,7 +111,8 @@ public class TraceQueryService {
             int total = allTraces.size();
             int page = Math.max(1, criteria.getPage());
             int size = Math.max(1, Math.min(100, criteria.getSize()));
-            int offset = (page - 1) * size;
+            // #1926 同族：大页码下 (page-1)*size 会 int 溢出为负，用 long 计算偏移
+            long offset = ((long) page - 1) * size;
             List<TraceSummary> pageTraces = allTraces.stream()
                 .skip(offset).limit(size).map(this::createTraceSummary).collect(Collectors.toList());
             Map<String, Object> result = new HashMap<>();

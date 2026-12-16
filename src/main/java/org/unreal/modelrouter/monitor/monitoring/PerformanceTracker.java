@@ -166,8 +166,10 @@ public final class PerformanceTracker {
         hotspots.sort((a, b) -> Long.compare(b.getTotalDuration(), a.getTotalDuration()));
         
         // 限制返回数量
-        if (hotspots.size() > limit) {
-            return hotspots.subList(0, limit);
+        // #1926：负 limit 会让 subList 抛越界。
+        int effectiveLimit = Math.max(0, limit);
+        if (hotspots.size() > effectiveLimit) {
+            return hotspots.subList(0, effectiveLimit);
         }
         
         return hotspots;

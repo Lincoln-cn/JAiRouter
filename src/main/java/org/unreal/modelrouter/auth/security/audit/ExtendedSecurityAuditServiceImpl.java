@@ -296,9 +296,10 @@ public class ExtendedSecurityAuditServiceImpl implements ExtendedSecurityAuditSe
     @Override
     public Flux<AuditEvent> findAuditEvents(final AuditEventQuery query) {
         return Mono.fromCallable(() -> {
+            // #1926：查询对象也可能来自服务层直接调用，页码与大小在这里兜底夹取。
             PageRequest pageRequest = PageRequest.of(
-                    query.getPage(),
-                    Math.min(query.getSize(), 100),
+                    Math.max(0, query.getPage()),
+                    Math.max(1, Math.min(query.getSize(), 100)),
                     Sort.by(Sort.Direction.fromString(query.getSortDirection()), query.getSortBy())
             );
 
@@ -375,7 +376,7 @@ public class ExtendedSecurityAuditServiceImpl implements ExtendedSecurityAuditSe
             List<SecurityAuditEventEntity> entities = auditRepository.findByTimeRange(startTime, endTime);
             return entities.stream()
                     .filter(e -> userId.equals(e.getUserId()))
-                    .limit(limit)
+                    .limit(Math.max(0, limit))
                     .map(entityMapper::entityToDto)
                     .collect(Collectors.toList());
         })
@@ -390,7 +391,7 @@ public class ExtendedSecurityAuditServiceImpl implements ExtendedSecurityAuditSe
             List<SecurityAuditEventEntity> entities = auditRepository.findByTimeRange(startTime, endTime);
             return entities.stream()
                     .filter(e -> ipAddress.equals(e.getClientIp()))
-                    .limit(limit)
+                    .limit(Math.max(0, limit))
                     .map(entityMapper::entityToDto)
                     .collect(Collectors.toList());
         })
@@ -495,7 +496,7 @@ public class ExtendedSecurityAuditServiceImpl implements ExtendedSecurityAuditSe
             return entities.stream()
                     .filter(e -> eventType == null || eventType.equals(e.getEventType().name()))
                     .filter(e -> userId == null || userId.equals(e.getUserId()))
-                    .limit(limit)
+                    .limit(Math.max(0, limit))
                     .map(entityMapper::entityToSecurityEvent)
                     .collect(Collectors.toList());
         })

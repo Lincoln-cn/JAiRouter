@@ -366,7 +366,8 @@ public class ExceptionManagementService {
      */
     @Transactional(readOnly = true)
     public List<ExceptionEventDTO> getRecentExceptionEvents(final int limit, final DataScope scope) {
-        int effectiveLimit = Math.min(limit, 100);
+        // #1926：负数会让 PageRequest.of / JPQL LIMIT 报错，夹取到 1..100。
+        int effectiveLimit = clamp(limit, 1, 100);
         if (scope == null || !scope.restricted()) {
             return exceptionEventRepository.findRecentEvents(effectiveLimit)
                     .stream()
@@ -406,7 +407,8 @@ public class ExceptionManagementService {
     @Transactional(readOnly = true)
     public List<ExceptionEventDTO> getRecentExceptionEventsByType(final String exceptionType, final int limit,
                                                                  final DataScope scope) {
-        int effectiveLimit = Math.min(limit, 100);
+        // #1926：负数会让 PageRequest.of / JPQL LIMIT 报错，夹取到 1..100。
+        int effectiveLimit = clamp(limit, 1, 100);
         if (scope == null || !scope.restricted()) {
             return exceptionEventRepository.findRecentEventsByType(exceptionType, effectiveLimit)
                     .stream()

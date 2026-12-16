@@ -141,7 +141,8 @@ public final class CircuitBreakerEventRecorder {
         }
 
         List<CircuitBreakerEvent> all = buffer.getAll();
-        int size = Math.min(limit, all.size());
+        // #1926：负 limit 会让 subList 抛 IndexOutOfBoundsException；下限夹取到 0。
+        int size = Math.min(Math.max(0, limit), all.size());
         List<CircuitBreakerEvent> result = new ArrayList<>(all.subList(0, size));
         Collections.reverse(result);
         return result;

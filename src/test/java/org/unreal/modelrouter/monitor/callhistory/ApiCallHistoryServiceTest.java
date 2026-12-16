@@ -5,6 +5,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -237,6 +238,33 @@ class ApiCallHistoryServiceTest {
 
             assertNotNull(result);
             verify(repository).findAll(any(org.springframework.data.jpa.domain.Specification.class), any(PageRequest.class));
+        }
+
+        @Test
+        @DisplayName("负数 limit 被夹取为 1（#1926）")
+        void testNegativeLimitsAreClampedToOne() {
+            when(repository.findAll(any(PageRequest.class)))
+                    .thenReturn(new PageImpl<>(Collections.emptyList()));
+            when(repository.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(PageRequest.class)))
+                    .thenReturn(new PageImpl<>(Collections.emptyList()));
+
+            service.findRecent(-5);
+            service.findErrors(null, null, -1);
+            service.findSlowCalls(1000L, null, null, 0);
+
+            ArgumentCaptor<PageRequest> singleCaptor = ArgumentCaptor.forClass(PageRequest.class);
+            verify(repository).findAll(singleCaptor.capture());
+            assertEquals(0, singleCaptor.getValue().getPageNumber());
+            assertEquals(1, singleCaptor.getValue().getPageSize());
+
+            ArgumentCaptor<PageRequest> captor =
+                    ArgumentCaptor.forClass(PageRequest.class);
+            verify(repository, times(2)).findAll(
+                    any(org.springframework.data.jpa.domain.Specification.class), captor.capture());
+            for (PageRequest pageRequest : captor.getAllValues()) {
+                assertEquals(0, pageRequest.getPageNumber());
+                assertEquals(1, pageRequest.getPageSize());
+            }
         }
     }
 
