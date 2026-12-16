@@ -72,7 +72,8 @@ class ReplayCacheHeadersTest {
 
         final ResponseEntity<?> response = resolver.buildStreamingCacheResponse(
                 new CachedStreamingResponse(
-                        List.of("{\"content\":\"hi\"}", "[DONE]"), null, null, null, null, "stop", true));
+                        List.of("{\"content\":\"hi\"}", "[DONE]"), null, null, null, null, "stop", true),
+                false);
 
         assertReplayHeaders(response, MediaType.TEXT_EVENT_STREAM);
     }

@@ -100,6 +100,27 @@ class ResponseCacheKeyBuilderTest {
     }
 
     @Test
+    @DisplayName("#1923: stream_options.include_usage=true 入键，与缺省/false 请求键不同")
+    void includeUsageIncludedInKey() {
+        ChatDTO.Request withoutUsage = chatRequest("hello");
+        ChatDTO.Request explicitFalse = new ChatDTO.Request(MODEL,
+                List.of(new ChatDTO.Message("user", "hello", null)),
+                false, 100, 0.0, null, null, null, null, null, null, null,
+                new ChatDTO.Request.StreamOptions(false));
+        ChatDTO.Request withUsage = new ChatDTO.Request(MODEL,
+                List.of(new ChatDTO.Message("user", "hello", null)),
+                false, 100, 0.0, null, null, null, null, null, null, null,
+                new ChatDTO.Request.StreamOptions(true));
+
+        String withoutUsageKey = ResponseCacheKeyBuilder.build(TENANT_A, ServiceType.chat, withoutUsage);
+        String explicitFalseKey = ResponseCacheKeyBuilder.build(TENANT_A, ServiceType.chat, explicitFalse);
+        String withUsageKey = ResponseCacheKeyBuilder.build(TENANT_A, ServiceType.chat, withUsage);
+
+        assertEquals(withoutUsageKey, explicitFalseKey, "缺省与显式 false 应同键（保持旧键兼容）");
+        assertNotEquals(withoutUsageKey, withUsageKey, "include_usage=true 必须与缺省区分");
+    }
+
+    @Test
     @DisplayName("模型不同键不同")
     void differentModelsDifferentKeys() {
         ChatDTO.Request gpt4 = chatRequest("hello");
