@@ -41,18 +41,22 @@ public class TraceExporter {
      * @return 导出结果
      */
     public TraceExportResult exportTraces(final List<TraceRecord> traces, final TraceExportRequest request) {
+        // 请求体里的 maxRecords 来自 HTTP JSON，负数会让 Stream.limit 抛 IllegalArgumentException（写入边界用 0 兜底）；
+        // format 缺省时按未知格式的既有回落口径走 json，避免 toLowerCase() NPE。
+        final int maxRecords = Math.max(0, request.getMaxRecords());
+        final String format = request.getFormat() == null ? "json" : request.getFormat();
         List<TraceRecord> filteredTraces = traces.stream()
             .filter(trace -> {
                 Instant traceTime = trace.getCreatedAt();
                 return traceTime.isAfter(request.getStartTime())
                        && traceTime.isBefore(request.getEndTime());
             })
-            .limit(request.getMaxRecords())
+            .limit(maxRecords)
             .collect(Collectors.toList());
 
         // 根据格式导出数据
         String exportData;
-        switch (request.getFormat().toLowerCase()) {
+        switch (format.toLowerCase()) {
             case "json":
                 exportData = exportAsJson(filteredTraces);
                 break;
@@ -65,7 +69,7 @@ public class TraceExporter {
 
         return new TraceExportResult(
             filteredTraces.size(),
-            request.getFormat(),
+            format,
             exportData,
             request.getStartTime(),
             request.getEndTime(),

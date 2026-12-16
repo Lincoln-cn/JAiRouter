@@ -73,6 +73,45 @@ class TraceExporterTest {
         }
 
         @Test
+        @DisplayName("负数 maxRecords 返回空结果而不抛异常")
+        void testNegativeMaxRecordsReturnsEmpty() {
+            Instant now = Instant.now();
+            SpanRecord span = createSpan("span-1", "trace-1", "test-op", 100.0, false, "200");
+            TraceRecord trace = createTraceWithTime("trace-1", "test-service", List.of(span), 100.0, now);
+            TraceExportRequest request = new TraceExportRequest(
+                now.minusSeconds(1000),
+                now.plusSeconds(1000),
+                "json",
+                -1
+            );
+
+            TraceExportResult result = exporter.exportTraces(List.of(trace), request);
+
+            assertEquals(0, result.getRecordCount());
+            assertEquals("json", result.getFormat());
+        }
+
+        @Test
+        @DisplayName("null format 按 json 回落且不抛 NPE")
+        void testNullFormatFallsBackToJson() {
+            Instant now = Instant.now();
+            SpanRecord span = createSpan("span-1", "trace-1", "test-op", 100.0, false, "200");
+            TraceRecord trace = createTraceWithTime("trace-1", "test-service", List.of(span), 100.0, now);
+            TraceExportRequest request = new TraceExportRequest(
+                now.minusSeconds(1000),
+                now.plusSeconds(1000),
+                null,
+                100
+            );
+
+            TraceExportResult result = exporter.exportTraces(List.of(trace), request);
+
+            assertEquals(1, result.getRecordCount());
+            assertEquals("json", result.getFormat());
+            assertTrue(result.getData().contains("\"traceId\": \"trace-1\""));
+        }
+
+        @Test
         @DisplayName("单条记录JSON导出")
         void testSingleTraceJson() {
             Instant now = Instant.now();
