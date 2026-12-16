@@ -51,11 +51,12 @@ public class TraceExporter {
         // format 缺省时按未知格式的既有回落口径走 json，避免 toLowerCase() NPE。
         final int maxRecords = Math.max(0, request.getMaxRecords());
         final String format = request.getFormat() == null ? "json" : request.getFormat();
+        // #1930：时间上下界可为空（前端未选时间范围时发 null），空边界视为该侧不设限
         List<TraceRecord> filteredTraces = traces.stream()
             .filter(trace -> {
                 Instant traceTime = trace.getCreatedAt();
-                return traceTime.isAfter(request.getStartTime())
-                       && traceTime.isBefore(request.getEndTime());
+                return (request.getStartTime() == null || traceTime.isAfter(request.getStartTime()))
+                       && (request.getEndTime() == null || traceTime.isBefore(request.getEndTime()));
             })
             .limit(maxRecords)
             .toList();
