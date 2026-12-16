@@ -8,6 +8,8 @@ import org.unreal.modelrouter.monitor.tracing.query.TraceQueryService.SpanRecord
 import org.unreal.modelrouter.monitor.tracing.query.TraceQueryService.TraceExportRequest;
 import org.unreal.modelrouter.monitor.tracing.query.TraceQueryService.TraceExportResult;
 import org.unreal.modelrouter.monitor.tracing.query.TraceQueryService.TraceRecord;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -29,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class TraceExporterTest {
 
     private TraceExporter exporter;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @BeforeEach
     void setUp() {
@@ -108,7 +111,8 @@ class TraceExporterTest {
 
             assertEquals(1, result.getRecordCount());
             assertEquals("json", result.getFormat());
-            assertTrue(result.getData().contains("\"traceId\": \"trace-1\""));
+            assertEquals("trace-1", objectMapper.readTree(result.getData())
+                .path("traces").get(0).path("traceId").asText());
         }
 
         @Test
@@ -131,7 +135,8 @@ class TraceExporterTest {
 
             assertEquals(1, result.getRecordCount());
             assertEquals("json", result.getFormat());
-            assertTrue(result.getData().contains("\"traceId\": \"trace-1\""));
+            assertEquals("trace-1", objectMapper.readTree(result.getData())
+                .path("traces").get(0).path("traceId").asText());
         }
 
         @Test
@@ -276,7 +281,7 @@ class TraceExporterTest {
             TraceExportResult result = exporter.exportTraces(traces, request);
 
             assertEquals("unknown", result.getFormat());
-            assertTrue(result.getData().contains("\"traceId\":"));
+            assertEquals(1, objectMapper.readTree(result.getData()).path("traces").size());
         }
     }
 
@@ -290,9 +295,10 @@ class TraceExporterTest {
             List<TraceRecord> traces = new ArrayList<>();
             String json = exporter.exportAsJson(traces);
 
-            assertTrue(json.contains("\"traces\":"));
-            assertTrue(json.contains("["));
-            assertTrue(json.contains("]"));
+            JsonNode root = objectMapper.readTree(json);
+            assertTrue(root.has("traces"));
+            assertTrue(root.path("traces").isArray());
+            assertEquals(0, root.path("traces").size());
         }
 
         @Test
@@ -304,10 +310,11 @@ class TraceExporterTest {
 
             String json = exporter.exportAsJson(List.of(trace));
 
-            assertTrue(json.contains("\"traceId\": \"trace-1\""));
-            assertTrue(json.contains("\"serviceName\": \"service\""));
-            assertTrue(json.contains("\"duration\": 100.0"));
-            assertTrue(json.contains("\"spanCount\": 1"));
+            JsonNode node = objectMapper.readTree(json).path("traces").get(0);
+            assertEquals("trace-1", node.path("traceId").asText());
+            assertEquals("service", node.path("serviceName").asText());
+            assertEquals(100.0, node.path("duration").asDouble());
+            assertEquals(1, node.path("spanCount").asInt());
         }
 
         @Test
@@ -320,9 +327,24 @@ class TraceExporterTest {
 
             String json = exporter.exportAsJson(List.of(trace1, trace2));
 
-            assertTrue(json.contains("\"traceId\": \"trace-1\""));
-            assertTrue(json.contains("\"traceId\": \"trace-2\""));
-            assertTrue(json.contains(","));
+            JsonNode traces = objectMapper.readTree(json).path("traces");
+            assertEquals(2, traces.size());
+            assertEquals("trace-1", traces.get(0).path("traceId").asText());
+            assertEquals("trace-2", traces.get(1).path("traceId").asText());
+        }
+
+        @Test
+        @DisplayName("特殊字符按 JSON 规则转义")
+        void testSpecialCharactersEscaped() {
+            Instant now = Instant.now();
+            String tricky = "trace\"x\nnext";
+            TraceRecord trace = createTraceWithTime(tricky, "svc\\name", new ArrayList<>(), 10.0, now);
+
+            String json = exporter.exportAsJson(List.of(trace));
+
+            JsonNode node = objectMapper.readTree(json).path("traces").get(0);
+            assertEquals(tricky, node.path("traceId").asText());
+            assertEquals("svc\\name", node.path("serviceName").asText());
         }
     }
 
@@ -366,6 +388,19 @@ class TraceExporterTest {
             assertTrue(csv.contains("trace-1"));
             assertTrue(csv.contains("trace-2"));
         }
+
+        @Test
+        @DisplayName("逗号、引号、换行与公式前缀按 CSV 规则转义")
+        void testCsvEscaping() {
+            Instant now = Instant.now();
+            TraceRecord trace = createTraceWithTime(
+                "=cmd,\"x\"", "svc\nline", new ArrayList<>(), 10.0, now);
+
+            String csv = exporter.exportAsCsv(List.of(trace));
+
+            assertTrue(csv.contains("\"'=cmd,\"\"x\"\"\""), "公式前缀应与逗号/引号一起正确转义: " + csv);
+            assertTrue(csv.contains("\"svc\nline\""), "换行应整体加引号: " + csv);
+        }
     }
 
     @Nested
@@ -384,12 +419,13 @@ class TraceExporterTest {
 
             String json = exporter.exportAsDetailedJson(List.of(trace));
 
-            assertTrue(json.contains("\"spans\":"));
-            assertTrue(json.contains("\"spanId\": \"span-1\""));
-            assertTrue(json.contains("\"spanId\": \"span-2\""));
-            assertTrue(json.contains("\"operationName\": \"operation-1\""));
-            assertTrue(json.contains("\"error\": false"));
-            assertTrue(json.contains("\"error\": true"));
+            JsonNode spans = objectMapper.readTree(json).path("traces").get(0).path("spans");
+            assertEquals(2, spans.size());
+            assertEquals("span-1", spans.get(0).path("spanId").asText());
+            assertEquals("span-2", spans.get(1).path("spanId").asText());
+            assertEquals("operation-1", spans.get(0).path("operationName").asText());
+            assertFalse(spans.get(0).path("error").asBoolean());
+            assertTrue(spans.get(1).path("error").asBoolean());
         }
 
         @Test
@@ -400,8 +436,9 @@ class TraceExporterTest {
 
             String json = exporter.exportAsDetailedJson(List.of(trace));
 
-            assertTrue(json.contains("\"spans\": ["));
-            assertTrue(json.contains("]"));
+            JsonNode spans = objectMapper.readTree(json).path("traces").get(0).path("spans");
+            assertTrue(spans.isArray());
+            assertEquals(0, spans.size());
         }
     }
 }

@@ -358,6 +358,7 @@ import ConfirmAction from '@/components/ConfirmAction.vue'
 import DetailDrawer from '@/components/DetailDrawer.vue'
 import { formatDateTime as formatDateTimeBase } from '@/utils/format'
 import { buildAuditQuery, collectAuditEvents, toLocalAuditDateTime } from '@/utils/auditQuery'
+import { toCsv } from '@/utils/csv'
 
 const { t } = useI18n()
 
@@ -575,7 +576,7 @@ const convertToCSV = (events: AuditEvent[]): string => {
     e.riskLevel || 'LOW',
     e.details || ''
   ])
-  return [headers.join(','), ...rows.map(r => r.map(c => `"${c}"`).join(','))].join('\n')
+  return toCsv(headers, rows)
 }
 
 // 查看详情

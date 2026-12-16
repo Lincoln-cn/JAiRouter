@@ -2,14 +2,18 @@ package org.unreal.modelrouter.monitor.tracing.exporter;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.unreal.modelrouter.common.util.CsvEscaper;
 import org.unreal.modelrouter.monitor.tracing.query.TraceQueryService.SpanRecord;
 import org.unreal.modelrouter.monitor.tracing.query.TraceQueryService.TraceExportRequest;
 import org.unreal.modelrouter.monitor.tracing.query.TraceQueryService.TraceExportResult;
 import org.unreal.modelrouter.monitor.tracing.query.TraceQueryService.TraceRecord;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Map;
 
 /**
  * 追踪数据导出器
@@ -33,6 +37,8 @@ import java.util.stream.Collectors;
 @Service
 public class TraceExporter {
 
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
     /**
      * 导出追踪数据
      *
@@ -53,7 +59,7 @@ public class TraceExporter {
                        && (request.getEndTime() == null || traceTime.isBefore(request.getEndTime()));
             })
             .limit(maxRecords)
-            .collect(Collectors.toList());
+            .toList();
 
         // 根据格式导出数据
         String exportData;
@@ -85,26 +91,19 @@ public class TraceExporter {
      * @return JSON格式字符串
      */
     public String exportAsJson(final List<TraceRecord> traces) {
-        StringBuilder json = new StringBuilder();
-        json.append("{\n  \"traces\": [\n");
-
-        for (int i = 0; i < traces.size(); i++) {
-            TraceRecord trace = traces.get(i);
-            json.append("    {\n");
-            json.append("      \"traceId\": \"").append(trace.getTraceId()).append("\",\n");
-            json.append("      \"serviceName\": \"").append(trace.getServiceName()).append("\",\n");
-            json.append("      \"duration\": ").append(trace.getDuration()).append(",\n");
-            json.append("      \"spanCount\": ").append(trace.getSpans().size()).append(",\n");
-            json.append("      \"createdAt\": \"").append(trace.getCreatedAt()).append("\"\n");
-            json.append("    }");
-            if (i < traces.size() - 1) {
-                json.append(",");
-            }
-            json.append("\n");
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (TraceRecord trace : traces) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("traceId", trace.getTraceId());
+            item.put("serviceName", trace.getServiceName());
+            item.put("duration", trace.getDuration());
+            item.put("spanCount", trace.getSpans().size());
+            item.put("createdAt", trace.getCreatedAt() == null ? null : trace.getCreatedAt().toString());
+            items.add(item);
         }
-
-        json.append("  ]\n}");
-        return json.toString();
+        Map<String, Object> root = new LinkedHashMap<>();
+        root.put("traces", items);
+        return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(root);
     }
 
     /**
@@ -118,11 +117,12 @@ public class TraceExporter {
         csv.append("traceId,serviceName,duration,spanCount,createdAt\n");
 
         for (TraceRecord trace : traces) {
-            csv.append(trace.getTraceId()).append(",");
-            csv.append(trace.getServiceName()).append(",");
+            csv.append(CsvEscaper.escape(trace.getTraceId())).append(",");
+            csv.append(CsvEscaper.escape(trace.getServiceName())).append(",");
             csv.append(trace.getDuration()).append(",");
             csv.append(trace.getSpans().size()).append(",");
-            csv.append(trace.getCreatedAt()).append("\n");
+            csv.append(CsvEscaper.escape(trace.getCreatedAt() == null ? null : trace.getCreatedAt().toString()))
+                .append("\n");
         }
 
         return csv.toString();
@@ -135,43 +135,28 @@ public class TraceExporter {
      * @return 详细JSON格式字符串
      */
     public String exportAsDetailedJson(final List<TraceRecord> traces) {
-        StringBuilder json = new StringBuilder();
-        json.append("{\n  \"traces\": [\n");
-
-        for (int i = 0; i < traces.size(); i++) {
-            TraceRecord trace = traces.get(i);
-            json.append("    {\n");
-            json.append("      \"traceId\": \"").append(trace.getTraceId()).append("\",\n");
-            json.append("      \"serviceName\": \"").append(trace.getServiceName()).append("\",\n");
-            json.append("      \"duration\": ").append(trace.getDuration()).append(",\n");
-            json.append("      \"createdAt\": \"").append(trace.getCreatedAt()).append("\",\n");
-            json.append("      \"spans\": [\n");
-
-            List<SpanRecord> spans = trace.getSpans();
-            for (int j = 0; j < spans.size(); j++) {
-                SpanRecord span = spans.get(j);
-                json.append("        {\n");
-                json.append("          \"spanId\": \"").append(span.getSpanId()).append("\",\n");
-                json.append("          \"operationName\": \"").append(span.getOperationName()).append("\",\n");
-                json.append("          \"duration\": ").append(span.getDuration()).append(",\n");
-                json.append("          \"error\": ").append(span.isError()).append(",\n");
-                json.append("          \"statusCode\": \"").append(span.getStatusCode()).append("\"\n");
-                json.append("        }");
-                if (j < spans.size() - 1) {
-                    json.append(",");
-                }
-                json.append("\n");
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (TraceRecord trace : traces) {
+            List<Map<String, Object>> spans = new ArrayList<>();
+            for (SpanRecord span : trace.getSpans()) {
+                Map<String, Object> spanItem = new LinkedHashMap<>();
+                spanItem.put("spanId", span.getSpanId());
+                spanItem.put("operationName", span.getOperationName());
+                spanItem.put("duration", span.getDuration());
+                spanItem.put("error", span.isError());
+                spanItem.put("statusCode", span.getStatusCode());
+                spans.add(spanItem);
             }
-
-            json.append("      ]\n");
-            json.append("    }");
-            if (i < traces.size() - 1) {
-                json.append(",");
-            }
-            json.append("\n");
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("traceId", trace.getTraceId());
+            item.put("serviceName", trace.getServiceName());
+            item.put("duration", trace.getDuration());
+            item.put("createdAt", trace.getCreatedAt() == null ? null : trace.getCreatedAt().toString());
+            item.put("spans", spans);
+            items.add(item);
         }
-
-        json.append("  ]\n}");
-        return json.toString();
+        Map<String, Object> root = new LinkedHashMap<>();
+        root.put("traces", items);
+        return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(root);
     }
 }
