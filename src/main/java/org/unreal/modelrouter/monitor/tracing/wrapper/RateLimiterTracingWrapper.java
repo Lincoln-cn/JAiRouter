@@ -13,6 +13,7 @@ import org.unreal.modelrouter.monitor.tracing.logger.StructuredLogger;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -32,6 +33,9 @@ import java.util.concurrent.atomic.AtomicLong;
 @Slf4j
 public final class RateLimiterTracingWrapper implements RateLimiter {
     
+    /** 客户端 IP 维度统计的 key 上限，防止来源 IP 多样时统计映射无界增长。 */
+    static final int MAX_TRACKED_CLIENT_IPS = 10_000;
+
     private final RateLimiter delegate;
     private final StructuredLogger structuredLogger;
     
@@ -44,10 +48,10 @@ public final class RateLimiterTracingWrapper implements RateLimiter {
     private final AtomicLong totalRequests = new AtomicLong(0);
     private final AtomicLong allowedRequests = new AtomicLong(0);
     private final AtomicLong rejectedRequests = new AtomicLong(0);
-    private final Map<String, AtomicLong> serviceTypeAllowed = new HashMap<>();
-    private final Map<String, AtomicLong> serviceTypeRejected = new HashMap<>();
-    private final Map<String, AtomicLong> clientIpAllowed = new HashMap<>();
-    private final Map<String, AtomicLong> clientIpRejected = new HashMap<>();
+    private final Map<String, AtomicLong> serviceTypeAllowed = new ConcurrentHashMap<>();
+    private final Map<String, AtomicLong> serviceTypeRejected = new ConcurrentHashMap<>();
+    private final Map<String, AtomicLong> clientIpAllowed = new ConcurrentHashMap<>();
+    private final Map<String, AtomicLong> clientIpRejected = new ConcurrentHashMap<>();
     
     @Override
     public boolean tryAcquire(final RateLimitContext context) {
@@ -98,13 +102,13 @@ public final class RateLimiterTracingWrapper implements RateLimiter {
                 recordAllowedRequest(tracingContext, span, context, checkTimeMs);
                 allowedRequests.incrementAndGet();
                 serviceTypeAllowed.computeIfAbsent(serviceType, k -> new AtomicLong(0)).incrementAndGet();
-                clientIpAllowed.computeIfAbsent(clientIp, k -> new AtomicLong(0)).incrementAndGet();
+                incrementClientStat(clientIpAllowed, clientIp);
             } else {
                 // 记录限流拒绝
                 recordRejectedRequest(tracingContext, span, context, checkTimeMs);
                 rejectedRequests.incrementAndGet();
                 serviceTypeRejected.computeIfAbsent(serviceType, k -> new AtomicLong(0)).incrementAndGet();
-                clientIpRejected.computeIfAbsent(clientIp, k -> new AtomicLong(0)).incrementAndGet();
+                incrementClientStat(clientIpRejected, clientIp);
             }
             
             return allowed;
@@ -140,6 +144,17 @@ public final class RateLimiterTracingWrapper implements RateLimiter {
     @Override
     public double getUsageRatio() {
         return delegate.getUsageRatio();
+    }
+
+    /**
+     * 累加客户端 IP 维度计数；超过 {@link #MAX_TRACKED_CLIENT_IPS} 后不再登记新 IP，
+     * 只保留全局计数，避免统计映射无界增长。
+     */
+    private void incrementClientStat(final Map<String, AtomicLong> target, final String clientIp) {
+        if (!target.containsKey(clientIp) && target.size() >= MAX_TRACKED_CLIENT_IPS) {
+            return;
+        }
+        target.computeIfAbsent(clientIp, k -> new AtomicLong(0)).incrementAndGet();
     }
     
     /**
