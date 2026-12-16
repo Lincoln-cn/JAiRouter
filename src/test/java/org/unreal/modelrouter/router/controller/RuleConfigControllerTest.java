@@ -698,4 +698,52 @@ class RuleConfigControllerTest {
                     "删除没有生效,条目必须还在");
         }
     }
+
+    // ==================== REGEX 条件安全校验(#1933) ====================
+
+    @Nested
+    @DisplayName("REGEX 条件安全校验测试(#1933)")
+    class RegexValidationTests {
+
+        private RuleDefinition ruleWithRegex(final String regex) {
+            RuleDefinition r = validRule("regex-rule");
+            RuleDefinition.Condition c = new RuleDefinition.Condition(
+                    RuleDefinition.ConditionType.HEADER, RuleDefinition.Operator.REGEX, regex);
+            c.setField("X-Tenant");
+            r.setConditions(List.of(c));
+            return r;
+        }
+
+        @Test
+        @DisplayName("RULEC-039: 合法 REGEX 条件创建成功")
+        void testCreate_validRegex_201() {
+            ResponseEntity<RouterResponse<RuleDefinition>> response =
+                    controller.createRule(ruleWithRegex("^tenant-[0-9]+$"));
+
+            assertEquals(HttpStatus.CREATED, response.getStatusCode());
+            assertEquals(1, persistenceService.loadAll().size());
+        }
+
+        @Test
+        @DisplayName("RULEC-040: 非法 REGEX 条件创建返回 400")
+        void testCreate_invalidRegex_400() {
+            ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                    () -> controller.createRule(ruleWithRegex("[")));
+
+            assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+            assertTrue(persistenceService.loadAll().isEmpty(),
+                    "校验失败不得落库");
+        }
+
+        @Test
+        @DisplayName("RULEC-041: ReDoS 风险 REGEX（嵌套量词）创建返回 400")
+        void testCreate_redosRegex_400() {
+            ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                    () -> controller.createRule(ruleWithRegex("(a+)+$")));
+
+            assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+            assertTrue(persistenceService.loadAll().isEmpty(),
+                    "校验失败不得落库");
+        }
+    }
 }

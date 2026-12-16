@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.unreal.modelrouter.common.util.IpUtils;
+import org.unreal.modelrouter.common.util.SafeRegexValidator;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 import org.unreal.modelrouter.router.rule.model.RuleDefinition;
 
@@ -15,7 +16,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
 
 /**
  * 规则引擎
@@ -44,8 +44,9 @@ public class RuleEngineService {
      * 而每次条件匹配都重新 {@code Pattern.compile(regex)} ⇒ 同一批正则被反复编译。
      * {@link Pattern} 本身线程安全，编译结果可以安全复用。</p>
      *
-     * <p>值用 {@link Optional} 包一层：非法的正则（{@link PatternSyntaxException}）也缓存下来，
-     * 否则每次匹配都会重新编译并重复打同一条 warn 日志。</p>
+     * <p>值用 {@link Optional} 包一层：非法或不安全的正则也缓存下来，
+     * 否则每次匹配都会重新编译并重复打同一条 warn 日志。编译统一走
+     * {@link SafeRegexValidator#compileOrNull(String)}，避免未校验的用户正则触发 ReDoS。</p>
      */
     private final Map<String, Optional<Pattern>> patternCache = new ConcurrentHashMap<>();
 
@@ -225,12 +226,11 @@ public class RuleEngineService {
             patternCache.clear();
         }
         return patternCache.computeIfAbsent(regex, key -> {
-            try {
-                return Optional.of(Pattern.compile(key));
-            } catch (PatternSyntaxException e) {
-                logger.warn("规则正则表达式非法: {}", key);
-                return Optional.empty();
+            final Pattern compiled = SafeRegexValidator.compileOrNull(key);
+            if (compiled == null) {
+                logger.warn("规则正则表达式不安全或非法: {}", key);
             }
+            return Optional.ofNullable(compiled);
         });
     }
 
