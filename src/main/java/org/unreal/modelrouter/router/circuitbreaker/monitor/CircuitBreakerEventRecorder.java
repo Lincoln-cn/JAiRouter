@@ -3,6 +3,7 @@ package org.unreal.modelrouter.router.circuitbreaker.monitor;
 import tools.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.unreal.modelrouter.common.util.CsvEscaper;
 
 import java.io.StringWriter;
 import java.time.Instant;
@@ -265,31 +266,21 @@ public final class CircuitBreakerEventRecorder {
         getAllHistory(limit).forEach((instanceId, events) -> {
             for (CircuitBreakerEvent event : events) {
                 writer.write(String.format("%s,%s,%s,%s,%s,%s,%s,%d,%d,%s\n",
-                    escapeCsv(formatter.format(event.timestamp())),
-                    escapeCsv(event.instanceId()),
-                    escapeCsv(event.instanceName() != null ? event.instanceName() : ""),
-                    escapeCsv(event.serviceType() != null ? event.serviceType() : ""),
-                    escapeCsv(event.eventType().name()),
-                    escapeCsv(event.previousState() != null ? event.previousState() : ""),
-                    escapeCsv(event.currentState() != null ? event.currentState() : ""),
+                    CsvEscaper.escape(formatter.format(event.timestamp())),
+                    CsvEscaper.escape(event.instanceId()),
+                    CsvEscaper.escape(event.instanceName() != null ? event.instanceName() : ""),
+                    CsvEscaper.escape(event.serviceType() != null ? event.serviceType() : ""),
+                    CsvEscaper.escape(event.eventType().name()),
+                    CsvEscaper.escape(event.previousState() != null ? event.previousState() : ""),
+                    CsvEscaper.escape(event.currentState() != null ? event.currentState() : ""),
                     event.failureCount(),
                     event.successCount(),
-                    escapeCsv(event.triggerReason() != null ? event.triggerReason() : "")
+                    CsvEscaper.escape(event.triggerReason() != null ? event.triggerReason() : "")
                 ));
             }
         });
 
         return writer.toString();
-    }
-
-    private String escapeCsv(String value) {
-        if (value == null) {
-            return "";
-        }
-        if (value.contains(",") || value.contains("\"") || value.contains("\n")) {
-            return "\"" + value.replace("\"", "\"\"") + "\"";
-        }
-        return value;
     }
 
     public record ExportData(

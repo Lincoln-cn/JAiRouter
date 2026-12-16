@@ -3,6 +3,7 @@ package org.unreal.modelrouter.router.loadbalancer.monitor;
 import tools.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.unreal.modelrouter.common.util.CsvEscaper;
 
 import java.io.StringWriter;
 import java.time.Instant;
@@ -371,26 +372,16 @@ public class RoutingEventRecorder {
             List<RoutingEvent> events, DateTimeFormatter formatter) {
         for (RoutingEvent event : events) {
             writer.write(String.format("%s,%s,%s,%s,%s,%s,%d,%d\n",
-                escapeCsv(formatter.format(event.timestamp())),
-                escapeCsv(serviceType),
-                escapeCsv(event.strategy()),
-                escapeCsv(event.selectedInstance()),
-                escapeCsv(event.selectedInstanceUrl() != null ? event.selectedInstanceUrl() : ""),
-                escapeCsv(event.clientId() != null ? event.clientId() : ""),
+                CsvEscaper.escape(formatter.format(event.timestamp())),
+                CsvEscaper.escape(serviceType),
+                CsvEscaper.escape(event.strategy()),
+                CsvEscaper.escape(event.selectedInstance()),
+                CsvEscaper.escape(event.selectedInstanceUrl() != null ? event.selectedInstanceUrl() : ""),
+                CsvEscaper.escape(event.clientId() != null ? event.clientId() : ""),
                 event.candidateCount(),
                 event.selectionTimeMs()
             ));
         }
-    }
-
-    private String escapeCsv(String value) {
-        if (value == null) {
-            return "";
-        }
-        if (value.contains(",") || value.contains("\"") || value.contains("\n")) {
-            return "\"" + value.replace("\"", "\"\"") + "\"";
-        }
-        return value;
     }
 
     /**
