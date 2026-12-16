@@ -235,13 +235,23 @@ public class RuleConfigController {
         int updated = 0;
         int skipped = 0;
         for (Map<String, Object> item : priorities) {
+            if (item == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Each item must be an object with id and priority");
+            }
             Object idObj = item.get("id");
             Object priorityObj = item.get("priority");
             if (idObj == null || priorityObj == null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Each item must have id and priority");
             }
             String id = String.valueOf(idObj);
-            int priority = Integer.parseInt(String.valueOf(priorityObj));
+            final int priority;
+            try {
+                priority = Integer.parseInt(String.valueOf(priorityObj));
+            } catch (NumberFormatException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Priority must be an integer for rule id '" + id + "'");
+            }
             RuleDefinition rule = persisted.stream()
                     .filter(r -> r.getId().equals(id))
                     .findFirst()

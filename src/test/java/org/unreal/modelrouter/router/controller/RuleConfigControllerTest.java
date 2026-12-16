@@ -342,6 +342,32 @@ class RuleConfigControllerTest {
             assertEquals(0, result.get("updated"));
             assertEquals(1, result.get("skipped"));
         }
+
+        @Test
+        @DisplayName("RULEC-042: priority 非整数返回 400 且不落库")
+        void testUpdatePriorities_invalidPriority_400() {
+            RuleDefinition r1 = controller.createRule(validRule("r1")).getBody().getData();
+
+            ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                    () -> controller.updatePriorities(List.of(
+                            Map.of("id", r1.getId(), "priority", "abc"))));
+
+            assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+            assertEquals(10, persistenceService.loadAll().get(0).getPriority(),
+                    "非法输入不得修改持久化优先级");
+        }
+
+        @Test
+        @DisplayName("RULEC-043: 优先级数组含 null 元素返回 400")
+        void testUpdatePriorities_nullItem_400() {
+            List<Map<String, Object>> priorities = new ArrayList<>();
+            priorities.add(null);
+
+            ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                    () -> controller.updatePriorities(priorities));
+
+            assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        }
     }
 
     // ==================== 规则模拟测试(dry-run) ====================
