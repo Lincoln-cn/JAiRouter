@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -43,9 +44,9 @@ public final class LoadBalancerTracingWrapper implements LoadBalancer {
     private final AtomicLong totalSelections = new AtomicLong(0);
     private final AtomicLong successfulSelections = new AtomicLong(0);
     private final AtomicLong failedSelections = new AtomicLong(0);
-    private final Map<String, AtomicLong> instanceSelectionCount = new HashMap<>();
-    private final Map<String, AtomicLong> instanceSuccessCount = new HashMap<>();
-    private final Map<String, AtomicLong> instanceFailureCount = new HashMap<>();
+    private final Map<String, AtomicLong> instanceSelectionCount = new ConcurrentHashMap<>();
+    private final Map<String, AtomicLong> instanceSuccessCount = new ConcurrentHashMap<>();
+    private final Map<String, AtomicLong> instanceFailureCount = new ConcurrentHashMap<>();
     
     @Override
     public ModelRouterProperties.ModelInstance selectInstance(
