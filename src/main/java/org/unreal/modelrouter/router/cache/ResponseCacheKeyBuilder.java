@@ -208,6 +208,11 @@ public final class ResponseCacheKeyBuilder {
         }
         // stream: null 与 false 同义（均走非流式处理），归一为 false
         body.put("stream", Boolean.TRUE.equals(request.stream()));
+        // #1923: stream_options.include_usage=true 的响应必须带 usage 帧，
+        // 不能与不要求 usage 的请求共用同一缓存键（仅 true 参与，保持旧键兼容）。
+        if (request.includeUsage()) {
+            body.put("streamOptions", Map.of("includeUsage", Boolean.TRUE));
+        }
         putIfNotNull(body, "maxTokens", request.maxTokens());
         putIfNotNull(body, "temperature", request.temperature());
         putIfNotNull(body, "topP", request.topP());

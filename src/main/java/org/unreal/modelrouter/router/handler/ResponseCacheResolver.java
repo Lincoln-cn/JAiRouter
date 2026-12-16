@@ -1,6 +1,7 @@
 package org.unreal.modelrouter.router.handler;
 
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,6 +12,7 @@ import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.server.ServerWebExchange;
 import org.unreal.modelrouter.common.controller.response.RouterResponse;
+import org.unreal.modelrouter.common.dto.ChatDTO;
 import org.unreal.modelrouter.common.util.IpUtils;
 import org.unreal.modelrouter.router.cache.CachedStreamingResponse;
 import org.unreal.modelrouter.router.cache.ResponseCacheService;
@@ -299,7 +301,7 @@ final class ResponseCacheResolver {
         logger.info("Semantic cache hit: service={}, model={}", serviceName, modelName);
         if (Boolean.TRUE.equals(
                 httpRequest.getAttributes().get(ServiceRequestHandler.SEMANTIC_STREAM_ATTRIBUTE))) {
-            final ResponseEntity<?> streamed = replaySemanticAsStream(hit.get());
+            final ResponseEntity<?> streamed = replaySemanticAsStream(hit.get(), exchange, httpRequest);
             if (streamed != null) {
                 return streamed;
             }
@@ -320,7 +322,8 @@ final class ResponseCacheResolver {
                                                 final ServerHttpRequest httpRequest) {
         // v2.9.10: 流式缓存值 → SSE 逐块回放
         if (value instanceof CachedStreamingResponse streamingResponse) {
-            return buildStreamingCacheResponse(streamingResponse);
+            return buildStreamingCacheResponse(streamingResponse,
+                    includeUsageRequested(exchange, httpRequest));
         }
         // v3.1 PR-4c: 原生面缓存命中 → 原生 JSON（不包 RouterResponse）
         if (isNativeResponse(exchange, httpRequest)) {
@@ -413,12 +416,27 @@ final class ResponseCacheResolver {
      * @return SSE 响应，序列化失败时返回 {@code null} 让调用方回退 JSON
      */
     ResponseEntity<?> replaySemanticAsStream(final Object value) {
+        return replaySemanticAsStream(value, null, null);
+    }
+
+    /**
+     * 语义缓存值回放（携带当前请求上下文，按请求的 include_usage 补 usage 帧）.
+     *
+     * @param value       缓存值
+     * @param exchange    原始交换对象，可为 {@code null}
+     * @param httpRequest HTTP 请求，可为 {@code null}
+     * @return SSE 响应，序列化失败时返回 {@code null}
+     */
+    ResponseEntity<?> replaySemanticAsStream(final Object value,
+                                              final ServerWebExchange exchange,
+                                              final ServerHttpRequest httpRequest) {
         // #1448：流式响应写进语义缓存时，值是 StreamingRequestProcessor 组装的
         // CachedStreamingResponse（真实 chunk 列表 + usage 计数），必须按 chunk 回放；
         // 此前把它整体 JSON 序列化成一帧，客户端收到的是「检索记录」而不是 SSE 事件，
         // 既没有 choices 也没有正常的增量正文。
+        final boolean includeUsage = includeUsageRequested(exchange, httpRequest);
         if (value instanceof CachedStreamingResponse cachedStreaming) {
-            return buildStreamingCacheResponse(cachedStreaming);
+            return buildStreamingCacheResponse(cachedStreaming, includeUsage);
         }
         final String json;
         try {
@@ -431,11 +449,20 @@ final class ResponseCacheResolver {
             return null;
         }
         return buildStreamingCacheResponse(new CachedStreamingResponse(
-                List.of(json, "[DONE]"), null, null, null, null, "stop", true));
+                List.of(json, "[DONE]"), null, null, null, null, "stop", true), includeUsage);
     }
 
-    ResponseEntity<?> buildStreamingCacheResponse(final CachedStreamingResponse cachedResponse) {
-        Flux<ServerSentEvent<String>> flux = Flux.fromIterable(replayChunksWithUsage(cachedResponse))
+    /**
+     * 构造流式缓存回放响应.
+     *
+     * @param cachedResponse 流式缓存值
+     * @param includeUsage   当前请求是否要求 usage 帧
+     * @return SSE 响应
+     */
+    ResponseEntity<?> buildStreamingCacheResponse(final CachedStreamingResponse cachedResponse,
+                                                   final boolean includeUsage) {
+        Flux<ServerSentEvent<String>> flux = Flux.fromIterable(
+                        replayChunksWithUsage(cachedResponse, includeUsage))
                 .map(chunk -> ServerSentEvent.<String>builder().data(chunk).build());
         return applyReplayHeaders(ResponseEntity.ok())
                 .contentType(MediaType.TEXT_EVENT_STREAM)
@@ -459,36 +486,96 @@ final class ResponseCacheResolver {
      * @param cachedResponse 流式缓存值
      * @return 回放 data 串序列（含 {@code [DONE]}）
      */
-    private List<String> replayChunksWithUsage(final CachedStreamingResponse cachedResponse) {
+    private List<String> replayChunksWithUsage(final CachedStreamingResponse cachedResponse,
+                                               final boolean includeUsage) {
         final List<String> chunks = cachedResponse.chunks();
-        if (chunks == null || chunks.isEmpty()) {
+        if (!includeUsage) {
             return chunks == null ? List.of() : chunks;
         }
-        if (cachedResponse.promptTokens() == null
-                && cachedResponse.completionTokens() == null
-                && cachedResponse.totalTokens() == null) {
-            return chunks;
-        }
-        final String usageFrame = buildUsageFrame(cachedResponse);
-        // 与直连同序：usage 帧在终止帧 [DONE] 之前；缓存里没有终止帧时追加到末尾
-        int doneIndex = -1;
-        for (int i = chunks.size() - 1; i >= 0; i--) {
-            final String chunk = chunks.get(i);
-            if (chunk != null && "[DONE]".equals(chunk.trim())) {
-                doneIndex = i;
-                break;
+        // 与直连路径同口径：include_usage=true 时去掉上游 [DONE]，
+        // 缓存 chunks 已带 usage 帧则保留（不重复补），否则按缓存计数补一帧（缺失按 0），
+        // 最后统一补 [DONE]。
+        final List<String> replay = new ArrayList<>(
+                chunks == null ? 2 : chunks.size() + 2);
+        boolean usageFrameSeen = false;
+        if (chunks != null) {
+            for (String chunk : chunks) {
+                if (chunk != null && "[DONE]".equals(chunk.trim())) {
+                    continue;
+                }
+                if (isUsageFrame(chunk)) {
+                    usageFrameSeen = true;
+                }
+                replay.add(chunk);
             }
         }
-        final List<String> replay = new ArrayList<>(chunks.size() + 1);
-        if (doneIndex >= 0) {
-            replay.addAll(chunks.subList(0, doneIndex));
-            replay.add(usageFrame);
-            replay.addAll(chunks.subList(doneIndex, chunks.size()));
-        } else {
-            replay.addAll(chunks);
-            replay.add(usageFrame);
+        if (!usageFrameSeen) {
+            replay.add(buildUsageFrame(cachedResponse));
         }
+        replay.add("[DONE]");
         return replay;
+    }
+
+    /**
+     * 判断一个回放 chunk 是否为携带 usage 的帧.
+     *
+     * @param chunk 缓存的 data 串
+     * @return 含非空 usage 字段时返回 {@code true}
+     */
+    private boolean isUsageFrame(final String chunk) {
+        if (chunk == null || chunk.isBlank()) {
+            return false;
+        }
+        if (objectMapper != null) {
+            try {
+                final JsonNode node = objectMapper.readTree(chunk);
+                final JsonNode usage = node != null ? node.get("usage") : null;
+                return usage != null && !usage.isNull();
+            } catch (RuntimeException ex) {
+                logger.debug("回放帧不是合法 JSON，按非 usage 帧处理: {}", ex.toString());
+            }
+        }
+        return chunk.contains("\"usage\"");
+    }
+
+    /**
+     * 解析当前请求是否要求 usage 帧（{@code stream_options.include_usage}）.
+     *
+     * <p>优先读取 Controller 放入的原始请求 DTO；DTO 缺失时回退解析语义缓存的
+     * 请求文本 JSON（{@code stream_options.include_usage}）。</p>
+     *
+     * @param exchange    原始交换对象，可为 {@code null}
+     * @param httpRequest HTTP 请求，可为 {@code null}
+     * @return 请求要求 usage 帧时返回 {@code true}
+     */
+    private boolean includeUsageRequested(final ServerWebExchange exchange,
+                                          final ServerHttpRequest httpRequest) {
+        Object requestDto = exchange != null
+                ? exchange.getAttribute(ServiceRequestHandler.REQUEST_DTO_ATTRIBUTE) : null;
+        if (requestDto == null && httpRequest != null) {
+            requestDto = httpRequest.getAttributes().get(ServiceRequestHandler.REQUEST_DTO_ATTRIBUTE);
+        }
+        if (requestDto instanceof ChatDTO.Request chatRequest) {
+            return chatRequest.includeUsage();
+        }
+        Object semanticText = httpRequest != null
+                ? httpRequest.getAttributes().get(ServiceRequestHandler.SEMANTIC_TEXT_ATTRIBUTE) : null;
+        if (semanticText == null && exchange != null) {
+            semanticText = exchange.getAttribute(ServiceRequestHandler.SEMANTIC_TEXT_ATTRIBUTE);
+        }
+        if (semanticText instanceof String json && objectMapper != null) {
+            try {
+                final JsonNode root = objectMapper.readTree(json);
+                final JsonNode streamOptions = root != null ? root.get("stream_options") : null;
+                if (streamOptions != null && streamOptions.isObject()) {
+                    final JsonNode includeUsage = streamOptions.get("include_usage");
+                    return includeUsage != null && includeUsage.asBoolean(false);
+                }
+            } catch (RuntimeException ex) {
+                logger.debug("语义请求文本解析 include_usage 失败，按 false 处理: {}", ex.toString());
+            }
+        }
+        return false;
     }
 
     /**
