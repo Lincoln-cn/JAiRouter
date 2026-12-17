@@ -5,11 +5,15 @@ import tools.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.core.env.Environment;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.unreal.modelrouter.auth.security.config.StartupSecretKeyChecker;
 import org.unreal.modelrouter.config.core.ModelInstanceConfigValidator;
 import org.unreal.modelrouter.config.core.helper.ConfigConverterHelper;
@@ -45,6 +49,8 @@ import java.util.Optional;
 @DependsOn({"apiKeyService"})
 public class JpaDatabaseInitializer {
 
+    private static final String MODEL_ROUTER_CONFIG_KEY = "model-router-config";
+
     private final ConfigRepository configRepository;
     private final ServiceConfigRepository serviceConfigRepository;
     private final ServiceInstanceRepository serviceInstanceRepository;
@@ -56,6 +62,21 @@ public class JpaDatabaseInitializer {
     private final PasswordEncoder passwordEncoder;
     private final ObjectMapper objectMapper;
     private final Environment environment;
+    /**
+     * 用于把 service_config/service_instance 的补写放进一个事务，并在事务内对
+     * {@code model-router-config} 的 version 1 记录加行锁。单元测试直接构造本类时为 null，
+     * 走不加事务的原路径。
+     */
+    private TransactionTemplate transactionTemplate;
+
+    @Autowired(required = false)
+    public void setTransactionManager(final PlatformTransactionManager transactionManager) {
+        if (transactionManager != null) {
+            final TransactionTemplate template = new TransactionTemplate(transactionManager);
+            template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            this.transactionTemplate = template;
+        }
+    }
 
     @PostConstruct
     public void initialize() {
@@ -136,13 +157,50 @@ public class JpaDatabaseInitializer {
         }
 
         if (configCount == 0) {
-            saveModelRouterConfig();
+            saveModelRouterConfigConvergingOnConcurrentInsert();
         }
         if (serviceConfigCount == 0) {
-            saveServiceConfigsWithRollback();
+            saveServiceConfigsSerially();
         }
 
         log.info("YAML configuration persisted to database");
+    }
+
+    /**
+     * #1951：多副本同时首次启动时，后提交方会撞上 {@code uk_config_data_key_version}。
+     * 只要该行已经存在，就说明另一副本已完成配置初始化，继续走后续补写即可；否则原样抛出。
+     */
+    private void saveModelRouterConfigConvergingOnConcurrentInsert() {
+        try {
+            saveModelRouterConfig();
+        } catch (DataIntegrityViolationException e) {
+            if (configRepository.existsByConfigKeyAndVersion(MODEL_ROUTER_CONFIG_KEY, 1)) {
+                log.info("model-router-config version 1 was inserted concurrently by another replica; "
+                        + "continuing initialization");
+            } else {
+                throw e;
+            }
+        }
+    }
+
+    /**
+     * #1951：{@code service_config}/{@code service_instance} 没有唯一约束，多个副本同时判空
+     * 会静默写出重复行。这里在事务内先对 model-router-config 记录加悲观写锁，再重新判空；
+     * 后到者会阻塞到先到者提交，然后看到 count > 0 并跳过。
+     */
+    private void saveServiceConfigsSerially() {
+        if (transactionTemplate == null) {
+            saveServiceConfigsWithRollback();
+            return;
+        }
+        transactionTemplate.executeWithoutResult(status -> {
+            configRepository.findLatestForUpdate(MODEL_ROUTER_CONFIG_KEY);
+            if (serviceConfigRepository.count() == 0) {
+                saveServiceConfigsWithRollback();
+            } else {
+                log.info("Service configs were initialized concurrently by another replica; skipping");
+            }
+        });
     }
 
     /**
@@ -194,7 +252,7 @@ public class JpaDatabaseInitializer {
         }
 
         ConfigEntity configEntity = ConfigEntity.builder()
-                .configKey("model-router-config")
+                .configKey(MODEL_ROUTER_CONFIG_KEY)
                 .configValue(configValue)
                 .version(1)
                 .isLatest(true)
@@ -226,7 +284,7 @@ public class JpaDatabaseInitializer {
 
             // 创建服务配置实体
             ServiceConfigEntity configEntity = ServiceConfigEntity.builder()
-                    .configKey("model-router-config")
+                    .configKey(MODEL_ROUTER_CONFIG_KEY)
                     .serviceType(serviceType)
                     .adapter(serviceConfig.getAdapter() != null
                             ? serviceConfig.getAdapter()
