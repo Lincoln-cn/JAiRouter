@@ -745,5 +745,18 @@ class RuleConfigControllerTest {
             assertTrue(persistenceService.loadAll().isEmpty(),
                     "校验失败不得落库");
         }
+
+        @Test
+        @DisplayName("RULEC-042: 顶层连续可变量词 REGEX 创建返回 400（#1946）")
+        void testCreate_topLevelRepeatedQuantifierRegex_400() {
+            ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                    () -> controller.createRule(ruleWithRegex("a+a+$")));
+
+            assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+            assertTrue(ex.getReason() != null && ex.getReason().contains("ReDoS"),
+                    "拒绝原因应可读并指出 ReDoS 风险，实际: " + ex.getReason());
+            assertTrue(persistenceService.loadAll().isEmpty(),
+                    "校验失败不得落库");
+        }
     }
 }

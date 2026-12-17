@@ -169,6 +169,22 @@ class SanitizationConfigControllerTest {
     }
 
     @Test
+    void updateConfig_shouldRejectTopLevelRepeatedVariableQuantifierPattern() {
+        SanitizationConfigController.SanitizationUpdateRequest request =
+                new SanitizationConfigController.SanitizationUpdateRequest();
+        SanitizationConfigController.SanitizationSubUpdate res =
+                new SanitizationConfigController.SanitizationSubUpdate();
+        res.piiPatterns = List.of("a+a+$");
+        request.response = res;
+
+        ApiException ex = assertThrows(ApiException.class, () -> controller.updateConfig(request).block());
+        assertEquals("INVALID_REQUEST", ex.getErrorCode());
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        assertTrue(ex.getMessage().contains("response.piiPatterns"));
+        assertTrue(ex.getMessage().contains("ReDoS"), "拒绝原因应说明 ReDoS 风险，实际: " + ex.getMessage());
+    }
+
+    @Test
     void updateConfig_shouldAcceptDefaultPiiPatterns() {
         SanitizationConfigController.SanitizationUpdateRequest request =
                 new SanitizationConfigController.SanitizationUpdateRequest();

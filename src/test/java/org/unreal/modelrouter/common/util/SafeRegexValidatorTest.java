@@ -40,6 +40,51 @@ class SafeRegexValidatorTest {
     }
 
     @Test
+    @DisplayName("#1946 同一原子被多个可变量词重复匹配应被拒绝")
+    void repeatedVariableQuantifiers_shouldBeRejectedAsRedos() {
+        for (final String pattern : new String[] {
+                "a+a+$",
+                "a+a+",
+                "a*a+$",
+                "a{1,5}a+$",
+                "\\d+\\d+$",
+                "[a-z]+[a-z]+$",
+                ".*.*$",
+                "a+?a+$"
+        }) {
+            final String reason = SafeRegexValidator.validateUserPattern(pattern);
+            assertNotNull(reason, pattern + " 应被拒绝");
+            assertTrue(reason.contains("ReDoS"), pattern + " 拒绝原因应说明 ReDoS 风险，实际: " + reason);
+        }
+        assertNull(SafeRegexValidator.compileOrNull("a+a+$"));
+        assertThrows(IllegalArgumentException.class,
+                () -> SafeRegexValidator.compileUserPattern("a+a+$"));
+    }
+
+    @Test
+    @DisplayName("#1946 组内交替标记传播到父组，嵌套交替量词被拒绝")
+    void nestedAlternation_shouldPropagateToParentGroup() {
+        assertFalse(SafeRegexValidator.isSafeUserPattern("((a|aa))+$"));
+        assertFalse(SafeRegexValidator.isSafeUserPattern("((ab|cd))+$"));
+        assertNull(SafeRegexValidator.compileOrNull("((a|aa))+$"));
+        assertFalse(SafeRegexValidator.isSafeUserPattern("(a+)(a+)"));
+        assertFalse(SafeRegexValidator.isSafeUserPattern("(ab)+(ab)+"));
+        assertFalse(SafeRegexValidator.isSafeUserPattern("(?:ab)+(?:ab)+"));
+    }
+
+    @Test
+    @DisplayName("#1946 相邻但原子不同或定长重复不应被误判")
+    void adjacentQuantifiersOnDifferentOrFixedAtoms_shouldStillPass() {
+        assertNull(SafeRegexValidator.validateUserPattern("^Bearer\\s+[A-Za-z0-9._-]+$"));
+        assertNull(SafeRegexValidator.validateUserPattern("^tenant-[0-9]+$"));
+        assertNull(SafeRegexValidator.validateUserPattern("a+b+a+"));
+        assertNull(SafeRegexValidator.validateUserPattern("a{2}a{3}"));
+        assertNull(SafeRegexValidator.validateUserPattern("a{2,}a{3}"));
+        assertNull(SafeRegexValidator.validateUserPattern("[a-z]+[0-9]+"));
+        assertNull(SafeRegexValidator.validateUserPattern("a+|a+"));
+    }
+
+    @Test
     void quantifiedAlternation_andBackreference_shouldBeRejected() {
         assertFalse(SafeRegexValidator.isSafeUserPattern("(a|a)*"));
         assertFalse(SafeRegexValidator.isSafeUserPattern("(a|ab)+"));
