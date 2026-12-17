@@ -1,8 +1,8 @@
 # Changelog
 
 <!-- 版本信息 -->
-> **Document Version**: 3.10.1
-> **Last Updated**: 2026-12-13
+> **Document Version**: 3.10.2
+> **Last Updated**: 2026-12-17
 > **Git Commit**: -
 > **Author**: Lincoln
 <!-- /版本信息 -->
@@ -21,48 +21,69 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 
 ## Version History
 
-### [Unreleased] - 2026-12-14
+### [3.10.2] - 2026-12-17 - Audit rounds 10–21: startup races, streaming and export boundaries, rule safety and release guards
 
-> Records what is merged on master but not yet tagged. On the next PATCH release, move this whole
-> section under the new `### [X.Y.Z]` heading.
+> Collects the audit fixes, dependency bump and console/documentation corrections merged after v3.10.1 (the parenthesised references in this section are merged PR numbers). No breaking changes; the round-21 real dual-replica concurrency, PostgreSQL migration and frontend build evidence lives in the audit record.
 
-#### Cost and statistics
+#### Cost, statistics and quota
 
-- Restricted (self scope) usage statistics now push the owner filter into SQL and page through results,
-  with a server-side hard cap of 20000 rows (#1811)
-- Price writes: blank normalization, a currency allowlist (USD/CNY/EUR/JPY/GBP, blank means USD),
-  and concurrent unique-key collisions are re-read (#1815, #1816)
-- A failed price lookup no longer caches "no price" for 60 seconds; writes/deletes invalidate before
-  they persist (#1812, #1813)
-- Weekly/monthly keys in restricted statistics are zero-filled and `NULL` rows are skipped; an unknown
-  load-balancer strategy no longer silently becomes random (#1817)
+- Price writes: blank normalization, a currency allowlist (USD/CNY/EUR/JPY/GBP, blank means USD) and a re-read on concurrent unique-key collisions (#1838)
+- Price writes and deletes invalidate the cache before persisting (#1833); a failed lookup no longer caches "no price" for 60 seconds (#1834)
+- The pricing page only accepts the last query response (#1836); filters/page live in the URL, Enter submits and paging is sliced client-side (#1804)
+- Restricted (self scope) usage statistics push the owner filter into SQL and page through results, capped at 20000 rows (#1828)
+- Weekly/monthly keys in restricted statistics are zero-filled and `NULL` rows skipped; an unknown load-balancer strategy no longer silently falls back to random (#1839)
+- LB selection counts carry per-instance labels (#1835); quota reserve locks use fixed 256 stripes instead of growing without bound per API key (#1939)
 
-#### Load balancing and observability
+#### Authentication, rules and startup races
 
-- `cost-aware`: the 5% tolerance tier, whole-set delegation for mixed currencies, and unpriced
-  instances joining the fallback pool (#1805 documentation)
-- LB selection counts now carry a per-instance label (#1814)
-- A pool strategy missing from the config falls back to the service-type selector instead of throwing
-  `NullPointerException` (#1810)
+- JWT decoding uses base64url + UTF-8, covering legacy ASCII-only tokens and claims with Chinese text (#1827)
+- 401 clears only the token this request actually sent, so tabs no longer kick each other offline (#1826)
+- A customized role no longer has its ordinary revoked codes reclaimed unconditionally (#1832); the validation chain also checks the hash-dimension blacklist (#1879)
+- The bootstrap admin password source now follows the same rule as the startup gate (#1889)
+- Routing-rule REGEX conditions share `SafeRegexValidator` for validation and compilation; unsafe or invalid patterns return 400 or are skipped on the hot path (#1934)
+- The bulk priority endpoint returns 400 for null elements and invalid priority values instead of partially updating (#1936)
+- Safe-regex validation blocks top-level consecutive variable quantifiers and nested-alternation ReDoS (#1950)
+- Role-permission seeding on concurrent first startup is idempotent (#1942), JWT-account unique-key conflicts are tolerated (#1947), and configuration/service-configuration writes converge through CAS (#1952)
 
-#### Cache and configuration
+#### Cache, configuration, streaming and routing
 
-- Tags-header config: fields published as `volatile`, cross-replica updates detected by content change,
-  and the cross-replica event chain now has tests (#1806–#1808)
-- A customized role no longer has its ordinary revoked codes reclaimed unconditionally (#1809)
+- Tags-header configuration fields are published as `volatile` (#1829), cross-replica updates are decided by content change (#1830), and the cross-replica event chain has tests (#1831)
+- Tags-header configuration boundaries are tightened, with cache invalidation and model-key escaping (#1842)
+- Runtime configuration validation no longer partially persists on failure (#1901); hot-updated fields gain `volatile` visibility (#1903)
+- Rate-limit configuration gains a field whitelist and type validation so malformed values are not persisted (#1905)
+- Semantic cache scope uses reversible escaping so `|` and `/` no longer collide in the same bucket (#1917)
+- Claude/Cohere in-stream errors match Anthropic native behaviour: a protocol error frame is emitted and the stream ends without a success terminator (#1878)
+- Stream cache replay adds a usage frame only when the request carries `include_usage`, which is now part of the cache key (#1924)
+- Re-selection carries routing context and the service-level rate-limit acquired flag; half-open probes are separated and the sticky ring uses snapshots (#1880, #1887)
+- A missing resource-pool strategy name falls back to the service-type load balancer (#1825)
+- Tracing wrapper statistics use concurrent-safe maps and bound the number of client-IP keys (#1922)
 
-#### Routing and security
+#### Resilience, threading and operational docs
 
-- JWT decoding uses base64url + UTF-8, covering legacy ASCII-only tokens and claims with Chinese text (#1819)
-- 401 clears only the token this request actually sent, so tabs no longer kick each other offline (#1818)
-- Protected routes call `logout()` before redirecting to login (#1822)
+- Expired-data cleanup uses sharded deletes with a per-round cap (#1898); cleanup drops the outer transaction and moves to the blocking pool (#1892)
+- Legacy blocking scheduled tasks move to a dedicated scheduler pool (#1894); remaining blocking scheduled tasks and cluster event callbacks are isolated (#1896)
+- Cleanup sharding, scheduled-lock lease renewal, removal of rate-limiter state persistence and audit configuration cleanup (#1882)
+- Configuration version metadata and history use thread-safe collections (#1919)
+- Performance-trend calculation (#1907), tracing fallback reads (#1909), cluster membership queries (#1911) and circuit-breaker management queries (#1913) move off the event loop
+- The release checklist gains the version guard plus `[Unreleased]` and "tag ≠ Release" notes (#1841); release-body PR-list and count checking corrects the v3.10.1 body (#1837)
+- The fast gate allows an empty or absent "planned support" section (#1802); the multi-replica API-key convergence note is corrected to the 60-second full refresh (#1803)
+- Environment-variable documentation and stale references are corrected (#1890); the monitoring-metrics reference is rewritten from code (#1925)
+- Database migration docs are updated to match the code (#1940); the application-side migration `lock_timeout` guidance is corrected (#1948); index-migration concurrency guidance gains per-item checks (#1949)
 
-#### Console
+#### Console, query bounds and dependencies
 
-- The pricing page only accepts the last query's response (#1820); filters/page live in the URL, Enter
-  submits, and paging is sliced client-side (#1804)
-- Cache-management and routing pages distinguish load failure from empty, with a retry (#1822)
-- Release-notes checking script and the corrected v3.10.1 body (#1821)
+- Cache-management and routing pages distinguish load failure from empty, with a retry (#1840); exception-summary load failures show an error placeholder (#1885)
+- Audit, blacklist, access-heat pages and the governance-chain panel are fixed (#1881)
+- Pagination, `limit` and offset bounds are tightened, and offset overflow is fixed (#1927)
+- Trace export uses open-ended time bounds when the range is omitted (#1931)
+- CSV/JSON export escaping and formula-prefix protection cover trace, circuit-breaker event and routing event exports (#1932)
+- Development dependency Vite is bumped from 8.3.5 to 8.4.4 (#1937)
+
+#### Before upgrading
+
+- Price writes accept only the currency allowlist; CSV exports prefix a single quote to cells starting with `=`, `+`, `-`, `@` and similar characters, so machine consumers should follow CSV escaping rules.
+- Rule REGEX writes reject invalid or unsafe patterns; streaming errors emit a protocol error frame and terminate without a success terminator; cached replay adds a usage frame only when requested.
+- Out-of-range pagination/limit values are clamped or fall back instead of returning 500; failed runtime configuration validation no longer partially takes effect; semantic-cache scope escaping means older colliding `|`/`/` buckets are not reused.
 
 ### [3.10.1] - 2026-12-13 - Audit round 9 fixes: cost semantics, cache invalidation and routing admission
 
