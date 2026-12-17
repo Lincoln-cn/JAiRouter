@@ -102,6 +102,9 @@ public class ConcurrentStreamLimiter {
     /** 最近一次告警的毫秒时间戳，用来把 warn 限流到每个主体一分钟一条。 */
     private final ConcurrentHashMap<String, Long> lastWarnAt = new ConcurrentHashMap<>();
 
+    /** 最近一次“缺少 Redis 模板”告警的毫秒时间戳，用来限制降级日志的频率。 */
+    private final AtomicLong lastMissingRedisWarnAt = new AtomicLong();
+
     /** 告警抑制窗口：同一主体一分钟内最多一条 warn。 */
     private static final long WARN_INTERVAL_MS = 60_000L;
 
@@ -195,7 +198,8 @@ public class ConcurrentStreamLimiter {
         final ReactiveRedisTemplate<String, String> template =
                 reactiveRedisTemplateProvider == null ? null : reactiveRedisTemplateProvider.getIfAvailable();
         if (template == null) {
-            return Mono.just(acquireLocal(callerId));
+            warnMissingRedisTemplate();
+            return Mono.just(acquireGlobalSlot(acquireLocal(callerId)));
         }
 
         final String redisKey = KEY_PREFIX + callerId;
@@ -204,12 +208,27 @@ public class ConcurrentStreamLimiter {
                 .next()
                 .map(current -> acquireGlobalSlot(toLease(callerId, current, template, redisKey)))
                 // 必须延迟求值：defaultIfEmpty 的实参在方法调用时就执行，会让每次申请都白占一个本地名额
-                .switchIfEmpty(Mono.defer(() -> Mono.just(acquireLocal(callerId))))
+                .switchIfEmpty(Mono.defer(() -> Mono.just(acquireGlobalSlot(acquireLocal(callerId)))))
                 .onErrorResume(error -> {
                     LOGGER.warn("Redis 并发计数不可用，本次降级为本地计数（{}）：{}",
                             callerId, error.toString());
                     return Mono.just(acquireGlobalSlot(acquireLocal(callerId)));
                 });
+    }
+
+    /** cluster 模式缺少 Redis 模板时每分钟最多提示一次，避免每个请求都刷降级日志。 */
+    private void warnMissingRedisTemplate() {
+        final long now = System.currentTimeMillis();
+        final long previous = lastMissingRedisWarnAt.get();
+        if (previous != 0L && now - previous < WARN_INTERVAL_MS) {
+            return;
+        }
+        if (lastMissingRedisWarnAt.compareAndSet(previous, now)) {
+            LOGGER.warn("jairouter.ratelimit.concurrent-scope=cluster 缺少 ReactiveRedisTemplate，"
+                    + "本次降级为本地主体计数并继续执行全站并发上限 {}；"
+                    + "请同时启用 jairouter.security.cache.redis.enabled 并配置 Redis 连接",
+                    maxConcurrentStreams);
+        }
     }
 
     private Lease toLease(final String callerId, final Long current,
