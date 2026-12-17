@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.core.env.Environment;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.auth.security.config.StartupSecretKeyChecker;
@@ -370,7 +371,20 @@ public class JpaDatabaseInitializer {
                         .enabled(account.isEnabled())
                         .build();
 
-                jwtAccountRepository.save(entity);
+                try {
+                    jwtAccountRepository.save(entity);
+                } catch (DataIntegrityViolationException conflict) {
+                    // #1943：多副本同时首次启动时，两边都可能先读到「账户不存在」，
+                    // 后写入者在唯一键 username 上冲突。此时另一副本已创建同名账户，
+                    // 应视为已完成初始化并继续处理本副本剩余账户；只有重查仍不存在时
+                    // 才是真正的写入失败，原样抛出交给外层记录 ERROR。
+                    if (jwtAccountRepository.existsByUsername(account.getUsername())) {
+                        log.info("JWT account {} was created by another instance concurrently, skipping",
+                                account.getUsername());
+                        continue;
+                    }
+                    throw conflict;
+                }
                 savedCount++;
                 log.info("Created JWT account: {} with roles: {}", account.getUsername(), account.getRoles());
                 announceBootstrapPasswordIfNeeded(account);
