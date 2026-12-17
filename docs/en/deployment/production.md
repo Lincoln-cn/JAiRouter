@@ -1230,13 +1230,13 @@ Flyway runs the migrations under `src/main/resources/db/migration/{h2,postgres}`
 In PostgreSQL, `ALTER TABLE ... ADD CONSTRAINT` and `ALTER COLUMN ... SET NOT NULL` take an ACCESS EXCLUSIVE lock and validate the whole table, so the bigger the table the longer writes are blocked during the upgrade. Several historical migrations already contain such statements (for example the constraint and NOT NULL changes in `V7`, `V8` and `V15`-`V25`), so before upgrading a large table:
 
 1. **Run the upgrade in a low-traffic window and take a backup first** (see the next section, "Backup and Recovery");
-2. Set `lock_timeout` on the migration connection so statements that cannot acquire the lock fail fast instead of queueing behind it and stalling later writes:
+2. Set `lock_timeout` on the migration connection so statements that cannot acquire the lock fail fast instead of queueing behind it and stalling later writes. `SET lock_timeout = '5s'` only applies to the session that executes it, so running it separately in `psql` does not change the pooled connection Flyway uses. When migrations run from the application, set it through the PostgreSQL JDBC driver's `options` parameter on the JDBC URL in `DATABASE_URL` (`PGOPTIONS` is read only by native PostgreSQL clients such as `psql`, not by the JDBC driver):
 
-   ```sql
-   SET lock_timeout = '5s';
+   ```bash
+   export DATABASE_URL='jdbc:postgresql://localhost:5432/jairouter?options=-c%20lock_timeout%3D5s'
    ```
 
-   On the deployment side you can also start the application with `PGOPTIONS='-c lock_timeout=5s'`;
+   The PostgreSQL JDBC driver decodes `options` to `-c lock_timeout=5s` and sends it as a connection startup parameter, so every new connection created by the pool, including the ones used by Flyway migrations, carries `lock_timeout=5s`. If you run migration SQL manually in `psql` during a maintenance window, you can still execute `SET lock_timeout = '5s';` in that same session first, but the setting applies only to that manual session;
 3. Adding an index on a large table also blocks writes (`CREATE INDEX` holds a lock until it completes). Index migrations from V27 onward document `CREATE INDEX CONCURRENTLY` commands in their comments: if the table is already large, run those statements during a maintenance window first, then perform the upgrade (the script skips them thanks to `IF NOT EXISTS`).
 4. If the window is still too long, add the constraint without validating existing rows: `ALTER TABLE ... ADD CONSTRAINT ... NOT VALID;` (new writes are checked immediately), then run `ALTER TABLE ... VALIDATE CONSTRAINT ...;` during a quiet period to validate historical rows. Neither step blocks online writes.
 

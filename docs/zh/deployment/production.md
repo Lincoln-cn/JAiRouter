@@ -1141,13 +1141,13 @@ groups:
 PostgreSQL 的 `ALTER TABLE ... ADD CONSTRAINT` 与 `ALTER COLUMN ... SET NOT NULL` 会取 ACCESS EXCLUSIVE 锁并对全表做校验：表越大，升级期间写入阻塞越久。现有历史迁移里已经包含这类语句（例如 `V7`、`V8`、`V15`–`V25` 的约束与非空调整），升级大表之前请：
 
 1. **在业务低峰执行，并先做备份**（见下一节「备份和恢复」）；
-2. 为迁移连接设置 `lock_timeout`，让拿不到锁的语句快速失败，而不是排队等待、把后续写入一起卡住：
+2. 为迁移连接设置 `lock_timeout`，让拿不到锁的语句快速失败，而不是排队等待、把后续写入一起卡住。`SET lock_timeout = '5s'` 只影响执行它的那个会话，在 `psql` 里单独执行不会改变应用连接池里 Flyway 使用的连接；从应用侧执行迁移时，请在 `DATABASE_URL` 的 JDBC URL 上通过 PostgreSQL JDBC 驱动的 `options` 参数设置（`PGOPTIONS` 环境变量只被 `psql` 等原生 PostgreSQL 客户端读取，JDBC 驱动不读取它）：
 
-   ```sql
-   SET lock_timeout = '5s';
+   ```bash
+   export DATABASE_URL='jdbc:postgresql://localhost:5432/jairouter?options=-c%20lock_timeout%3D5s'
    ```
 
-   部署侧也可以用 `PGOPTIONS='-c lock_timeout=5s'` 启动应用；
+   PostgreSQL JDBC 驱动会把 `options` 解码为 `-c lock_timeout=5s` 并在连接建立时应用到该连接，连接池新建的连接（包括 Flyway 迁移使用的连接）都会带上 `lock_timeout=5s`。若在维护窗口用 `psql` 手动执行迁移 SQL，仍可先在同一个会话执行 `SET lock_timeout = '5s';`，但该设置只影响这个手工会话；
 3. 大表上新增索引同样会阻塞写入（`CREATE INDEX` 会持锁到建完）。V27 起与用户维度相关的索引迁移会在脚本注释里给出 `CREATE INDEX CONCURRENTLY` 的手工命令：表已经很大时，先在维护窗口执行注释里的那两条语句，再跑升级（脚本里的 `IF NOT EXISTS` 会直接跳过）。
 4. 若升级窗口过长，可以先加约束但不校验历史数据：`ALTER TABLE ... ADD CONSTRAINT ... NOT VALID;`（只约束新写入），随后在低峰执行 `ALTER TABLE ... VALIDATE CONSTRAINT ...;` 完成校验——两步都不阻塞在线写入。
 
