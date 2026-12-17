@@ -140,12 +140,16 @@ public class RoutingMonitorService {
     }
 
     /**
-     * 更新历史记录大小（运行时调整）
+     * 更新历史记录大小（运行时调整）。
+     *
+     * <p>入参先由 {@link RoutingMonitorConfig#setHistorySize(int)} 收敛到 [100, 10000]；事件记录器与日志
+     * 必须使用收敛后的有效值，避免 WebSocket 等入口传入的原始值把环形缓冲区替换成越界容量。</p>
      */
     public void updateHistorySize(int historySize) {
         config.setHistorySize(historySize);
-        eventRecorder.updateHistorySize(historySize);
-        log.info("History size updated to: {}", historySize);
+        final int effectiveHistorySize = config.getHistorySize();
+        eventRecorder.updateHistorySize(effectiveHistorySize);
+        log.info("History size updated to: {}", effectiveHistorySize);
     }
 
     /**
