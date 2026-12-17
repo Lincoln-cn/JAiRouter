@@ -120,6 +120,61 @@ class ConcurrentStreamLimiterClusterTest {
     }
 
     @Test
+    @DisplayName("无 Redis 降级到本地计数时仍执行全站并发上限")
+    void clusterWithoutRedisStillEnforcesGlobalConcurrencyLimit() throws Exception {
+        setField("maxConcurrentStreams", 1);
+        when(provider.getIfAvailable()).thenReturn(null);
+
+        final ConcurrentStreamLimiter.Lease first = limiter.acquireMono("key-a").block();
+        final ConcurrentStreamLimiter.Lease rejected = limiter.acquireMono("key-b").block();
+
+        assertTrue(first.granted());
+        assertFalse(rejected.granted(), "本地降级路径不能绕过全站并发上限");
+        assertEquals(ConcurrentStreamLimiter.Lease.RejectReason.GLOBAL, rejected.rejectReason());
+        assertEquals(0, limiter.activeCount("key-b"), "全站拒绝后必须归还刚取得的主体名额");
+        assertEquals(1, limiter.activeCount("key-a"));
+        assertEquals(1, limiter.rejectedTotal());
+
+        first.close();
+        rejected.close();
+        final ConcurrentStreamLimiter.Lease retried = limiter.acquireMono("key-b").block();
+        assertTrue(retried.granted(), "释放全站名额后其它主体应可重新获准");
+        assertEquals(1, limiter.activeCount("key-b"));
+
+        retried.close();
+        assertEquals(0, limiter.activeCount("key-a"));
+        assertEquals(0, limiter.activeCount("key-b"));
+        verifyNoInteractions(redisTemplate);
+    }
+
+    @Test
+    @DisplayName("Redis 空结果降级到本地计数时仍执行全站并发上限")
+    void clusterEmptyRedisResultStillEnforcesGlobalConcurrencyLimit() throws Exception {
+        setField("maxConcurrentStreams", 1);
+        when(provider.getIfAvailable()).thenReturn(redisTemplate);
+        when(redisTemplate.execute(anyRedisScript(), anyList(), anyList())).thenReturn(Flux.empty());
+
+        final ConcurrentStreamLimiter.Lease first = limiter.acquireMono("key-a").block();
+        final ConcurrentStreamLimiter.Lease rejected = limiter.acquireMono("key-b").block();
+
+        assertTrue(first.granted());
+        assertFalse(rejected.granted(), "Redis 空结果降级路径不能绕过全站并发上限");
+        assertEquals(ConcurrentStreamLimiter.Lease.RejectReason.GLOBAL, rejected.rejectReason());
+        assertEquals(0, limiter.activeCount("key-b"), "全站拒绝后必须归还刚取得的主体名额");
+        assertEquals(1, limiter.activeCount("key-a"));
+        assertEquals(1, limiter.rejectedTotal());
+
+        first.close();
+        final ConcurrentStreamLimiter.Lease retried = limiter.acquireMono("key-b").block();
+        assertTrue(retried.granted(), "释放全站名额后其它主体应可重新获准");
+
+        retried.close();
+        assertEquals(0, limiter.activeCount("key-a"));
+        assertEquals(0, limiter.activeCount("key-b"));
+        verify(redisTemplate, atLeastOnce()).execute(anyRedisScript(), anyList(), anyList());
+    }
+
+    @Test
     @DisplayName("默认 local 范围完全不碰 Redis")
     void localScopeNeverTouchesRedis() throws Exception {
         setField("concurrentScope", ConcurrentStreamLimiter.SCOPE_LOCAL);
