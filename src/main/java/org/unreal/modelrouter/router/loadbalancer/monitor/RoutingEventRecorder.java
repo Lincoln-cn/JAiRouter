@@ -164,7 +164,8 @@ public class RoutingEventRecorder {
         // #1263：limit 由调用方的 @RequestParam 直接给出，负数会让 subList 抛
         // IllegalArgumentException（对外表现为 500），这里统一夹到 [0, 实际条数]。
         int size = Math.max(0, Math.min(limit, all.size()));
-        List<RoutingEvent> result = new ArrayList<>(all.subList(0, size));
+        // issue #1958：all 是“最旧→最新”，limit 小于存量时应取最新的尾部，而不是最早的头部。
+        List<RoutingEvent> result = new ArrayList<>(all.subList(all.size() - size, all.size()));
         Collections.reverse(result); // 最新在前
         return result;
     }
@@ -415,8 +416,14 @@ public class RoutingEventRecorder {
             }
         }
 
-        public List<T> getAll() {
-            return new ArrayList<>(buffer);
+        synchronized List<T> getAll() {
+            // issue #1958：写满覆盖后 buffer 是环状物理顺序，按 head 回正为“最旧→最新”；
+            // getHistory 依赖该顺序取前缀再反转。同步读取保证拷贝的槽位与 head 属于同一快照。
+            List<T> snapshot = new ArrayList<>(buffer);
+            if (snapshot.size() == maxSize && head != 0) {
+                Collections.rotate(snapshot, -head);
+            }
+            return snapshot;
         }
 
         public int size() {
