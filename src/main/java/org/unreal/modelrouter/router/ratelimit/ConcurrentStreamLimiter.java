@@ -105,6 +105,9 @@ public class ConcurrentStreamLimiter {
     /** 告警抑制窗口：同一主体一分钟内最多一条 warn。 */
     private static final long WARN_INTERVAL_MS = 60_000L;
 
+    /** lastWarnAt 条目数阈值，超过后清理已过期的告警抑制记录（issue #1928）。 */
+    private static final int WARN_ENTRY_LIMIT = 10_000;
+
     /** 计数范围：{@code local}（默认）或 {@code cluster}。 */
     @Value("${jairouter.ratelimit.concurrent-scope:local}")
     private String concurrentScope = SCOPE_LOCAL;
@@ -278,16 +281,53 @@ public class ConcurrentStreamLimiter {
     }
 
     private Lease acquireLocal(final String callerId) {
-        final AtomicInteger counter = activeByKey.computeIfAbsent(callerId, key -> new AtomicInteger());
-        final int current = counter.incrementAndGet();
-        if (current <= maxConcurrentPerKey) {
-            return Lease.local(counter);
+        final AtomicInteger[] counterRef = new AtomicInteger[1];
+        final boolean[] acquired = new boolean[1];
+        final int[] activeAfterIncrement = new int[1];
+        activeByKey.compute(callerId, (key, existing) -> {
+            final AtomicInteger counter = existing != null ? existing : new AtomicInteger();
+            final int current = counter.get() + 1;
+            counter.set(current);
+            activeAfterIncrement[0] = current;
+            if (current <= maxConcurrentPerKey) {
+                counterRef[0] = counter;
+                acquired[0] = true;
+                return counter;
+            }
+            counter.set(current - 1);
+            return existing;
+        });
+        if (acquired[0]) {
+            final AtomicInteger counter = counterRef[0];
+            return Lease.local(counter, () -> releaseLocal(callerId, counter));
         }
-
-        counter.decrementAndGet();
         final long rejected = rejectedTotal.incrementAndGet();
-        warnThrottled(callerId, current - 1, rejected);
+        warnThrottled(callerId, activeAfterIncrement[0] - 1, rejected);
         return Lease.rejectedPerCaller();
+    }
+
+    /**
+     * 归还本名额并在计数归零时移除 {@code activeByKey} 条目（issue #1928）。
+     *
+     * <p>递减与移除放在同一个 {@link ConcurrentHashMap#computeIfPresent} 内完成，避免
+     * 「归零后被移除」与「新租约并发递增」交错导致计数丢失或遗留死条目。</p>
+     *
+     * @param callerId 调用主体标识
+     * @param counter  该主体当前持有的计数器
+     */
+    private void releaseLocal(final String callerId, final AtomicInteger counter) {
+        activeByKey.computeIfPresent(callerId, (key, current) -> {
+            if (current != counter) {
+                return current;
+            }
+            final int after = counter.decrementAndGet();
+            if (after < 0) {
+                counter.set(0);
+                LOGGER.error("并发计数被减到负数并已归零：这说明有租约被重复关闭，请检查响应终止路径");
+                return counter;
+            }
+            return after == 0 ? null : counter;
+        });
     }
 
     /** 配置里的上限；{@code <= 0} 表示不限制。供健康检查与测试读取。 */
@@ -316,6 +356,7 @@ public class ConcurrentStreamLimiter {
 
     private void warnThrottled(final String callerId, final int active, final long rejected) {
         final long now = System.currentTimeMillis();
+        cleanupWarnEntriesIfNeeded(now);
         final boolean shouldLog = lastWarnAt.compute(callerId, (key, previous) -> {
             if (previous != null && now - previous < WARN_INTERVAL_MS) {
                 return previous;
@@ -327,6 +368,31 @@ public class ConcurrentStreamLimiter {
                             + "累计拒绝 {} 次。如需放行更多并发，调高 jairouter.ratelimit.max-concurrent-per-key，"
                             + "设为 0 表示不限制",
                     callerId, maxConcurrentPerKey, active, concurrentScope, rejected);
+        }
+    }
+
+    /**
+     * 告警抑制表超过阈值时清理过期条目，必要时裁剪到阈值以内（issue #1928）。
+     *
+     * <p>{@code lastWarnAt} 只用于限制 warn 频率，条目过期的语义就是「下一条可以再告警」，
+     * 因此按 {@link #WARN_INTERVAL_MS} 清理旧条目不会改变告警语义；裁剪仍超限时丢弃任意
+     * 旧条目，最坏结果只是短时间内多打几条 warn 日志。</p>
+     *
+     * @param now 当前毫秒时间戳
+     */
+    private void cleanupWarnEntriesIfNeeded(final long now) {
+        if (lastWarnAt.size() <= WARN_ENTRY_LIMIT) {
+            return;
+        }
+        lastWarnAt.entrySet().removeIf(entry -> now - entry.getValue() >= WARN_INTERVAL_MS);
+        final int overflow = lastWarnAt.size() - WARN_ENTRY_LIMIT;
+        if (overflow <= 0) {
+            return;
+        }
+        final java.util.Iterator<String> iterator = lastWarnAt.keySet().iterator();
+        for (int i = 0; i < overflow && iterator.hasNext(); i++) {
+            iterator.next();
+            iterator.remove();
         }
     }
 
@@ -345,30 +411,27 @@ public class ConcurrentStreamLimiter {
             GLOBAL
         }
 
-        private static final Lease UNLIMITED = new Lease(null, null, null, true, RejectReason.NONE);
+        private static final Lease UNLIMITED = new Lease(null, null, null, null, true, RejectReason.NONE);
         private static final Lease REJECTED_PER_CALLER =
-                new Lease(null, null, null, false, RejectReason.PER_CALLER);
+                new Lease(null, null, null, null, false, RejectReason.PER_CALLER);
         private static final Lease REJECTED_GLOBAL =
-                new Lease(null, null, null, false, RejectReason.GLOBAL);
+                new Lease(null, null, null, null, false, RejectReason.GLOBAL);
 
         private final AtomicInteger counter;
         private final Runnable remoteRelease;
         private final Runnable extraRelease;
+        private final Runnable localRelease;
         private final boolean granted;
         private final RejectReason rejectReason;
         private final AtomicBoolean released = new AtomicBoolean(false);
 
         private Lease(final AtomicInteger counter, final Runnable remoteRelease,
-                      final Runnable extraRelease, final boolean granted) {
-            this(counter, remoteRelease, extraRelease, granted, RejectReason.NONE);
-        }
-
-        private Lease(final AtomicInteger counter, final Runnable remoteRelease,
-                      final Runnable extraRelease, final boolean granted,
+                      final Runnable extraRelease, final Runnable localRelease, final boolean granted,
                       final RejectReason rejectReason) {
             this.counter = counter;
             this.remoteRelease = remoteRelease;
             this.extraRelease = extraRelease;
+            this.localRelease = localRelease;
             this.granted = granted;
             this.rejectReason = rejectReason;
         }
@@ -386,17 +449,17 @@ public class ConcurrentStreamLimiter {
             return REJECTED_GLOBAL;
         }
 
-        static Lease local(final AtomicInteger counter) {
-            return new Lease(counter, null, null, true);
+        static Lease local(final AtomicInteger counter, final Runnable localRelease) {
+            return new Lease(counter, null, null, localRelease, true, RejectReason.NONE);
         }
 
         static Lease distributed(final Runnable remoteRelease) {
-            return new Lease(null, remoteRelease, null, true);
+            return new Lease(null, remoteRelease, null, null, true, RejectReason.NONE);
         }
 
         /** 在同一租约上附加一次归还动作（全站名额用；与主体名额共用同一次 close）。 */
         Lease withExtraRelease(final Runnable extraRelease) {
-            return new Lease(counter, remoteRelease, extraRelease, granted);
+            return new Lease(counter, remoteRelease, extraRelease, localRelease, granted, rejectReason);
         }
 
         /** 是否拿到了名额。 */
@@ -423,6 +486,10 @@ public class ConcurrentStreamLimiter {
             }
             if (remoteRelease != null) {
                 remoteRelease.run();
+                return;
+            }
+            if (localRelease != null) {
+                localRelease.run();
                 return;
             }
             if (counter == null) {

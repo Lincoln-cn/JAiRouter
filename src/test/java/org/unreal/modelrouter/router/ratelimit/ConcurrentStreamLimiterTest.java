@@ -4,6 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Field;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -149,5 +157,129 @@ class ConcurrentStreamLimiterTest {
             assertTrue(limiter.acquire("key-" + i).granted());
         }
         assertEquals(0, limiter.rejectedTotal());
+    }
+
+    @Test
+    @DisplayName("归还名额后 activeByKey 回收该主体的计数条目（issue #1928）")
+    void releasedCallerEntryIsRemovedFromActiveMap() throws Exception {
+        final ConcurrentStreamLimiter limiter = new ConcurrentStreamLimiter(2);
+        final ConcurrentStreamLimiter.Lease lease = limiter.acquire("key-a");
+        assertTrue(lease.granted());
+        assertEquals(1, activeByKey(limiter).size());
+
+        lease.close();
+
+        assertEquals(0, limiter.activeCount("key-a"));
+        assertTrue(activeByKey(limiter).isEmpty(), "计数归零后不能残留在 activeByKey 中");
+    }
+
+    @Test
+    @DisplayName("大量主体申请并归还后 activeByKey 不累积条目")
+    void manyCallersLeaveNoActiveEntries() throws Exception {
+        final ConcurrentStreamLimiter limiter = new ConcurrentStreamLimiter(1);
+        for (int i = 0; i < 2_000; i++) {
+            final ConcurrentStreamLimiter.Lease lease = limiter.acquire("caller-" + i);
+            assertTrue(lease.granted());
+            lease.close();
+        }
+
+        assertTrue(activeByKey(limiter).isEmpty(), "所有租约关闭后 activeByKey 应为空");
+        assertEquals(0, limiter.rejectedTotal());
+    }
+
+    @Test
+    @DisplayName("全站名额拒绝时，刚占用的主体计数条目也要回收")
+    void globalRejectionCleansUpCallerEntry() throws Exception {
+        final ConcurrentStreamLimiter limiter = new ConcurrentStreamLimiter(5);
+        ReflectionTestUtils.setField(limiter, "maxConcurrentStreams", 1);
+
+        final ConcurrentStreamLimiter.Lease first = limiter.acquire("key-a");
+        assertTrue(first.granted());
+        final ConcurrentStreamLimiter.Lease second = limiter.acquire("key-b");
+        assertFalse(second.granted());
+        assertEquals(ConcurrentStreamLimiter.Lease.RejectReason.GLOBAL, second.rejectReason());
+
+        assertEquals(0, limiter.activeCount("key-b"));
+        assertFalse(activeByKey(limiter).containsKey("key-b"),
+                "全站拒绝时被退回的主体名额不能留下 key-b 的计数条目");
+
+        first.close();
+        assertTrue(activeByKey(limiter).isEmpty());
+    }
+
+    @Test
+    @DisplayName("并发申请/归还不丢失计数，结束后 activeByKey 为空")
+    void concurrentAcquireAndReleaseKeepsConsistentMap() throws Exception {
+        final ConcurrentStreamLimiter limiter = new ConcurrentStreamLimiter(2);
+        final int threads = 8;
+        final int iterations = 2_000;
+        final ExecutorService pool = Executors.newFixedThreadPool(threads);
+        final CountDownLatch start = new CountDownLatch(1);
+        final CountDownLatch done = new CountDownLatch(threads);
+        final AtomicBoolean broken = new AtomicBoolean(false);
+        for (int t = 0; t < threads; t++) {
+            pool.submit(() -> {
+                try {
+                    start.await();
+                    for (int i = 0; i < iterations; i++) {
+                        final ConcurrentStreamLimiter.Lease lease = limiter.acquire("shared");
+                        if (lease.granted()) {
+                            try {
+                                Thread.onSpinWait();
+                            } finally {
+                                lease.close();
+                            }
+                        }
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } catch (RuntimeException e) {
+                    broken.set(true);
+                } finally {
+                    done.countDown();
+                }
+            });
+        }
+        start.countDown();
+        assertTrue(done.await(30, TimeUnit.SECONDS), "并发测试应在限定时间内结束");
+        pool.shutdownNow();
+
+        assertFalse(broken.get(), "并发申请/归还过程中不应抛出异常");
+        assertEquals(0, limiter.activeCount("shared"));
+        assertTrue(activeByKey(limiter).isEmpty(), "所有租约归还后计数条目必须被移除");
+    }
+
+    @Test
+    @DisplayName("告警抑制表超过阈值时清理旧条目（issue #1928）")
+    void warnThrottleEntriesAreBounded() throws Exception {
+        final ConcurrentStreamLimiter limiter = new ConcurrentStreamLimiter(1);
+        final Map<String, Long> warnMap = lastWarnAt(limiter);
+        for (int i = 0; i < 10_050; i++) {
+            final String caller = "warn-caller-" + i;
+            final ConcurrentStreamLimiter.Lease first = limiter.acquire(caller);
+            final ConcurrentStreamLimiter.Lease rejected = limiter.acquire(caller);
+            assertTrue(first.granted());
+            assertFalse(rejected.granted());
+            first.close();
+        }
+
+        assertTrue(warnMap.size() <= 10_001,
+                "告警抑制表必须有界（实际 " + warnMap.size() + "）");
+        assertTrue(activeByKey(limiter).isEmpty(), "告警路径结束后活动计数表应为空");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, java.util.concurrent.atomic.AtomicInteger> activeByKey(
+            final ConcurrentStreamLimiter limiter) throws Exception {
+        final Field field = ConcurrentStreamLimiter.class.getDeclaredField("activeByKey");
+        field.setAccessible(true);
+        return (ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>) field.get(limiter);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Long> lastWarnAt(final ConcurrentStreamLimiter limiter) throws Exception {
+        final Field field = ConcurrentStreamLimiter.class.getDeclaredField("lastWarnAt");
+        field.setAccessible(true);
+        return (ConcurrentHashMap<String, Long>) field.get(limiter);
     }
 }
