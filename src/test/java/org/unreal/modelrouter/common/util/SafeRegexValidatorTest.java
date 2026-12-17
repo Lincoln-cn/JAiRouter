@@ -136,4 +136,62 @@ class SafeRegexValidatorTest {
         assertNull(SafeRegexValidator.validateUserPattern("\\d{2,3}"));
         assertFalse(SafeRegexValidator.isSafeUserPattern("\\d{10001}"));
     }
+
+    @Test
+    @DisplayName("#1960 COMMENTS 内联 flag 不得把相邻可变量词藏进注释或空白")
+    void commentsModeShouldNotHideAdjacentVariableQuantifiers() {
+        for (final String pattern : new String[] {
+                "(?x)a+ # comment\n a+$",
+                "(?ix)a+ # comment\r\n a+$",
+                "(?x:a+ # comment\n a+)$",
+                "(?x)[# comment\n a-z]+ # comment\n [a-z]+$"
+        }) {
+            final String reason = SafeRegexValidator.validateUserPattern(pattern);
+            assertNotNull(reason, pattern + " 应被拒绝");
+            assertTrue(reason.contains("ReDoS"), pattern + " 拒绝原因应说明 ReDoS 风险，实际: " + reason);
+            assertNull(SafeRegexValidator.compileOrNull(pattern), pattern + " 不得被编译");
+        }
+    }
+
+    @Test
+    @DisplayName("#1960 命名反向引用应与数字反向引用一样被拒绝")
+    void namedBackreferenceShouldBeRejected() {
+        final String pattern = "(?<x>a+)\\k<x>$";
+        final String reason = SafeRegexValidator.validateUserPattern(pattern);
+        assertNotNull(reason);
+        assertTrue(reason.contains("反向引用"), reason);
+        assertNull(SafeRegexValidator.compileOrNull(pattern));
+    }
+
+    @Test
+    @DisplayName("#1960 合法组前缀开头的模式不应被当作嵌套量词误拒")
+    void legalGroupPrefixesShouldStillCompile() {
+        for (final String pattern : new String[] {
+                "(?:abc)+$",
+                "foo(?:bar)+$",
+                "(?>abc)+$",
+                "(?i:abc)+$",
+                "(?=abc)+d",
+                "(?<=a+)b",
+                "(?<!a+)b"
+        }) {
+            assertNull(SafeRegexValidator.validateUserPattern(pattern), pattern + " 不应被误拒");
+            assertNotNull(SafeRegexValidator.compileOrNull(pattern), pattern + " 应可编译");
+        }
+    }
+
+    @Test
+    @DisplayName("#1960 COMMENTS 模式仍尊重转义、字符类与作用域关闭")
+    void commentsModeRespectsEscapesCharacterClassesAndScopedDisable() {
+        assertNull(SafeRegexValidator.validateUserPattern("(?x)a+\\ a+$"));
+        assertNull(SafeRegexValidator.validateUserPattern("(?x)[\\# a-z]+$"));
+        assertNull(SafeRegexValidator.validateUserPattern("(?x)[a\\ b]+$"));
+        assertNull(SafeRegexValidator.validateUserPattern("(?x)(?-x: a+ a+)$"));
+        assertNull(SafeRegexValidator.validateUserPattern("(?x: a ) a+$"));
+        assertNotNull(SafeRegexValidator.validateUserPattern("(?<name>[a-z]+)+$"));
+        // JDK COMMENTS 只忽略 ASCII 空白；U+3000 是真实原子分隔，不得误判为相邻量词
+        final String ideographicSpace = String.valueOf((char) 0x3000);
+        assertNull(SafeRegexValidator.validateUserPattern("(?x)a+" + ideographicSpace + "a+$"));
+        assertNotNull(SafeRegexValidator.compileOrNull("(?x)a+" + ideographicSpace + "a+$"));
+    }
 }

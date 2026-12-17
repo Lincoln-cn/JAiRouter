@@ -131,7 +131,7 @@ public final class SafeRegexValidator {
      *   <li>Repeated variable quantifiers — the same atom is repeated with
      *       variable-length quantifiers back to back, e.g. {@code a+a+$},
      *       at any group depth.</li>
-     *   <li>Backreference — {@code \1} … {@code \9}.</li>
+     *   <li>Backreference — {@code \1} … {@code \9} or {@code \k<name>}.</li>
      *   <li>Oversized bounded quantifier — {@code {n}} / {@code {n,}} /
      *       {@code {n,m}} with any bound &gt; {@link #MAX_QUANTIFIER}.</li>
      * </ol>
@@ -146,11 +146,26 @@ public final class SafeRegexValidator {
         final boolean[] containsVariableQuantifier = new boolean[arraySize];
         final int[] groupStart = new int[arraySize];
         final AtomTracker atoms = new AtomTracker(arraySize);
+        final boolean[] commentsMode = new boolean[arraySize];
         int depth = 0;
         boolean afterQuantifier = false;
 
         for (int i = 0; i < len; i++) {
             final char c = pattern.charAt(i);
+            if (commentsMode[depth]) {
+                // Java COMMENTS (?x) ignores whitespace and # line comments
+                // even inside character classes; ignored chars do not break
+                // quantifier adjacency and do not clear afterQuantifier.
+                if (c == '#') {
+                    while (i < len && pattern.charAt(i) != '\n' && pattern.charAt(i) != '\r') {
+                        i++;
+                    }
+                    continue;
+                }
+                if (isCommentsWhitespace(c)) {
+                    continue;
+                }
+            }
             if (afterQuantifier && (c == '?' || c == '+')) {
                 // lazy / possessive modifier belongs to the preceding quantifier, not a new atom
                 afterQuantifier = false;
@@ -164,6 +179,9 @@ public final class SafeRegexValidator {
                 case '\\':
                     if (i + 1 < len) {
                         final char next = pattern.charAt(i + 1);
+                        if (next == 'k' && i + 2 < len && pattern.charAt(i + 2) == '<') {
+                            return "包含反向引用，已禁止";
+                        }
                         if (next >= '1' && next <= '9') {
                             return "包含反向引用，已禁止";
                         }
@@ -179,45 +197,132 @@ public final class SafeRegexValidator {
                 /* --- character class: consume the entire [...] inline --- */
                 case '[': {
                     final int classStart = i;
-                    int ci = i + 1;
-                    // optional negation
-                    if (ci < len && pattern.charAt(ci) == '^') {
-                        ci++;
-                    }
-                    // leading ] is literal (e.g. []abc])
-                    if (ci < len && pattern.charAt(ci) == ']') {
-                        ci++;
-                    }
-                    // scan for the real closing ]
-                    while (ci < len) {
-                        if (pattern.charAt(ci) == '\\' && ci + 1 < len) {
-                            ci += 2; // skip escaped char inside class
-                        } else if (pattern.charAt(ci) == ']') {
-                            break;
-                        } else {
+                    final String classKey;
+                    if (commentsMode[depth]) {
+                        // COMMENTS ignores whitespace and # comments inside [...];
+                        // build a canonical key so [a-z ] and [a-z] compare equal.
+                        final StringBuilder normalized = new StringBuilder();
+                        normalized.append('[');
+                        int ci = i + 1;
+                        boolean atClassStart = true;
+                        while (ci < len) {
+                            final char cc = pattern.charAt(ci);
+                            if (cc == '\\' && ci + 1 < len) {
+                                normalized.append(cc).append(pattern.charAt(ci + 1));
+                                ci += 2;
+                                atClassStart = false;
+                            } else if (cc == '#') {
+                                while (ci < len && pattern.charAt(ci) != '\n' && pattern.charAt(ci) != '\r') {
+                                    ci++;
+                                }
+                            } else if (isCommentsWhitespace(cc)) {
+                                ci++;
+                            } else if (atClassStart && cc == '^') {
+                                normalized.append(cc);
+                                ci++;
+                            } else if (atClassStart && cc == ']') {
+                                normalized.append(cc);
+                                ci++;
+                                atClassStart = false;
+                            } else {
+                                atClassStart = false;
+                                normalized.append(cc);
+                                ci++;
+                                if (cc == ']') {
+                                    break;
+                                }
+                            }
+                        }
+                        classKey = normalized.toString();
+                        i = ci - 1; // ci points past ] (or at len); for-loop increments past it
+                    } else {
+                        int ci = i + 1;
+                        // optional negation
+                        if (ci < len && pattern.charAt(ci) == '^') {
                             ci++;
                         }
+                        // leading ] is literal (e.g. []abc])
+                        if (ci < len && pattern.charAt(ci) == ']') {
+                            ci++;
+                        }
+                        // scan for the real closing ]
+                        while (ci < len) {
+                            if (pattern.charAt(ci) == '\\' && ci + 1 < len) {
+                                ci += 2; // skip escaped char inside class
+                            } else if (pattern.charAt(ci) == ']') {
+                                break;
+                            } else {
+                                ci++;
+                            }
+                        }
+                        // ci points to ] or past end; for-loop increments past it
+                        final int classEnd = Math.min(ci + 1, len);
+                        classKey = pattern.substring(classStart, classEnd);
+                        i = ci;
                     }
-                    // ci points to ] or past end; for-loop increments past it
-                    final int classEnd = Math.min(ci + 1, len);
-                    if (atoms.startAtom(depth, "class:" + pattern.substring(classStart, classEnd), false)) {
+                    if (atoms.startAtom(depth, "class:" + classKey, false)) {
                         return REPEATED_VARIABLE_QUANTIFIER;
                     }
-                    i = ci;
                     break;
                 }
 
                 /* --- group open --- */
-                case '(':
+                case '(': {
                     if (depth < arraySize - 1) {
+                        int headerEnd = i;
+                        int scopedFlagsEnd = -1;
+                        boolean scopedInlineFlags = false;
+                        if (i + 1 < len && pattern.charAt(i + 1) == '?') {
+                            final int p = i + 2;
+                            if (p < len) {
+                                final char first = pattern.charAt(p);
+                                if (first == ':' || first == '=' || first == '!' || first == '>') {
+                                    // (?: (?= (?! (?> prefixes are not quantifiers
+                                    headerEnd = p;
+                                } else if (first == '<' && p + 1 < len) {
+                                    final char second = pattern.charAt(p + 1);
+                                    if (second == '=' || second == '!') {
+                                        headerEnd = p + 1; // lookbehind
+                                    } else {
+                                        final int nameEnd = pattern.indexOf('>', p + 1);
+                                        if (nameEnd > 0) {
+                                            headerEnd = nameEnd; // named capturing group
+                                        }
+                                    }
+                                } else if (isInlineFlagChar(first)) {
+                                    int k = p;
+                                    while (k < len && isInlineFlagChar(pattern.charAt(k))) {
+                                        k++;
+                                    }
+                                    if (k < len && pattern.charAt(k) == ')') {
+                                        // (?flags): zero-width directive affecting the rest of this depth
+                                        applyInlineFlags(pattern, p, k, commentsMode, depth);
+                                        i = k;
+                                        break;
+                                    }
+                                    if (k < len && pattern.charAt(k) == ':') {
+                                        headerEnd = k;
+                                        scopedFlagsEnd = k;
+                                        scopedInlineFlags = true;
+                                    }
+                                }
+                            }
+                        }
+                        final int parent = depth;
                         depth++;
                         containsQuantifier[depth] = false;
                         containsAlternation[depth] = false;
                         containsVariableQuantifier[depth] = false;
                         atoms.reset(depth);
-                        groupStart[depth] = i;
+                        commentsMode[depth] = commentsMode[parent];
+                        if (scopedInlineFlags) {
+                            applyInlineFlags(pattern, i + 2, scopedFlagsEnd, commentsMode, depth);
+                        }
+                        groupStart[depth] = headerEnd;
+                        i = headerEnd;
                     }
                     break;
+                }
 
                 /* --- group close --- */
                 case ')':
@@ -392,6 +497,29 @@ public final class SafeRegexValidator {
             currentAtom[depth] = null;
             currentBaseVariable[depth] = false;
             adjacentToPreviousVariable[depth] = false;
+        }
+    }
+
+    /** JDK COMMENTS ignores only ASCII whitespace (space and \t..\r), not Unicode spaces. */
+    private static boolean isCommentsWhitespace(final char c) {
+        return c == ' ' || (c >= '\t' && c <= '\r');
+    }
+
+    private static boolean isInlineFlagChar(final char c) {
+        return c == '-' || c == 'i' || c == 'd' || c == 'm'
+                || c == 's' || c == 'u' || c == 'x' || c == 'U';
+    }
+
+    private static void applyInlineFlags(final String pattern, final int from, final int to,
+                                         final boolean[] commentsMode, final int depth) {
+        boolean enable = true;
+        for (int j = from; j < to; j++) {
+            final char flag = pattern.charAt(j);
+            if (flag == '-') {
+                enable = false;
+            } else if (flag == 'x') {
+                commentsMode[depth] = enable;
+            }
         }
     }
 
