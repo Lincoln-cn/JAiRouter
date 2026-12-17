@@ -12,7 +12,6 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 配额限额判定与预留服务（v3.1 PR-2）。
@@ -73,10 +72,21 @@ public class QuotaEnforcementService {
     private final Clock clock;
 
     /**
-     * 单进程内按 API Key 串行化「判定 + 预留」，消除 check-then-act 双花窗口。
-     * 多实例分布式计数仍依赖预留后二次核对 + 回滚（见 {@link #tryReserve}）。
+     * 单进程内按 API Key 串行化「判定 + 预留」时使用的固定桶数锁条带（issue #1928）。
+     *
+     * <p>早期实现按 apiKeyId 懒创建锁对象并保存在 {@code ConcurrentHashMap} 中，条目只增不减：
+     * API Key 轮换或删除后，旧 key 的锁对象仍永久驻留。固定桶数的条带锁没有按 key 增长的
+     * 状态，同时保持「同一 Key 串行化」的语义（不同 Key 哈希到同一桶时只降低并发度，不影响正确性）。</p>
      */
-    private final ConcurrentHashMap<String, Object> reserveLocks = new ConcurrentHashMap<>();
+    private static final int RESERVE_LOCK_STRIPES = 256;
+
+    private final Object[] reserveLocks = new Object[RESERVE_LOCK_STRIPES];
+
+    {
+        for (int i = 0; i < RESERVE_LOCK_STRIPES; i++) {
+            reserveLocks[i] = new Object();
+        }
+    }
 
     /**
      * Spring 使用的主构造器。
@@ -194,8 +204,7 @@ public class QuotaEnforcementService {
         if (!isEnabled() || apiKeyId == null || apiKeyId.isEmpty()) {
             return Optional.empty();
         }
-        final Object lock = reserveLocks.computeIfAbsent(apiKeyId, key -> new Object());
-        synchronized (lock) {
+        synchronized (reserveLockFor(apiKeyId)) {
             try {
                 final QuotaDimension dimension = QuotaDimension.ofApiKey(apiKeyId);
                 final ApiKey apiKey = resolveApiKey(apiKeyId);
@@ -228,6 +237,17 @@ public class QuotaEnforcementService {
                 return Optional.empty();
             }
         }
+    }
+
+    /**
+     * 取 API Key 对应的条带锁；用高位扰动减少相近 key 落入同一桶的概率。
+     *
+     * @param apiKeyId API Key ID
+     * @return 固定桶上的锁对象（进程内恒存在、不会随 key 数量增长）
+     */
+    private Object reserveLockFor(final String apiKeyId) {
+        final int hash = apiKeyId.hashCode();
+        return reserveLocks[(hash ^ (hash >>> 16)) & (RESERVE_LOCK_STRIPES - 1)];
     }
 
     /**
