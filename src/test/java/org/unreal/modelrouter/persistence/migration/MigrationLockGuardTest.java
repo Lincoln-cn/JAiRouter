@@ -8,7 +8,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -41,6 +44,14 @@ class MigrationLockGuardTest {
     private static final Path POSTGRES_DIR = Path.of("src/main/resources/db/migration/postgres");
 
     private static final Pattern VERSION = Pattern.compile("^V(\\d+)__.*\\.sql$");
+
+    private static final Pattern EXECUTABLE_INDEX = Pattern.compile(
+            "(?i)\\bcreate\\s+(?:unique\\s+)?index\\s+(concurrently\\s+)?(if\\s+not\\s+exists\\s+)?"
+                    + "(\"[^\"]+\"|[a-z_][a-z0-9_]*)\\s+on\\b");
+
+    private static final Pattern MANUAL_CONCURRENT_INDEX = Pattern.compile(
+            "(?i)\\bcreate\\s+(?:unique\\s+)?index\\s+concurrently\\s+(?:if\\s+not\\s+exists\\s+)?"
+                    + "(\"[^\"]+\"|[a-z_][a-z0-9_]*)\\s+on\\b");
 
     @Test
     @DisplayName("基线之后新增的迁移用 NOT VALID 加约束")
@@ -124,18 +135,173 @@ class MigrationLockGuardTest {
                 .isFalse();
     }
 
+    @Test
+    @DisplayName("索引判定要求每条正文索引都有同名的注释 CONCURRENTLY 预建指引（#1945）")
+    void indexDetectorRequiresMatchingConcurrentGuidancePerIndex() {
+        assertThat(hasBlockingIndexWithoutGuidance(
+                "-- Flyway 事务里不能使用 CONCURRENTLY。\n"
+                        + "create index if not exists idx_a on t (a);"))
+                .as("注释里只出现 CONCURRENTLY 字样，没有可执行的预建命令")
+                .isTrue();
+        assertThat(hasBlockingIndexWithoutGuidance(
+                "-- CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_a ON t (a);\n"
+                        + "create index if not exists idx_a on t (a);\n"
+                        + "create index if not exists idx_b on t (b);"))
+                .as("同一迁移有两条正文索引，只为 idx_a 给了预建指引")
+                .isTrue();
+        assertThat(hasBlockingIndexWithoutGuidance(
+                "-- CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_a ON t (a);\n"
+                        + "create index idx_a on t (a);"))
+                .as("正文缺少 IF NOT EXISTS，手工预建后应用迁移会因索引已存在失败")
+                .isTrue();
+        assertThat(hasBlockingIndexWithoutGuidance(
+                "-- 手工预建（行内换行同 V31）：\n"
+                        + "--   CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_a\n"
+                        + "--       ON t (a);\n"
+                        + "create index if not exists idx_a\n"
+                        + "    on t (a);"))
+                .as("注释与正文都跨行书写，但索引名一致")
+                .isFalse();
+        assertThat(hasBlockingIndexWithoutGuidance(
+                "/* CREATE INDEX CONCURRENTLY idx_a ON t (a); */\n"
+                        + "CREATE INDEX IF NOT EXISTS idx_A ON t (a);"))
+                .as("块注释中的手工命令与正文索引名大小写不敏感匹配")
+                .isFalse();
+        assertThat(hasBlockingIndexWithoutGuidance(
+                "insert into audit_log (message) values ('create index idx_a on t (a)');"))
+                .as("字符串字面量里的 CREATE INDEX 不是一条可执行建索引语句")
+                .isFalse();
+    }
+
     /**
      * 判断一段 SQL 是否含「会阻塞写入且没有交代并发建法」的 CREATE INDEX（#1581）。
      *
      * <p>Flyway 在事务里执行迁移，脚本正文不能直接写 CONCURRENTLY；约定是在注释里给出
-     * 手工预建命令（含 CONCURRENTLY），正文用 IF NOT EXISTS 跳过已建好的索引。</p>
+     * 手工预建命令（含 CONCURRENTLY），正文用 IF NOT EXISTS 跳过已建好的索引。
+     * 从 #1945 起按条校验：先剥掉注释与字符串字面量，正文每条非 CONCURRENTLY 的
+     * CREATE INDEX 都必须带 IF NOT EXISTS，并在注释中找到同名（大小写不敏感）的
+     * CREATE INDEX CONCURRENTLY … ON 预建命令；只在注释里出现 CONCURRENTLY 字样不算。</p>
      */
     static boolean hasBlockingIndexWithoutGuidance(String sql) {
         if (sql == null || sql.isBlank()) {
             return false;
         }
-        String lower = sql.toLowerCase();
-        return lower.contains("create index") && !lower.contains("concurrently");
+        StringBuilder comments = new StringBuilder();
+        String executable = extractExecutableSql(sql, comments);
+        Set<String> guidedIndexNames = manualConcurrentIndexNames(comments.toString());
+        Matcher index = EXECUTABLE_INDEX.matcher(executable);
+        while (index.find()) {
+            if (index.group(1) != null) {
+                continue;
+            }
+            if (index.group(2) == null) {
+                return true;
+            }
+            if (!guidedIndexNames.contains(normalizeIndexName(index.group(3)))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Set<String> manualConcurrentIndexNames(String comments) {
+        Set<String> names = new HashSet<>();
+        Matcher guidance = MANUAL_CONCURRENT_INDEX.matcher(comments);
+        while (guidance.find()) {
+            names.add(normalizeIndexName(guidance.group(1)));
+        }
+        return names;
+    }
+
+    private static String normalizeIndexName(String raw) {
+        String name = raw;
+        if (name.length() >= 2 && name.startsWith("\"") && name.endsWith("\"")) {
+            name = name.substring(1, name.length() - 1).replace("\"\"", "\"");
+        }
+        return name.toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * 取出注释文本（行注释与可嵌套的块注释），并把注释与字符串字面量从可执行 SQL 中抹掉。
+     * 抹掉的部分保留换行，避免把跨行语句粘成一条。
+     */
+    private static String extractExecutableSql(String sql, StringBuilder comments) {
+        StringBuilder executable = new StringBuilder(sql.length());
+        int length = sql.length();
+        int i = 0;
+        while (i < length) {
+            char c = sql.charAt(i);
+            char next = i + 1 < length ? sql.charAt(i + 1) : '\0';
+            if (c == '-' && next == '-') {
+                int end = i + 2;
+                while (end < length && sql.charAt(end) != '\n') {
+                    end++;
+                }
+                comments.append(sql, i + 2, end).append('\n');
+                blankOut(executable, sql, i, end);
+                i = end;
+            } else if (c == '/' && next == '*') {
+                int depth = 1;
+                int end = i + 2;
+                while (end < length && depth > 0) {
+                    char current = sql.charAt(end);
+                    char following = end + 1 < length ? sql.charAt(end + 1) : '\0';
+                    if (current == '/' && following == '*') {
+                        depth++;
+                        end += 2;
+                    } else if (current == '*' && following == '/') {
+                        depth--;
+                        end += 2;
+                    } else {
+                        end++;
+                    }
+                }
+                int bodyEnd = depth == 0 ? end - 2 : end;
+                comments.append(sql, i + 2, Math.max(i + 2, bodyEnd)).append('\n');
+                blankOut(executable, sql, i, end);
+                i = end;
+            } else if (c == '\'') {
+                int end = i + 1;
+                while (end < length) {
+                    if (sql.charAt(end) == '\'') {
+                        if (end + 1 < length && sql.charAt(end + 1) == '\'') {
+                            end += 2;
+                            continue;
+                        }
+                        end++;
+                        break;
+                    }
+                    end++;
+                }
+                blankOut(executable, sql, i, end);
+                i = end;
+            } else if (c == '"') {
+                int end = i + 1;
+                while (end < length) {
+                    if (sql.charAt(end) == '"') {
+                        if (end + 1 < length && sql.charAt(end + 1) == '"') {
+                            end += 2;
+                            continue;
+                        }
+                        end++;
+                        break;
+                    }
+                    end++;
+                }
+                executable.append(sql, i, end);
+                i = end;
+            } else {
+                executable.append(c);
+                i++;
+            }
+        }
+        return executable.toString();
+    }
+
+    private static void blankOut(StringBuilder target, String sql, int from, int to) {
+        for (int i = from; i < to; i++) {
+            target.append(sql.charAt(i) == '\n' ? '\n' : ' ');
+        }
     }
 
     /**
