@@ -121,7 +121,7 @@ Each dialect's `V1__baseline.sql` is the **complete schema of the entity model a
 - **Empty database**: Flyway runs all migration scripts from `V1` onward in order (currently `V1`–`V31`, 31 versions; more may follow), recording one history row per script with `type = SQL`, `success = true`.
 - **Existing database** (tables present, no `flyway_schema_history`): `baseline-on-migrate=true` records it **as a baseline at the latest script version** (`baseline-version` is the latest version found, currently `31`; history row `type = BASELINE`) and **replays no historical scripts**; the database contents are left untouched. New scripts with a higher version still run normally.
 
-> ⚠️ Trade-off (#1046): an existing database that has tables and no migration history but is actually behind will also be treated as latest and not repaired automatically; compare the schema and rebuild or add migrations manually.
+**⚠️ Trade-off (#1046)**: an existing database that has tables and no migration history but is actually behind will also be treated as latest and not repaired automatically; compare the schema and rebuild or add migrations manually.
 
 > The historical `V2` / `V3` scripts were deleted as part of #191. The reason is checkable: nothing referenced them, and `V2` was going to add five columns to `service_instance` that **no longer exist in the current model** (the rate-limit and circuit-breaker fields are now separate `instance_rate_limit` / `instance_circuit_breaker` tables).
 
