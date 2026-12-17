@@ -1,8 +1,12 @@
 package org.unreal.modelrouter.auth.security.service;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.jdbc.core.ConnectionCallback;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.unreal.modelrouter.auth.security.permission.PermissionCodes;
@@ -11,11 +15,14 @@ import org.unreal.modelrouter.auth.security.permission.PermissionRuleRegistry;
 import org.unreal.modelrouter.persistence.jpa.entity.RolePermissionEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.RolePermissionRepository;
 
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -164,12 +171,41 @@ public class RolePermissionSeeder implements ApplicationRunner {
 
     private final RolePermissionService rolePermissionService;
 
+    /**
+     * PostgreSQL 下首次播种/增量补种使用的幂等插入语句。
+     *
+     * <p>多副本同时首次启动时，两个副本的 {@code count()} 都可能读到 0；唯一约束
+     * {@code uk_role_permission} 会让后提交者的普通 INSERT 在事务提交时抛
+     * {@code DataIntegrityViolationException}，异常冲出 {@code ApplicationRunner} 导致该副本
+     * 启动失败（#1941）。这里改用 {@code ON CONFLICT DO NOTHING}，让并发写入收敛为
+     * 「先到者插入、后到者跳过」，不再依赖冲突异常。</p>
+     */
+    static final String POSTGRES_UPSERT_SQL =
+            "INSERT INTO role_permissions (role_name, permission_code, created_at, updated_at) "
+                    + "VALUES (?, ?, ?, ?) ON CONFLICT (role_name, permission_code) DO NOTHING";
+
+    /**
+     * 可选的 JDBC 模板：Spring 容器中存在时用于 PostgreSQL 原生幂等插入；单元测试直接
+     * {@code new RolePermissionSeeder(...)} 时不注入，回退到仓库 {@code saveAll}（H2/测试语义不变）。
+     */
+    private ObjectProvider<JdbcTemplate> jdbcTemplateProvider;
+
     public RolePermissionSeeder(final RolePermissionRepository rolePermissionRepository,
                                 final PermissionRuleRegistry permissionRuleRegistry,
                                 final RolePermissionService rolePermissionService) {
         this.rolePermissionRepository = rolePermissionRepository;
         this.permissionRuleRegistry = permissionRuleRegistry;
         this.rolePermissionService = rolePermissionService;
+    }
+
+    /**
+     * 注入可选的 {@link JdbcTemplate}（#1941）。
+     *
+     * @param jdbcTemplateProvider JDBC 模板提供者；容器中不存在时为 null
+     */
+    @Autowired(required = false)
+    public void setJdbcTemplateProvider(final ObjectProvider<JdbcTemplate> jdbcTemplateProvider) {
+        this.jdbcTemplateProvider = jdbcTemplateProvider;
     }
 
     @Override
@@ -202,13 +238,66 @@ public class RolePermissionSeeder implements ApplicationRunner {
                             .build());
                 }
             }
-            rolePermissionRepository.saveAll(entities);
+            int inserted = persistRolePermissions(entities);
             rolePermissionService.invalidateCache();
-            log.info("RolePermissionSeeder: 已种入 {} 个角色模板，共 {} 条角色-权限映射",
-                    DEFAULT_ROLE_TEMPLATES.size(), entities.size());
+            log.info("RolePermissionSeeder: 已处理 {} 个角色模板，共 {} 条角色-权限映射（本次实际写入 {} 条）",
+                    DEFAULT_ROLE_TEMPLATES.size(), entities.size(), inserted);
             return;
         }
         reconcileUntouchedRoles();
+    }
+
+    /**
+     * 幂等写入角色-权限映射（#1941）。
+     *
+     * <p>PostgreSQL 上使用 {@code INSERT ... ON CONFLICT (role_name, permission_code) DO NOTHING}：
+     * 多副本同时首次启动时，后到者会等待先到事务提交后跳过冲突行，不会在提交阶段抛唯一约束异常。
+     * 其它数据库方言（H2 仅单实例/测试）与未注入 JDBC 模板的单元测试保留原有
+     * {@code saveAll} 路径，行为不变。</p>
+     *
+     * @param entities 待写入的角色-权限映射
+     * @return 本次调用实际新增的行数（冲突跳过的行不计入）
+     */
+    private int persistRolePermissions(final List<RolePermissionEntity> entities) {
+        if (entities.isEmpty()) {
+            return 0;
+        }
+        final JdbcTemplate jdbcTemplate = jdbcTemplateProvider == null
+                ? null : jdbcTemplateProvider.getIfAvailable();
+        if (jdbcTemplate == null || !isPostgres(jdbcTemplate)) {
+            rolePermissionRepository.saveAll(entities);
+            return entities.size();
+        }
+        final Timestamp now = Timestamp.valueOf(LocalDateTime.now());
+        final List<Object[]> batchArgs = new ArrayList<>(entities.size());
+        for (RolePermissionEntity entity : entities) {
+            batchArgs.add(new Object[] {entity.getRoleName(), entity.getPermissionCode(), now, now});
+        }
+        final int[] rows = jdbcTemplate.batchUpdate(POSTGRES_UPSERT_SQL, batchArgs);
+        int inserted = 0;
+        for (int row : rows) {
+            if (row > 0) {
+                inserted += row;
+            }
+        }
+        return inserted;
+    }
+
+    /**
+     * 判定当前 JDBC 连接是否 PostgreSQL；识别失败一律按非 PostgreSQL 处理并回退仓库写入。
+     *
+     * @param jdbcTemplate JDBC 模板
+     * @return 数据库产品名为 PostgreSQL 时为 true
+     */
+    private boolean isPostgres(final JdbcTemplate jdbcTemplate) {
+        try {
+            String product = jdbcTemplate.execute(
+                    (ConnectionCallback<String>) connection -> connection.getMetaData().getDatabaseProductName());
+            return product != null && product.toLowerCase(Locale.ROOT).contains("postgresql");
+        } catch (RuntimeException error) {
+            log.debug("RolePermissionSeeder: 无法识别数据库方言，回退仓库 saveAll：{}", error.toString());
+            return false;
+        }
     }
 
     /**
@@ -279,7 +368,7 @@ public class RolePermissionSeeder implements ApplicationRunner {
         }
 
         if (!toInsert.isEmpty()) {
-            rolePermissionRepository.saveAll(toInsert);
+            persistRolePermissions(toInsert);
             rolePermissionService.invalidateCache();
         }
         log.info("RolePermissionSeeder: 增量收敛完成，补种 {} 条、回收 {} 条；跳过手工定制 {} 个角色、首次播种 {} 个角色、已齐备 {} 个角色",
