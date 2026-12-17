@@ -144,7 +144,8 @@ public final class CircuitBreakerEventRecorder {
         List<CircuitBreakerEvent> all = buffer.getAll();
         // #1926：负 limit 会让 subList 抛 IndexOutOfBoundsException；下限夹取到 0。
         int size = Math.min(Math.max(0, limit), all.size());
-        List<CircuitBreakerEvent> result = new ArrayList<>(all.subList(0, size));
+        // issue #1958：all 是“最旧→最新”，limit 小于存量时应取最新的尾部，而不是最早的头部。
+        List<CircuitBreakerEvent> result = new ArrayList<>(all.subList(all.size() - size, all.size()));
         Collections.reverse(result);
         return result;
     }
@@ -308,8 +309,14 @@ public final class CircuitBreakerEventRecorder {
             }
         }
 
-        public List<T> getAll() {
-            return new ArrayList<>(buffer);
+        synchronized List<T> getAll() {
+            // issue #1958：写满覆盖后 buffer 是环状物理顺序，按 head 回正为“最旧→最新”；
+            // getHistory 依赖该顺序取前缀再反转。同步读取保证拷贝的槽位与 head 属于同一快照。
+            List<T> snapshot = new ArrayList<>(buffer);
+            if (snapshot.size() == maxSize && head != 0) {
+                Collections.rotate(snapshot, -head);
+            }
+            return snapshot;
         }
 
         public int size() {
