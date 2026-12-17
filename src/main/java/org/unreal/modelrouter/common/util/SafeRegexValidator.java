@@ -9,8 +9,11 @@ import java.util.regex.PatternSyntaxException;
  * 管理面/配置面用户提供的正则安全编译器.
  *
  * <p>覆盖脱敏 piiPatterns 等场景：拒绝空串、超长、嵌套量词、被量词包裹的交替分支、
- * 反向引用以及过大量词，合法模式经校验后缓存编译结果。运行时匹配也应走本类，
- * 避免对未校验的用户正则直接 {@link Pattern#compile}。</p>
+ * 同一原子被多个可变量词连续重复匹配、反向引用以及过大量词，合法模式经校验后缓存编译结果。
+ * 运行时匹配也应走本类，避免对未校验的用户正则直接 {@link Pattern#compile}。</p>
+ *
+ * <p>风险扫描是单遍字符扫描的启发式规则（分组比较会复制不超过模式长度上限的子串），
+ * 用于拦截已知的高风险回溯形态，不等于证明任意通过校验的正则都具备线性匹配时间。</p>
  *
  * <p>本类是用户自定义正则唯一的编译入口；针对它的 CodeQL {@code java/regex-injection}
  * 告警属于已知且已缓解项，已在该处标注抑制。</p>
@@ -19,6 +22,9 @@ public final class SafeRegexValidator {
 
     public static final int MAX_PATTERN_LENGTH = 512;
     public static final int MAX_QUANTIFIER = 10_000;
+
+    private static final String REPEATED_VARIABLE_QUANTIFIER =
+            "同一原子被多个可变量词重复匹配，存在 ReDoS 风险";
 
     private static final ConcurrentMap<String, Pattern> CACHE = new ConcurrentHashMap<>();
 
@@ -93,8 +99,10 @@ public final class SafeRegexValidator {
      * <p>此处刻意<b>不</b>使用 {@link Pattern#quote}：本类存在的意义就是保留用户正则的语义
      * （脱敏 piiPatterns 依赖其匹配能力），一旦转义为字面量，所有模式都会退化为纯文本匹配。</p>
      *
-     * <p>注入/资源耗尽风险在编译前已由 {@link #MAX_PATTERN_LENGTH} 长度上限与
-     * {@link #detectRedosRisk}（O(n) 单遍字符扫描，不编译任何正则）消解。</p>
+     * <p>注入/资源耗尽风险在编译前由 {@link #MAX_PATTERN_LENGTH} 长度上限与
+     * {@link #detectRedosRisk}（单遍字符扫描，不编译任何正则，分组比较会复制不超过
+     * 模式长度上限的子串）拦截已知高风险形态；该扫描是启发式规则，不保证覆盖全部
+     * 回溯型正则。</p>
      *
      * <p><b>禁止</b>绕过 {@link #validateUserPattern} 直接调用本方法：缓存/编译入口
      * {@link #compileUserPattern} 与 {@link #compileOrNull} 均会先做校验，
@@ -113,13 +121,16 @@ public final class SafeRegexValidator {
     /**
      * Detect ReDoS risk via a character scanner.
      *
-     * <p>Six rejection reasons, produced without compiling any regex against the
+     * <p>Rejection reasons, produced without compiling any regex against the
      * user pattern:
      * <ol>
      *   <li>Nested quantifier — a group that contains a quantifier, itself
      *       followed by a quantifier ({@code +}, {@code *}, or {@code {…}}).</li>
      *   <li>Quantified alternation — a group containing {@code |}, followed by
      *       a quantifier.</li>
+     *   <li>Repeated variable quantifiers — the same atom is repeated with
+     *       variable-length quantifiers back to back, e.g. {@code a+a+$},
+     *       at any group depth.</li>
      *   <li>Backreference — {@code \1} … {@code \9}.</li>
      *   <li>Oversized bounded quantifier — {@code {n}} / {@code {n,}} /
      *       {@code {n,m}} with any bound &gt; {@link #MAX_QUANTIFIER}.</li>
@@ -132,10 +143,20 @@ public final class SafeRegexValidator {
         final int arraySize = len + 2; // safe upper bound for nesting depth
         final boolean[] containsQuantifier = new boolean[arraySize];
         final boolean[] containsAlternation = new boolean[arraySize];
+        final boolean[] containsVariableQuantifier = new boolean[arraySize];
+        final int[] groupStart = new int[arraySize];
+        final AtomTracker atoms = new AtomTracker(arraySize);
         int depth = 0;
+        boolean afterQuantifier = false;
 
         for (int i = 0; i < len; i++) {
             final char c = pattern.charAt(i);
+            if (afterQuantifier && (c == '?' || c == '+')) {
+                // lazy / possessive modifier belongs to the preceding quantifier, not a new atom
+                afterQuantifier = false;
+                continue;
+            }
+            afterQuantifier = false;
 
             switch (c) {
 
@@ -147,11 +168,17 @@ public final class SafeRegexValidator {
                             return "包含反向引用，已禁止";
                         }
                         i++; // consume the escaped character
+                        if (isZeroWidthEscape(next)) {
+                            atoms.reset(depth);
+                        } else if (atoms.startAtom(depth, "escape:" + next, false)) {
+                            return REPEATED_VARIABLE_QUANTIFIER;
+                        }
                     }
                     break;
 
                 /* --- character class: consume the entire [...] inline --- */
                 case '[': {
+                    final int classStart = i;
                     int ci = i + 1;
                     // optional negation
                     if (ci < len && pattern.charAt(ci) == '^') {
@@ -172,6 +199,10 @@ public final class SafeRegexValidator {
                         }
                     }
                     // ci points to ] or past end; for-loop increments past it
+                    final int classEnd = Math.min(ci + 1, len);
+                    if (atoms.startAtom(depth, "class:" + pattern.substring(classStart, classEnd), false)) {
+                        return REPEATED_VARIABLE_QUANTIFIER;
+                    }
                     i = ci;
                     break;
                 }
@@ -182,22 +213,39 @@ public final class SafeRegexValidator {
                         depth++;
                         containsQuantifier[depth] = false;
                         containsAlternation[depth] = false;
+                        containsVariableQuantifier[depth] = false;
+                        atoms.reset(depth);
+                        groupStart[depth] = i;
                     }
                     break;
 
                 /* --- group close --- */
                 case ')':
                     if (depth > 0) {
-                        final boolean risky =
-                                containsQuantifier[depth] || containsAlternation[depth];
+                        final boolean childQuantifier = containsQuantifier[depth];
+                        final boolean childAlternation = containsAlternation[depth];
+                        final boolean childVariable = containsVariableQuantifier[depth];
+                        final boolean risky = childQuantifier || childAlternation;
                         if (risky && isFollowedByQuantifier(pattern, i + 1)) {
-                            return containsAlternation[depth]
+                            return childAlternation
                                     ? "包含被量词包裹的交替分支，存在 ReDoS 风险"
                                     : "包含嵌套量词，存在 ReDoS 风险";
                         }
-                        // propagate "contains quantifier" to parent depth
-                        if (containsQuantifier[depth]) {
-                            containsQuantifier[depth - 1] = true;
+                        final int parent = depth - 1;
+                        final String groupKey = "group:" + pattern.substring(groupStart[depth] + 1, i);
+                        if (atoms.startAtom(parent, groupKey, childVariable)) {
+                            return REPEATED_VARIABLE_QUANTIFIER;
+                        }
+                        // propagate both flags to the parent depth: an alternation nested in
+                        // an inner group still makes the outer group ambiguous when quantified
+                        if (childQuantifier) {
+                            containsQuantifier[parent] = true;
+                        }
+                        if (childAlternation) {
+                            containsAlternation[parent] = true;
+                        }
+                        if (childVariable) {
+                            containsVariableQuantifier[parent] = true;
                         }
                         depth--;
                     }
@@ -208,6 +256,7 @@ public final class SafeRegexValidator {
                     if (depth > 0) {
                         containsAlternation[depth] = true;
                     }
+                    atoms.reset(depth);
                     break;
 
                 /* --- simple quantifiers --- */
@@ -215,6 +264,14 @@ public final class SafeRegexValidator {
                     if (depth > 0) {
                         containsQuantifier[depth] = true;
                     }
+                    final boolean simpleApplied = atoms.hasCurrentAtom(depth);
+                    if (atoms.applyQuantifier(depth, true)) {
+                        return REPEATED_VARIABLE_QUANTIFIER;
+                    }
+                    if (simpleApplied) {
+                        containsVariableQuantifier[depth] = true;
+                    }
+                    afterQuantifier = true;
                     break;
 
                 /* --- bounded quantifier {n}, {n,}, {n,m} --- */
@@ -225,21 +282,154 @@ public final class SafeRegexValidator {
                         if (bound > MAX_QUANTIFIER) {
                             return "量词过大（>" + MAX_QUANTIFIER + "），存在资源耗尽风险";
                         }
+                        final boolean variable = isVariableBoundedQuantifier(pattern, i, endPos[0]);
                         if (depth > 0) {
                             containsQuantifier[depth] = true;
                         }
+                        final boolean boundedApplied = atoms.hasCurrentAtom(depth);
+                        if (atoms.applyQuantifier(depth, variable)) {
+                            return REPEATED_VARIABLE_QUANTIFIER;
+                        }
+                        if (boundedApplied && variable) {
+                            containsVariableQuantifier[depth] = true;
+                        }
                         i = endPos[0]; // advance to closing }
+                        afterQuantifier = true;
+                    } else if (atoms.startAtom(depth, "char:{", false)) {
+                        return REPEATED_VARIABLE_QUANTIFIER;
                     }
                     // else: { is literal (valid in Java regex)
                     break;
                 }
 
+                /* --- zero-width anchors break adjacency --- */
+                case '^': case '$':
+                    atoms.reset(depth);
+                    break;
+
+                /* --- wildcard atom --- */
+                case '.':
+                    if (atoms.startAtom(depth, "any:.", false)) {
+                        return REPEATED_VARIABLE_QUANTIFIER;
+                    }
+                    break;
+
                 default:
+                    if (atoms.startAtom(depth, "char:" + c, false)) {
+                        return REPEATED_VARIABLE_QUANTIFIER;
+                    }
                     break;
             }
         }
 
         return null;
+    }
+
+    /**
+     * Per-depth tracking of the previous atom and whether it matches a variable
+     * amount of input. Adjacent identical variable atoms with variable
+     * quantifiers are the {@code a+a+} / {@code (ab)+(ab)+} backtracking shape.
+     */
+    private static final class AtomTracker {
+        private final String[] previousAtom;
+        private final boolean[] previousVariable;
+        private final String[] currentAtom;
+        private final boolean[] currentBaseVariable;
+        private final boolean[] adjacentToPreviousVariable;
+
+        private AtomTracker(final int size) {
+            this.previousAtom = new String[size];
+            this.previousVariable = new boolean[size];
+            this.currentAtom = new String[size];
+            this.currentBaseVariable = new boolean[size];
+            this.adjacentToPreviousVariable = new boolean[size];
+        }
+
+        private boolean hasCurrentAtom(final int depth) {
+            return currentAtom[depth] != null;
+        }
+
+        /**
+         * @return true when this new atom by itself is variable-length and
+         *         directly repeats the preceding variable atom
+         */
+        private boolean startAtom(final int depth, final String key, final boolean baseVariable) {
+            if (currentAtom[depth] != null) {
+                previousAtom[depth] = currentAtom[depth];
+                previousVariable[depth] = currentBaseVariable[depth];
+            }
+            currentAtom[depth] = key;
+            currentBaseVariable[depth] = baseVariable;
+            adjacentToPreviousVariable[depth] =
+                    key.equals(previousAtom[depth]) && previousVariable[depth];
+            return baseVariable && adjacentToPreviousVariable[depth];
+        }
+
+        /**
+         * Attach a quantifier to the current atom.
+         *
+         * @return true when the atom is variable-length and directly repeats the
+         *         preceding variable atom
+         */
+        private boolean applyQuantifier(final int depth, final boolean quantifierVariable) {
+            final String current = currentAtom[depth];
+            if (current == null) {
+                return false;
+            }
+            final boolean variableLength = quantifierVariable || currentBaseVariable[depth];
+            final boolean risk = adjacentToPreviousVariable[depth] && variableLength;
+            previousAtom[depth] = current;
+            previousVariable[depth] = variableLength;
+            currentAtom[depth] = null;
+            currentBaseVariable[depth] = false;
+            adjacentToPreviousVariable[depth] = false;
+            return risk;
+        }
+
+        private void reset(final int depth) {
+            previousAtom[depth] = null;
+            previousVariable[depth] = false;
+            currentAtom[depth] = null;
+            currentBaseVariable[depth] = false;
+            adjacentToPreviousVariable[depth] = false;
+        }
+    }
+
+    private static boolean isZeroWidthEscape(final char escaped) {
+        return escaped == 'b' || escaped == 'B' || escaped == 'A'
+                || escaped == 'z' || escaped == 'Z' || escaped == 'G';
+    }
+
+    /**
+     * Whether a bounded quantifier parsed at {@code pos}..{@code end} can match a
+     * variable number of repetitions: {@code {n,}} and {@code {n,m}} with
+     * {@code n != m}. Exact bounds like {@code {3}} or {@code {2,2}} are fixed.
+     */
+    private static boolean isVariableBoundedQuantifier(final String pattern,
+                                                       final int pos, final int end) {
+        boolean commaSeen = false;
+        final StringBuilder beforeComma = new StringBuilder();
+        final StringBuilder afterComma = new StringBuilder();
+        for (int i = pos + 1; i < end; i++) {
+            final char ch = pattern.charAt(i);
+            if (Character.isWhitespace(ch)) {
+                continue;
+            }
+            if (ch == ',') {
+                commaSeen = true;
+            } else if (commaSeen) {
+                afterComma.append(ch);
+            } else {
+                beforeComma.append(ch);
+            }
+        }
+        if (!commaSeen) {
+            return false;
+        }
+        if (afterComma.length() == 0) {
+            return true;
+        }
+        return Integer.parseInt(beforeComma.toString()) != Integer.parseInt(afterComma.toString());
     }
 
     /**

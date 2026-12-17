@@ -114,6 +114,21 @@ class RuleEngineServicePatternCacheTest {
     }
 
     @Test
+    @DisplayName("PAT-1267-007 顶层连续可变量词不匹配且缓存为空（#1946）")
+    void topLevelRepeatedQuantifierIsRejectedAndCachedAsEmpty() throws Exception {
+        final RuleEngineService service = new RuleEngineService();
+        final Method matches = matchesRegex();
+        final String redos = "a+a+$";
+
+        assertThat((Boolean) matches.invoke(service, "a".repeat(50) + "!", redos)).isFalse();
+        assertThat((Boolean) matches.invoke(service, "a".repeat(50) + "!", redos)).isFalse();
+
+        final Map<String, Optional<Pattern>> cache = cacheOf(service);
+        assertThat(cache).hasSize(1);
+        assertThat(cache.get(redos)).isEmpty();
+    }
+
+    @Test
     @DisplayName("PAT-1267-006 合法正则仍按原语义匹配")
     void safePatternStillMatches() throws Exception {
         final RuleEngineService service = new RuleEngineService();
