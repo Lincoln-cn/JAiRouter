@@ -23,7 +23,7 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 
 ### [3.10.2] - 2026-12-17 - Audit rounds 10–21: startup races, streaming and export boundaries, rule safety and release guards
 
-> Collects the audit fixes, dependency bump and console/documentation corrections merged after v3.10.1 (the parenthesised references in this section are merged PR numbers). No breaking changes; the round-21 real dual-replica concurrency, PostgreSQL migration and frontend build evidence lives in the audit record.
+> Collects the audit fixes, dependency bump and console/documentation corrections merged after v3.10.1 (the parenthesized references in this section are merged PR numbers). No breaking changes; the round-21 real dual-replica concurrency, PostgreSQL migration and frontend build evidence lives in the audit record.
 
 #### Cost, statistics and quota
 
@@ -60,7 +60,7 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 
 #### Resilience, threading and operational docs
 
-- Expired-data cleanup uses sharded deletes with a per-round cap (#1898); cleanup drops the outer transaction and moves to the blocking pool (#1892)
+- Expired-data cleanup uses chunked deletes with a per-round cap (#1898); cleanup drops the outer transaction and moves to the blocking pool (#1892)
 - Legacy blocking scheduled tasks move to a dedicated scheduler pool (#1894); remaining blocking scheduled tasks and cluster event callbacks are isolated (#1896)
 - Cleanup sharding, scheduled-lock lease renewal, removal of rate-limiter state persistence and audit configuration cleanup (#1882)
 - Configuration version metadata and history use thread-safe collections (#1919)
