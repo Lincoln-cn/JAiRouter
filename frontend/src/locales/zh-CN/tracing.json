@@ -162,7 +162,7 @@
         "fetchedRecent": "获取到 {count} 条最近追踪",
         "fetchRecentFailed": "获取最近追踪失败",
         "fetchChainFailed": "获取追踪链路失败",
-        "exportSubmitted": "导出请求已提交",
+        "exportSubmitted": "导出成功",
         "exportFailed": "导出失败",
         "traceDownloaded": "追踪数据已下载",
         "spanDetailsCopied": "Span详情已复制到控制台"

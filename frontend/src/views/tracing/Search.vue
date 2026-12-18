@@ -634,8 +634,26 @@ const handleExport = async () => {
       maxRecords: total.value
     }
 
-    await exportTraces(exportRequest)
-
+    const response = await exportTraces(exportRequest)
+    const exportResult = response.data?.data
+    if (typeof exportResult?.data !== 'string') {
+      throw new Error('trace export response is missing data')
+    }
+    const format = exportResult.format === 'csv' ? 'csv' : 'json'
+    const blob = new Blob([exportResult.data], {
+      type: format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8'
+    })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `traces-${new Date().toISOString().slice(0, 10)}.${format}`
+    document.body.appendChild(link)
+    try {
+      link.click()
+    } finally {
+      document.body.removeChild(link)
+      URL.revokeObjectURL(url)
+    }
     ElMessage.success(t('tracing.search.messages.exportSubmitted'))
   } catch (error) {
     console.error('导出失败:', error)
