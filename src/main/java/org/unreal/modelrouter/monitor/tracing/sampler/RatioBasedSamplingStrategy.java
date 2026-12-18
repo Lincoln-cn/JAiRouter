@@ -59,13 +59,43 @@ public class RatioBasedSamplingStrategy implements SamplingStrategy {
             return SamplingResult.create(SamplingResult.Decision.DROP);
         }
         
-        final io.opentelemetry.sdk.trace.samplers.SamplingResult result = delegate.shouldSample(
-                parentContext, traceId, spanName, spanKind, Attributes.empty(), Collections.emptyList());
-        if (result.getDecision() == SamplingDecision.RECORD_AND_SAMPLE) {
+        final boolean sampled;
+        if (isOtelHexTraceId(traceId)) {
+            final io.opentelemetry.sdk.trace.samplers.SamplingResult result = delegate.shouldSample(
+                    parentContext, traceId, spanName, spanKind, Attributes.empty(), Collections.emptyList());
+            sampled = result.getDecision() == SamplingDecision.RECORD_AND_SAMPLE;
+        } else {
+            // OTel 只接受 32 位小写十六进制 traceId；对测试/自定义调用方传入的非标准字符串
+            // 用稳定的 FNV-1a 64 位哈希映射到 [0,1)，保持原有「任意字符串都不抛异常」的宽容度。
+            sampled = stableHashFraction(traceId) < ratio;
+        }
+        if (sampled) {
             return SamplingResult.create(SamplingResult.Decision.RECORD_AND_SAMPLE);
         } else {
             return SamplingResult.create(SamplingResult.Decision.DROP);
         }
+    }
+
+    private static boolean isOtelHexTraceId(final String traceId) {
+        if (traceId == null || traceId.length() != 32) {
+            return false;
+        }
+        for (int i = 0; i < traceId.length(); i++) {
+            final char c = traceId.charAt(i);
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static double stableHashFraction(final String value) {
+        long hash = 0xcbf29ce484222325L;
+        for (int i = 0; i < value.length(); i++) {
+            hash ^= value.charAt(i);
+            hash *= 0x100000001b3L;
+        }
+        return (hash >>> 11) * 0x1.0p-53;
     }
 
     @Override

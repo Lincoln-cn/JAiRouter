@@ -97,6 +97,20 @@ class RatioSamplingAccuracyTest {
     }
 
     @Test
+    @DisplayName("非 32 位十六进制的自定义 traceId 仍可稳定判定且不抛异常")
+    void nonStandardTraceIdsRemainDeterministic() {
+        final RatioBasedSamplingStrategy strategy = new RatioBasedSamplingStrategy(0.5);
+        for (String traceId : new String[] {
+            "test-trace-id-1", "test-trace-id-2", "", "xyz", "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"}) {
+            final boolean first = isSampled(strategy, traceId, "span", Map.of());
+            for (int repeat = 0; repeat < 5; repeat++) {
+                assertEquals(first, isSampled(strategy, traceId, "span", Map.of()),
+                        "非标准 traceId 的判定也应确定：" + traceId);
+            }
+        }
+    }
+
+    @Test
     @DisplayName("RuleBased 的 service.type 专属比例应生效")
     void ruleStrategyServiceRatioIsAccurate() {
         final TracingConfiguration.SamplingConfig config = new TracingConfiguration.SamplingConfig();

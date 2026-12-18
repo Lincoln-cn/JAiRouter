@@ -22,7 +22,7 @@ class SamplingStrategyTest {
         
         SamplingResult result1 = sampler1.shouldSample(
                 Context.current(),
-                "00000000000000000000000000000001",
+                "test-trace-id-1",
                 "test-span",
                 SpanKind.INTERNAL,
                 new HashMap<>(),
@@ -36,7 +36,7 @@ class SamplingStrategyTest {
         
         SamplingResult result2 = sampler2.shouldSample(
                 Context.current(),
-                "00000000000000000000000000000002",
+                "test-trace-id-2",
                 "test-span",
                 SpanKind.INTERNAL,
                 new HashMap<>(),
@@ -69,7 +69,7 @@ class SamplingStrategyTest {
         // 测试始终采样的操作
         SamplingResult result1 = sampler.shouldSample(
                 Context.current(),
-                "00000000000000000000000000000001",
+                "test-trace-id-1",
                 "always-sample-span",
                 SpanKind.INTERNAL,
                 new HashMap<>(),
@@ -80,7 +80,7 @@ class SamplingStrategyTest {
         // 测试从不采样的操作
         SamplingResult result2 = sampler.shouldSample(
                 Context.current(),
-                "00000000000000000000000000000002",
+                "test-trace-id-2",
                 "never-sample-span",
                 SpanKind.INTERNAL,
                 new HashMap<>(),
@@ -93,7 +93,7 @@ class SamplingStrategyTest {
         attributes.put("service.type", "chat");
         SamplingResult result3 = sampler.shouldSample(
                 Context.current(),
-                "00000000000000000000000000000003",
+                "test-trace-id-3",
                 "chat-span",
                 SpanKind.INTERNAL,
                 attributes,
@@ -119,7 +119,7 @@ class SamplingStrategyTest {
         // 测试采样决策
         SamplingResult result = sampler.shouldSample(
                 Context.current(),
-                "00000000000000000000000000000001",
+                "test-trace-id",
                 "test-span",
                 SpanKind.INTERNAL,
                 new HashMap<>(),
