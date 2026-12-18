@@ -191,3 +191,17 @@ export interface TraceExportRequest {
   /** 最多导出多少条（页面传当前查询命中的总数） */
   maxRecords: number
 }
+
+/**
+ * `POST /tracing/query/export` 的返回：`data` 字段才是导出的 JSON/CSV 文本，
+ * 它嵌套在 `RouterResponse.data` 内（后端 `TraceQueryService.TraceExportResult`）。
+ */
+export interface TraceExportResult {
+  recordCount: number
+  format: string
+  /** 导出文件内容（JSON 字符串或 CSV 文本） */
+  data: string
+  startTime?: string | null
+  endTime?: string | null
+  exportedAt?: string
+}

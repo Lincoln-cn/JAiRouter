@@ -162,7 +162,7 @@
         "fetchedRecent": "Fetched {count} recent traces",
         "fetchRecentFailed": "Failed to fetch recent traces",
         "fetchChainFailed": "Failed to fetch the trace chain",
-        "exportSubmitted": "Export request submitted",
+        "exportSubmitted": "Export completed",
         "exportFailed": "Export failed",
         "traceDownloaded": "Trace data downloaded",
         "spanDetailsCopied": "Span details copied to the console"

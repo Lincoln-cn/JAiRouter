@@ -9,6 +9,7 @@ import type {
 import type {
     TraceChainResponse,
     TraceSpan,
+    TraceExportResult,
     TraceExportRequest,
     TraceSearchResult,
     TracingCleanupResult,
@@ -114,7 +115,7 @@ export const getRecentTraces = (limit: number = 50) => {
 }
 
 export const exportTraces = (exportRequest: TraceExportRequest) => {
-    return request.post<RouterResponse<unknown>>('/tracing/query/export', exportRequest)
+    return request.post<RouterResponse<TraceExportResult>>('/tracing/query/export', exportRequest)
 }
 
 export const cleanupExpiredTraces = (retentionHours: number = 24) => {
