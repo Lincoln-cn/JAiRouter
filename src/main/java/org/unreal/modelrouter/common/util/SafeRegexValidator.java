@@ -26,6 +26,13 @@ public final class SafeRegexValidator {
     private static final String REPEATED_VARIABLE_QUANTIFIER =
             "同一原子被多个可变量词重复匹配，存在 ReDoS 风险";
 
+    /**
+     * 已编译正则缓存上限（#1970）：历史表达式不能再无限驻留。
+     * 与 {@code RuleEngineService.MAX_CACHED_PATTERNS} 同量级；满后整体清空，
+     * {@link Pattern} 不可变，并发中已取得的引用仍可安全使用。
+     */
+    private static final int MAX_CACHE_SIZE = 256;
+
     private static final ConcurrentMap<String, Pattern> CACHE = new ConcurrentHashMap<>();
 
     private SafeRegexValidator() {
@@ -70,7 +77,7 @@ public final class SafeRegexValidator {
         if (error != null) {
             throw new IllegalArgumentException(error);
         }
-        return CACHE.computeIfAbsent(pattern, SafeRegexValidator::doCompile);
+        return compileCached(pattern);
     }
 
     /**
@@ -79,6 +86,22 @@ public final class SafeRegexValidator {
     public static Pattern compileOrNull(final String pattern) {
         if (!isSafeUserPattern(pattern)) {
             return null;
+        }
+        return compileCached(pattern);
+    }
+
+    /**
+     * 命中缓存直接返回；未命中且缓存已满时先整体清空再编译，避免不同表达式
+     * 经管理面校验/规则匹配反复累积（#1970）。并发未命中时可能短暂超过上限，
+     * 但历史条目不会再无界增长。
+     */
+    private static Pattern compileCached(final String pattern) {
+        final Pattern cached = CACHE.get(pattern);
+        if (cached != null) {
+            return cached;
+        }
+        if (CACHE.size() >= MAX_CACHE_SIZE) {
+            CACHE.clear();
         }
         return CACHE.computeIfAbsent(pattern, SafeRegexValidator::doCompile);
     }
