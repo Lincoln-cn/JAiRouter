@@ -439,6 +439,16 @@ const sortedSpans = computed<SpanNode[]>(() => {
   return roots
 })
 
+// 日期选择器的 value-format 是本地时间字符串（YYYY-MM-DD HH:mm:ss），
+// 列表接口的 startTime / endTime 契约是毫秒时间戳（issue #1974）。
+const parseTraceTimeMillis = (value: string): number => {
+  const parsed = new Date(value.trim().replace(' ', 'T'))
+  if (Number.isNaN(parsed.getTime())) {
+    throw new Error(`invalid trace time: ${value}`)
+  }
+  return parsed.getTime()
+}
+
 // 搜索追踪
 const handleSearch = async (resetPage = true) => {
   if (resetPage) {
@@ -453,8 +463,8 @@ const handleSearch = async (resetPage = true) => {
     }
 
     if (searchForm.value.timeRange && searchForm.value.timeRange.length === 2) {
-      params.startTime = searchForm.value.timeRange[0]
-      params.endTime = searchForm.value.timeRange[1]
+      params.startTime = parseTraceTimeMillis(searchForm.value.timeRange[0])
+      params.endTime = parseTraceTimeMillis(searchForm.value.timeRange[1])
     }
 
     if (searchForm.value.serviceName) {
