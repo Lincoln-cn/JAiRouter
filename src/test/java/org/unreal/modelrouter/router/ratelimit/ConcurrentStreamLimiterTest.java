@@ -2,6 +2,7 @@ package org.unreal.modelrouter.router.ratelimit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
@@ -266,6 +267,55 @@ class ConcurrentStreamLimiterTest {
         assertTrue(warnMap.size() <= 10_001,
                 "告警抑制表必须有界（实际 " + warnMap.size() + "）");
         assertTrue(activeByKey(limiter).isEmpty(), "告警路径结束后活动计数表应为空");
+    }
+
+    @Test
+    @DisplayName("#1962 单主体上限关闭时同步申请仍受全站并发上限约束")
+    void zeroPerCallerThresholdStillEnforcesGlobalCap() {
+        for (final int perCallerLimit : new int[] {0, -1}) {
+            final ConcurrentStreamLimiter limiter = new ConcurrentStreamLimiter(perCallerLimit);
+            ReflectionTestUtils.setField(limiter, "maxConcurrentStreams", 1);
+
+            final ConcurrentStreamLimiter.Lease first = limiter.acquire("key-a");
+            assertTrue(first.granted(), "per-key=" + perCallerLimit + " 时首个请求应取得全站名额");
+
+            final ConcurrentStreamLimiter.Lease rejected = limiter.acquire("key-b");
+            assertFalse(rejected.granted(), "per-key=" + perCallerLimit + " 时第二个请求应被全站上限拒绝");
+            assertEquals(ConcurrentStreamLimiter.Lease.RejectReason.GLOBAL, rejected.rejectReason());
+            assertEquals(1, limiter.rejectedTotal());
+
+            first.close();
+            final ConcurrentStreamLimiter.Lease acceptedAgain = limiter.acquire("key-c");
+            assertTrue(acceptedAgain.granted(), "归还全站名额后应可再次获准");
+            acceptedAgain.close();
+        }
+    }
+
+    @Test
+    @DisplayName("#1962 单主体上限关闭时响应式申请在 local/cluster 下都受全站并发上限约束")
+    void zeroPerCallerThresholdStillEnforcesGlobalCapOnAcquireMono() {
+        for (final String scope : new String[] {
+                ConcurrentStreamLimiter.SCOPE_LOCAL, ConcurrentStreamLimiter.SCOPE_CLUSTER}) {
+            final ConcurrentStreamLimiter limiter = new ConcurrentStreamLimiter(0);
+            ReflectionTestUtils.setField(limiter, "maxConcurrentStreams", 1);
+            ReflectionTestUtils.setField(limiter, "concurrentScope", scope);
+
+            final ConcurrentStreamLimiter.Lease first = limiter.acquireMono("key-a").block();
+            assertNotNull(first);
+            assertTrue(first.granted(), scope + " 首个请求应取得全站名额");
+
+            final ConcurrentStreamLimiter.Lease rejected = limiter.acquireMono("key-b").block();
+            assertNotNull(rejected);
+            assertFalse(rejected.granted(), scope + " 第二个请求应被全站上限拒绝");
+            assertEquals(ConcurrentStreamLimiter.Lease.RejectReason.GLOBAL, rejected.rejectReason());
+            assertEquals(1, limiter.rejectedTotal());
+
+            first.close();
+            final ConcurrentStreamLimiter.Lease acceptedAgain = limiter.acquireMono("key-c").block();
+            assertNotNull(acceptedAgain);
+            assertTrue(acceptedAgain.granted(), scope + " 归还全站名额后应可再次获准");
+            acceptedAgain.close();
+        }
     }
 
     @SuppressWarnings("unchecked")
