@@ -1,10 +1,13 @@
 package org.unreal.modelrouter.monitor.tracing.sampler;
 
+import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.trace.SpanKind;
 import io.opentelemetry.context.Context;
+import io.opentelemetry.sdk.trace.samplers.Sampler;
+import io.opentelemetry.sdk.trace.samplers.SamplingDecision;
 
+import java.util.Collections;
 import java.util.Map;
-import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * 基于比例的采样策略
@@ -18,6 +21,7 @@ public class RatioBasedSamplingStrategy implements SamplingStrategy {
     
     private final double ratio;
     private final String description;
+    private final Sampler delegate;
     
     /**
      * 构造基于比例的采样策略
@@ -30,6 +34,10 @@ public class RatioBasedSamplingStrategy implements SamplingStrategy {
         }
         this.ratio = ratio;
         this.description = "RatioBasedSampling{" + ratio + "}";
+        // 复用 OTel 官方 traceIdRatioBased：只对 traceId 的低 64 位做确定性映射（issue #1966）。
+        // 此前这里用 Math.abs(traceId.hashCode()) * ThreadLocalRandom.nextLong()，约一半结果为负数
+        // 而被直接采样，实际采样率趋近 (1 + ratio) / 2，且同一 traceId 每次结果不同。
+        this.delegate = Sampler.traceIdRatioBased(ratio);
     }
     
     @Override
@@ -51,28 +59,15 @@ public class RatioBasedSamplingStrategy implements SamplingStrategy {
             return SamplingResult.create(SamplingResult.Decision.DROP);
         }
         
-        // 使用traceId的hash值来决定是否采样，确保一致性
-        long traceIdHash = hashTraceId(traceId);
-        double threshold = ratio * Long.MAX_VALUE;
-        
-        if (traceIdHash < threshold) {
+        final io.opentelemetry.sdk.trace.samplers.SamplingResult result = delegate.shouldSample(
+                parentContext, traceId, spanName, spanKind, Attributes.empty(), Collections.emptyList());
+        if (result.getDecision() == SamplingDecision.RECORD_AND_SAMPLE) {
             return SamplingResult.create(SamplingResult.Decision.RECORD_AND_SAMPLE);
         } else {
             return SamplingResult.create(SamplingResult.Decision.DROP);
         }
     }
-    
-    /**
-     * 计算traceId的hash值
-     * 
-     * @param traceId 追踪ID
-     * @return hash值
-     */
-    private long hashTraceId(final String traceId) {
-        // 简单的hash实现，实际项目中可能需要更复杂的hash算法
-        return Math.abs(traceId.hashCode()) * ThreadLocalRandom.current().nextLong();
-    }
-    
+
     @Override
     public String getDescription() {
         return description;

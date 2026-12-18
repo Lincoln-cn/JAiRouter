@@ -22,7 +22,7 @@ class SamplingStrategyTest {
         
         SamplingResult result1 = sampler1.shouldSample(
                 Context.current(),
-                "test-trace-id-1",
+                "00000000000000000000000000000001",
                 "test-span",
                 SpanKind.INTERNAL,
                 new HashMap<>(),
@@ -36,7 +36,7 @@ class SamplingStrategyTest {
         
         SamplingResult result2 = sampler2.shouldSample(
                 Context.current(),
-                "test-trace-id-2",
+                "00000000000000000000000000000002",
                 "test-span",
                 SpanKind.INTERNAL,
                 new HashMap<>(),
@@ -69,7 +69,7 @@ class SamplingStrategyTest {
         // 测试始终采样的操作
         SamplingResult result1 = sampler.shouldSample(
                 Context.current(),
-                "test-trace-id-1",
+                "00000000000000000000000000000001",
                 "always-sample-span",
                 SpanKind.INTERNAL,
                 new HashMap<>(),
@@ -80,7 +80,7 @@ class SamplingStrategyTest {
         // 测试从不采样的操作
         SamplingResult result2 = sampler.shouldSample(
                 Context.current(),
-                "test-trace-id-2",
+                "00000000000000000000000000000002",
                 "never-sample-span",
                 SpanKind.INTERNAL,
                 new HashMap<>(),
@@ -93,13 +93,13 @@ class SamplingStrategyTest {
         attributes.put("service.type", "chat");
         SamplingResult result3 = sampler.shouldSample(
                 Context.current(),
-                "test-trace-id-3",
+                "00000000000000000000000000000003",
                 "chat-span",
                 SpanKind.INTERNAL,
                 attributes,
                 new HashMap<>()
         );
-        // 修复：由于设置了 chat 服务类型的采样率为 0.8，结果可能是 RECORD_AND_SAMPLE 或 DROP，取决于随机数
+        // 设置了 chat 服务类型的采样率为 0.8，结果可能是 RECORD_AND_SAMPLE 或 DROP，取决于 traceId 的确定性哈希
         // 但我们至少可以验证它不会是 RECORD_ONLY
         assertNotEquals(SamplingResult.Decision.RECORD_ONLY, result3.getDecision());
     }
@@ -119,7 +119,7 @@ class SamplingStrategyTest {
         // 测试采样决策
         SamplingResult result = sampler.shouldSample(
                 Context.current(),
-                "test-trace-id",
+                "00000000000000000000000000000001",
                 "test-span",
                 SpanKind.INTERNAL,
                 new HashMap<>(),
