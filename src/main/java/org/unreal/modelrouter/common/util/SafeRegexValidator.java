@@ -327,16 +327,16 @@ public final class SafeRegexValidator {
                 /* --- group close --- */
                 case ')':
                     if (depth > 0) {
+                        final int parent = depth - 1;
                         final boolean childQuantifier = containsQuantifier[depth];
                         final boolean childAlternation = containsAlternation[depth];
                         final boolean childVariable = containsVariableQuantifier[depth];
                         final boolean risky = childQuantifier || childAlternation;
-                        if (risky && isFollowedByQuantifier(pattern, i + 1)) {
+                        if (risky && isFollowedByQuantifier(pattern, i + 1, commentsMode[parent])) {
                             return childAlternation
                                     ? "包含被量词包裹的交替分支，存在 ReDoS 风险"
                                     : "包含嵌套量词，存在 ReDoS 风险";
                         }
-                        final int parent = depth - 1;
                         final String groupKey = "group:" + pattern.substring(groupStart[depth] + 1, i);
                         if (atoms.startAtom(parent, groupKey, childVariable)) {
                             return REPEATED_VARIABLE_QUANTIFIER;
@@ -562,16 +562,33 @@ public final class SafeRegexValidator {
 
     /**
      * Check whether the substring starting at {@code start} (after optional
-     * whitespace) begins with a quantifier that triggers the nested-quantifier
+     * ignored text) begins with a quantifier that triggers the nested-quantifier
      * or quantified-alternation rejection: {@code +}, {@code *}, or a valid
      * {@code {…}} bound.  Note: {@code ?} alone is intentionally excluded
      * from the outer trigger to match the original heuristic semantics.
+     *
+     * <p>Inside a group the {@code x} flag can be scoped, so the caller must pass the
+     * mode that applies <em>after</em> the closing parenthesis. In COMMENTS mode,
+     * whitespace and {@code #} line comments are ignored between the group and its
+     * quantifier (issue #1963).</p>
      */
-    private static boolean isFollowedByQuantifier(final String pattern, final int start) {
+    private static boolean isFollowedByQuantifier(final String pattern, final int start,
+                                                  final boolean commentsMode) {
         int i = start;
         final int len = pattern.length();
-        while (i < len && Character.isWhitespace(pattern.charAt(i))) {
-            i++;
+        while (i < len) {
+            final char c = pattern.charAt(i);
+            if (commentsMode && c == '#') {
+                while (i < len && pattern.charAt(i) != '\n' && pattern.charAt(i) != '\r') {
+                    i++;
+                }
+                continue;
+            }
+            if (commentsMode ? isCommentsWhitespace(c) : Character.isWhitespace(c)) {
+                i++;
+                continue;
+            }
+            break;
         }
         if (i >= len) {
             return false;

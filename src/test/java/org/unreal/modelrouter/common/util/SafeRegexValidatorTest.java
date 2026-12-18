@@ -194,4 +194,33 @@ class SafeRegexValidatorTest {
         assertNull(SafeRegexValidator.validateUserPattern("(?x)a+" + ideographicSpace + "a+$"));
         assertNotNull(SafeRegexValidator.compileOrNull("(?x)a+" + ideographicSpace + "a+$"));
     }
+
+    @Test
+    @DisplayName("#1963 COMMENTS 模式下组后的行注释不能隐藏后续量词")
+    void commentsAfterGroupShouldNotHideFollowingQuantifier() {
+        for (final String pattern : new String[] {
+                "(?x)(a+)# comment\n+",
+                "(?x)(a+)# comment\n*",
+                "(?x)(a+)# comment\n{1,100}",
+                "(?x)(a|b)# comment\r\n{1,50}",
+                "((?x)(a+)# comment\n+)",
+                "(?x)(a+)# comment1\n # comment2\n{2,20}"
+        }) {
+            final String reason = SafeRegexValidator.validateUserPattern(pattern);
+            assertNotNull(reason, pattern + " 应被拒绝");
+            assertTrue(reason.contains("ReDoS"), pattern + " 拒绝原因应说明 ReDoS 风险，实际: " + reason);
+            assertNull(SafeRegexValidator.compileOrNull(pattern), pattern + " 不得被编译");
+        }
+    }
+
+    @Test
+    @DisplayName("#1963 COMMENTS 组后注释只在父层处于 COMMENTS 模式时才生效")
+    void commentsAfterGroupShouldRespectParentMode() {
+        assertNull(SafeRegexValidator.validateUserPattern("(?x)(a+)# comment\n"));
+        assertNull(SafeRegexValidator.validateUserPattern("(?x)(a+)# comment\n b+"));
+        // (?x:...) 的 COMMENTS 模式在组闭合后结束，父层的 # 是字面量而非注释
+        assertNull(SafeRegexValidator.validateUserPattern("(?x:(a+))#c\n+"));
+        assertNull(SafeRegexValidator.validateUserPattern("(?x:(a+))#c\n*"));
+        assertNull(SafeRegexValidator.validateUserPattern("(?x:(a+))#c\n{1,100}"));
+    }
 }
