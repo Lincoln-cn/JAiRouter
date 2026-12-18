@@ -191,7 +191,8 @@ public class RuleEngineService {
             return false;
         }
         String seed = String.valueOf(clientIp) + "|" + modelName;
-        int hash = Math.abs(seed.hashCode());
+        // issue #1968: 必须提升为 long 再取绝对值，否则 Integer.MIN_VALUE 的负余数会让任意正权重都命中。
+        long hash = Math.abs((long) seed.hashCode());
         return hash % 100 < Math.min(weight, 100);
     }
 
