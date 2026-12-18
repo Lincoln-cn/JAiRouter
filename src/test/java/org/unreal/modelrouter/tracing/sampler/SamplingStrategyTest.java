@@ -99,7 +99,7 @@ class SamplingStrategyTest {
                 attributes,
                 new HashMap<>()
         );
-        // 修复：由于设置了 chat 服务类型的采样率为 0.8，结果可能是 RECORD_AND_SAMPLE 或 DROP，取决于随机数
+        // 设置了 chat 服务类型的采样率为 0.8，结果可能是 RECORD_AND_SAMPLE 或 DROP，取决于 traceId 的确定性哈希
         // 但我们至少可以验证它不会是 RECORD_ONLY
         assertNotEquals(SamplingResult.Decision.RECORD_ONLY, result3.getDecision());
     }
