@@ -31,6 +31,8 @@ import reactor.core.scheduler.Schedulers;
  *
  * <p><b>默认值为 100</b>（{@code jairouter.ratelimit.max-concurrent-per-key}）。选这个值是因为
  * 它远低于连接池容量、又不至于拦住正常的批量调用；需要更高并发或想完全关掉时把它设为 0。</p>
+ * <p>单主体上限与全站上限由两个键分别控制：把单主体上限设为 {@code <= 0} 只关闭按主体计数，
+ * 仍会经过 {@code jairouter.ratelimit.max-concurrent-streams} 的全站信号量（issue #1962）。</p>
  *
  * <p><b>计数范围（{@code jairouter.ratelimit.concurrent-scope}）</b>：默认 {@code local}，
  * 名额按副本各算一份。这与要保护的资源口径一致 —— 出站连接池是每个副本各自的 reactor-netty
@@ -164,7 +166,8 @@ public class ConcurrentStreamLimiter {
      * 申请一个并发名额（同步、本地计数）。
      *
      * <p>返回的 {@link Lease} 必须在不晚于响应终止时关闭；关闭是幂等的，重复调用不会把计数减两次。
-     * 未限额（配置为 0，或调用主体为空）时返回的是一个不占名额、关闭无副作用的租约。</p>
+     * 调用主体为空时返回不占名额的租约；单主体上限关闭（{@code <= 0}）时只跳过主体计数，
+     * 仍会占用全站名额（若全站上限启用，issue #1962）。</p>
      *
      * <p>本方法始终使用进程内计数，不读 {@code concurrent-scope}；响应式链路请改用
      * {@link #acquireMono(String)}。</p>
@@ -173,8 +176,11 @@ public class ConcurrentStreamLimiter {
      * @return 租约；{@link Lease#granted()} 为 {@code false} 表示已超限
      */
     public Lease acquire(final String callerId) {
-        if (maxConcurrentPerKey <= 0 || callerId == null || callerId.isBlank()) {
+        if (callerId == null || callerId.isBlank()) {
             return Lease.unlimited();
+        }
+        if (maxConcurrentPerKey <= 0) {
+            return acquireGlobalSlot(Lease.unlimited());
         }
         return acquireGlobalSlot(acquireLocal(callerId));
     }
@@ -189,8 +195,11 @@ public class ConcurrentStreamLimiter {
      * @return 单条租约；永不返回空
      */
     public Mono<Lease> acquireMono(final String callerId) {
-        if (maxConcurrentPerKey <= 0 || callerId == null || callerId.isBlank()) {
+        if (callerId == null || callerId.isBlank()) {
             return Mono.just(Lease.unlimited());
+        }
+        if (maxConcurrentPerKey <= 0) {
+            return Mono.just(acquireGlobalSlot(Lease.unlimited()));
         }
         if (!SCOPE_CLUSTER.equalsIgnoreCase(concurrentScope)) {
             return Mono.just(acquireGlobalSlot(acquireLocal(callerId)));
@@ -455,7 +464,10 @@ public class ConcurrentStreamLimiter {
             this.rejectReason = rejectReason;
         }
 
-        /** 不占名额、关闭无副作用的租约（不限额或调用主体为空）。 */
+        /**
+         * 不占主体名额的基础租约（单主体不限额或调用主体为空）；可经
+         * {@link #withExtraRelease} 绑定全站名额。
+         */
         public static Lease unlimited() {
             return UNLIMITED;
         }
