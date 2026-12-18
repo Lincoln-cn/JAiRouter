@@ -71,8 +71,9 @@ export interface TraceSearchParams {
     minDuration?: number
     maxDuration?: number
     status?: string
-    startTime?: string
-    endTime?: string
+    /** 毫秒时间戳（后端 `@RequestParam Long`） */
+    startTime?: number
+    endTime?: number
     /** 只看错误链路；未选择时页面传 null */
     hasError?: boolean | null
     /** 页码（从 1 开始，页面直接传 currentPage） */
