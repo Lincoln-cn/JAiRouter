@@ -391,6 +391,9 @@ const currentPage = ref(1)
 const pageSize = ref(20)
 const total = ref(0)
 const totalPages = ref(0)
+// 最近列表是客户端分页，翻页/改页大小时必须继续使用同一份快照（#1976）。
+const listMode = ref<'recent' | 'search'>('recent')
+const recentRows = ref<TraceSpan[]>([])
 
 // 追踪详情
 const traceDialogVisible = ref(false)
@@ -451,6 +454,8 @@ const parseTraceTimeMillis = (value: string): number => {
 
 // 搜索追踪
 const handleSearch = async (resetPage = true) => {
+  listMode.value = 'search'
+  recentRows.value = []
   if (resetPage) {
     currentPage.value = 1
   }
@@ -552,6 +557,8 @@ const mergeArchived = async (memoryData: unknown): Promise<unknown[]> => {
 
 // 获取最近追踪
 const handleGetRecent = async () => {
+  listMode.value = 'recent'
+  recentRows.value = []
   // 清空搜索条件
   searchForm.value = {
     timeRange: [],
@@ -572,9 +579,10 @@ const handleGetRecent = async () => {
     }
     if (Array.isArray(data)) {
       // 模拟分页
-      traces.value = data.slice(0, pageSize.value)
-      total.value = data.length
-      totalPages.value = Math.ceil(data.length / pageSize.value)
+      recentRows.value = data as TraceSpan[]
+      traces.value = recentRows.value.slice(0, pageSize.value)
+      total.value = recentRows.value.length
+      totalPages.value = Math.ceil(recentRows.value.length / pageSize.value)
     } else {
       traces.value = []
       total.value = 0
@@ -699,11 +707,21 @@ const handleExportTrace = () => {
 const handleSizeChange = (size: number) => {
   pageSize.value = size
   currentPage.value = 1
+  if (listMode.value === 'recent') {
+    // 最近列表按新的页大小重新取快照，避免落到全量搜索接口。
+    handleGetRecent()
+    return
+  }
   handleSearch(false) // 不重置页码
 }
 
 const handleCurrentChange = (page: number) => {
   currentPage.value = page
+  if (listMode.value === 'recent') {
+    const start = (currentPage.value - 1) * pageSize.value
+    traces.value = recentRows.value.slice(start, start + pageSize.value)
+    return
+  }
   handleSearch(false) // 不重置页码
 }
 
