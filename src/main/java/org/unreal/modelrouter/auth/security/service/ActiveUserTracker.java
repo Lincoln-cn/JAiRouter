@@ -88,12 +88,4 @@ public class ActiveUserTracker {
         activePrincipals.put(principalName, System.currentTimeMillis());
     }
 
-    /**
-     * 当前活跃主体数（估算值）。
-     *
-     * <p>供测试与排障直读；对外指标走 {@value #METRIC_ACTIVE_USERS} gauge。</p>
-     */
-    public long activeUserCount() {
-        return activePrincipals.estimatedSize();
-    }
 }

@@ -340,13 +340,6 @@ public class ApiKeyPersistenceService {
         return result;
     }
 
-    /** 把给定的条目整份写成存储文档（保留已删除 keyId 墓碑）。 */
-    private void writeStoredKeys(final List<Object> apiKeys) {
-        final Map<String, Object> config = new HashMap<>();
-        config.put(STORE_API_KEYS, apiKeys);
-        carryDeletedKeyIds(config);
-        storeManager.saveConfig(API_KEYS_STORE_KEY, config);
-    }
 
     /**
      * 读取管理面已删除的 keyId 墓碑（旧文档没有该键时返回空集合）.
@@ -631,15 +624,6 @@ public class ApiKeyPersistenceService {
         }
     }
 
-    /**
-     * 获取下一个版本号
-     *
-     * @return 下一个版本号
-     */
-    public int getNextAccountVersion() {
-        List<Integer> versions = storeManager.getConfigVersions(API_KEYS_STORE_KEY);
-        return versions.isEmpty() ? 1 : versions.stream().max(Integer::compareTo).orElse(0) + 1;
-    }
 
     /**
      * 获取当前版本号

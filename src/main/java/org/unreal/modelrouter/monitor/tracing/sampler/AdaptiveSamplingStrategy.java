@@ -120,14 +120,4 @@ public class AdaptiveSamplingStrategy implements SamplingStrategy {
         return description;
     }
     
-    /**
-     * 获取当前各span的计数信息（用于监控）
-     * 
-     * @return 计数信息映射
-     */
-    public Map<String, Long> getSpanCounts() {
-        Map<String, Long> counts = new ConcurrentHashMap<>();
-        spanCounters.forEach((name, counter) -> counts.put(name, counter.get()));
-        return counts;
-    }
 }

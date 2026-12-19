@@ -26,8 +26,6 @@ import java.util.Set;
  */
 public final class RbacExemptEndpoints {
 
-    /** 匹配任意 HTTP 方法 */
-    private static final Set<HttpMethod> ANY_METHODS = Set.of();
 
     private static final List<CompiledExemption> COMPILED = compile();
 

@@ -3,10 +3,8 @@ package org.unreal.modelrouter.common.util;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
-import java.net.UnknownHostException;
 import java.time.LocalDateTime;
 
 /**
@@ -22,35 +20,6 @@ public final class NetUtils {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(NetUtils.class);
     
-    /**
-     * 同步检测ip是否可连接
-     *
-     * @param host 域名或ip地址
-     * @return NetConnect 返回结果
-     */
-    public static NetConnect testIpConnect(final String host) {
-        boolean reachable = false;
-        String msg;
-
-        try {
-            InetAddress address = InetAddress.getByName(host);
-            // 5000ms timeout
-            // 这个方法会尝试发送一个ICMP（Internet Control Message Protocol）回显请求包, ping命令也是基于ICMP协议
-            reachable = address.isReachable(5000);
-            if (reachable) {
-                msg = String.format("Ping %s  : Success", host);
-            } else {
-                msg = String.format("Ping %s  : Failed", host);
-            }
-        } catch (UnknownHostException e) {
-            msg = String.format("Invalid URL or Host not found: %s", host);
-            LOGGER.error("UnknownHostException occurred while pinging host: {}", host, e);
-        } catch (Exception e) {
-            msg = String.format("Error: %s", e.getMessage());
-            LOGGER.error("Unexpected error occurred while pinging host: {}", host, e);
-        }
-        return NetConnect.builder().connect(reachable).msg(msg).receiveTime(LocalDateTime.now()).build();
-    }
 
     /**
      * 同步检测socket是否可连接
@@ -117,14 +86,6 @@ public final class NetUtils {
             return msg;
         }
 
-        /**
-         * 获取接收时间
-         * 
-         * @return 接收时间
-         */
-        public LocalDateTime getReceiveTime() {
-            return receiveTime;
-        }
 
         public static class NetConnectBuilder {
             private boolean connect;

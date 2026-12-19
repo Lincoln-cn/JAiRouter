@@ -100,12 +100,6 @@ public final class ConfigMetadata {
         }
     }
 
-    /**
-     * 检查版本是否存在
-     */
-    public boolean hasVersion(final int version) {
-        return existingVersions != null && existingVersions.contains(version);
-    }
 
 
     public synchronized void clean() {

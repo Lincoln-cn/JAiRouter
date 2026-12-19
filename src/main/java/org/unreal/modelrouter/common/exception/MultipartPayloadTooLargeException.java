@@ -39,11 +39,5 @@ public class MultipartPayloadTooLargeException extends RuntimeException {
         return filename;
     }
 
-    public long getActualBytes() {
-        return actualBytes;
-    }
 
-    public long getLimitBytes() {
-        return limitBytes;
-    }
 }

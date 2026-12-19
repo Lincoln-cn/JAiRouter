@@ -42,33 +42,6 @@ public final class PathSanitizer {
         return targetFile;
     }
 
-    /**
-     * 安全地构建路径，防止路径遍历攻击
-     * 
-     * @param basePath 基础路径
-     * @param subPath 子路径
-     * @return 安全的路径对象
-     * @throws SecurityException 如果检测到路径遍历攻击
-     */
-    public static Path createSafePath(final String basePath, final String subPath) {
-        if (basePath == null || subPath == null) {
-            throw new IllegalArgumentException("Base path and sub path cannot be null");
-        }
-        
-        // 清理子路径
-        String sanitizedSubPath = sanitizeFileName(subPath);
-        
-        // 创建路径并规范化
-        Path base = Paths.get(basePath).toAbsolutePath().normalize();
-        Path target = base.resolve(sanitizedSubPath).normalize();
-        
-        // 检查目标路径是否在基础路径内
-        if (!target.startsWith(base)) {
-            throw new SecurityException("Path traversal attempt detected: " + subPath);
-        }
-        
-        return target;
-    }
 
     /**
      * 清理文件名，移除危险字符

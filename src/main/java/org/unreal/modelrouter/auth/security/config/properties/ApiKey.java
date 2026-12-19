@@ -444,41 +444,6 @@ public class ApiKey {
                 .build();
     }
 
-    /**
-     * 创建一个包含keyValue的副本，仅用于创建API Key时的响应
-     * 注意：keyValue 仅在此方法中返回一次，其他任何时候都不应返回
-     *
-     * @param originalKeyValue 原始的未哈希的 keyValue（仅在创建时可用）
-     * @return 包含keyValue的ApiKey副本
-     */
-    public ApiKey createCreationResponse(final String originalKeyValue) {
-        return ApiKey.builder()
-                .keyId(this.keyId)
-                .keyValue(originalKeyValue)
-                .keyHash(null)
-                .keyPrefix(this.keyPrefix)
-                .allowedIpAddresses(this.allowedIpAddresses)
-                .dailyRequestLimit(this.dailyRequestLimit)
-                .dailyTokenLimit(this.dailyTokenLimit)
-                .hourlyRequestLimit(this.hourlyRequestLimit)
-                .hourlyTokenLimit(this.hourlyTokenLimit)
-                .monthlyRequestLimit(this.monthlyRequestLimit)
-                .monthlyTokenLimit(this.monthlyTokenLimit)
-                .rateLimitPerMinute(this.rateLimitPerMinute)
-                .quotaAlertThreshold(this.quotaAlertThreshold)
-                .description(this.description)
-                .permissions(this.permissions)
-                .expiresAt(this.expiresAt)
-                .createdAt(this.createdAt)
-                .createdBy(this.createdBy)
-                .creatorIpAddress(this.creatorIpAddress)
-                .rotationPeriodDays(this.rotationPeriodDays)
-                .lastRotatedAt(this.lastRotatedAt)
-                .enabled(this.enabled)
-                .metadata(this.metadata)
-                .usage(this.usage)
-                .build();
-    }
 
     /**
      * 生成安全的API Key值

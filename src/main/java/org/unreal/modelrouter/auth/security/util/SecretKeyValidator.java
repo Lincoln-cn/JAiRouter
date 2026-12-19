@@ -263,12 +263,6 @@ public class SecretKeyValidator {
         return ValidationResult.success(StrengthLevel.VERY_STRONG);
     }
 
-    /**
-     * 检查是否为常见弱密钥
-     */
-    static boolean isCommonWeakSecret(final String secret) {
-        return matchedWeakPattern(secret) != null;
-    }
 
     /**
      * 返回命中的弱片段（未命中返回 {@code null}），用于把「命中哪条规则」写进失败文案（#879）。

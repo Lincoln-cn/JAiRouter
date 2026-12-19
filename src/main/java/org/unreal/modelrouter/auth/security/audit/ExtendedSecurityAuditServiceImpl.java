@@ -21,7 +21,6 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 import java.time.LocalDateTime;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -52,13 +51,6 @@ public class ExtendedSecurityAuditServiceImpl implements ExtendedSecurityAuditSe
     /** 审计管道自观测（软依赖，见 {@link #persist}；issue #396） */
     private final ObjectProvider<AuditMetricsService> auditMetricsProvider;
 
-    // 安全事件类型
-    private static final List<AuditEventType> SECURITY_EVENT_TYPES = Arrays.asList(
-            AuditEventType.SECURITY_ALERT,
-            AuditEventType.SUSPICIOUS_ACTIVITY,
-            AuditEventType.AUTHENTICATION_FAILED,
-            AuditEventType.AUTHORIZATION_FAILED
-    );
 
     // ========== JWT令牌审计方法 ==========
 

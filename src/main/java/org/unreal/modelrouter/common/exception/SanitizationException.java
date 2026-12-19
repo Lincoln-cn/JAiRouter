@@ -43,14 +43,4 @@ public class SanitizationException extends SecurityException {
         );
     }
     
-    /**
-     * 创建内容处理失败异常
-     */
-    public static SanitizationException contentProcessingFailed(final String contentType, final Throwable cause) {
-        return new SanitizationException(
-            String.format("内容处理失败，类型: %s", contentType), 
-            cause,
-            CONTENT_PROCESSING_FAILED
-        );
-    }
 }

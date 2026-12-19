@@ -30,15 +30,6 @@ public final class IpUtils {
         return ClientIpResolver.resolve(request);
     }
 
-    /**
-     * 验证 IP 地址是否有效
-     */
-    public static boolean isValidIp(final String ip) {
-        return ip != null
-                && !ip.trim().isEmpty()
-                && !"unknown".equalsIgnoreCase(ip.trim())
-                && !"0:0:0:0:0:0:0:1".equals(ip.trim());
-    }
 
     /**
      * 标准化IP地址（将IPv6的localhost转换为IPv4）

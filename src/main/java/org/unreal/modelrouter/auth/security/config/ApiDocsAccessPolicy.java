@@ -8,8 +8,6 @@ package org.unreal.modelrouter.auth.security.config;
  */
 public final class ApiDocsAccessPolicy {
 
-    /** 配置键：jairouter.security.docs-public */
-    public static final String PROPERTY = "jairouter.security.docs-public";
 
     private ApiDocsAccessPolicy() {
     }

@@ -139,13 +139,4 @@ public class FallbackRequestProcessor {
         }
     }
 
-    /**
-     * 判断是否需要降级
-     *
-     * @param fallbackStrategy 降级策略
-     * @return 是否启用降级
-     */
-    public boolean isFallbackEnabled(final FallbackStrategy<ResponseEntity<?>> fallbackStrategy) {
-        return fallbackStrategy != null;
-    }
 }

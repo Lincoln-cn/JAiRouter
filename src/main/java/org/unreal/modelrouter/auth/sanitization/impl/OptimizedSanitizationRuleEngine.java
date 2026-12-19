@@ -525,40 +525,8 @@ public class OptimizedSanitizationRuleEngine implements SanitizationRuleEngine {
         return Mono.fromCallable(() -> ruleMatchCounts.getOrDefault(ruleId, 0L));
     }
     
-    /**
-     * 批量处理多个内容
-     */
-    public Flux<String> applySanitizationRulesBatch(
-            final List<String> contents,
-            final List<SanitizationRule> rules,
-            final String contentType) {
-        return Flux.fromIterable(contents)
-                .parallel()
-                .runOn(Schedulers.parallel())
-                .flatMap(content -> applySanitizationRules(content, rules, contentType))
-                .sequential();
-    }
     
-    /**
-     * 清除所有缓存
-     */
-    public void clearAllCaches() {
-        compiledRules.clear();
-        rulesByContentType.clear();
-        ruleMatchCounts.clear();
-        log.info("已清除所有脱敏规则缓存");
-    }
     
-    /**
-     * 获取缓存统计信息
-     */
-    public CacheStatistics getCacheStatistics() {
-        return new CacheStatistics(
-                compiledRules.size(),
-                rulesByContentType.size(),
-                ruleMatchCounts.values().stream().mapToLong(Long::longValue).sum()
-        );
-    }
     
     /**
      * 编译后的规则包装类

@@ -6,8 +6,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.router.loadbalancer.LoadBalancer;
-import org.unreal.modelrouter.router.loadbalancer.impl.LeastConnectionsLoadBalancer;
-import org.unreal.modelrouter.router.loadbalancer.impl.ConsistentHashLoadBalancer;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 import org.unreal.modelrouter.persistence.store.persistence.StatePersistenceService;
 import org.unreal.modelrouter.persistence.store.persistence.StatePersistenceService.StateType;
@@ -16,7 +14,6 @@ import reactor.core.publisher.Mono;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 负载均衡器状态持久化适配器（只读面）。
@@ -100,21 +97,6 @@ public class LoadBalancerStatePersistenceAdapter {
                 });
     }
 
-    /**
-     * 删除负载均衡器状态
-     * 
-     * @param serviceType 服务类型
-     * @return 删除结果
-     */
-    public Mono<Boolean> deleteLoadBalancerState(final ModelServiceRegistry.ServiceType serviceType) {
-        String key = serviceType.name().toLowerCase();
-        
-        logger.info("Deleting load balancer state for service: {}", serviceType);
-        
-        return persistenceService.delete(StateType.LOAD_BALANCER, key)
-                .doOnSuccess(deleted ->
-                        logger.info("Load balancer state deleted: {} (deleted={})", serviceType, deleted));
-    }
 
 
     /**
@@ -151,15 +133,6 @@ public class LoadBalancerStatePersistenceAdapter {
                 });
     }
 
-    /**
-     * 清除所有负载均衡器状态
-     */
-    public Mono<Boolean> clearAllLoadBalancerStates() {
-        logger.warn("Clearing all load balancer states");
-        return persistenceService.clearAll(StateType.LOAD_BALANCER)
-                .doOnSuccess(cleared ->
-                        logger.info("All load balancer states cleared: {}", cleared));
-    }
 
 
     /**

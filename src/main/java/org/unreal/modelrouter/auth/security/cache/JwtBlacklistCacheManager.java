@@ -61,85 +61,8 @@ public class JwtBlacklistCacheManager {
     private static final String EXPIRY_INDEX_PREFIX = "jwt:blacklist_expiry:";
     private static final String STATS_KEY = "jwt:blacklist_cache_stats";
     
-    /**
-     * 添加令牌到黑名单缓存，带TTL管理
-     */
-    public Mono<Void> addToBlacklistCache(
-            final String tokenHash, final String reason,
-            final String addedBy, final Duration ttl) {
-        if (tokenHash == null || tokenHash.trim().isEmpty()) {
-            return Mono.error(new IllegalArgumentException("Token hash cannot be null or empty"));
-        }
-        
-        LocalDateTime now = LocalDateTime.now();
-        LocalDateTime expiresAt = now.plus(ttl);
-        
-        TokenBlacklistEntry entry = new TokenBlacklistEntry();
-        entry.setTokenHash(tokenHash);
-        entry.setReason(reason != null ? reason : "Cache entry");
-        entry.setAddedBy(addedBy != null ? addedBy : "system");
-        entry.setAddedAt(now);
-        entry.setExpiresAt(expiresAt);
-        
-        return addEntryToCache(entry)
-            .doOnSuccess(unused -> {
-                // 更新本地缓存
-                localCache.put(tokenHash, entry);
-                log.debug("Added token to blacklist cache with TTL: {} - {}", ttl, tokenHash);
-            })
-            .doOnError(error -> log.error("Failed to add token to blacklist cache: {}", error.getMessage(), error));
-    }
     
-    /**
-     * 检查令牌是否在黑名单缓存中
-     */
-    public Mono<Boolean> isInBlacklistCache(final String tokenHash) {
-        if (tokenHash == null || tokenHash.trim().isEmpty()) {
-            return Mono.just(false);
-        }
-        
-        // 首先检查本地缓存
-        TokenBlacklistEntry localEntry = localCache.get(tokenHash);
-        if (localEntry != null) {
-            if (isEntryExpired(localEntry)) {
-                localCache.remove(tokenHash);
-                return Mono.just(false);
-            }
-            return Mono.just(true);
-        }
-        
-        // 检查Redis缓存
-        return checkRedisCache(tokenHash)
-            .doOnNext(isBlacklisted -> {
-                if (isBlacklisted) {
-                    // 异步获取完整条目并加入本地缓存
-                    getBlacklistEntryFromRedis(tokenHash)
-                        .subscribe(entry -> {
-                            if (entry != null && !isEntryExpired(entry)) {
-                                localCache.put(tokenHash, entry);
-                            }
-                        });
-                }
-            });
-    }
     
-    /**
-     * 从黑名单缓存中移除令牌
-     */
-    public Mono<Void> removeFromBlacklistCache(final String tokenHash) {
-        if (tokenHash == null || tokenHash.trim().isEmpty()) {
-            return Mono.empty();
-        }
-        
-        return removeEntryFromCache(tokenHash)
-            .doOnSuccess(unused -> {
-                localCache.remove(tokenHash);
-                log.debug("Removed token from blacklist cache: {}", tokenHash);
-            })
-            .doOnError(error -> log.error(
-                    "Failed to remove token from blacklist cache: {}",
-                    error.getMessage(), error));
-    }
     
     /**
      * 获取黑名单缓存统计信息
@@ -283,23 +206,6 @@ public class JwtBlacklistCacheManager {
         }
     }
 
-    /**
-     * 获取即将过期的缓存条目数量
-     */
-    public Mono<Long> getExpiringCacheEntriesCount(final Duration timeUntilExpiry) {
-        LocalDateTime threshold = LocalDateTime.now().plus(timeUntilExpiry);
-        
-        // 统计本地缓存中即将过期的条目
-        long localExpiringCount = localCache.values().stream()
-            .filter(entry -> entry.getExpiresAt() != null 
-            && entry.getExpiresAt().isBefore(threshold))
-            .count();
-        
-        // 统计Redis缓存中即将过期的条目
-        return getExpiringRedisEntriesCount(threshold)
-            .map(redisCount -> localExpiringCount + redisCount)
-            .defaultIfEmpty(localExpiringCount);
-    }
     
     // 私有辅助方法
     

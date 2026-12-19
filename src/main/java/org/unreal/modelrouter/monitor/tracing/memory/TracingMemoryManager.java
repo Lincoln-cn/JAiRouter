@@ -161,30 +161,7 @@ public class TracingMemoryManager {
         }).subscribeOn(memoryScheduler);
     }
 
-    /**
-     * 创建Span缓存
-     */
-    public Mono<SpanCache> createSpanCache(final String traceId, final int initialCapacity) {
-        return Mono.fromCallable(() -> {
-            SpanCache spanCache = new SpanCache(traceId, initialCapacity);
-            spanCaches.put(traceId, spanCache);
-            log.debug("创建Span缓存: traceId={}, capacity={}", traceId, initialCapacity);
-            return spanCache;
-        }).subscribeOn(memoryScheduler);
-    }
 
-    /**
-     * 移除Span缓存
-     */
-    public Mono<Void> removeSpanCache(final String traceId) {
-        return Mono.fromRunnable(() -> {
-            SpanCache removed = spanCaches.remove(traceId);
-            if (removed != null) {
-                totalMemoryUsed.addAndGet(-removed.getEstimatedSize());
-                log.debug("移除Span缓存: traceId={}", traceId);
-            }
-        }).subscribeOn(memoryScheduler).then();
-    }
 
     /**
      * 执行内存检查

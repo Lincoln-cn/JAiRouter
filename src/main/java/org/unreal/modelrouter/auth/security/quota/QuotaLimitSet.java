@@ -69,13 +69,4 @@ public record QuotaLimitSet(long minuteRequests,
         };
     }
 
-    /**
-     * 两个窗口维度是否全部不限（{@code <= 0}）。
-     *
-     * @param window 窗口
-     * @return 该窗口的请求数与 token 均不限制时返回 {@code true}
-     */
-    public boolean isUnlimited(final QuotaWindow window) {
-        return maxRequests(window) <= 0L && maxTokens(window) <= 0L;
-    }
 }

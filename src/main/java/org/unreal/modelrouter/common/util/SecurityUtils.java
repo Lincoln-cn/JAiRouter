@@ -2,16 +2,11 @@ package org.unreal.modelrouter.common.util;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.server.ServerWebExchange;
 import org.unreal.modelrouter.monitor.tracing.TracingConstants;
 
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
-import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.Base64;
 import java.util.UUID;
 
 /**
@@ -45,45 +40,12 @@ public class SecurityUtils {
         return UUID.randomUUID().toString();
     }
     
-    /**
-     * 生成安全的随机字符串
-     * @param length 长度
-     * @return 随机字符串
-     */
-    public static String generateSecureRandomString(final int length) {
-        byte[] bytes = new byte[length];
-        SECURE_RANDOM.nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    }
     
-    /**
-     * 计算字符串的SHA-256哈希值
-     * @param input 输入字符串
-     * @return 哈希值
-     */
-    public static String sha256Hash(final String input) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(input.getBytes());
-            return Base64.getEncoder().encodeToString(hash);
-        } catch (NoSuchAlgorithmException e) {
-            throw new RuntimeException("SHA-256算法不可用", e);
-        }
-    }
     
     // #1263：原先这里还有一个静态 extractClientIp(ServerWebExchange)，它直接信任
     // X-Forwarded-For 的第一跳、没有受信代理判断，已由 ClientIpUtils#getClientIpAddress
     // （内部走 ClientIpResolver + TrustedProxyPolicy）取代，全仓零调用方，故删除。
 
-    /**
-     * 从ServerWebExchange中提取User-Agent
-     * @param exchange ServerWebExchange
-     * @return User-Agent字符串
-     */
-    public static String extractUserAgent(final ServerWebExchange exchange) {
-        String userAgent = exchange.getRequest().getHeaders().getFirst("User-Agent");
-        return userAgent != null ? userAgent : "unknown";
-    }
     
     /**
      * 从ServerWebExchange中提取请求ID，并回写到响应头（issue #724）
@@ -128,73 +90,9 @@ public class SecurityUtils {
         return requestId;
     }
     
-    /**
-     * 掩码处理敏感信息
-     * @param input 输入字符串
-     * @param maskChar 掩码字符
-     * @param visibleChars 可见字符数（前后各保留的字符数）
-     * @return 掩码后的字符串
-     */
-    public static String maskSensitiveInfo(final String input, final char maskChar, final int visibleChars) {
-        if (input == null || input.length() <= visibleChars * 2) {
-            return input;
-        }
-        
-        StringBuilder masked = new StringBuilder();
-        masked.append(input, 0, visibleChars);
-        
-        for (int i = visibleChars; i < input.length() - visibleChars; i++) {
-            masked.append(maskChar);
-        }
-        
-        masked.append(input.substring(input.length() - visibleChars));
-        return masked.toString();
-    }
     
-    /**
-     * 获取今天的日期字符串（用于统计）
-     * @return 日期字符串 (yyyy-MM-dd)
-     */
-    public static String getTodayDateString() {
-        return LocalDateTime.now().format(DATE_FORMATTER);
-    }
     
-    /**
-     * 验证字符串是否为有效的UUID
-     * @param uuid UUID字符串
-     * @return 是否有效
-     */
-    public static boolean isValidUuid(final String uuid) {
-        try {
-            UUID.fromString(uuid);
-            return true;
-        } catch (IllegalArgumentException e) {
-            return false;
-        }
-    }
     
-    /**
-     * 安全地比较两个字符串（防止时序攻击）
-     * @param a 字符串a
-     * @param b 字符串b
-     * @return 是否相等
-     */
-    public static boolean secureEquals(final String a, final String b) {
-        if (a == null || b == null) {
-            return a == b;
-        }
-        
-        if (a.length() != b.length()) {
-            return false;
-        }
-        
-        int result = 0;
-        for (int i = 0; i < a.length(); i++) {
-            result |= a.charAt(i) ^ b.charAt(i);
-        }
-        
-        return result == 0;
-    }
 
     /**
      * 获取当前用户ID（响应式版本）

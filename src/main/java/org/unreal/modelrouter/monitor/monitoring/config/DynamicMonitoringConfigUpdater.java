@@ -215,56 +215,6 @@ public class DynamicMonitoringConfigUpdater {
         }
     }
 
-    /**
-     * 回滚配置变更
-     */
-    public void rollbackConfiguration(final String key, final Object oldValue) {
-        try {
-            switch (key) {
-                case "enabled":
-                    if (oldValue instanceof Boolean) {
-                        monitoringProperties.setEnabled((Boolean) oldValue);
-                        currentConfig.put(key, oldValue);
-                    }
-                    break;
-                case "prefix":
-                    if (oldValue instanceof String) {
-                        monitoringProperties.setPrefix((String) oldValue);
-                        currentConfig.put(key, oldValue);
-                    }
-                    break;
-                case "collectionInterval":
-                    if (oldValue instanceof Duration) {
-                        monitoringProperties.setCollectionInterval((Duration) oldValue);
-                        currentConfig.put(key, oldValue);
-                    }
-                    break;
-                case "enabledCategories":
-                    if (oldValue instanceof Set) {
-                        monitoringProperties.setEnabledCategories((Set<String>) oldValue);
-                        currentConfig.put(key, oldValue);
-                    }
-                    break;
-                case "sampling":
-                    if (oldValue instanceof MonitoringProperties.Sampling) {
-                        MonitoringProperties.Sampling currentSampling = monitoringProperties.getSampling();
-                        MonitoringProperties.Sampling oldSampling = (MonitoringProperties.Sampling) oldValue;
-                        currentSampling.setRequestMetrics(oldSampling.getRequestMetrics());
-                        currentSampling.setBackendMetrics(oldSampling.getBackendMetrics());
-                        currentSampling.setInfrastructureMetrics(oldSampling.getInfrastructureMetrics());
-                        currentSampling.setTraceMetrics(oldSampling.getTraceMetrics());
-                        currentConfig.put(key, oldValue);
-                    }
-                    break;
-                default:
-                    logger.warn("不支持回滚的配置项: {}", key);
-                    return;
-            }
-            logger.info("配置项 {} 已回滚到旧值", key);
-        } catch (Exception e) {
-            logger.error("回滚配置项 {} 失败: {}", key, e.getMessage());
-        }
-    }
 
     /**
      * 发布配置变更事件

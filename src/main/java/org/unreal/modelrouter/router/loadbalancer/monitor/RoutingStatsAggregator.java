@@ -78,35 +78,8 @@ public class RoutingStatsAggregator {
         }
     }
 
-    /**
-     * 重置所有统计数据
-     */
-    public void resetAllStats() {
-        statsMap.values().forEach(ServiceRoutingStats::reset);
-        log.info("Reset all routing stats");
-    }
 
-    /**
-     * 获取轮转序列（round-robin策略验证用）
-     */
-    public List<String> getRotationSequence(String serviceType, int count) {
-        ServiceRoutingStats stats = statsMap.get(serviceType);
-        if (stats == null) {
-            return Collections.emptyList();
-        }
-        return stats.getRecentSelectionSequence(count);
-    }
 
-    /**
-     * 获取IP到实例的映射（ip-hash/consistent-hash验证用）
-     */
-    public Map<String, String> getIpToInstanceMapping(String serviceType, int limit) {
-        ServiceRoutingStats stats = statsMap.get(serviceType);
-        if (stats == null) {
-            return Collections.emptyMap();
-        }
-        return stats.getClientToInstanceMapping(limit);
-    }
 
     /**
      * 单个服务类型的路由统计
@@ -290,19 +263,6 @@ public class RoutingStatsAggregator {
             return result;
         }
 
-        /**
-         * 获取实例选中百分比
-         */
-        public Map<String, Double> getInstanceDistributionPercent() {
-            long total = getTotalSelections();
-            Map<String, Double> percent = new HashMap<>();
-            if (total > 0) {
-                instanceSelectionCounts.forEach((instance, count) -> {
-                    percent.put(instance, (count.get() * 100.0) / total);
-                });
-            }
-            return percent;
-        }
 
         /**
          * 获取最近选中的实例序列（用于 JSON 序列化）
@@ -352,16 +312,6 @@ public class RoutingStatsAggregator {
             return Duration.between(startTime, Instant.now()).getSeconds();
         }
 
-        /**
-         * 获取每秒请求数
-         */
-        public double getRequestsPerSecond() {
-            long seconds = getDurationSeconds();
-            if (seconds > 0) {
-                return (double) getTotalSelections() / seconds;
-            }
-            return 0.0;
-        }
 
         /**
          * 重置统计

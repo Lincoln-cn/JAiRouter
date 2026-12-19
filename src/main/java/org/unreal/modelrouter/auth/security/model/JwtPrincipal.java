@@ -44,12 +44,6 @@ public final class JwtPrincipal implements Principal {
         return hasRole("admin") || hasRole("ADMIN");
     }
     
-    /**
-     * 检查是否具有用户角色
-     */
-    public boolean isUser() {
-        return hasRole("user") || hasRole("USER");
-    }
     
     /**
      * 检查令牌是否已过期

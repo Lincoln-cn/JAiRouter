@@ -88,21 +88,6 @@ public final class HealthStateBitSet {
         return health != null ? health : defaultValue;
     }
 
-    /**
-     * 移除实例
-     *
-     * @param instanceKey 实例键
-     */
-    public void removeInstance(final String instanceKey) {
-        Integer index = instanceIndexMap.remove(instanceKey);
-        if (index != null) {
-            synchronized (this) {
-                healthBits.clear(index);
-                knownBits.clear(index);
-            }
-            LOGGER.debug("Removed instance: {}", instanceKey);
-        }
-    }
 
     /**
      * 获取健康实例数量
@@ -170,9 +155,6 @@ public final class HealthStateBitSet {
             this.knownCount = knownCount;
         }
 
-        public int getTotalInstances() {
-            return totalInstances;
-        }
 
         public int getHealthyCount() {
             return healthyCount;

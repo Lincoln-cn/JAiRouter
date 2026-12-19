@@ -104,13 +104,7 @@ public class ExtendedAdapter implements ServiceCapability {
         return parentAdapter;
     }
 
-    public String getAuthHeaderName() {
-        return authHeaderName;
-    }
 
-    public String getAuthHeaderPrefix() {
-        return authHeaderPrefix;
-    }
 
     public Map<String, String> getAdditionalHeaders() {
         return additionalHeaders;

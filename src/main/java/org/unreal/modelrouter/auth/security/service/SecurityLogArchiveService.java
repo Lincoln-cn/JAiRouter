@@ -260,25 +260,7 @@ public class SecurityLogArchiveService {
         .subscribe();
     }
     
-    /**
-     * 手动触发归档
-     */
-    public Mono<Long> manualArchive(final LocalDateTime startTime, final LocalDateTime endTime) {
-        log.info("手动触发安全日志归档: {} 到 {}", startTime, endTime);
-        return archiveSecurityLogs(startTime, endTime);
-    }
     
-    /**
-     * 获取归档统计信息
-     */
-    public ArchiveStatistics getArchiveStatistics() {
-        return ArchiveStatistics.builder()
-                .totalArchivedEvents(totalArchivedEvents.get())
-                .lastArchiveSize(lastArchiveSize.get())
-                .lastArchiveTime(lastArchiveTime)
-                .archiveBasePath(archiveBasePath)
-                .build();
-    }
     
     /**
      * 归档统计信息

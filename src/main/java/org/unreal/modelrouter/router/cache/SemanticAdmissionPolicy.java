@@ -72,18 +72,6 @@ public class SemanticAdmissionPolicy {
         this(properties, null);
     }
 
-    /**
-     * 能否进入 L2（租户内）.
-     *
-     * @param body 请求体（已反序列化为 Map）
-     * @return true 表示可以
-     */
-    public boolean canEnterTenant(final Map<String, Object> body) {
-        if (!properties.isEnabled() || !properties.isTenantScopeEnabled()) {
-            return false;
-        }
-        return isDeterministic(body);
-    }
 
     /**
      * 能否进入 L3（公共）.

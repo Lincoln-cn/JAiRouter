@@ -191,40 +191,5 @@ public class SelectInstanceOptimizer {
         return true;
     }
 
-    /**
-     * 快速检查是否有可用实例（不创建列表）
-     *
-     * 用于限流检查前的快速预判，避免不必要的列表创建
-     */
-    public boolean hasAvailableInstance(
-            final List<ModelInstance> allInstances,
-            final String modelName,
-            final ModelServiceRegistry.ServiceType serviceType) {
 
-        if (allInstances == null || allInstances.isEmpty()) {
-            return false;
-        }
-
-        return allInstances.stream()
-                .filter(createModelFilter(modelName))
-                .anyMatch(createAvailabilityFilter(serviceType));
-    }
-
-    /**
-     * 获取可用实例数量（不创建完整列表）
-     */
-    public int countAvailableInstances(
-            final List<ModelInstance> allInstances,
-            final String modelName,
-            final ModelServiceRegistry.ServiceType serviceType) {
-
-        if (allInstances == null || allInstances.isEmpty()) {
-            return 0;
-        }
-
-        return (int) allInstances.stream()
-                .filter(createModelFilter(modelName))
-                .filter(createAvailabilityFilter(serviceType))
-                .count();
-    }
 }

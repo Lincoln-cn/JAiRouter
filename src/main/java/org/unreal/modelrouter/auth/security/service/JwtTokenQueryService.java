@@ -75,14 +75,6 @@ public class JwtTokenQueryService {
         }).onErrorReturn(originalStats);
     }
 
-    /**
-     * 获取持久化服务可用状态
-     *
-     * @return Mono<Boolean> 是否可用
-     */
-    public Mono<Boolean> isPersistenceAvailable() {
-        return Mono.just(jwtPersistenceService != null);
-    }
 
     /**
      * 获取活跃令牌数量
