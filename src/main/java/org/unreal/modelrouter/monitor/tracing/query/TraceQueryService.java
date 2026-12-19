@@ -508,6 +508,10 @@ public class TraceQueryService {
 
     public Mono<Long> cleanupExpiredTraces(final long maxAgeMillis) {
         return Mono.fromCallable(() -> {
+            // #1987：负的保留时长会让 cutoff 落到未来并清空全部追踪，服务层兜底拒绝
+            if (maxAgeMillis < 0) {
+                throw new IllegalArgumentException("maxAgeMillis 不能为负数: " + maxAgeMillis);
+            }
             Instant cutoff = Instant.now().minusMillis(maxAgeMillis);
             long removedCount = traceStore.entrySet().stream()
                 .filter(entry -> entry.getValue().getCreatedAt().isBefore(cutoff)).count();

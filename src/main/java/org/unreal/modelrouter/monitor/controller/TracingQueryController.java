@@ -337,13 +337,22 @@ public class TracingQueryController {
             .onErrorReturn(ResponseEntity.internalServerError().<Map<String, Object>>build());
     }
 
+    /** #1987：保留时长上限（小时）= Integer.MAX_VALUE / 3600，保证乘以 3600 时不会在 int 内溢出。 */
+    private static final int MAX_RETENTION_HOURS = Integer.MAX_VALUE / 3600;
+
     @PostMapping("/cleanup")
     @Operation(summary = "清理过期追踪", description = "清理指定时间之前的追踪数据")
     @ApiResponse(responseCode = "200", description = "成功清理数据")
     public Mono<ResponseEntity<Map<String, Object>>> cleanupExpiredTraces(
             @Parameter(description = "保留小时数") @RequestParam(defaultValue = "24") final int retentionHours) {
-        
-        long maxAgeMillis = retentionHours * 60 * 60 * 1000L;
+        // #1987：非正数会把 cutoff 推到未来并清空全部追踪；过大值会在 int 乘法中溢出为负数
+        if (retentionHours < 1 || retentionHours > MAX_RETENTION_HOURS) {
+            return Mono.just(ResponseEntity.badRequest().body(Map.of(
+                "success", false,
+                "message", "retentionHours 须在 1 到 " + MAX_RETENTION_HOURS + " 之间"
+            )));
+        }
+        long maxAgeMillis = (long) retentionHours * 60 * 60 * 1000L;
         
         return traceQueryService.cleanupExpiredTraces(maxAgeMillis)
             .map(removedCount -> {
