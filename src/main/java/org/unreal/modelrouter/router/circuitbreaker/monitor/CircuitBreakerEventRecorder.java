@@ -118,6 +118,11 @@ public final class CircuitBreakerEventRecorder {
     private boolean shouldSample() {
         double sampleRate = config.getSampleRate();
 
+        // #1995：防御性兜底——非有限值一律不记录，避免落入“全部记录”分支
+        if (!Double.isFinite(sampleRate)) {
+            return false;
+        }
+
         if (sampleRate >= 1.0) {
             return true;
         }
