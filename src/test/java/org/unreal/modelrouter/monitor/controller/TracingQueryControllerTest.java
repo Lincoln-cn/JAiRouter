@@ -194,24 +194,51 @@ class TracingQueryControllerTest {
     class GetOperationsTests {
 
         @Test
-        @DisplayName("获取成功 - 无服务名")
+        @DisplayName("获取成功 - 无服务名时返回真实聚合的操作列表")
         void getAllOperations() {
+            when(traceQueryService.getOperationNames(null))
+                    .thenReturn(Mono.just(List.of("orders.submit", "pay.refund")));
+
             StepVerifier.create(controller.getOperations(null))
                     .assertNext(response -> {
                         assert response.getStatusCode().is2xxSuccessful();
                         assert response.getBody() != null;
                         assert Boolean.TRUE.equals(response.getBody().get("success"));
+                        assert List.of("orders.submit", "pay.refund").equals(response.getBody().get("data"));
                     })
                     .verifyComplete();
+            verify(traceQueryService).getOperationNames(null);
         }
 
         @Test
-        @DisplayName("获取成功 - 指定服务名")
+        @DisplayName("获取成功 - 指定服务名时透传过滤条件")
         void getServiceOperations() {
-            StepVerifier.create(controller.getOperations("chat"))
+            when(traceQueryService.getOperationNames("gateway"))
+                    .thenReturn(Mono.just(List.of("orders.submit")));
+
+            StepVerifier.create(controller.getOperations("gateway"))
                     .assertNext(response -> {
                         assert response.getStatusCode().is2xxSuccessful();
                         assert response.getBody() != null;
+                        assert Boolean.TRUE.equals(response.getBody().get("success"));
+                        assert List.of("orders.submit").equals(response.getBody().get("data"));
+                    })
+                    .verifyComplete();
+            verify(traceQueryService).getOperationNames("gateway");
+        }
+
+        @Test
+        @DisplayName("没有追踪时返回空列表而不是占位常量")
+        void getOperationsEmptyWhenNoTraces() {
+            when(traceQueryService.getOperationNames("no-such-service"))
+                    .thenReturn(Mono.just(List.of()));
+
+            StepVerifier.create(controller.getOperations("no-such-service"))
+                    .assertNext(response -> {
+                        assert response.getStatusCode().is2xxSuccessful();
+                        assert response.getBody() != null;
+                        assert Boolean.TRUE.equals(response.getBody().get("success"));
+                        assert ((List<?>) response.getBody().get("data")).isEmpty();
                     })
                     .verifyComplete();
         }
