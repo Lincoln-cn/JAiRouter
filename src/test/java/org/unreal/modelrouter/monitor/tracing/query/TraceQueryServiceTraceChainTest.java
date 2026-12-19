@@ -89,4 +89,21 @@ class TraceQueryServiceTraceChainTest {
         assertThat(chain).isNotNull();
         assertThat(chain.getTraceId()).isEqualTo("archived-trace");
     }
+
+    @Test
+    @DisplayName("缓存回退返回的只读 span 列表可以正常排序并组装链路详情")
+    void cachedTraceWithReadOnlySpanListReturnsChain() {
+        final Instant now = Instant.now();
+        final CachedTraceData cached = new CachedTraceData(
+            "cached-trace", "span-cached", new Object(), 1L, now);
+        when(memoryManager.getCachedTraceData("cached-trace")).thenReturn(Mono.just(cached));
+
+        final TraceQueryService.TraceChain chain = service.getTraceChain("cached-trace")
+            .block(Duration.ofSeconds(5));
+
+        assertThat(chain).isNotNull();
+        assertThat(chain.getTraceId()).isEqualTo("cached-trace");
+        assertThat(chain.getServiceName()).isEqualTo("cached-service");
+        assertThat(chain.getSpans()).hasSize(1);
+    }
 }
