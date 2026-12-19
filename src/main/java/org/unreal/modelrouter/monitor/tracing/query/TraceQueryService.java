@@ -81,7 +81,8 @@ public class TraceQueryService {
             if (trace == null) {
                 return null;
             }
-            List<SpanRecord> spans = trace.getSpans();
+            // #1981 缓存回退构造的是只读列表，且排序不应修改 TraceRecord 持有的共享列表
+            List<SpanRecord> spans = new ArrayList<>(trace.getSpans());
             spans.sort(Comparator.comparing(SpanRecord::getStartTime));
             TraceChainStats stats = statisticsCalculator.calculateChainStats(spans);
             return new TraceChain(traceId, trace.getServiceName(), spans, stats, trace.getCreatedAt());
