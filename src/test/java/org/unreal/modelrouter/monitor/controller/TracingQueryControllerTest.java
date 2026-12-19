@@ -177,13 +177,78 @@ class TracingQueryControllerTest {
     class CleanupExpiredTracesTests {
 
         @Test
-        @DisplayName("清理成功")
+        @DisplayName("清理成功且换算为毫秒")
         void cleanupSuccess() {
             when(traceQueryService.cleanupExpiredTraces(anyLong())).thenReturn(Mono.just(5L));
 
             StepVerifier.create(controller.cleanupExpiredTraces(24))
                     .assertNext(response -> {
                         assert response.getStatusCode().is2xxSuccessful();
+                        assert response.getBody() != null;
+                        assert Boolean.TRUE.equals(response.getBody().get("success"));
+                        assert response.getBody().get("data") instanceof Map<?, ?>;
+                        Map<?, ?> data = (Map<?, ?>) response.getBody().get("data");
+                        assert Long.valueOf(5L).equals(data.get("removedCount"));
+                        assert Integer.valueOf(24).equals(data.get("retentionHours"));
+                    })
+                    .verifyComplete();
+            verify(traceQueryService).cleanupExpiredTraces(24L * 60 * 60 * 1000);
+        }
+
+        @Test
+        @DisplayName("零和负数保留时长返回 400，不触发清理")
+        void nonPositiveRetentionRejected() {
+            for (final int hours : new int[] {0, -1, Integer.MIN_VALUE}) {
+                StepVerifier.create(controller.cleanupExpiredTraces(hours))
+                        .assertNext(response -> {
+                            assert response.getStatusCode().value() == 400;
+                            assert response.getBody() != null;
+                            assert Boolean.FALSE.equals(response.getBody().get("success"));
+                            assert response.getBody().get("message") instanceof String;
+                            assert !((String) response.getBody().get("message")).isBlank();
+                        })
+                        .verifyComplete();
+            }
+            verify(traceQueryService, never()).cleanupExpiredTraces(anyLong());
+        }
+
+        @Test
+        @DisplayName("会发生 int 溢出的过大保留时长返回 400，不触发清理")
+        void overflowRetentionRejected() {
+            for (final int hours : new int[] {600000, Integer.MAX_VALUE}) {
+                StepVerifier.create(controller.cleanupExpiredTraces(hours))
+                        .assertNext(response -> {
+                            assert response.getStatusCode().value() == 400;
+                            assert response.getBody() != null;
+                            assert Boolean.FALSE.equals(response.getBody().get("success"));
+                        })
+                        .verifyComplete();
+            }
+            verify(traceQueryService, never()).cleanupExpiredTraces(anyLong());
+        }
+
+        @Test
+        @DisplayName("上限边界值可用且换算不溢出")
+        void upperBoundAccepted() {
+            when(traceQueryService.cleanupExpiredTraces(anyLong())).thenReturn(Mono.just(0L));
+
+            StepVerifier.create(controller.cleanupExpiredTraces(596523))
+                    .assertNext(response -> {
+                        assert response.getStatusCode().value() == 200;
+                    })
+                    .verifyComplete();
+            verify(traceQueryService).cleanupExpiredTraces(596523L * 60 * 60 * 1000);
+        }
+
+        @Test
+        @DisplayName("服务层异常时仍返回 500")
+        void serviceErrorReturns500() {
+            when(traceQueryService.cleanupExpiredTraces(anyLong()))
+                    .thenReturn(Mono.error(new IllegalStateException("boom")));
+
+            StepVerifier.create(controller.cleanupExpiredTraces(24))
+                    .assertNext(response -> {
+                        assert response.getStatusCode().value() == 500;
                     })
                     .verifyComplete();
         }
