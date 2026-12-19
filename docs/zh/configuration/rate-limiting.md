@@ -103,7 +103,10 @@ jairouter.ratelimit.max-concurrent-per-key: 100
 
   `cluster` 依赖 Redis：容器里没有 `ReactiveRedisTemplate`（即
   `jairouter.security.cache.redis.enabled` 未开）时启动会打一条 `ERROR` 并退回本地计数；运行期 Redis
-  不可用时同样降级本地并打 `WARN`。名额键带 700 秒过期，副本崩溃未能归还名额时由过期兜底。
+  不可用时同样降级本地并打 `WARN`。对 Redis 的申请等待有显式上限（复用
+  `jairouter.ratelimit.distributed.timeout-ms`，默认 50 ms；配置为非正数时回落 50 ms）：超时与报错
+  走同一条降级路径并打 `WARN`，不会等满 `spring.data.redis.timeout`（默认 5 秒）。
+  名额键带 700 秒过期，副本崩溃未能归还名额时由过期兜底。
 
 > 取值建议：`100` 是「远低于连接池容量、又不至于拦住正常批量调用」的折中值。把
 > `jairouter.webclient.max-connections` 调大时要同步评估这个值——连接池是全站共享的，

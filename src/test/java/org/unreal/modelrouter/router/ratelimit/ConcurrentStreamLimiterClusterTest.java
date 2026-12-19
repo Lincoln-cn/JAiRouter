@@ -11,6 +11,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
+import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -184,6 +186,64 @@ class ConcurrentStreamLimiterClusterTest {
         assertFalse(limiter.acquireMono("key-a").block().granted(), "本地上限仍是 2");
         verifyNoInteractions(redisTemplate);
         verifyNoInteractions(provider);
+    }
+
+    @Test
+    @DisplayName("Redis 无响应时在申请超时内降级本地计数，不再等满命令超时")
+    void clusterRedisHangFallsBackToLocalWithinAcquireTimeout() throws Exception {
+        setField("redisAcquireTimeoutMs", 50L);
+        when(provider.getIfAvailable()).thenReturn(redisTemplate);
+        when(redisTemplate.execute(anyRedisScript(), anyList(), anyList())).thenReturn(Flux.never());
+
+        final long startedAt = System.nanoTime();
+        final ConcurrentStreamLimiter.Lease lease = limiter.acquireMono("key-a").block(Duration.ofSeconds(2));
+        final long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
+
+        assertTrue(lease.granted(), "Redis 无响应时按降级放行，不能把请求挂死");
+        assertEquals(1, limiter.activeCount("key-a"), "降级路径的计数落在本地");
+        assertTrue(elapsedMs < 1500, "申请等待应被限制在毫秒级，实际 " + elapsedMs + "ms");
+
+        lease.close();
+        assertEquals(0, limiter.activeCount("key-a"));
+    }
+
+    @Test
+    @DisplayName("Redis 无响应降级本地后仍受主体上限约束")
+    void clusterRedisHangFallbackStillEnforcesLocalLimit() throws Exception {
+        setField("redisAcquireTimeoutMs", 50L);
+        when(provider.getIfAvailable()).thenReturn(redisTemplate);
+        when(redisTemplate.execute(anyRedisScript(), anyList(), anyList())).thenReturn(Flux.never());
+
+        final ConcurrentStreamLimiter.Lease first = limiter.acquireMono("key-a").block(Duration.ofSeconds(2));
+        final ConcurrentStreamLimiter.Lease second = limiter.acquireMono("key-a").block(Duration.ofSeconds(2));
+        final ConcurrentStreamLimiter.Lease third = limiter.acquireMono("key-a").block(Duration.ofSeconds(2));
+
+        assertTrue(first.granted());
+        assertTrue(second.granted());
+        assertFalse(third.granted(), "降级本地后仍按本地上限 2 拒绝");
+        assertEquals(ConcurrentStreamLimiter.Lease.RejectReason.PER_CALLER, third.rejectReason());
+        assertEquals(2, limiter.activeCount("key-a"));
+
+        first.close();
+        second.close();
+        assertEquals(0, limiter.activeCount("key-a"));
+    }
+
+    @Test
+    @DisplayName("申请超时配置为非正数时回落到默认上限")
+    void clusterRedisHangFallsBackToDefaultWhenTimeoutNonPositive() throws Exception {
+        when(provider.getIfAvailable()).thenReturn(redisTemplate);
+        when(redisTemplate.execute(anyRedisScript(), anyList(), anyList())).thenReturn(Flux.never());
+
+        for (final long configured : new long[] {0L, -5L}) {
+            setField("redisAcquireTimeoutMs", configured);
+            final ConcurrentStreamLimiter.Lease lease =
+                    limiter.acquireMono("key-a").block(Duration.ofSeconds(2));
+
+            assertTrue(lease.granted(), "超时配置非正数必须回落默认上限，而不是无限等待（配置值 " + configured + "）");
+            lease.close();
+        }
+        assertEquals(0, limiter.activeCount("key-a"));
     }
 
     @SuppressWarnings("unchecked")

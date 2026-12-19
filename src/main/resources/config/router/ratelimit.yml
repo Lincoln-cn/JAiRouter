@@ -48,6 +48,8 @@ jairouter:
       # 该调用发生在 Schedulers.boundedElastic 上（见 ServiceRequestHandler 的
       # selectInstance 调用），不会卡住 Netty EventLoop；超时值决定最坏情况下
       # 每个被限流请求额外等待多久。
+      # 该键同时是并发名额 cluster 模式申请 Redis 时的等待上限（issue #1990）：
+      # 超时或报错都降级为本地计数并打 WARN，不再等满 spring.data.redis.timeout。
       timeout-ms: 50
 
     # ========================================
