@@ -93,7 +93,7 @@ public class RoutingMonitorController {
     @PutMapping("/config/sample-rate")
     public ResponseEntity<ConfigUpdateResponse> updateSampleRate(
             @RequestBody SampleRateRequest request) {
-        if (request.sampleRate() < 0.0 || request.sampleRate() > 1.0) {
+        if (!isValidSampleRate(request.sampleRate())) {
             return ResponseEntity.badRequest()
                     .body(new ConfigUpdateResponse(false, "Sample rate must be between 0.0 and 1.0"));
         }
@@ -126,10 +126,13 @@ public class RoutingMonitorController {
         StringBuilder message = new StringBuilder();
 
         if (request.sampleRate() != null) {
-            if (request.sampleRate() >= 0.0 && request.sampleRate() <= 1.0) {
-                monitorService.updateSampleRate(request.sampleRate());
-                message.append("Sample rate: ").append(request.sampleRate() * 100).append("%. ");
+            if (!isValidSampleRate(request.sampleRate())) {
+                // #1995：与单字段接口使用同一判据，非法采样率一律 400 且不写入任何配置
+                return ResponseEntity.badRequest()
+                        .body(new ConfigUpdateResponse(false, "Sample rate must be between 0.0 and 1.0"));
             }
+            monitorService.updateSampleRate(request.sampleRate());
+            message.append("Sample rate: ").append(request.sampleRate() * 100).append("%. ");
         }
 
         if (request.historySize() != null) {
@@ -145,6 +148,13 @@ public class RoutingMonitorController {
         }
 
         return ResponseEntity.ok(new ConfigUpdateResponse(true, message.toString().trim()));
+    }
+
+    /**
+     * 采样率必须是 [0.0, 1.0] 区间内的有限数；NaN 与任何数比较都为 false，必须单独拦截（#1995）。
+     */
+    private static boolean isValidSampleRate(double sampleRate) {
+        return Double.isFinite(sampleRate) && sampleRate >= 0.0 && sampleRate <= 1.0;
     }
 
     // ==================== 暂停/恢复 ====================

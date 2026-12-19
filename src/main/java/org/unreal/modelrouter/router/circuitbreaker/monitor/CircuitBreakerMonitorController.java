@@ -106,7 +106,7 @@ public class CircuitBreakerMonitorController {
     @PutMapping("/config/sample-rate")
     public ResponseEntity<ConfigUpdateResponse> updateSampleRate(
             @RequestBody SampleRateRequest request) {
-        if (request.sampleRate() < 0.0 || request.sampleRate() > 1.0) {
+        if (!Double.isFinite(request.sampleRate()) || request.sampleRate() < 0.0 || request.sampleRate() > 1.0) {
             return ResponseEntity.badRequest()
                     .body(new ConfigUpdateResponse(false, "Sample rate must be between 0.0 and 1.0"));
         }

@@ -50,6 +50,10 @@ public class CircuitBreakerMonitorConfig {
     }
 
     public void setSampleRate(double sampleRate) {
+        // #1995：NaN/Infinity 等非有限值不是合法采样率，忽略并保留当前值，避免 NaN 流入采样判断
+        if (!Double.isFinite(sampleRate)) {
+            return;
+        }
         if (sampleRate < 0.0) {
             this.sampleRate = 0.0;
         } else if (sampleRate > 1.0) {
