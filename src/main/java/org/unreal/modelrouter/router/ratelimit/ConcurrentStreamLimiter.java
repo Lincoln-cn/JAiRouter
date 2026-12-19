@@ -1,6 +1,7 @@
 package org.unreal.modelrouter.router.ratelimit;
 
 import jakarta.annotation.PostConstruct;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -39,7 +40,9 @@ import reactor.core.scheduler.Schedulers;
  * 池，本地计数正好守住自己那一份，且不需要为每次请求多付一次 Redis 往返。多副本部署若希望
  * 「整个集群总共只允许 N 条在途」，把它设为 {@code cluster}：计数改在 Redis 里做（单条 Lua
  * 脚本完成自增 + 首次设置 TTL + 超限回滚），名额跨副本共享。cluster 模式下 Redis 不可用时
- * 自动降级为本地计数并打 warn —— 宁可临时放宽限制，也不要让限流组件成为单点。</p>
+ * 自动降级为本地计数并打 warn —— 宁可临时放宽限制，也不要让限流组件成为单点。对 Redis 的
+ * 申请等待有显式上限（复用 {@code jairouter.ratelimit.distributed.timeout-ms}，默认 50ms，
+ * issue #1990）：超时与报错走同一条降级路径，不会等满 Redis 命令超时。</p>
  *
  * @since 本次审计（issue #1246）
  */
@@ -121,6 +124,19 @@ public class ConcurrentStreamLimiter {
     @Value("${jairouter.ratelimit.concurrent-key-ttl-seconds:700}")
     private long keyTtlSeconds = 700L;
 
+    /** Redis 名额申请的超时兜底值（毫秒）：未配置或配置为非正数时使用（issue #1990）。 */
+    static final long DEFAULT_REDIS_ACQUIRE_TIMEOUT_MS = 50L;
+
+    /**
+     * 单次 Redis 名额申请的等待上限（毫秒），复用分布式限流的小超时（issue #1990）。
+     *
+     * <p>此前申请链没有显式超时，Redis 不可达时要等 {@code spring.data.redis.timeout}（默认 5 秒）
+     * 的命令超时才抛错降级，单次请求被放大到数秒；这里在申请链上设显式上限，超时与报错走同一条
+     * 降级路径（本地计数 + warn）。配置为非正数时回落到 {@link #DEFAULT_REDIS_ACQUIRE_TIMEOUT_MS}。</p>
+     */
+    @Value("${jairouter.ratelimit.distributed.timeout-ms:50}")
+    private long redisAcquireTimeoutMs = DEFAULT_REDIS_ACQUIRE_TIMEOUT_MS;
+
     private ObjectProvider<ReactiveRedisTemplate<String, String>> reactiveRedisTemplateProvider;
 
     public ConcurrentStreamLimiter(
@@ -189,7 +205,9 @@ public class ConcurrentStreamLimiter {
      * 申请一个并发名额（响应式），按 {@code jairouter.ratelimit.concurrent-scope} 选择计数位置。
      *
      * <p>cluster 模式下 Redis 报错或未配置时会降级为本地计数并打 warn：限流器本身不能成为新的
-     * 单点，宁可临时放宽限制也不能让请求全被拒。</p>
+     * 单点，宁可临时放宽限制也不能让请求全被拒。对 Redis 的申请等待有显式上限
+     * （{@code jairouter.ratelimit.distributed.timeout-ms}，默认 50ms，issue #1990）：超时与报错
+     * 走同一条降级路径，不会等满 Redis 命令超时。</p>
      *
      * @param callerId 调用主体标识，可为 {@code null}
      * @return 单条租约；永不返回空
@@ -212,9 +230,14 @@ public class ConcurrentStreamLimiter {
         }
 
         final String redisKey = KEY_PREFIX + callerId;
+        final long timeoutMs =
+                redisAcquireTimeoutMs > 0 ? redisAcquireTimeoutMs : DEFAULT_REDIS_ACQUIRE_TIMEOUT_MS;
         return template.execute(ACQUIRE, List.of(redisKey),
                         List.of(String.valueOf(maxConcurrentPerKey), String.valueOf(keyTtlSeconds)))
                 .next()
+                // issue #1990：Redis 不可达时不能等满命令超时（spring.data.redis.timeout，默认 5s），
+                // 申请链自带小超时；超时与报错一样由下面的 onErrorResume 降级为本地计数
+                .timeout(Duration.ofMillis(timeoutMs))
                 .map(current -> acquireGlobalSlot(toLease(callerId, current, template, redisKey)))
                 // 必须延迟求值：defaultIfEmpty 的实参在方法调用时就执行，会让每次申请都白占一个本地名额
                 .switchIfEmpty(Mono.defer(() -> Mono.just(acquireGlobalSlot(acquireLocal(callerId)))))

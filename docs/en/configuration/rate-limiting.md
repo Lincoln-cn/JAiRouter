@@ -112,7 +112,10 @@ how many requests a service may receive per minute.
   `cluster` needs Redis: when the container has no `ReactiveRedisTemplate` (that is,
   `jairouter.security.cache.redis.enabled` is off) startup logs an `ERROR` and falls back to local counting;
   a Redis outage at runtime degrades the same way with a `WARN`. Slot keys expire after 700 seconds so a
-  crashed replica cannot leak a slot forever.
+  crashed replica cannot leak a slot forever. The Redis acquire has an explicit wait limit (reusing
+  `jairouter.ratelimit.distributed.timeout-ms`, default 50 ms; non-positive values fall back to 50 ms):
+  a timeout takes the same fallback path as an error and logs a `WARN`, instead of waiting out
+  `spring.data.redis.timeout` (default 5 seconds).
 
 > Choosing a value: `100` is the compromise between "far below pool capacity" and "does not block normal
 > batch traffic". If you raise `jairouter.webclient.max-connections`, re-evaluate this together with it —
