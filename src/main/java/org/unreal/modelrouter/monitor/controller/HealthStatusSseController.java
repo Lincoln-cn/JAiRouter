@@ -23,6 +23,7 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -51,6 +52,9 @@ public class HealthStatusSseController {
 
     /** 快照生成次数，仅用于测试断言「多个订阅者是否共享同一次计算」 */
     private final AtomicLong snapshotComputations = new AtomicLong();
+
+    /** 当前 SSE 订阅者数量，仅用于无订阅者时跳过手动推送的快照生成（#1996） */
+    private final AtomicInteger activeSubscribers = new AtomicInteger();
 
     /** 周期快照间隔（毫秒），默认 5 秒 */
     @Value("${jairouter.health-status.stream-interval-ms:5000}")
@@ -87,6 +91,8 @@ public class HealthStatusSseController {
 
         return sseConnectionMetrics
                 .track(Flux.merge(periodicUpdates, manualUpdates), "health-status")
+                .doOnSubscribe(subscription -> activeSubscribers.incrementAndGet())
+                .doFinally(signal -> activeSubscribers.decrementAndGet())
                 .doOnCancel(() -> log.debug("SSE连接已取消"))
                 .doOnComplete(() -> log.debug("SSE连接已完成"));
     }
@@ -206,6 +212,15 @@ public class HealthStatusSseController {
      * 该方法供ServiceStateManager调用
      */
     public void notifyHealthStatusChange() {
+        // #1996：没有订阅者时直接返回，避免健康检查线程为一次无人接收的推送做全量快照查询
+        if (activeSubscribers.get() <= 0) {
+            return;
+        }
+        // #1996：快照生成移出健康检查线程，避免数据库慢时拖住探活调度
+        Schedulers.boundedElastic().schedule(this::emitHealthStatusChange);
+    }
+
+    private void emitHealthStatusChange() {
         try {
             ServerSentEvent<String> event = createHealthUpdateEvent(System.currentTimeMillis(), "manual");
             Sinks.EmitResult result = eventSink.tryEmitNext(event);

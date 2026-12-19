@@ -325,14 +325,16 @@ public class ServerChecker {
                     if (probeHealthy) {
                         everHealthyInstances.add(instanceKey);
                     }
-                    serviceStateManager.updateInstanceHealthStatus(serviceType, instance, true);
+                    // #1996：先落库再更新内存并触发 SSE 通知，保证手动快照读到的是新状态
                     updateDatabaseHealthStatus(instance.getName(), instance.getInstanceId(),
                             instance.getBaseUrl(), "HEALTHY", null);
+                    serviceStateManager.updateInstanceHealthStatus(serviceType, instance, true);
                     log.debug("实例 {} 探活成功: {}", instance.getName(), probe.detail());
                 } else {
-                    serviceStateManager.updateInstanceHealthStatus(serviceType, instance, false);
+                    // #1996：先落库再更新内存并触发 SSE 通知，保证手动快照读到的是新状态
                     updateDatabaseHealthStatus(instance.getName(), instance.getInstanceId(),
                             instance.getBaseUrl(), "UNHEALTHY", probe.detail());
+                    serviceStateManager.updateInstanceHealthStatus(serviceType, instance, false);
                     // issue #1087：只在「健康 -> 不健康」那一刻打 WARN。
                     // 上游持续不可达时，每轮健康检查对每个实例都打一条 WARN，
                     // 实测 22 分钟产出 4653 条，会把真正的错误挤出日志轮转窗口。
