@@ -95,7 +95,7 @@ public class TraceQueryService {
     }
 
     public Flux<TraceSummary> searchTraces(final TraceSearchCriteria criteria) {
-        return Flux.fromIterable(allTraces())
+        return Flux.fromIterable(visibleTraces())
             .filter(trace -> matchesCriteria(trace, criteria))
             .map(this::createTraceSummary)
             .sort((a, b) -> b.getStartTime().compareTo(a.getStartTime()))
@@ -104,7 +104,7 @@ public class TraceQueryService {
 
     public Mono<Map<String, Object>> searchTracesWithPagination(final TraceSearchCriteria criteria) {
         return Mono.fromCallable(() -> {
-            List<TraceRecord> allTraces = allTraces().stream()
+            List<TraceRecord> allTraces = visibleTraces().stream()
                 .filter(trace -> matchesCriteria(trace, criteria))
                 .sorted((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()))
                 .collect(Collectors.toList());
@@ -166,13 +166,22 @@ public class TraceQueryService {
     }
 
     /**
+     * 控制台列表与搜索的可见链路：排除追踪查询接口自身产生的链路（#1978）。
+     * 统计、趋势与原始导出不经过这里，仍按各自口径读取原始存储。
+     */
+    private List<TraceRecord> visibleTraces() {
+        return allTraces().stream()
+            .filter(trace -> !isSelfObservation(trace))
+            .collect(Collectors.toList());
+    }
+
+    /**
      * 最近链路快照：普通区与异常保留区合并去重，按发生时间倒序（#1155）。
      *
      * <p>顺带剔除追踪查询接口自身产生的链路，避免控制台一刷新就把列表刷成自己。</p>
      */
     private List<TraceRecord> recentTraceSnapshot(final int limit) {
-        return allTraces().stream()
-            .filter(trace -> !isSelfObservation(trace))
+        return visibleTraces().stream()
             .sorted((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()))
             .limit(Math.max(1, limit))
             .collect(Collectors.toList());
@@ -280,9 +289,9 @@ public class TraceQueryService {
     public Map<String, Object> errorAnalysis(final long startTime, final long endTime, final long bucketMillis,
                                              final String operation, final String instance, final String client) {
         final List<TraceRecord> window = new ArrayList<>();
-        for (final TraceRecord trace : allTraces()) {
+        for (final TraceRecord trace : visibleTraces()) {
             final long createdAt = trace.getCreatedAt() == null ? 0L : trace.getCreatedAt().toEpochMilli();
-            if (createdAt >= startTime && createdAt <= endTime && !isSelfObservation(trace)) {
+            if (createdAt >= startTime && createdAt <= endTime) {
                 window.add(trace);
             }
         }
