@@ -1,5 +1,7 @@
 package org.unreal.modelrouter.monitor.tracing.query;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -173,8 +175,8 @@ public class TraceQueryService {
     }
 
     /**
-     * 控制台列表与搜索的可见链路：排除追踪查询接口自身产生的链路（#1978）。
-     * 统计、趋势与原始导出不经过这里，仍按各自口径读取原始存储。
+     * 控制台列表、搜索与导出的可见链路：排除追踪查询接口自身产生的链路（#1978）。
+     * 统计与趋势不经过这里，仍按各自口径读取原始存储。
      */
     private List<TraceRecord> visibleTraces() {
         return allTraces().stream()
@@ -196,7 +198,24 @@ public class TraceQueryService {
 
     public Mono<TraceExportResult> exportTraces(final TraceExportRequest request) {
         return Mono.fromCallable(() -> {
-            List<TraceRecord> traces = new ArrayList<>(traceStore.values());
+            // #1984：列表导出沿用搜索页的可见口径与筛选条件，避免筛一个 traceId 却导出其他链路。
+            final TraceSearchCriteria criteria = new TraceSearchCriteria();
+            criteria.setStartTime(request.getStartTime());
+            criteria.setEndTime(request.getEndTime());
+            criteria.setServiceName(request.getServiceName());
+            criteria.setOperationName(request.getOperationName());
+            criteria.setTraceId(request.getTraceId());
+            if (request.getMinDuration() != null) {
+                criteria.setMinDuration(request.getMinDuration());
+            }
+            if (request.getMaxDuration() != null) {
+                criteria.setMaxDuration(request.getMaxDuration());
+            }
+            criteria.setHasError(request.getHasError());
+            List<TraceRecord> traces = visibleTraces().stream()
+                .filter(trace -> matchesCriteria(trace, criteria))
+                .sorted((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()))
+                .collect(Collectors.toList());
             return traceExporter.exportTraces(traces, request);
         });
     }
@@ -734,17 +753,52 @@ public class TraceQueryService {
         private final Instant endTime;
         private final String format;
         private final int maxRecords;
+        private final String serviceName;
+        private final String operationName;
+        private final String traceId;
+        private final Double minDuration;
+        private final Double maxDuration;
+        private final Boolean hasError;
+
         public TraceExportRequest(Instant startTime, Instant endTime,
                                  String format, int maxRecords) {
+            this(startTime, endTime, format, maxRecords, null, null, null, null, null, null);
+        }
+
+        /** #1984：导出与搜索共用筛选口径；旧的四参构造器保留给既有调用方。 */
+        @JsonCreator
+        public TraceExportRequest(
+                @JsonProperty("startTime") Instant startTime,
+                @JsonProperty("endTime") Instant endTime,
+                @JsonProperty("format") String format,
+                @JsonProperty("maxRecords") int maxRecords,
+                @JsonProperty("serviceName") String serviceName,
+                @JsonProperty("operationName") String operationName,
+                @JsonProperty("traceId") String traceId,
+                @JsonProperty("minDuration") Double minDuration,
+                @JsonProperty("maxDuration") Double maxDuration,
+                @JsonProperty("hasError") Boolean hasError) {
             this.startTime = startTime;
             this.endTime = endTime;
             this.format = format;
             this.maxRecords = maxRecords;
+            this.serviceName = serviceName;
+            this.operationName = operationName;
+            this.traceId = traceId;
+            this.minDuration = minDuration;
+            this.maxDuration = maxDuration;
+            this.hasError = hasError;
         }
         public Instant getStartTime() { return startTime; }
         public Instant getEndTime() { return endTime; }
         public String getFormat() { return format; }
         public int getMaxRecords() { return maxRecords; }
+        public String getServiceName() { return serviceName; }
+        public String getOperationName() { return operationName; }
+        public String getTraceId() { return traceId; }
+        public Double getMinDuration() { return minDuration; }
+        public Double getMaxDuration() { return maxDuration; }
+        public Boolean getHasError() { return hasError; }
     }
 
     public static class TraceExportResult {

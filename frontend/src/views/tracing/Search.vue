@@ -316,6 +316,7 @@ import {
 import type { TraceSearchParams } from '@/api/tracing'
 import type {
   TraceChainResponse,
+  TraceExportRequest,
   TraceSearchResult,
   TraceSpan
 } from '@/types/tracing'
@@ -645,11 +646,21 @@ const handleRowClick = (row: TraceSpan) => {
 // 导出追踪数据
 const handleExport = async () => {
   try {
-    const exportRequest = {
+    const exportRequest: TraceExportRequest = {
       startTime: searchForm.value.timeRange?.[0] ? new Date(searchForm.value.timeRange[0]).toISOString() : null,
       endTime: searchForm.value.timeRange?.[1] ? new Date(searchForm.value.timeRange[1]).toISOString() : null,
       format: 'json',
       maxRecords: total.value
+    }
+    // #1984：导出沿用当前搜索条件，避免导出文件包含与列表筛选不符的链路。
+    if (searchForm.value.serviceName) {
+      exportRequest.serviceName = searchForm.value.serviceName
+    }
+    if (searchForm.value.traceId) {
+      exportRequest.traceId = searchForm.value.traceId
+    }
+    if (searchForm.value.hasError !== null) {
+      exportRequest.hasError = searchForm.value.hasError
     }
 
     const response = await exportTraces(exportRequest)

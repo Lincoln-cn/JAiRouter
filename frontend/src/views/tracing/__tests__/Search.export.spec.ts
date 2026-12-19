@@ -226,4 +226,30 @@ describe('tracing Search 列表导出（issue #1972）', () => {
     expect(await blob.text()).toBe('traceId,serviceName\ntrace-1,gateway\n')
     wrapper.unmount()
   })
+
+  it('导出请求沿用当前搜索的 serviceName、traceId 与 hasError（issue #1984）', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+    const vm = wrapper.vm as unknown as {
+      searchForm: { serviceName: string; traceId: string; hasError: boolean | null }
+    }
+    vm.searchForm.serviceName = 'gateway'
+    vm.searchForm.traceId = 'trace-1'
+    vm.searchForm.hasError = true
+
+    const exportButton = wrapper.findAll('button').find(button => button.text().trim() === '导出')
+    expect(exportButton).toBeTruthy()
+    await exportButton!.trigger('click')
+    await flushPromises()
+
+    expect(apiMock.exportTraces).toHaveBeenCalledTimes(1)
+    const payload = apiMock.exportTraces.mock.calls[0][0]
+    expect(payload).toMatchObject({
+      serviceName: 'gateway',
+      traceId: 'trace-1',
+      hasError: true,
+      format: 'json'
+    })
+    wrapper.unmount()
+  })
 })

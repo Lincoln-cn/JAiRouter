@@ -190,6 +190,13 @@ export interface TraceExportRequest {
   format: string
   /** 最多导出多少条（页面传当前查询命中的总数） */
   maxRecords: number
+  /** 以下筛选字段与搜索列表口径一致，未设置时不传（#1984） */
+  serviceName?: string
+  operationName?: string
+  traceId?: string
+  minDuration?: number
+  maxDuration?: number
+  hasError?: boolean
 }
 
 /**
