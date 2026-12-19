@@ -41,6 +41,7 @@ class JwtSubProtocolHandshakeInterceptorTest {
     private JwtSubProtocolHandshakeInterceptor interceptor;
     private JwtTokenValidator jwtTokenValidator;
     private ApiKeyService apiKeyService;
+    private SecurityProperties securityProperties;
     private WebSocketHandler handler;
     private Map<String, Object> attributes;
 
@@ -67,7 +68,7 @@ class JwtSubProtocolHandshakeInterceptorTest {
         when(jwtTokenValidator.validateToken("expired-token"))
                 .thenReturn(Mono.error(new AuthenticationException("JWT令牌已过期", "JWT_EXPIRED")));
 
-        SecurityProperties securityProperties = new SecurityProperties();
+        securityProperties = new SecurityProperties();
         securityProperties.getJwt().setEnabled(true);
         securityProperties.getApiKey().setEnabled(true);
         securityProperties.getApiKey().setHeaderName("X-API-Key");
@@ -300,5 +301,58 @@ class JwtSubProtocolHandshakeInterceptorTest {
                 "jairrouter.v1", "bearer.admin-no-perm");
 
         assertTrue(handshake(exchange));
+    }
+
+    @Test
+    @DisplayName("#1508：JWT 关闭（无校验器）时 bearer 子协议握手 → false 且 401，不写 attributes")
+    void jwtDisabled_bearerRejected401() {
+        JwtSubProtocolHandshakeInterceptor apiKeyOnly =
+                new JwtSubProtocolHandshakeInterceptor(null, securityProperties, apiKeyService);
+        MockServerWebExchange exchange = wsGetWithSubProtocols("/ws/routing-monitor",
+                "jairrouter.v1", "bearer.good-token");
+        Map<String, Object> attr = new HashMap<>();
+
+        Boolean allowed = apiKeyOnly.beforeHandshake(exchange, handler, attr).block();
+
+        assertFalse(Boolean.TRUE.equals(allowed));
+        assertEquals(HttpStatus.UNAUTHORIZED, exchange.getResponse().getStatusCode());
+        assertTrue(attr.isEmpty());
+    }
+
+    @Test
+    @DisplayName("#1508：JWT 关闭（无校验器）时 API Key 仍走拦截器分支权限：有权限放行、跨分支 403、无效 401")
+    void jwtDisabled_apiKeyBranchStillEnforcesPermissions() {
+        JwtSubProtocolHandshakeInterceptor apiKeyOnly =
+                new JwtSubProtocolHandshakeInterceptor(null, securityProperties, apiKeyService);
+
+        Map<String, Object> allowedAttr = new HashMap<>();
+        MockServerWebExchange allowedExchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/ws/routing-monitor").header("X-API-Key", "sk-routing-read").build());
+        Boolean allowed = apiKeyOnly.beforeHandshake(allowedExchange, handler, allowedAttr).block();
+        assertTrue(Boolean.TRUE.equals(allowed));
+        assertEquals("key-routing", allowedAttr.get(JwtSubProtocolHandshakeInterceptor.ATTR_USERNAME));
+
+        Map<String, Object> forbiddenAttr = new HashMap<>();
+        MockServerWebExchange forbiddenExchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/ws/circuit-breaker-monitor").header("X-API-Key", "sk-routing-read").build());
+        Boolean forbidden = apiKeyOnly.beforeHandshake(forbiddenExchange, handler, forbiddenAttr).block();
+        assertFalse(Boolean.TRUE.equals(forbidden));
+        assertEquals(HttpStatus.FORBIDDEN, forbiddenExchange.getResponse().getStatusCode());
+        assertTrue(forbiddenAttr.isEmpty());
+
+        Map<String, Object> invalidAttr = new HashMap<>();
+        MockServerWebExchange invalidExchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/ws/routing-monitor").header("X-API-Key", "sk-unknown").build());
+        Boolean invalid = apiKeyOnly.beforeHandshake(invalidExchange, handler, invalidAttr).block();
+        assertFalse(Boolean.TRUE.equals(invalid));
+        assertEquals(HttpStatus.UNAUTHORIZED, invalidExchange.getResponse().getStatusCode());
+        assertTrue(invalidAttr.isEmpty());
+    }
+
+    @Test
+    @DisplayName("#1508：拦截器不再带 jwt.enabled 类级条件（纯 API Key 部署下 Bean 仍注册）")
+    void interceptorNotConditionalOnJwtEnabled() {
+        assertNull(JwtSubProtocolHandshakeInterceptor.class.getAnnotation(
+                org.springframework.boot.autoconfigure.condition.ConditionalOnProperty.class));
     }
 }

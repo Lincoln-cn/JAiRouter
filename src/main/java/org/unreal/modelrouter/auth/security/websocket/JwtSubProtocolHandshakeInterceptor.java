@@ -1,10 +1,9 @@
 package org.unreal.modelrouter.auth.security.websocket;
 
-import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
+import org.springframework.lang.Nullable;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Component;
@@ -37,10 +36,14 @@ import java.util.Map;
  * 其余一律拒绝 —— 包括已废除的 {@code ?token=} /
  * {@code ?access_token=} 通道（#1292 起 query 里的凭据不再是凭据：它会随 URL 落入
  * 日志与浏览器历史，且从不被服务端信任）。</p>
+ *
+ * <p>拦截器恒注册（#1508）：此前类级 {@code @ConditionalOnProperty} 让它在
+ * {@code jairouter.security.jwt.enabled=false} 的纯 API Key 部署下整个缺失，外层
+ * 包装随之被跳过，监控分支的读权限校验不再执行。现在校验器以 {@link Nullable}
+ * 注入：校验器缺席时携带 JWT 的握手一律 401 并打 warn，API Key 分支照常做效力与
+ * 分支权限校验，未知/无凭据握手仍拒绝。</p>
  */
 @Component
-@RequiredArgsConstructor
-@ConditionalOnProperty(name = "jairouter.security.jwt.enabled", havingValue = "true")
 public class JwtSubProtocolHandshakeInterceptor {
 
     private static final Logger log = LoggerFactory.getLogger(JwtSubProtocolHandshakeInterceptor.class);
@@ -69,6 +72,14 @@ public class JwtSubProtocolHandshakeInterceptor {
     private final JwtTokenValidator jwtTokenValidator;
     private final SecurityProperties securityProperties;
     private final ApiKeyService apiKeyService;
+
+    public JwtSubProtocolHandshakeInterceptor(@Nullable final JwtTokenValidator jwtTokenValidator,
+                                              final SecurityProperties securityProperties,
+                                              final ApiKeyService apiKeyService) {
+        this.jwtTokenValidator = jwtTokenValidator;
+        this.securityProperties = securityProperties;
+        this.apiKeyService = apiKeyService;
+    }
 
     /**
      * 握手前置校验。
@@ -206,6 +217,10 @@ public class JwtSubProtocolHandshakeInterceptor {
     private Mono<Boolean> validateJwt(final ServerWebExchange exchange,
                                       final String token,
                                       final Map<String, Object> attributes) {
+        if (jwtTokenValidator == null) {
+            log.warn("WebSocket 握手携带 JWT 凭据，但 jairouter.security.jwt.enabled=false（无 JWT 校验器），拒绝握手");
+            return reject(exchange);
+        }
         return jwtTokenValidator.validateToken(token)
                 .flatMap(authentication -> {
                     final String path = exchange.getRequest().getPath().value();
