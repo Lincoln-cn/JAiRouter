@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.concurrent.ConcurrentHashMap;
@@ -367,6 +368,33 @@ public class TraceQueryService {
                 collectStoreOf(filtered), startTime, endTime, bucketMillis));
         result.put("filterOptions", filterOptionsOf(window));
         return result;
+    }
+
+    /**
+     * 聚合当前可见追踪中真实出现的操作名（#1986）。
+     *
+     * <p>口径与 {@code errorAnalysis} 的 {@code filterOptions.operations} 一致：取每条可见链路
+     * 入口 span 的 operationName（列表/搜索口径，排除追踪查询接口自身产生的链路）。
+     * 按服务过滤时只保留该服务的链路；没有匹配的追踪时返回空列表，不返回占位常量。</p>
+     *
+     * @param serviceName 可选服务名过滤；为 null 时返回全部可见链路的操作名
+     * @return 去重并按字典序排序的操作名
+     */
+    public Mono<List<String>> getOperationNames(final String serviceName) {
+        return Mono.fromCallable(() -> {
+            final Set<String> operations = new TreeSet<>();
+            for (final TraceRecord trace : visibleTraces()) {
+                if (serviceName != null && !serviceName.equals(trace.getServiceName())) {
+                    continue;
+                }
+                final SpanRecord entry = entrySpanOf(trace);
+                final String operation = entry != null ? entry.getOperationName() : null;
+                if (operation != null && !operation.isEmpty()) {
+                    operations.add(operation);
+                }
+            }
+            return new ArrayList<>(operations);
+        });
     }
 
     private boolean matchesErrorFilters(final TraceRecord trace, final String operation,

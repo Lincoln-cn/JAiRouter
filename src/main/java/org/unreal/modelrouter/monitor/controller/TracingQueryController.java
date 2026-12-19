@@ -364,30 +364,14 @@ public class TracingQueryController {
     public Mono<ResponseEntity<Map<String, Object>>> getOperations(
             @Parameter(description = "服务名") @RequestParam(required = false) final String serviceName) {
         
-        return Mono.fromCallable(() -> {
-            // 这里应该从TraceQueryService获取操作列表，暂时返回模拟数据
-            List<String> operations;
-            if (serviceName != null) {
-                operations = List.of(
-                    serviceName + ".process",
-                    serviceName + ".validate",
-                    serviceName + ".transform"
-                );
-            } else {
-                operations = List.of(
-                    "chat.process",
-                    "embedding.process", 
-                    "rerank.process",
-                    "tts.process",
-                    "stt.process"
-                );
-            }
-            
-            Map<String, Object> response = new HashMap<>();
-            response.put("success", true);
-            response.put("data", operations);
-            return ResponseEntity.ok(response);
-        });
+        // #1986：从真实追踪聚合操作名（可见链路、入口 span 口径），不再按服务名拼接占位常量
+        return traceQueryService.getOperationNames(serviceName)
+            .map(operations -> {
+                Map<String, Object> response = new HashMap<>();
+                response.put("success", true);
+                response.put("data", operations);
+                return ResponseEntity.ok(response);
+            });
     }
 
     @GetMapping("/health")
