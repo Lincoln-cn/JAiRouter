@@ -129,7 +129,13 @@ public class TraceQueryService {
     /** 普通区 + 异常保留区的全量视图（去重，异常区优先）（#1155）。 */
     private List<TraceRecord> allTraces() {
         final Map<String, TraceRecord> merged = new LinkedHashMap<>();
-        for (TraceRecord trace : errorTraceStore.values()) {
+        // #1980 errorTraceStore 是 synchronizedMap，迭代必须持有同一把锁；
+        // 先复制只读快照，避免迭代期间并发写入抛 ConcurrentModificationException。
+        final List<TraceRecord> errorSnapshot;
+        synchronized (errorTraceStore) {
+            errorSnapshot = new ArrayList<>(errorTraceStore.values());
+        }
+        for (TraceRecord trace : errorSnapshot) {
             merged.put(trace.getTraceId(), trace);
         }
         for (TraceRecord trace : traceStore.values()) {
