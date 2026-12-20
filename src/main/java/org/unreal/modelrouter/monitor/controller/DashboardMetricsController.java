@@ -10,11 +10,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.unreal.modelrouter.common.controller.response.RouterResponse;
+import org.unreal.modelrouter.monitor.monitoring.circuitbreaker.MetricsCacheAndRetry;
 import reactor.core.publisher.Mono;
 
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryMXBean;
 import java.lang.management.OperatingSystemMXBean;
+import java.time.Duration;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
@@ -162,8 +164,15 @@ public class DashboardMetricsController {
 
     private final MeterRegistry meterRegistry;
 
-    public DashboardMetricsController(final MeterRegistry meterRegistry) {
+    // issue #2010: 仪表盘整包指标做 10 秒 TTL 缓存，命中时不再逐块扫描 MeterRegistry
+    static final String DASHBOARD_METRICS_CACHE_KEY = "dashboard:metrics";
+    private static final Duration DASHBOARD_METRICS_CACHE_TTL = Duration.ofSeconds(10);
+    private final MetricsCacheAndRetry cacheAndRetry;
+
+    public DashboardMetricsController(final MeterRegistry meterRegistry,
+                                      final MetricsCacheAndRetry cacheAndRetry) {
         this.meterRegistry = meterRegistry;
+        this.cacheAndRetry = cacheAndRetry;
     }
 
     /**
@@ -175,6 +184,10 @@ public class DashboardMetricsController {
     @GetMapping("/metrics")
     public Mono<RouterResponse<Map<String, Object>>> getDashboardMetrics() {
         return Mono.fromCallable(() -> {
+            RouterResponse<Map<String, Object>> cached = getCachedDashboardMetrics();
+            if (cached != null) {
+                return cached;
+            }
             Map<String, Object> metrics = new HashMap<>();
 
             // JVM 内存指标
@@ -195,12 +208,23 @@ public class DashboardMetricsController {
             // 监控系统自身指标
             metrics.put("monitoring", getMonitoringMetrics());
 
-            return RouterResponse.success(metrics);
+            RouterResponse<Map<String, Object>> response = RouterResponse.success(metrics);
+            cacheAndRetry.cacheMetric(DASHBOARD_METRICS_CACHE_KEY, response, DASHBOARD_METRICS_CACHE_TTL);
+            return response;
         }).onErrorResume(e -> {
             // #1263：异常原文可能含内部实现细节，客户端只拿固定文案；详情落日志。
             logger.error("获取仪表盘指标失败", e);
             return Mono.just(RouterResponse.<Map<String, Object>>error("获取指标失败，请稍后重试"));
         });
+    }
+
+    /**
+     * 读取 10 秒内的仪表盘响应快照；未命中或已过期返回 {@code null}，异常响应不写入缓存。
+     */
+    @SuppressWarnings("unchecked")
+    private RouterResponse<Map<String, Object>> getCachedDashboardMetrics() {
+        return (RouterResponse<Map<String, Object>>) cacheAndRetry.getCachedMetric(
+                DASHBOARD_METRICS_CACHE_KEY, RouterResponse.class);
     }
 
     private Map<String, Object> getJvmMetrics() {

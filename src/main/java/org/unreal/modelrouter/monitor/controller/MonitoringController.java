@@ -58,6 +58,10 @@ public class MonitoringController {
      */
     private static final int PREVIEW_SAMPLE_LIMIT = 20;
 
+    // issue #2010: 概览包含健康检查与多处聚合统计，做 10 秒 TTL 缓存（告警数在缓存快照之外按请求实时附加）
+    private static final Duration OVERVIEW_CACHE_TTL = Duration.ofSeconds(10);
+    static final String OVERVIEW_CACHE_KEY = "monitoring:overview";
+
     public MonitoringController(final MonitoringProperties monitoringProperties,
                               final DynamicMonitoringConfigUpdater configUpdater,
                               final MonitoringHealthChecker healthChecker,
@@ -639,39 +643,16 @@ public class MonitoringController {
     @GetMapping("/overview")
     public Mono<RouterResponse<Map<String, Object>>> getMonitoringOverview() {
         return Mono.fromCallable(() -> {
-            Map<String, Object> overview = new HashMap<>();
-
-            // 基本配置信息
-            overview.put("enabled", monitoringProperties.isEnabled());
-            overview.put("prefix", monitoringProperties.getPrefix());
-            overview.put("enabledCategories", monitoringProperties.getEnabledCategories());
-
-            // 健康状态
-            MonitoringHealthChecker.HealthCheckResult healthResult = healthChecker.performHealthCheck();
-            overview.put("healthy", healthResult.isHealthy());
-
-            // 降级状态
-            MetricsDegradationStrategy.DegradationStatus degradationStatus = degradationStrategy.getDegradationStatus();
-            overview.put("degradationStatus", Map.of(
-                "level", degradationStatus.getLevel().name(),
-                "samplingRate", degradationStatus.getSamplingRate(),
-                "autoModeEnabled", degradationStatus.isAutoModeEnabled()
-            ));
-
-            // 缓存状态
-            MetricsCacheAndRetry.CacheStats cacheStats = cacheAndRetry.getCacheStats();
-            overview.put("cacheStats", Map.of(
-                "usageRatio", cacheStats.getUsageRatio(),
-                "activeRetries", cacheStats.getActiveRetries()
-            ));
-
-            // 熔断器状态
-            MetricsCircuitBreaker.CircuitBreakerStats cbStats = circuitBreaker.getStats();
-            overview.put("circuitBreakerStats", Map.of(
-                "state", cbStats.getState(),
-                "failureRate", cbStats.getFailureRate()
-            ));
-
+            Map<String, Object> cachedOverview = getCachedOverview();
+            Map<String, Object> overview;
+            if (cachedOverview != null) {
+                // 命中缓存时给每个请求一份独立副本：flatMap 里附加 alertsLast24Hours 只改响应、不改缓存快照
+                overview = new HashMap<>(cachedOverview);
+            } else {
+                overview = buildOverview();
+                cacheAndRetry.cacheMetric(OVERVIEW_CACHE_KEY, overview, OVERVIEW_CACHE_TTL);
+                overview = new HashMap<>(overview);
+            }
             return RouterResponse.success(overview);
         })
         // 近 24 小时安全告警数（#291）：告警服务在 alerts 关闭时不存在，此时不返回该键
@@ -692,6 +673,54 @@ public class MonitoringController {
             logger.error("获取监控概览失败: {}", e.getMessage());
             return Mono.just(RouterResponse.<Map<String, Object>>error("获取监控概览失败"));
         });
+    }
+
+    /**
+     * 读取 10 秒内的概览缓存快照；未命中或已过期返回 {@code null}（缓存里不含告警数）。
+     */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> getCachedOverview() {
+        return (Map<String, Object>) cacheAndRetry.getCachedMetric(OVERVIEW_CACHE_KEY, Object.class);
+    }
+
+    /**
+     * 构建概览的主体快照（会被缓存 10 秒）；不含按请求实时查询的 alertsLast24Hours。
+     */
+    private Map<String, Object> buildOverview() {
+        Map<String, Object> overview = new HashMap<>();
+
+        // 基本配置信息
+        overview.put("enabled", monitoringProperties.isEnabled());
+        overview.put("prefix", monitoringProperties.getPrefix());
+        overview.put("enabledCategories", monitoringProperties.getEnabledCategories());
+
+        // 健康状态
+        MonitoringHealthChecker.HealthCheckResult healthResult = healthChecker.performHealthCheck();
+        overview.put("healthy", healthResult.isHealthy());
+
+        // 降级状态
+        MetricsDegradationStrategy.DegradationStatus degradationStatus = degradationStrategy.getDegradationStatus();
+        overview.put("degradationStatus", Map.of(
+            "level", degradationStatus.getLevel().name(),
+            "samplingRate", degradationStatus.getSamplingRate(),
+            "autoModeEnabled", degradationStatus.isAutoModeEnabled()
+        ));
+
+        // 缓存状态
+        MetricsCacheAndRetry.CacheStats cacheStats = cacheAndRetry.getCacheStats();
+        overview.put("cacheStats", Map.of(
+            "usageRatio", cacheStats.getUsageRatio(),
+            "activeRetries", cacheStats.getActiveRetries()
+        ));
+
+        // 熔断器状态
+        MetricsCircuitBreaker.CircuitBreakerStats cbStats = circuitBreaker.getStats();
+        overview.put("circuitBreakerStats", Map.of(
+            "state", cbStats.getState(),
+            "failureRate", cbStats.getFailureRate()
+        ));
+
+        return overview;
     }
 
     /**

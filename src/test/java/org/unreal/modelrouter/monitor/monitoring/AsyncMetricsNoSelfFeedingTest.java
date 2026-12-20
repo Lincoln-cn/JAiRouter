@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.unreal.modelrouter.config.core.MonitoringProperties;
 import org.unreal.modelrouter.monitor.monitoring.circuitbreaker.MetricsCircuitBreaker;
+import org.unreal.modelrouter.monitor.monitoring.circuitbreaker.MetricsCacheAndRetry;
 import org.unreal.modelrouter.monitor.monitoring.collector.AsyncMetricsCollector;
 import org.unreal.modelrouter.monitor.monitoring.collector.DefaultMetricsCollector;
 
@@ -27,6 +28,7 @@ class AsyncMetricsNoSelfFeedingTest {
 
     private AsyncMetricsProcessor processor;
     private MetricsMemoryManager memoryManager;
+    private MetricsCacheAndRetry cacheAndRetry;
 
     @AfterEach
     void tearDown() {
@@ -35,6 +37,9 @@ class AsyncMetricsNoSelfFeedingTest {
         }
         if (memoryManager != null) {
             memoryManager.shutdown();
+        }
+        if (cacheAndRetry != null) {
+            cacheAndRetry.shutdown();
         }
     }
 
@@ -49,7 +54,8 @@ class AsyncMetricsNoSelfFeedingTest {
         final SimpleMeterRegistry registry = new SimpleMeterRegistry();
         final DefaultMetricsCollector defaultCollector = new DefaultMetricsCollector(registry, properties);
         this.memoryManager = new MetricsMemoryManager(properties);
-        this.processor = new AsyncMetricsProcessor(properties, defaultCollector, new MetricsCircuitBreaker());
+        this.cacheAndRetry = new MetricsCacheAndRetry(registry);
+        this.processor = new AsyncMetricsProcessor(properties, defaultCollector, new MetricsCircuitBreaker(), cacheAndRetry);
         final AsyncMetricsCollector asyncCollector = new AsyncMetricsCollector(
                 properties, processor, memoryManager, defaultCollector);
 
@@ -88,7 +94,8 @@ class AsyncMetricsNoSelfFeedingTest {
         final SimpleMeterRegistry registry = new SimpleMeterRegistry();
         final DefaultMetricsCollector defaultCollector = new DefaultMetricsCollector(registry, properties);
         this.memoryManager = new MetricsMemoryManager(properties);
-        this.processor = new AsyncMetricsProcessor(properties, defaultCollector, new MetricsCircuitBreaker());
+        this.cacheAndRetry = new MetricsCacheAndRetry(registry);
+        this.processor = new AsyncMetricsProcessor(properties, defaultCollector, new MetricsCircuitBreaker(), cacheAndRetry);
         final AsyncMetricsCollector asyncCollector = new AsyncMetricsCollector(
                 properties, processor, memoryManager, defaultCollector);
 

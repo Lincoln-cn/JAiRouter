@@ -8,8 +8,15 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.unreal.modelrouter.config.core.MonitoringProperties;
 import org.unreal.modelrouter.monitor.monitoring.*;
 import org.unreal.modelrouter.monitor.monitoring.circuitbreaker.MetricsCircuitBreaker;
+import org.unreal.modelrouter.monitor.monitoring.circuitbreaker.MetricsCacheAndRetry;
 import org.unreal.modelrouter.monitor.monitoring.collector.MetricsCollector;
 import org.unreal.modelrouter.monitor.monitoring.event.ProcessingStats;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+
+import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -36,6 +43,9 @@ class AsyncMetricsProcessorTest {
     @Mock
     private MetricsCircuitBreaker circuitBreaker;
 
+    @Mock
+    private MetricsCacheAndRetry cacheAndRetry;
+
     private AsyncMetricsProcessor asyncProcessor;
 
     @BeforeEach
@@ -54,7 +64,7 @@ class AsyncMetricsProcessorTest {
         lenient().when(circuitBreaker.allowRequest()).thenReturn(true);
         lenient().when(circuitBreaker.getState()).thenReturn("CLOSED");
         
-        asyncProcessor = new AsyncMetricsProcessor(monitoringProperties, metricsCollector, circuitBreaker);
+        asyncProcessor = new AsyncMetricsProcessor(monitoringProperties, metricsCollector, circuitBreaker, cacheAndRetry);
     }
 
     @Test
@@ -146,7 +156,7 @@ class AsyncMetricsProcessorTest {
         
         // 创建新的处理器实例
         AsyncMetricsProcessor smallBufferProcessor = new AsyncMetricsProcessor(
-            smallBufferProps, metricsCollector, circuitBreaker);
+            smallBufferProps, metricsCollector, circuitBreaker, cacheAndRetry);
         
         // 填满队列
         for (int i = 0; i < 10; i++) {
@@ -237,5 +247,64 @@ class AsyncMetricsProcessorTest {
         verify(metricsCollector, timeout(1000)).recordLoadBalancer("chat", "round-robin", "instance1");
         verify(metricsCollector, timeout(1000)).recordHealthCheck("ollama", "instance1", true, 50L);
         verify(metricsCollector, timeout(1000)).recordRequestSize("chat", 1024L, 2048L);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void failedMetricWriteIsHandedToRetryWithReplayableOperation() {
+        doThrow(new RuntimeException("transient write failure"))
+            .doNothing()
+            .when(metricsCollector).recordRequest(anyString(), anyString(), anyLong(), anyString());
+
+        asyncProcessor.recordRequestAsync("chat", "POST", 100L, "200");
+
+        ArgumentCaptor<Supplier<Object>> captor = ArgumentCaptor.forClass(Supplier.class);
+        verify(cacheAndRetry, timeout(2000))
+            .executeWithRetry(eq("metrics-event:RequestMetricsEvent"), captor.capture());
+
+        // 交给重试器的操作必须是可重放的同一事件：再执行一次会再次写入采集器（此处第二次不再抛错）
+        assertNull(captor.getValue().get());
+        verify(metricsCollector, timeout(1000).times(2)).recordRequest("chat", "POST", 100L, "200");
+    }
+
+    @Test
+    void failedMetricWriteRecoversThroughRealRetryQueue() throws InterruptedException {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        MetricsCacheAndRetry realCache = new MetricsCacheAndRetry(registry);
+        AsyncMetricsProcessor processor = new AsyncMetricsProcessor(
+            monitoringProperties, metricsCollector, circuitBreaker, realCache);
+        try {
+            AtomicInteger attempts = new AtomicInteger();
+            doAnswer(invocation -> {
+                if (attempts.incrementAndGet() <= 2) {
+                    // 第一次是初始写入，第二次是 executeWithRetry 的立即重放；第三次（1 秒后的第一次重试）才成功
+                    throw new RuntimeException("transient write failure");
+                }
+                return null;
+            }).when(metricsCollector).recordRequest(anyString(), anyString(), anyLong(), anyString());
+
+            processor.recordRequestAsync("chat", "POST", 100L, "200");
+
+            long deadline = System.currentTimeMillis() + 8000L;
+            while (System.currentTimeMillis() < deadline
+                    && registry.find("jairouter.metrics.retry.successes").counter().count() < 1.0) {
+                Thread.sleep(50L);
+            }
+            while (System.currentTimeMillis() < deadline
+                    && (realCache.getCacheStats().getActiveRetries() != 0
+                        || realCache.getCacheStats().getQueuedRetries() != 0)) {
+                Thread.sleep(20L);
+            }
+
+            assertTrue(attempts.get() >= 3, "失败事件未被重试队列重放");
+            assertEquals(1.0, registry.get("jairouter.metrics.retry.attempts").counter().count(), 1e-9);
+            assertEquals(1.0, registry.get("jairouter.metrics.retry.successes").counter().count(), 1e-9);
+            assertEquals(0.0, registry.get("jairouter.metrics.retry.failures").counter().count(), 1e-9);
+            assertEquals(0, realCache.getCacheStats().getActiveRetries());
+            assertEquals(0, realCache.getCacheStats().getQueuedRetries());
+        } finally {
+            processor.shutdown();
+            realCache.shutdown();
+        }
     }
 }

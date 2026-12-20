@@ -18,6 +18,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -50,6 +51,7 @@ public final class MetricsCacheAndRetry {
     
     // 缓存存储
     private final ConcurrentHashMap<String, CachedMetric> metricsCache = new ConcurrentHashMap<>();
+    // issue #2010: 待重试任务在排队期间可见（getCacheStats().getQueuedRetries()），出队发生在任务真正开始执行重试时
     private final BlockingQueue<RetryableMetric> retryQueue = new LinkedBlockingQueue<>();
     // issue #1381: daemon 线程 + @PreDestroy 双保险，避免容器关闭后线程池滞留
     private final ScheduledExecutorService retryExecutor = Executors.newScheduledThreadPool(2, runnable -> {
@@ -204,9 +206,19 @@ public final class MetricsCacheAndRetry {
         long delayMs = (long) (INITIAL_RETRY_DELAY.toMillis()
                               * Math.pow(RETRY_BACKOFF_MULTIPLIER, retryableMetric.getAttempts()));
         
-        retryExecutor.schedule(() -> {
-            executeRetry(retryableMetric);
-        }, delayMs, TimeUnit.MILLISECONDS);
+        retryQueue.offer(retryableMetric);
+        try {
+            retryExecutor.schedule(() -> {
+                executeRetry(retryableMetric);
+            }, delayMs, TimeUnit.MILLISECONDS);
+        } catch (RejectedExecutionException e) {
+            // issue #2010: 执行器已关闭时调度被拒绝，该任务并未进入等待队列，需回收队列项并计入最终失败
+            retryQueue.remove(retryableMetric);
+            retryFailures.increment();
+            logger.warn("指标操作重试调度被拒绝: operationId={}, attempts={}",
+                       retryableMetric.getOperationId(), retryableMetric.getAttempts());
+            return;
+        }
         
         activeRetries.incrementAndGet();
     }
@@ -216,6 +228,7 @@ public final class MetricsCacheAndRetry {
      */
     private void executeRetry(final RetryableMetric retryableMetric) {
         try {
+            retryQueue.remove(retryableMetric);
             retryAttempts.increment();
             
             retryableMetric.getOperation().get();

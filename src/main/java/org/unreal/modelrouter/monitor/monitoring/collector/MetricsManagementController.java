@@ -22,8 +22,10 @@ import org.unreal.modelrouter.monitor.monitoring.config.DynamicMonitoringConfigU
 import org.unreal.modelrouter.monitor.monitoring.config.MonitoringEnabledCondition;
 import org.unreal.modelrouter.monitor.monitoring.config.MonitoringHotReloadValidator;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * 监控管理控制器
@@ -41,6 +43,15 @@ import java.util.Map;
 public class MetricsManagementController {
 
     private static final Logger logger = LoggerFactory.getLogger(MetricsManagementController.class);
+
+    // issue #2010: 只读聚合统计做 10 秒 TTL 缓存（自身统计 /cache-retry 与配置读取/写入不缓存）
+    private static final Duration STATS_CACHE_TTL = Duration.ofSeconds(10);
+    private static final String KEY_STATUS = "monitor:metrics:status";
+    private static final String KEY_PERFORMANCE = "monitor:metrics:performance";
+    private static final String KEY_MEMORY = "monitor:metrics:memory";
+    private static final String KEY_CIRCUIT_BREAKER = "monitor:metrics:circuit-breaker";
+    private static final String KEY_DEGRADATION = "monitor:metrics:degradation";
+    private static final String KEY_HEALTH = "monitor:metrics:health";
 
     private final MonitoringProperties monitoringProperties;
     private final AsyncMetricsCollector asyncMetricsCollector;
@@ -75,22 +86,25 @@ public class MetricsManagementController {
     @GetMapping("/status")
     public ResponseEntity<Map<String, Object>> getMonitoringStatus() {
         try {
-            Map<String, Object> status = new HashMap<>();
-            
-            // 基本配置信息
-            status.put("enabled", monitoringProperties.isEnabled());
-            status.put("prefix", monitoringProperties.getPrefix());
-            status.put("enabledCategories", monitoringProperties.getEnabledCategories());
-            
-            // 性能统计
-            AsyncMetricsCollector.PerformanceStats perfStats = asyncMetricsCollector.getPerformanceStats();
-            status.put("asyncProcessingEnabled", perfStats.isAsyncProcessingEnabled());
-            status.put("processingStats", perfStats.getProcessingStats());
-            status.put("memoryStats", perfStats.getMemoryStats());
-            
-            // 熔断器状态
-            status.put("circuitBreakerStats", circuitBreaker.getStats());
-            
+            Map<String, Object> status = getOrLoad(KEY_STATUS, () -> {
+                Map<String, Object> fresh = new HashMap<>();
+
+                // 基本配置信息
+                fresh.put("enabled", monitoringProperties.isEnabled());
+                fresh.put("prefix", monitoringProperties.getPrefix());
+                fresh.put("enabledCategories", monitoringProperties.getEnabledCategories());
+
+                // 性能统计
+                AsyncMetricsCollector.PerformanceStats perfStats = asyncMetricsCollector.getPerformanceStats();
+                fresh.put("asyncProcessingEnabled", perfStats.isAsyncProcessingEnabled());
+                fresh.put("processingStats", perfStats.getProcessingStats());
+                fresh.put("memoryStats", perfStats.getMemoryStats());
+
+                // 熔断器状态
+                fresh.put("circuitBreakerStats", circuitBreaker.getStats());
+
+                return fresh;
+            });
             return ResponseEntity.ok(status);
         } catch (RuntimeException e) {
             logger.error("Error getting monitoring status", e);
@@ -104,7 +118,8 @@ public class MetricsManagementController {
     @GetMapping("/performance")
     public ResponseEntity<AsyncMetricsCollector.PerformanceStats> getPerformanceStats() {
         try {
-            AsyncMetricsCollector.PerformanceStats stats = asyncMetricsCollector.getPerformanceStats();
+            AsyncMetricsCollector.PerformanceStats stats = getOrLoad(KEY_PERFORMANCE,
+                    asyncMetricsCollector::getPerformanceStats);
             return ResponseEntity.ok(stats);
         } catch (RuntimeException e) {
             logger.error("Error getting performance stats", e);
@@ -118,7 +133,7 @@ public class MetricsManagementController {
     @GetMapping("/memory")
     public ResponseEntity<MetricsMemoryManager.MemoryStats> getMemoryStats() {
         try {
-            MetricsMemoryManager.MemoryStats stats = memoryManager.getMemoryStats();
+            MetricsMemoryManager.MemoryStats stats = getOrLoad(KEY_MEMORY, memoryManager::getMemoryStats);
             return ResponseEntity.ok(stats);
         } catch (RuntimeException e) {
             logger.error("Error getting memory stats", e);
@@ -135,7 +150,7 @@ public class MetricsManagementController {
     @GetMapping("/circuit-breaker")
     public ResponseEntity<MetricsCircuitBreaker.CircuitBreakerStats> getCircuitBreakerStats() {
         try {
-            MetricsCircuitBreaker.CircuitBreakerStats stats = circuitBreaker.getStats();
+            MetricsCircuitBreaker.CircuitBreakerStats stats = getOrLoad(KEY_CIRCUIT_BREAKER, circuitBreaker::getStats);
             return ResponseEntity.ok(stats);
         } catch (RuntimeException e) {
             logger.error("Error getting circuit breaker stats", e);
@@ -360,7 +375,8 @@ public class MetricsManagementController {
     @GetMapping("/degradation")
     public ResponseEntity<MetricsDegradationStrategy.DegradationStatus> getDegradationStatus() {
         try {
-            MetricsDegradationStrategy.DegradationStatus status = degradationStrategy.getDegradationStatus();
+            MetricsDegradationStrategy.DegradationStatus status = getOrLoad(KEY_DEGRADATION,
+                    degradationStrategy::getDegradationStatus);
             return ResponseEntity.ok(status);
         } catch (RuntimeException e) {
             logger.error("Error getting degradation status", e);
@@ -452,13 +468,14 @@ public class MetricsManagementController {
     @GetMapping("/health")
     public ResponseEntity<Map<String, Object>> getHealth() {
         try {
-            MonitoringHealthChecker.HealthCheckResult result = healthChecker.performHealthCheck();
-            
-            Map<String, Object> health = new HashMap<>();
-            health.put("status", result.isHealthy() ? "UP" : "DOWN");
-            health.put("details", result.getDetails());
-            health.put("issues", result.getIssues());
-            
+            Map<String, Object> health = getOrLoad(KEY_HEALTH, () -> {
+                MonitoringHealthChecker.HealthCheckResult result = healthChecker.performHealthCheck();
+                Map<String, Object> fresh = new HashMap<>();
+                fresh.put("status", result.isHealthy() ? "UP" : "DOWN");
+                fresh.put("details", result.getDetails());
+                fresh.put("issues", result.getIssues());
+                return fresh;
+            });
             return ResponseEntity.ok(health);
         } catch (RuntimeException e) {
             logger.error("Error getting health status", e);
@@ -467,6 +484,23 @@ public class MetricsManagementController {
             errorHealth.put("details", "Health check failed");
             return ResponseEntity.internalServerError().body(errorHealth);
         }
+    }
+
+    /**
+     * 读穿聚合统计缓存：10 秒内直接返回上次成功结果；未命中或已过期时调用 loader 重算并回填。
+     * 失败（loader 抛运行时异常）不缓存，由各端点既有 catch 转 500。
+     */
+    @SuppressWarnings("unchecked")
+    private <T> T getOrLoad(final String key, final Supplier<T> loader) {
+        T cached = (T) cacheAndRetry.getCachedMetric(key, Object.class);
+        if (cached != null) {
+            return cached;
+        }
+        T value = loader.get();
+        if (value != null) {
+            cacheAndRetry.cacheMetric(key, value, STATS_CACHE_TTL);
+        }
+        return value;
     }
 
     // 请求DTO类

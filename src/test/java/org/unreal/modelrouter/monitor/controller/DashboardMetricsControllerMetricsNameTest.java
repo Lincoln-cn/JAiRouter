@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.unreal.modelrouter.common.controller.response.RouterResponse;
+import org.unreal.modelrouter.monitor.monitoring.circuitbreaker.MetricsCacheAndRetry;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -21,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 /**
  * 仪表盘指标读点与真实注册名的一致性守卫（#1371）。
@@ -123,7 +125,8 @@ class DashboardMetricsControllerMetricsNameTest {
     @BeforeEach
     void setUp() {
         meterRegistry = new SimpleMeterRegistry();
-        controller = new DashboardMetricsController(meterRegistry);
+        // #2010：本类只测读点名一致性，缓存用 mock（未命中路径）避免多次调用命中缓存
+        controller = new DashboardMetricsController(meterRegistry, mock(MetricsCacheAndRetry.class));
     }
 
     @Test
