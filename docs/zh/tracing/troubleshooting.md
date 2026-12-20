@@ -318,9 +318,10 @@ curl -s -H "X-Jairouter-Token: $TOKEN" 'http://localhost:8080/api/tracing/query/
 # 链路统计
 curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/tracing/query/statistics | jq
 
-# 导出缓冲区中的链路（默认最近一小时）
-curl -s -X POST -H "X-Jairouter-Token: $TOKEN" \
-  'http://localhost:8080/api/tracing/actuator/export?format=json' | jq
+# 导出缓冲区中的链路（JSON 格式，最多 100 条；未指定 startTime/endTime 时不限时间范围）
+curl -s -X POST -H "X-Jairouter-Token: $TOKEN" -H "Content-Type: application/json" \
+  -d '{"format":"json","maxRecords":100}' \
+  'http://localhost:8080/api/tracing/query/export' | jq
 ```
 
 ### 3. 本地测试工具

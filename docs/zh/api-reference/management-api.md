@@ -632,9 +632,6 @@ GET /api/security/sla/accounts?page=0&size=20&keyword=build
 #### `POST /api/tracing/actuator/disable`
 禁用追踪。
 
-#### `GET /api/tracing/actuator/export`
-导出追踪数据。
-
 #### `POST /api/tracing/actuator/clear-cache`
 清空追踪缓存。
 
@@ -658,7 +655,7 @@ GET /api/security/sla/accounts?page=0&size=20&keyword=build
 获取追踪统计。
 
 #### `POST /api/tracing/query/export`
-导出追踪数据。
+导出追踪数据（JSON 请求体字段：`startTime`、`endTime`（ISO-8601 时间）、`format`（`json` 或 `csv`，缺省 `json`）、`maxRecords`（最大记录数，缺省 0 时不返回记录），以及可选的 `serviceName`、`operationName`、`traceId`、`minDuration`、`maxDuration`、`hasError` 筛选条件）。导出文本在响应体的 `data.data` 中返回（JSON 或 CSV 字符串）。
 
 #### `POST /api/tracing/query/cleanup`
 清理旧追踪。

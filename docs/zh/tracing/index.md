@@ -260,7 +260,6 @@ sequenceDiagram
 - `GET /stats` - 获取追踪统计信息
 - `POST /enable` - 启用追踪
 - `POST /disable` - 禁用追踪
-- `GET /export` - 导出追踪数据
 - `POST /clear-cache` - 清理追踪缓存
 
 ## 下一步

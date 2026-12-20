@@ -10,6 +10,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.boot.health.contributor.Health;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.unreal.modelrouter.monitor.tracing.TracingService;
 import org.unreal.modelrouter.monitor.tracing.config.TracingConfiguration;
 import org.unreal.modelrouter.monitor.tracing.config.TracingPerformanceConfig;
@@ -18,9 +20,12 @@ import org.unreal.modelrouter.monitor.tracing.sampler.SamplingStrategyManager;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -289,22 +294,6 @@ class TracingControllerTest {
     }
 
     @Nested
-    @DisplayName("导出追踪数据测试")
-    class ExportTracingDataTests {
-
-        @Test
-        @DisplayName("导出成功")
-        void exportSuccess() {
-            StepVerifier.create(controller.exportTracingData(null, null, "json"))
-                    .assertNext(response -> {
-                        assert response.getStatusCode().value() == 200;
-                        assert response.getBody() != null;
-                    })
-                    .verifyComplete();
-        }
-    }
-
-    @Nested
     @DisplayName("清理追踪缓存测试")
     class ClearTracingCacheTests {
 
@@ -319,6 +308,32 @@ class TracingControllerTest {
                         assert "追踪缓存清理已触发".equals(response.getBody().get("message"));
                     })
                     .verifyComplete();
+        }
+    }
+
+    @Nested
+    @DisplayName("占位导出端点已下线（#2012）")
+    class PlaceholderExportRemovedTests {
+
+        @Test
+        @DisplayName("TracingController 不再注册 GET /export，占位导出方法已删除")
+        void placeholderExportEndpointRemoved() {
+            final boolean hasExportMapping = Arrays.stream(TracingController.class.getDeclaredMethods())
+                    .flatMap(method -> {
+                        final GetMapping get = method.getAnnotation(GetMapping.class);
+                        final PostMapping post = method.getAnnotation(PostMapping.class);
+                        final Stream<String> getPaths = get == null ? Stream.empty()
+                                : Stream.concat(Arrays.stream(get.value()), Arrays.stream(get.path()));
+                        final Stream<String> postPaths = post == null ? Stream.empty()
+                                : Stream.concat(Arrays.stream(post.value()), Arrays.stream(post.path()));
+                        return Stream.concat(getPaths, postPaths);
+                    })
+                    .anyMatch("/export"::equals);
+            assertFalse(hasExportMapping, "TracingController 不应再注册 /export（占位导出端点已随 #2012 下线）");
+
+            final boolean hasPlaceholderMethod = Arrays.stream(TracingController.class.getDeclaredMethods())
+                    .anyMatch(method -> "exportTracingData".equals(method.getName()));
+            assertFalse(hasPlaceholderMethod, "占位导出方法 exportTracingData 应已删除");
         }
     }
 }

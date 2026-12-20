@@ -1,7 +1,6 @@
 package org.unreal.modelrouter.monitor.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -13,7 +12,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.unreal.modelrouter.common.exception.ClientErrors;
 import org.unreal.modelrouter.monitor.tracing.TracingService;
@@ -35,7 +33,7 @@ import java.util.Map;
  * - 追踪状态查询和控制
  * - 追踪配置管理
  * - 追踪系统健康检查
- * - 追踪数据查询和导出
+ * - 追踪开关与缓存控制（数据查询与导出走 {@code /api/tracing/query}）
  * 
  * @author JAiRouter Team
  * @since 1.0.0
@@ -228,37 +226,6 @@ public class TracingController {
             
             log.info("追踪系统已禁用");
             return ResponseEntity.ok(response);
-        });
-    }
-
-    @GetMapping("/export")
-    @Operation(summary = "导出追踪数据", description = "导出指定时间范围内的追踪数据")
-    @ApiResponse(responseCode = "200", description = "成功导出数据")
-    public Mono<ResponseEntity<Map<String, Object>>> exportTracingData(
-            @Parameter(description = "开始时间戳（毫秒）") @RequestParam(required = false) final Long startTime,
-            @Parameter(description = "结束时间戳（毫秒）") @RequestParam(required = false) final Long endTime,
-            @Parameter(description = "导出格式") @RequestParam(defaultValue = "json") final String format) {
-        
-        return Mono.fromCallable(() -> {
-            Map<String, Object> exportData = new HashMap<>();
-            
-            // 设置默认时间范围（最近1小时）
-            long now = System.currentTimeMillis();
-            long start = startTime != null ? startTime : now - 3600000; // 1小时前
-            long end = endTime != null ? endTime : now;
-            
-            exportData.put("exportInfo", Map.of(
-                "startTime", start,
-                "endTime", end,
-                "format", format,
-                "exportedAt", now
-            ));
-            
-            // 这里应该实际获取追踪数据，暂时返回占位符
-            exportData.put("data", "追踪数据导出功能需要进一步实现");
-            exportData.put("message", "导出功能已触发，实际数据获取需要集成追踪存储");
-            
-            return ResponseEntity.ok(exportData);
         });
     }
 

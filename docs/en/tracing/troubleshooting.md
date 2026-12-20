@@ -322,9 +322,10 @@ curl -s -H "X-Jairouter-Token: $TOKEN" 'http://localhost:8080/api/tracing/query/
 # Trace statistics
 curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/tracing/query/statistics | jq
 
-# Export the buffered spans (last hour by default)
-curl -s -X POST -H "X-Jairouter-Token: $TOKEN" \
-  'http://localhost:8080/api/tracing/actuator/export?format=json' | jq
+# Export the buffered traces (JSON format, up to 100 records; without startTime/endTime no time range is applied)
+curl -s -X POST -H "X-Jairouter-Token: $TOKEN" -H "Content-Type: application/json" \
+  -d '{"format":"json","maxRecords":100}' \
+  'http://localhost:8080/api/tracing/query/export' | jq
 ```
 
 ### 3. Local Testing Tools

@@ -205,7 +205,6 @@ Structured logging component:
 - `GET /stats` - Get tracing statistics
 - `POST /enable` - Enable tracing
 - `POST /disable` - Disable tracing
-- `GET /export` - Export tracing data
 - `POST /clear-cache` - Clear tracing cache
 
 ## Next Steps
