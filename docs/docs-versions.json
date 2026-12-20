@@ -146,7 +146,7 @@
         "docs/en/monitoring/index.md",
         "docs/en/troubleshooting/index.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2026-12-20T11:51:24.263270"
     },
     "docs/en/configuration/dynamic-config.md": {
       "FilePath": "docs/en/configuration/dynamic-config.md",
@@ -1329,7 +1329,7 @@
         "docs/zh/monitoring/index.md",
         "docs/zh/troubleshooting/index.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2026-12-20T11:51:24.263270"
     },
     "docs/zh/configuration/dynamic-config.md": {
       "FilePath": "docs/zh/configuration/dynamic-config.md",
@@ -11666,5 +11666,5 @@
       "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-20T03:40:02.915899"
+  "last_updated": "2026-12-20T11:51:24.264269"
 }
