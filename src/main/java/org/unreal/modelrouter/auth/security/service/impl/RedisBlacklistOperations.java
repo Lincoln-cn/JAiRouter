@@ -14,7 +14,6 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * Redis黑名单操作封装
@@ -118,9 +117,12 @@ public final class RedisBlacklistOperations {
     }
 
     /**
-     * 清理Redis过期条目
+     * 清理Redis过期条目并返回实际删除的条目数。
+     *
+     * <p>只有 {@code DEL} 真正删除了条目（返回删除数量 &gt; 0）才计数；
+     * 条目在清理前已被并发删除或过期消失时计 0，索引成员照常摘除。</p>
      */
-    public Mono<Void> cleanupExpiredEntries() {
+    public Mono<Long> cleanupExpiredEntriesWithCount() {
         return redisTemplate.opsForSet().members(BLACKLIST_INDEX_KEY)
             .flatMap(tokenHash -> {
                 String blacklistKey = BLACKLIST_PREFIX + tokenHash;
@@ -132,20 +134,21 @@ public final class RedisBlacklistOperations {
 
                             if (entry.getExpiresAt() != null
                             && entry.getExpiresAt().isBefore(LocalDateTime.now())) {
-                                return tokenHash;
+                                return true;
                             }
                         } catch (Exception e) {
                             log.warn("Failed to check blacklist entry expiry: {}", e.getMessage());
                         }
-                        return null;
+                        return false;
                     })
-                    .filter(Objects::nonNull)
-                    .flatMap(expiredTokenHash ->
-                        redisTemplate.delete(BLACKLIST_PREFIX + expiredTokenHash)
-                            .then(updateBlacklistIndex(expiredTokenHash, false))
+                    .filter(Boolean::booleanValue)
+                    .flatMap(expired ->
+                        redisTemplate.delete(BLACKLIST_PREFIX + tokenHash)
+                            .flatMap(deleted -> updateBlacklistIndex(tokenHash, false)
+                                .thenReturn(deleted != null && deleted > 0 ? 1L : 0L))
                     );
             })
-            .then();
+            .reduce(0L, Long::sum);
     }
 
     /**

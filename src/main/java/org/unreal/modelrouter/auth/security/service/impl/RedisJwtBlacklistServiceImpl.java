@@ -146,24 +146,7 @@ public class RedisJwtBlacklistServiceImpl implements JwtBlacklistService {
 
     @Override
     public Mono<Void> cleanupExpiredEntries() {
-        return redisOperations.cleanupExpiredEntries()
-            .onErrorResume(error -> {
-                log.warn("Failed to cleanup expired entries in Redis, "
-                        + "falling back to StoreManager: {}", error.getMessage());
-                return fallbackOperations.cleanupExpiredEntries();
-            })
-            .doOnSuccess(unused -> {
-                // 清理内存缓存中的过期条目
-                LocalDateTime now = LocalDateTime.now();
-                memoryCache.entrySet().removeIf(entry -> {
-                    TokenBlacklistEntry blacklistEntry = entry.getValue();
-                    return blacklistEntry.getExpiresAt() != null
-                    && blacklistEntry.getExpiresAt().isBefore(now);
-                });
-                log.info("Successfully cleaned up expired blacklist entries");
-            })
-            .doOnError(error -> log.error("Failed to cleanup expired blacklist entries: {}",
-                    error.getMessage(), error));
+        return cleanupExpiredEntriesWithCount().then();
     }
 
     @Override
@@ -246,17 +229,21 @@ public class RedisJwtBlacklistServiceImpl implements JwtBlacklistService {
 
     @Override
     public Mono<Long> cleanupExpiredEntriesWithCount() {
-        return redisOperations.cleanupExpiredEntries()
-            .then(fallbackOperations.cleanupExpiredEntries())
-            .then(Mono.fromCallable(() -> {
-                // 由于Redis和fallback的清理都是Mono<Void>，我们无法直接获取清理数量
-                // 这里返回0作为占位符，实际的清理统计可以通过其他方式获取
-                return 0L;
-            }))
-            .onErrorResume(error -> {
-                log.warn("Failed to cleanup expired entries with count: {}", error.getMessage());
-                return Mono.just(0L);
-            });
+        return redisOperations.cleanupExpiredEntriesWithCount()
+            .doOnNext(removedCount -> {
+                // 清理内存缓存中的过期条目
+                LocalDateTime now = LocalDateTime.now();
+                memoryCache.entrySet().removeIf(entry -> {
+                    TokenBlacklistEntry blacklistEntry = entry.getValue();
+                    return blacklistEntry.getExpiresAt() != null
+                    && blacklistEntry.getExpiresAt().isBefore(now);
+                });
+                log.info("Successfully cleaned up {} expired blacklist entries from Redis", removedCount);
+            })
+            // Redis 清理失败时不再回落成 0：让上层记为清理失败并重试，
+            // 避免把「Redis 不可用」误报成「成功删除 0 条」。
+            .doOnError(error -> log.error("Failed to cleanup expired blacklist entries: {}",
+                    error.getMessage(), error));
     }
 
     // 私有辅助方法
