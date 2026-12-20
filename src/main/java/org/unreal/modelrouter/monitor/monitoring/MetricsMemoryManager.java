@@ -13,13 +13,14 @@ import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryMXBean;
 import java.lang.management.MemoryUsage;
 import java.security.SecureRandom;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * 指标内存管理器
@@ -44,10 +45,10 @@ public class MetricsMemoryManager {
     private final MemoryMXBean memoryMXBean;
     private final ScheduledExecutorService cleanupExecutor;
     
-    // 缓存管理
-    private final ConcurrentHashMap<String, CacheEntry> metricsCache = new ConcurrentHashMap<>();
-    private final ConcurrentLinkedQueue<String> accessOrder = new ConcurrentLinkedQueue<>();
-    private final ReentrantReadWriteLock cacheLock = new ReentrantReadWriteLock();
+    // 缓存管理（#2011：改为 access-order LinkedHashMap，读写均在 cacheLock 保护下进行，
+    // 淘汰顺序按最近访问时间而非写入顺序；原实现 getCacheEntry 只更新时间戳、并不调整淘汰顺序）
+    private final Map<String, CacheEntry> metricsCache = new LinkedHashMap<>(16, 0.75f, true);
+    private final ReentrantLock cacheLock = new ReentrantLock();
     
     // 统计信息
     private final AtomicLong cacheHits = new AtomicLong(0);
@@ -96,7 +97,7 @@ public class MetricsMemoryManager {
             }
             
             // 检查缓存大小
-            if (metricsCache.size() > MAX_CACHE_SIZE) {
+            if (cacheSize() > MAX_CACHE_SIZE) {
                 performLRUEviction();
             }
             
@@ -125,13 +126,13 @@ public class MetricsMemoryManager {
      * 执行温和清理
      */
     private void performGentleCleanup() {
-        cacheLock.writeLock().lock();
+        cacheLock.lock();
         try {
             // 清理25%的最旧条目
             int targetSize = (int) (metricsCache.size() * 0.75);
             evictToSize(targetSize);
         } finally {
-            cacheLock.writeLock().unlock();
+            cacheLock.unlock();
         }
     }
 
@@ -139,17 +140,17 @@ public class MetricsMemoryManager {
      * 执行激进清理
      */
     private void performAggressiveCleanup() {
-        cacheLock.writeLock().lock();
+        cacheLock.lock();
         try {
             // 清理50%的最旧条目
             int targetSize = (int) (metricsCache.size() * 0.5);
             evictToSize(targetSize);
             // issue #1057：这里原来调 System.gc()。这个方法是定时任务（每 30s）触发的，
             // 堆长期高位时等于让 JVM 每 30 秒做一次全堆回收（STW），而被清理的缓存本身
-            // 往往只有少量条目（putCacheEntry 目前没有调用方）—— 代价远大于收益。
+            // 只保存少量指标实例引用（#2011 起计数器/计时器等实例也经由这里缓存）—— 代价远大于收益。
             // 需要主动回收应交给 JVM 的 GC 策略，或在运维侧显式触发。
         } finally {
-            cacheLock.writeLock().unlock();
+            cacheLock.unlock();
         }
     }
 
@@ -157,11 +158,11 @@ public class MetricsMemoryManager {
      * 执行LRU淘汰
      */
     private void performLRUEviction() {
-        cacheLock.writeLock().lock();
+        cacheLock.lock();
         try {
             evictToSize((int) (MAX_CACHE_SIZE * 0.8)); // 淘汰到80%容量
         } finally {
-            cacheLock.writeLock().unlock();
+            cacheLock.unlock();
         }
     }
 
@@ -169,11 +170,12 @@ public class MetricsMemoryManager {
      * 淘汰缓存条目到指定大小
      */
     private void evictToSize(final int targetSize) {
-        while (metricsCache.size() > targetSize && !accessOrder.isEmpty()) {
-            String oldestKey = accessOrder.poll();
-            if (oldestKey != null && metricsCache.remove(oldestKey) != null) {
-                evictions.incrementAndGet();
-            }
+        // LinkedHashMap(accessOrder=true) 的迭代顺序即最近访问顺序，头部是最久未访问的条目
+        Iterator<Map.Entry<String, CacheEntry>> iterator = metricsCache.entrySet().iterator();
+        while (metricsCache.size() > targetSize && iterator.hasNext()) {
+            iterator.next();
+            iterator.remove();
+            evictions.incrementAndGet();
         }
     }
 
@@ -181,7 +183,7 @@ public class MetricsMemoryManager {
      * 获取缓存条目
      */
     public CacheEntry getCacheEntry(final String key) {
-        cacheLock.readLock().lock();
+        cacheLock.lock();
         try {
             CacheEntry entry = metricsCache.get(key);
             if (entry != null) {
@@ -194,7 +196,7 @@ public class MetricsMemoryManager {
                 return null;
             }
         } finally {
-            cacheLock.readLock().unlock();
+            cacheLock.unlock();
         }
     }
 
@@ -202,7 +204,7 @@ public class MetricsMemoryManager {
      * 放入缓存条目
      */
     public void putCacheEntry(final String key, final Object value) {
-        cacheLock.writeLock().lock();
+        cacheLock.lock();
         try {
             // 检查是否需要淘汰
             if (metricsCache.size() >= MAX_CACHE_SIZE) {
@@ -211,10 +213,9 @@ public class MetricsMemoryManager {
             
             CacheEntry entry = new CacheEntry(value);
             metricsCache.put(key, entry);
-            accessOrder.offer(key);
             
         } finally {
-            cacheLock.writeLock().unlock();
+            cacheLock.unlock();
         }
     }
 
@@ -241,12 +242,13 @@ public class MetricsMemoryManager {
      */
     public MemoryStats getMemoryStats() {
         MemoryUsage heapUsage = memoryMXBean.getHeapMemoryUsage();
+        final int currentCacheSize = cacheSize();
         
         return new MemoryStats(
             getCurrentMemoryUsage(),
             heapUsage.getUsed(),
             heapUsage.getMax(),
-            metricsCache.size(),
+            currentCacheSize,
             cacheHits.get(),
             cacheMisses.get(),
             evictions.get(),
@@ -258,13 +260,21 @@ public class MetricsMemoryManager {
      * 清空所有缓存
      */
     public void clearCache() {
-        cacheLock.writeLock().lock();
+        cacheLock.lock();
         try {
             metricsCache.clear();
-            accessOrder.clear();
             logger.info("Metrics cache cleared");
         } finally {
-            cacheLock.writeLock().unlock();
+            cacheLock.unlock();
+        }
+    }
+
+    private int cacheSize() {
+        cacheLock.lock();
+        try {
+            return metricsCache.size();
+        } finally {
+            cacheLock.unlock();
         }
     }
 

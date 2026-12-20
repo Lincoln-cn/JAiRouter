@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Profile;
 import org.unreal.modelrouter.config.core.MonitoringProperties;
+import org.unreal.modelrouter.monitor.monitoring.MetricsMemoryManager;
 import org.unreal.modelrouter.monitor.monitoring.collector.DefaultMetricsCollector;
 
 /**
@@ -52,6 +53,6 @@ public class IntegrationTestConfiguration {
     @Bean
     public DefaultMetricsCollector testMetricsCollector(MeterRegistry meterRegistry, 
                                                        MonitoringProperties properties) {
-        return new DefaultMetricsCollector(meterRegistry, properties);
+        return new DefaultMetricsCollector(meterRegistry, properties, new MetricsMemoryManager(properties));
     }
 }

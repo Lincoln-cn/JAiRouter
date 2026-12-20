@@ -52,8 +52,8 @@ class AsyncMetricsNoSelfFeedingTest {
         properties.getSampling().setRequestMetrics(1.0);
 
         final SimpleMeterRegistry registry = new SimpleMeterRegistry();
-        final DefaultMetricsCollector defaultCollector = new DefaultMetricsCollector(registry, properties);
         this.memoryManager = new MetricsMemoryManager(properties);
+        final DefaultMetricsCollector defaultCollector = new DefaultMetricsCollector(registry, properties, memoryManager);
         this.cacheAndRetry = new MetricsCacheAndRetry(registry);
         this.processor = new AsyncMetricsProcessor(properties, defaultCollector, new MetricsCircuitBreaker(), cacheAndRetry);
         final AsyncMetricsCollector asyncCollector = new AsyncMetricsCollector(
@@ -92,8 +92,8 @@ class AsyncMetricsNoSelfFeedingTest {
         properties.getSampling().setRequestMetrics(1.0);
 
         final SimpleMeterRegistry registry = new SimpleMeterRegistry();
-        final DefaultMetricsCollector defaultCollector = new DefaultMetricsCollector(registry, properties);
         this.memoryManager = new MetricsMemoryManager(properties);
+        final DefaultMetricsCollector defaultCollector = new DefaultMetricsCollector(registry, properties, memoryManager);
         this.cacheAndRetry = new MetricsCacheAndRetry(registry);
         this.processor = new AsyncMetricsProcessor(properties, defaultCollector, new MetricsCircuitBreaker(), cacheAndRetry);
         final AsyncMetricsCollector asyncCollector = new AsyncMetricsCollector(
