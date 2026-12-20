@@ -879,7 +879,11 @@ Get unhealthy models.
 Get statistics grouped by service type.
 
 #### `GET /api/model-stats/trend`
-Get usage trend.
+Get the call trend for the last N minutes, grouped into calendar-minute buckets (from `api_call_history.createdAt`; requires `jairouter.call-history.enabled`, enabled by default).
+
+- Query parameter: `minutes` (integer, default `60`). Values below 1 are treated as 1, and values above 10080 (7 days) are clamped to 10080.
+- The response `data` is a time-ascending array of minute buckets covering `current minute - (effective minutes - 1)` through the current minute inclusive (one bucket per effective minute); minutes without calls report zeros.
+- Bucket fields: `timestamp` (epoch milliseconds of the bucket start), `totalCalls`, `totalSuccess` (`isSuccess = true` calls), `totalFailure` (`totalCalls - totalSuccess`). Both window boundaries are inclusive; records outside the window are excluded.
 
 #### `POST /api/model-stats/refresh`
 Refresh statistics.
