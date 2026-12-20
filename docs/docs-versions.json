@@ -134,19 +134,17 @@
     },
     "docs/en/configuration/circuit-breaker.md": {
       "FilePath": "docs/en/configuration/circuit-breaker.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-10-30T00:17:54.057207",
-      "ContentHash": "83ed3a5e33428f1b",
-      "GitCommit": "3a02eda1",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-20T04:00:11.932344",
+      "ContentHash": "ee2b56d2e154573f",
+      "GitCommit": "1dd19967",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
-        "docs/en/api-reference/index.md",
-        "docs/en/deployment/index.md",
-        "docs/en/monitoring/index.md",
-        "docs/en/troubleshooting/index.md"
-      ],
-      "ReviewedAt": "2026-12-20T11:51:24.263270"
+        "docs/en/configuration/instance-examples.md",
+        "docs/en/configuration/validation-rules.md",
+        "docs/en/configuration/version-management.md"
+      ]
     },
     "docs/en/configuration/dynamic-config.md": {
       "FilePath": "docs/en/configuration/dynamic-config.md",
@@ -1317,19 +1315,17 @@
     },
     "docs/zh/configuration/circuit-breaker.md": {
       "FilePath": "docs/zh/configuration/circuit-breaker.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-10-30T00:17:54.687529",
-      "ContentHash": "1e3ce96b0ab11e49",
-      "GitCommit": "3a02eda1",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-20T04:00:12.698230",
+      "ContentHash": "f2b12afc0fff9229",
+      "GitCommit": "1dd19967",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
-        "docs/zh/api-reference/index.md",
-        "docs/zh/deployment/index.md",
-        "docs/zh/monitoring/index.md",
-        "docs/zh/troubleshooting/index.md"
-      ],
-      "ReviewedAt": "2026-12-20T11:51:24.263270"
+        "docs/zh/configuration/instance-examples.md",
+        "docs/zh/configuration/validation-rules.md",
+        "docs/zh/configuration/version-management.md"
+      ]
     },
     "docs/zh/configuration/dynamic-config.md": {
       "FilePath": "docs/zh/configuration/dynamic-config.md",
@@ -11664,7 +11660,23 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-20T03:40:02.243725",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/circuit-breaker.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-20T04:00:11.932355",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/circuit-breaker.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-20T04:00:12.698243",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-20T11:51:24.264269"
+  "last_updated": "2026-12-20T04:00:13.406827"
 }
