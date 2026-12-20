@@ -9,8 +9,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.ResponseEntity;
-import org.unreal.modelrouter.auth.security.metrics.CleanupMetricsService;
-import org.unreal.modelrouter.auth.security.metrics.JwtPersistenceMetricsService;
 import org.unreal.modelrouter.auth.security.metrics.StorageHealthMetricsService;
 
 import java.util.HashMap;
@@ -26,13 +24,7 @@ import static org.mockito.Mockito.*;
 class JwtPersistenceHealthEndpointTest {
 
     @Mock
-    private JwtPersistenceMetricsService metricsService;
-
-    @Mock
     private StorageHealthMetricsService storageHealthService;
-
-    @Mock
-    private CleanupMetricsService cleanupMetricsService;
 
     @Mock
     private JwtPersistenceHealthIndicator healthIndicator;
@@ -80,32 +72,15 @@ class JwtPersistenceHealthEndpointTest {
         }
 
         @Test
-        @DisplayName("metricsService 可用时应包含 metrics")
-        void shouldContainMetricsWhenAvailable() {
-            when(metricsService.getMetricsSummary()).thenReturn(Map.of("totalTokens", 1000));
+        @DisplayName("#1993 已退场：health() 不再包含 metrics 与 cleanup 两个恒零区")
+        void shouldNotContainRetiredMetricsOrCleanupSections() {
+            when(storageHealthService.getHealthSummary()).thenReturn(Map.of("compositeHealthy", true));
 
             ResponseEntity<Map<String, Object>> response = endpoint.health();
 
-            assertNotNull(response.getBody().get("metrics"));
-            verify(metricsService).getMetricsSummary();
-        }
-
-        @Test
-        @DisplayName("metricsService 不可用时不应包含 metrics")
-        void shouldNotContainMetricsWhenUnavailable() {
-            // metricsService is null (not injected)
-            endpoint = new JwtPersistenceHealthEndpoint();
-            // healthIndicator is null too, need to set it
-            try {
-                var field = JwtPersistenceHealthEndpoint.class.getDeclaredField("healthIndicator");
-                field.setAccessible(true);
-                field.set(endpoint, healthIndicator);
-            } catch (Exception e) {
-                fail("Failed to set healthIndicator field");
-            }
-
-            ResponseEntity<Map<String, Object>> response = endpoint.health();
             assertNull(response.getBody().get("metrics"));
+            assertNull(response.getBody().get("cleanup"));
+            assertNotNull(response.getBody().get("storage"));
         }
 
         @Test
@@ -116,17 +91,6 @@ class JwtPersistenceHealthEndpointTest {
             ResponseEntity<Map<String, Object>> response = endpoint.health();
 
             assertNotNull(response.getBody().get("storage"));
-        }
-
-        @Test
-        @DisplayName("cleanupMetricsService 可用时应包含 cleanup")
-        void shouldContainCleanupWhenAvailable() {
-            when(cleanupMetricsService.getCleanupStats()).thenReturn(Map.of("totalCleanups", 10));
-
-            ResponseEntity<Map<String, Object>> response = endpoint.health();
-
-            assertNotNull(response.getBody().get("cleanup"));
-            verify(cleanupMetricsService).getCleanupStats();
         }
 
         @Test
@@ -172,17 +136,6 @@ class JwtPersistenceHealthEndpointTest {
         }
 
         @Test
-        @DisplayName("metrics 组件可用时应返回指标摘要")
-        void shouldReturnMetricsWhenAvailable() {
-            when(metricsService.getMetricsSummary()).thenReturn(Map.of("totalTokens", 1000));
-
-            ResponseEntity<Map<String, Object>> response = endpoint.healthByComponent("metrics");
-
-            assertEquals("metrics", response.getBody().get("component"));
-            assertNotNull(response.getBody().get("totalTokens"));
-        }
-
-        @Test
         @DisplayName("storage 组件可用时应返回存储健康状态")
         void shouldReturnStorageWhenAvailable() {
             when(storageHealthService.getHealthSummary()).thenReturn(Map.of("status", "UP"));
@@ -194,25 +147,26 @@ class JwtPersistenceHealthEndpointTest {
         }
 
         @Test
-        @DisplayName("cleanup 组件可用时应返回清理统计")
-        void shouldReturnCleanupWhenAvailable() {
-            when(cleanupMetricsService.getCleanupStats()).thenReturn(Map.of("totalCleanups", 10));
-            when(cleanupMetricsService.isCleanupHealthy()).thenReturn(true);
-
-            ResponseEntity<Map<String, Object>> response = endpoint.healthByComponent("cleanup");
-
-            assertEquals("cleanup", response.getBody().get("component"));
-            assertNotNull(response.getBody().get("totalCleanups"));
-            assertTrue((Boolean) response.getBody().get("cleanupHealthy"));
-        }
-
-        @Test
         @DisplayName("未知组件应返回 NOT_FOUND")
         void shouldReturnNotFoundForUnknownComponent() {
             ResponseEntity<Map<String, Object>> response = endpoint.healthByComponent("unknown");
 
             assertEquals("NOT_FOUND", response.getBody().get("status"));
             assertNotNull(response.getBody().get("availableComponents"));
+        }
+
+        @Test
+        @DisplayName("#1993 已退场的 metrics 与 cleanup 组件按未知组件处理，可用组件只剩 core/storage")
+        void shouldTreatRetiredComponentsAsNotFound() {
+            ResponseEntity<Map<String, Object>> metrics = endpoint.healthByComponent("metrics");
+            ResponseEntity<Map<String, Object>> cleanup = endpoint.healthByComponent("cleanup");
+
+            assertEquals("NOT_FOUND", metrics.getBody().get("status"));
+            assertEquals("NOT_FOUND", cleanup.getBody().get("status"));
+            assertArrayEquals(new String[]{"core", "storage"},
+                    (String[]) metrics.getBody().get("availableComponents"));
+            assertArrayEquals(new String[]{"core", "storage"},
+                    (String[]) cleanup.getBody().get("availableComponents"));
         }
 
         @Test

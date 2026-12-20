@@ -13,7 +13,9 @@ jairouter:
         enabled: false  # 默认关闭，各环境按需启用
         
         # #1523：原 metrics.* 各块（token-operations / blacklist-operations / storage-health / performance）
-        # 从未被任何 @ConfigurationProperties 绑定，已删除；实际指标由三个 metrics service 自己定义。
+        # 从未被任何 @ConfigurationProperties 绑定，已删除；实际指标由 StorageHealthMetricsService 自己定义。
+        # #1993：JwtPersistenceMetricsService 与 CleanupMetricsService 的写入入口自引入起从未被调用，
+        # 已整类退场（其恒零的 metrics/cleanup 两段也从 /actuator/jwt-persistence-health 移除）。
         # ========================================
         # 健康检查配置
         # ========================================
