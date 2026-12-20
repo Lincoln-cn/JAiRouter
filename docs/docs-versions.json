@@ -60,10 +60,10 @@
     },
     "docs/en/api-reference/management-api.md": {
       "FilePath": "docs/en/api-reference/management-api.md",
-      "Version": "1.0.15",
-      "LastModified": "2026-12-20T03:11:48.219382",
-      "ContentHash": "4acb4c31fb398abe",
-      "GitCommit": "c5a0c7e5",
+      "Version": "1.0.16",
+      "LastModified": "2026-12-20T11:21:50.500676",
+      "ContentHash": "b3df3966e8c89f03",
+      "GitCommit": "7796a4b1",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1074,10 +1074,10 @@
     },
     "docs/en/tracing/index.md": {
       "FilePath": "docs/en/tracing/index.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-11-27T17:49:39.283187",
-      "ContentHash": "9a2a84e874afc1cb",
-      "GitCommit": "fb5e6e7b",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-20T11:21:51.360304",
+      "ContentHash": "fdc2da6f0f9f8090",
+      "GitCommit": "7796a4b1",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1134,10 +1134,10 @@
     },
     "docs/en/tracing/troubleshooting.md": {
       "FilePath": "docs/en/tracing/troubleshooting.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-11-29T11:27:37.884496",
-      "ContentHash": "b16559870ec50252",
-      "GitCommit": "786ef1e3",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-20T11:21:51.429265",
+      "ContentHash": "580f21eb3bc16ae1",
+      "GitCommit": "7796a4b1",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1241,10 +1241,10 @@
     },
     "docs/zh/api-reference/management-api.md": {
       "FilePath": "docs/zh/api-reference/management-api.md",
-      "Version": "1.0.15",
-      "LastModified": "2026-12-20T03:11:49.253029",
-      "ContentHash": "95225dbe1bb68987",
-      "GitCommit": "c5a0c7e5",
+      "Version": "1.0.16",
+      "LastModified": "2026-12-20T11:21:51.512872",
+      "ContentHash": "ca14ffaed409a7ea",
+      "GitCommit": "7796a4b1",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2260,10 +2260,10 @@
     },
     "docs/zh/tracing/index.md": {
       "FilePath": "docs/zh/tracing/index.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-11-27T17:49:39.928420",
-      "ContentHash": "492cb2bf781457bb",
-      "GitCommit": "fb5e6e7b",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-20T11:21:52.361294",
+      "ContentHash": "23ad3cf5acee9648",
+      "GitCommit": "7796a4b1",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2320,10 +2320,10 @@
     },
     "docs/zh/tracing/troubleshooting.md": {
       "FilePath": "docs/zh/tracing/troubleshooting.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-11-29T11:27:38.611554",
-      "ContentHash": "75c7dd0b6040b40a",
-      "GitCommit": "786ef1e3",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-20T11:21:52.431037",
+      "ContentHash": "52869a45306c2129",
+      "GitCommit": "7796a4b1",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -11676,7 +11676,55 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-20T04:00:12.698243",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/api-reference/management-api.md",
+      "OldVersion": "1.0.15",
+      "NewVersion": "1.0.16",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-20T11:21:50.500687",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/tracing/index.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-20T11:21:51.360314",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/tracing/troubleshooting.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-20T11:21:51.429275",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/api-reference/management-api.md",
+      "OldVersion": "1.0.15",
+      "NewVersion": "1.0.16",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-20T11:21:51.512881",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/tracing/index.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-20T11:21:52.361303",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/tracing/troubleshooting.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-20T11:21:52.431046",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-20T07:36:29.319865"
+  "last_updated": "2026-12-20T11:21:52.497188"
 }
