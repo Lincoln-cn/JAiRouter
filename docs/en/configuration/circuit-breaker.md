@@ -1,817 +1,151 @@
 # Circuit Breaker Configuration
 
 <!-- 版本信息 -->
-> **Doc Version**: 1.0.2  
-> **Last Updated**: 2026-05-21
-> **Git Commit**: 61384b4a  
-> **Author**: Lincoln
+> **文档版本**: 1.1.0  
+> **最后更新**: 2026-12-20
+> **Git 提交**: ff426382b  
+> **作者**: Lincoln
 <!-- /版本信息 -->
 
-JAiRouter has a built-in circuit breaker mechanism to prevent service avalanches and cascading failures. When backend services fail, the circuit breaker automatically cuts off requests and automatically resumes normal operation after service recovery. This document details the configuration and usage of the circuit breaker.
+---
 
-## Modular Configuration Overview
+> ⚠️ This page has been rewritten against the current implementation (issue #2004). The old version listed configuration keys such as `recoveryTimeout`, `statistics.*`, `exceptions.*` and `monitoring.*` that are **not** bound by `CircuitBreakerConfig`; the `jairouter.circuitbreaker.*` metric prefix, Grafana dashboards and Alertmanager rules are not implemented in this repository either. Everything below follows the code of `LockFreeCircuitBreaker`, `CircuitBreakerManager`, `ModelRouterProperties` and `DefaultMetricsCollector`.
 
-Starting from v1.0.0, JAiRouter adopts a modular configuration structure with circuit breaker related configurations moved to separate configuration files:
+## Overview
 
-- Main configuration file: `application.yml`
-- Global circuit-breaker policy: `config/base/model-services-base.yml`
-- Service-level / instance-level circuit-breaker settings: `config/router/services.yml` (since v3.5.3 `model.services` is defined exactly once, in `config/router/services.yml`, see #643)
+Circuit breakers in JAiRouter are isolated **per upstream instance**: `CircuitBreakerManager` keeps one `LockFreeCircuitBreaker` per instance (the key is the instance ID, falling back to the instance `baseUrl`, and breakers are created on demand). The three thresholds of every instance breaker mean:
 
-Global policy lives in `config/base/model-services-base.yml`; per-service and per-instance overrides sit next to their service entry in `config/router/services.yml`.
+| Parameter | Default | Meaning |
+|---|---|---|
+| `failureThreshold` | `5` | Number of consecutive failures in `CLOSED` state that trips the breaker (moves it to `OPEN`) |
+| `timeout` | `60000` ms | Open duration: once this much time has passed since the most recent failure one probe is allowed; it is also the staleness limit for a half-open probe |
+| `successThreshold` | `2` | Number of consecutive successes in `HALF_OPEN` that closes the breaker again (moves it to `CLOSED`) |
 
-## Circuit Breaker Overview
-
-### Working Principle
-
-The circuit breaker has three states:
+## State Machine and Decisions
 
 ```mermaid
 stateDiagram-v2
     [*] --> CLOSED
-    CLOSED --> OPEN : Failure count >= failure threshold
-    OPEN --> HALF_OPEN : Recovery detection time reached
-    HALF_OPEN --> CLOSED : Success count >= success threshold
-    HALF_OPEN --> OPEN : Any failure
-    
-    note right of CLOSED : Normal state, requests pass through normally
-    note right of OPEN : Circuit breaker state, returns error directly
-    note right of HALF_OPEN : Half-open state, allows a few requests for testing
+    CLOSED --> OPEN : failure count reaches failureThreshold
+    OPEN --> HALF_OPEN : timeout elapsed since lastFailureTime and this request wins the CAS
+    HALF_OPEN --> CLOSED : probe succeeded and successCount reaches successThreshold
+    HALF_OPEN --> OPEN : probe failed
+    HALF_OPEN --> HALF_OPEN : an in-flight probe exceeded timeout, next probe allowed
 ```
 
-### State Description
+| State | Are requests allowed? | Counting and transitions |
+|---|---|---|
+| `CLOSED` | All allowed | A success resets `failureCount`; a failure increments `failureCount`, refreshes `lastFailureTime`, and when it reaches `failureThreshold` a CAS moves the breaker to `OPEN` and records `openedAt` |
+| `OPEN` | Rejected (`canExecute()` returns `false`) | A failure reported by an in-flight request refreshes `lastFailureTime` to now (postponing the next probe); late successes are ignored; once `timeout` has elapsed since `lastFailureTime`, the first request that wins the CAS moves the breaker to `HALF_OPEN` and becomes the probe |
+| `HALF_OPEN` | Only one probe is allowed, other requests fail fast | A successful probe increments `successCount`; when it reaches `successThreshold` the breaker moves back to `CLOSED` and counts are cleared. A failed probe immediately moves the breaker back to `OPEN` and restarts the timer |
 
-| State | Description | Behavior |
-|------|------|------|
-| **CLOSED** | Normal state | Requests pass through normally, failure count is recorded |
-| **OPEN** | Circuit breaker state | Requests are directly rejected, circuit breaker error is returned |
-| **HALF_OPEN** | Half-open state | Allows a few requests to test service recovery |
+Points that are easy to miss:
 
-### Core Parameters
+- **A success clears the failure count in `CLOSED`** — `failureThreshold` counts consecutive failures since the last success, not the lifetime number of failures.
+- **Half-open probes expire** — if a probe never reports `onSuccess`/`onFailure` within `timeout` (for example an exception path swallowed them), another probe is allowed after the timeout; that path also uses a CAS so only one probe passes (#1850).
+- **Read-only checks do not take a probe slot** — `isAvailable()` only observes (`true` in `CLOSED`; in `OPEN` it checks whether `timeout` has elapsed; in `HALF_OPEN` it reports whether there is no in-flight probe or the probe timed out). `canExecute()` is the call that may claim the half-open probe slot.
+- **Success does not clear the last failure detail** — `onSuccess()` only resets the failure count; `getLastFailure()` keeps the latest `FailureDetail` until `reset()` or the next failure overwrites it.
 
-| Parameter | Description | Default Value |
-|------|------|--------|
-| `failureThreshold` | Failure threshold, circuit breaker trips after exceeding | 5 |
-| `recoveryTimeout` | Recovery detection interval (milliseconds) | 60000 |
-| `successThreshold` | Success threshold, circuit breaker closes after reaching | 2 |
-| `timeout` | Request timeout (milliseconds) | 60000 |
+## Configuration and Location
 
-## Global Circuit Breaker Configuration
-
-### Basic Configuration
-
-Configure global circuit breaker in the `config/router/services.yml` file:
-
-```yaml
-# config/router/services.yml
-model:
-  # Global circuit breaker configuration
-  circuit-breaker:
-    enabled: true
-    failureThreshold: 5
-    timeout: 60000
-    successThreshold: 2
-
-  # Global fallback configuration
-  fallback:
-    enabled: true
-    strategy: default
-
-  services:
-    # Chat service configuration
-    chat:
-      load-balance:
-        type: least-connections
-      adapter: gpustack # Use GPUStack adapter
-      # Service-level circuit breaker configuration
-      circuit-breaker:
-        enabled: true
-        failureThreshold: 5
-        timeout: 60000
-        successThreshold: 2
-```
-
-### Advanced Configuration
+The default configuration lives in `config/router/circuitbreaker.yml` (imported by `application.yml`) under the `model.circuit-breaker` prefix:
 
 ```yaml
 model:
   circuit-breaker:
-    enabled: true
-    failure-threshold: 5
-    recovery-timeout: 60000
-    success-threshold: 3
-    timeout: 30000
-    
-    # Statistics window configuration
-    statistics:
-      window-size: 100          # Statistics window size
-      minimum-requests: 10      # Minimum number of requests
-      
-    # Exception configuration
-    exceptions:
-      include:                  # Included exception types
-        - "java.net.ConnectException"
-        - "java.net.SocketTimeoutException"
-      exclude:                  # Excluded exception types
-        - "java.lang.IllegalArgumentException"
-    
-    # Monitoring configuration
-    monitoring:
-      enabled: true             # Enable monitoring
-      metrics-interval: 10s     # Metrics collection interval
+    enabled: true              # code default is false; the shipped yml sets it to true
+    failureThreshold: 5        # failures in CLOSED state that trip the breaker
+    timeout: 60000             # open duration in ms; one probe is allowed after it expires
+    successThreshold: 2        # consecutive successes needed to recover from HALF_OPEN
+    shared-state:
+      enabled: false           # share the open state across replicas; off by default
 ```
 
-## Service-Level Circuit Breaker Configuration
+| Key (under `model.circuit-breaker.`) | Type | Default | Notes |
+|---|---|---|---|
+| `enabled` | `Boolean` | `false` (code); shipped yml is `true` | ⚠️ `CircuitBreakerManager` and other production code **do not read this field**; breaker decisions always apply. Use the instance-level switch to bypass the breaker check for an instance (see below) |
+| `failureThreshold` | `Integer` | `5` | Consecutive-failure threshold |
+| `timeout` | `Long` | `60000` | Open duration and probe staleness limit (ms) |
+| `successThreshold` | `Integer` | `2` | Consecutive successes required to recover from half-open |
+| `shared-state.enabled` | `Boolean` | `false` | Whether to share the open state across replicas (see "Cross-Replica Sharing"); off by default, no benefit on a single replica |
 
-### YAML Configuration
-
-Configure circuit breaker for each service type in the `config/router/services.yml` file:
+The `embedding` service in the shipped `config/router/services.yml` shows a service-level block:
 
 ```yaml
-model:
-  services:
-    chat:
-      circuit-breaker:
-        enabled: true
-        failure-threshold: 3     # More sensitive failure threshold
-        recovery-timeout: 30000  # Faster recovery detection
-        success-threshold: 2     # Faster recovery
-        timeout: 45000          # Longer timeout
-      instances:
-        - name: "unstable-model"
-          base-url: "http://unstable-server:8080"
-          path: "/v1/chat/completions"
-          weight: 1
-    
-    embedding:
-      circuit-breaker:
-        enabled: true
-        failure-threshold: 10    # More lenient failure threshold
-        recovery-timeout: 120000 # Longer recovery time
-        success-threshold: 5     # More success count required
-        timeout: 60000
-```
-
-### JSON Configuration
-
-JAiRouter also supports updating circuit breaker configurations via the dynamic configuration API:
-
-```json
-{
-  "services": {
-    "chat": {
-      "circuitBreaker": {
-        "enabled": true,
-        "failureThreshold": 5,
-        "recoveryTimeout": 60000,
-        "successThreshold": 3,
-        "timeout": 30000
-      },
-      "instances": [
-        {
-          "name": "reliable-model",
-          "baseUrl": "http://reliable-server:8080",
-          "path": "/v1/chat/completions",
-          "weight": 2
-        }
-      ]
-    }
-  }
-}
-```
-
-## Instance-Level Circuit Breaker Configuration
-
-### Independent Instance Circuit Breaking
-
-Configure instance-level circuit breaker in the `config/router/services.yml` file:
-
-```yaml
-model:
-  services:
-    chat:
-      instances:
-        - name: "high-risk-model"
-          base-url: "http://high-risk-server:8080"
-          circuit-breaker:
-            enabled: true
-            failure-threshold: 2  # Stricter threshold
-            recovery-timeout: 30000
-            success-threshold: 1
-            timeout: 20000
-        
-        - name: "stable-model"
-          base-url: "http://stable-server:8080"
-          circuit-breaker:
-            enabled: true
-            failure-threshold: 10 # More lenient threshold
-            recovery-timeout: 60000
-            success-threshold: 3
-            timeout: 30000
-```
-
-### Instance-Specific Configuration
-
-JAiRouter also supports updating instance-level circuit breaker configurations via the dynamic configuration API:
-
-```json
-{
-  "services": {
-    "chat": {
-      "instances": [
-        {
-          "name": "experimental-model",
-          "baseUrl": "http://experimental-server:8080",
-          "circuitBreaker": {
-            "enabled": true,
-            "failureThreshold": 3,
-            "recoveryTimeout": 45000,
-            "successThreshold": 2,
-            "timeout": 25000,
-            "statistics": {
-              "windowSize": 50,
-              "minimumRequests": 5
-            }
-          }
-        }
-      ]
-    }
-  }
-}
-```
-
-## Circuit Breaker and Fallback Strategy
-
-### Basic Fallback Configuration
-
-Configure global and service-level fallback strategies in the `config/router/services.yml` file:
-
-```yaml
-model:
-  services:
-    chat:
-      circuit-breaker:
-        enabled: true
-        failure-threshold: 5
-        recovery-timeout: 60000
-      
-      # Fallback strategy configuration
-      fallback:
-        enabled: true
-        strategy: default       # Fallback strategy: default or cache
-        response:
-          choices:
-            - message:
-                role: "assistant"
-                content: "Service is temporarily unavailable. Please try again later."
-              finish_reason: "stop"
-          usage:
-            prompt_tokens: 0
-            completion_tokens: 0
-            total_tokens: 0
-```
-
-### Cache Fallback Configuration
-
-```yaml
-model:
-  services:
-    embedding:
-      circuit-breaker:
-        enabled: true
-        failure-threshold: 3
-        recovery-timeout: 30000
-      
-      fallback:
-        enabled: true
-        strategy: cache
-        cache:
-          size: 1000            # Cache size
-          ttl: 3600000         # Cache TTL (milliseconds)
-          key-generator: "md5"  # Cache key generation algorithm
-```
-
-### JSON Fallback Configuration
-
-JAiRouter also supports updating fallback strategies via the dynamic configuration API:
-
-```json
-{
-  "services": {
-    "chat": {
-      "circuitBreaker": {
-        "enabled": true,
-        "failureThreshold": 5,
-        "recoveryTimeout": 60000
-      },
-      "fallback": {
-        "type": "default",
-        "response": {
-          "id": "fallback-response",
-          "object": "chat.completion",
-          "choices": [
-            {
-              "index": 0,
-              "message": {
-                "role": "assistant",
-                "content": "Sorry, the service is temporarily unavailable. We are working hard to restore the service. Please try again later."
-              },
-              "finish_reason": "stop"
-            }
-          ],
-          "usage": {
-            "prompt_tokens": 0,
-            "completion_tokens": 0,
-            "total_tokens": 0
-          }
-        }
-      }
-    }
-  }
-}
-```
-
-## Circuit Breaker Monitoring
-
-### Monitoring Metrics
-
-🔑 **Admin credentials are required****: the `/actuator/**` calls below go through the **normal authentication chain** — only
-> `/actuator/health` (including the `liveness` / `readiness` sub-paths), `/actuator/info` and
-> `/actuator/prometheus` are anonymous (for k8s probes and Prometheus scraping); everything else needs the
-> ADMIN role. **Without credentials you get `401 AUTH_MISSING`.**
-> (Before the fix even a valid ADMIN JWT got 401: the auth chain was excluded while `hasRole("ADMIN")` was
-> still required, so the two cancelled out — see issue #340.)
->
-> Fetch a JWT and call the endpoint (verified locally):
->
-> ```bash
-> TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/jwt/login \
->   -H 'Content-Type: application/json' \
->   -d '{"username":"admin","password":"<your admin password>"}' | jq -r .data.token)
-> curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics | jq
-> ```
-
-```bash
-# Circuit breaker state
-curl "http://localhost:8080/actuator/metrics/jairouter.circuitbreaker.state"
-
-# Circuit breaker call statistics
-curl "http://localhost:8080/actuator/metrics/jairouter.circuitbreaker.calls"
-
-# Circuit breaker failure statistics
-curl "http://localhost:8080/actuator/metrics/jairouter.circuitbreaker.failures"
-
-# Circuit breaker recovery statistics
-curl "http://localhost:8080/actuator/metrics/jairouter.circuitbreaker.recovery"
-```
-
-### Prometheus Metrics
-
-```prometheus
-# Circuit breaker state (0=CLOSED, 1=OPEN, 2=HALF_OPEN)
-jairouter_circuitbreaker_state{service="chat",instance="model-1"}
-
-# Total circuit breaker calls
-jairouter_circuitbreaker_calls_total{service="chat",instance="model-1",result="success"}
-
-# Circuit breaker failure rate
-rate(jairouter_circuitbreaker_calls_total{result="failure"}[5m]) / rate(jairouter_circuitbreaker_calls_total[5m])
-
-# Circuit breaker opening count
-jairouter_circuitbreaker_opened_total{service="chat",instance="model-1"}
-```
-
-### Monitoring Dashboard
-
-```yaml
-# Grafana dashboard configuration
-dashboard:
-  panels:
-    - title: "Circuit Breaker State"
-      type: "stat"
-      targets:
-        - expr: 'jairouter_circuitbreaker_state'
-          legendFormat: '{{service}}-{{instance}}'
-    
-    - title: "Circuit Breaker Failure Rate"
-      type: "graph"
-      targets:
-        - expr: 'rate(jairouter_circuitbreaker_calls_total{result="failure"}[5m]) / rate(jairouter_circuitbreaker_calls_total[5m])'
-          legendFormat: '{{service}}-{{instance}}'
-    
-    - title: "Circuit Breaker Opening Count"
-      type: "graph"
-      targets:
-        - expr: 'increase(jairouter_circuitbreaker_opened_total[1h])'
-          legendFormat: '{{service}}-{{instance}}'
-```
-
-## Circuit Breaker Alerts
-
-### Prometheus Alert Rules
-
-```yaml
-groups:
-  - name: jairouter_circuitbreaker
-    rules:
-      - alert: CircuitBreakerOpen
-        expr: jairouter_circuitbreaker_state == 1
-        for: 1m
-        labels:
-          severity: critical
-        annotations:
-          summary: "Circuit breaker open"
-          description: "The circuit breaker for service {{ $labels.service }} instance {{ $labels.instance }} is open"
-      
-      - alert: HighFailureRate
-        expr: rate(jairouter_circuitbreaker_calls_total{result="failure"}[5m]) / rate(jairouter_circuitbreaker_calls_total[5m]) > 0.5
-        for: 2m
-        labels:
-          severity: warning
-        annotations:
-          summary: "High circuit breaker failure rate"
-          description: "The failure rate for service {{ $labels.service }} instance {{ $labels.instance }} exceeds 50%"
-      
-      - alert: FrequentCircuitBreakerOpening
-        expr: increase(jairouter_circuitbreaker_opened_total[1h]) > 5
-        for: 0m
-        labels:
-          severity: warning
-        annotations:
-          summary: "Frequent circuit breaker opening"
-          description: "The circuit breaker for service {{ $labels.service }} instance {{ $labels.instance }} has opened more than 5 times in the past hour"
-```
-
-### Alert Notification Configuration
-
-```yaml
-# AlertManager configuration
-route:
-  group_by: ['alertname', 'service']
-  group_wait: 10s
-  group_interval: 10s
-  repeat_interval: 1h
-  receiver: 'web.hook'
-
-receivers:
-  - name: 'web.hook'
-    webhook_configs:
-      - url: 'http://your-webhook-url/alert'
-        send_resolved: true
-```
-
-## Circuit Breaker Tuning
-
-### Parameter Tuning Guide
-
-#### 1. Failure Threshold Tuning
-
-```yaml
-# Sensitive service: Fast circuit breaking
-sensitive-service:
-  circuit-breaker:
-    failure-threshold: 3        # Circuit breaker trips after 3 failures
-
-# Stable service: Lenient circuit breaking
-stable-service:
-  circuit-breaker:
-    failure-threshold: 10       # Circuit breaker trips after 10 failures
-
-# Experimental service: Extremely sensitive circuit breaking
-experimental-service:
-  circuit-breaker:
-    failure-threshold: 1        # Circuit breaker trips after 1 failure
-```
-
-#### 2. Recovery Time Tuning
-
-```yaml
-# Fast recovery service
-fast-recovery:
-  circuit-breaker:
-    recovery-timeout: 30000     # Attempt recovery after 30 seconds
-
-# Slow recovery service
-slow-recovery:
-  circuit-breaker:
-    recovery-timeout: 300000    # Attempt recovery after 5 minutes
-
-# Adaptive recovery
-adaptive-recovery:
-  circuit-breaker:
-    recovery-timeout: 60000
-    adaptive-recovery:
-      enabled: true
-      min-timeout: 30000
-      max-timeout: 600000
-      backoff-multiplier: 2
-```
-
-#### 3. Success Threshold Tuning
-
-```yaml
-# Strict recovery: Requires more successes
-strict-recovery:
-  circuit-breaker:
-    success-threshold: 5
-
-# Quick recovery: Fewer successes needed
-quick-recovery:
-  circuit-breaker:
-    success-threshold: 1
-
-# Standard recovery
-standard-recovery:
-  circuit-breaker:
-    success-threshold: 3
-```
-
-### Performance Optimization
-
-#### 1. Statistics Window Optimization
-
-```yaml
-model:
-  circuit-breaker:
-    statistics:
-      window-size: 100          # Statistics window size
-      minimum-requests: 10      # Minimum number of requests
-      sliding-window: true      # Use sliding window
-      
-    # Memory optimization
-    memory:
-      max-statistics: 1000      # Maximum number of statistics records
-      cleanup-interval: 300s    # Cleanup interval
-```
-
-#### 2. Concurrency Optimization
-
-```yaml
-model:
-  circuit-breaker:
-    concurrency:
-      thread-safe: true         # Thread safe
-      lock-free: true          # Lock-free implementation
-      batch-processing: true    # Batch processing
-```
-
-## Real-World Use Cases
-
-### Case 1: Microservice Protection
-
-```yaml
-# Protect critical microservices
-model:
-  services:
-    user-service:
-      circuit-breaker:
-        enabled: true
-        failure-threshold: 5
-        recovery-timeout: 60000
-        success-threshold: 3
-      fallback:
-        enabled: true
-        strategy: cache
-        cache:
-          size: 1000
-          ttl: 300000
-    
-    order-service:
-      circuit-breaker:
-        enabled: true
-        failure-threshold: 3     # More sensitive
-        recovery-timeout: 30000  # Faster recovery
-        success-threshold: 2
-      fallback:
-        enabled: true
-        strategy: default
-```
-
-### Case 2: External API Protection
-
-```yaml
-# Protect external API calls
-model:
-  services:
-    external-ai-api:
-      circuit-breaker:
-        enabled: true
-        failure-threshold: 3
-        recovery-timeout: 120000  # External service recovery is slower
-        success-threshold: 5      # Requires more success confirmations
-        timeout: 60000           # Longer timeout
-      fallback:
-        enabled: true
-        strategy: default
-        response:
-          error:
-            code: "service_unavailable"
-            message: "External AI service is temporarily unavailable"
-```
-
-### Case 3: Layered Circuit Breaker Protection
-
-```yaml
-# Multi-layer circuit breaker protection
-model:
-  # Global circuit breaker
-  circuit-breaker:
-    enabled: true
-    failure-threshold: 20
-    recovery-timeout: 300000
-  
-  services:
-    # Service-level circuit breaker
-    critical-service:
-      circuit-breaker:
-        enabled: true
-        failure-threshold: 10
-        recovery-timeout: 120000
-      
-      instances:
-        # Instance-level circuit breaker
-        - name: "primary-instance"
-          circuit-breaker:
-            enabled: true
-            failure-threshold: 5
-            recovery-timeout: 60000
-        
-        - name: "backup-instance"
-          circuit-breaker:
-            enabled: true
-            failure-threshold: 3   # Backup instance is more sensitive
-            recovery-timeout: 30000
-```
-
-## Troubleshooting
-
-### Common Issues
-
-#### 1. Circuit Breaker Too Sensitive
-
-**Symptom**: Service frequently trips, affecting normal usage
-
-**Troubleshooting**:
-```bash
-# Check failure rate
-curl "http://localhost:8080/actuator/metrics/jairouter.circuitbreaker.calls"
-
-# Check circuit breaker opening frequency
-curl "http://localhost:8080/actuator/metrics/jairouter.circuitbreaker.opened"
-```
-
-**Solution**:
-```yaml
-# Adjust parameters
 circuit-breaker:
-  failure-threshold: 10         # Increase failure threshold
-  recovery-timeout: 30000       # Reduce recovery time
-  success-threshold: 2          # Reduce success threshold
+  enabled: true
+  failureThreshold: 10
+  timeout: 30000
+  successThreshold: 3
 ```
 
-#### 2. Circuit Breaker Not Working
+Only the instance-level `enabled` flag has a runtime reader; service-level and instance-level threshold fields do not drive `CircuitBreakerManager` (see the next section).
 
-**Symptom**: Circuit breaker does not open when service fails
+### Instance-level Switch
 
-**Troubleshooting**:
-```bash
-# Check circuit breaker configuration
-curl "http://localhost:8080/actuator/configprops" | jq '.model.circuit-breaker'
+`ModelRouterProperties.ModelInstance` has a `circuit-breaker` block (`CircuitBreakerConfig`: `enabled`, `failureThreshold`, `timeout`, `successThreshold`, `sharedState`). Current runtime consumers are:
 
-# Check circuit breaker state
-curl "http://localhost:8080/actuator/metrics/jairouter.circuitbreaker.state"
-```
+- **Instance-level `enabled=false`**: `InstanceAvailability.isCircuitClosed()` / `tryAcquireCircuit()` return "allowed" when `Boolean.FALSE.equals(cbConfig.getEnabled())`, so the circuit breaker check is skipped (the instance still has to satisfy candidate and health checks). `SelectInstanceOptimizer` also reads the field.
+- **Instance-level `failureThreshold`/`timeout`/`successThreshold`**: `CircuitBreakerManager` creates breakers with the **global** thresholds (or adaptive override values) and does not read these three fields from instance configuration.
+- **Service-level `circuit-breaker` block**: read by `ServiceConfigBuilder`, persisted with the service configuration and echoed back by the service configuration endpoint, but it has no reader besides that echo and **does not affect breaker decisions**.
 
-**Solution**:
-```yaml
-# Ensure circuit breaker is enabled
-circuit-breaker:
-  enabled: true                 # Ensure enabled
-  failure-threshold: 3          # Lower threshold
-  timeout: 10000               # Reduce timeout
-```
+> Summary: the only configuration that actually drives breakers is the global `model.circuit-breaker.{failureThreshold,timeout,successThreshold}`; the only effective instance-level field is `enabled: false` (skip the breaker check).
 
-#### 3. Incorrect Fallback Response
+### Hot Reload of Thresholds
 
-**Symptom**: Incorrect fallback response format when circuit breaker trips
+`ModelServiceRegistry.refreshFromMergedConfig()` calls `CircuitBreakerManager.applyConfig(...)` on configuration refresh:
 
-**Troubleshooting**:
-```bash
-# Test fallback response
-curl -X POST "http://localhost:8080/v1/chat/completions" \
-  -H "Content-Type: application/json" \
-  -d '{"model": "unavailable-model", "messages": [{"role": "user", "content": "test"}]}'
-```
+1. Only `failureThreshold`, `timeout` and `successThreshold` are compared; if none changed the method returns immediately **without rebuilding**, so a plain refresh never resets accumulated failure counters.
+2. When something changed, the global fields are updated and only `CLOSED` breakers **without** an adaptive threshold override are removed from the map; they are recreated with the new thresholds on next use.
+3. Breakers in `OPEN` / `HALF_OPEN` **keep their object and counters**; their `timeout`/`successThreshold` remain the values from the last rebuild until they recover naturally (#1463).
+4. Breakers with an adaptive failure-threshold override (`adaptiveFailureThresholds`) are not rebuilt; their threshold stays the override value.
+5. `shared-state.enabled` is read once at startup by `CircuitBreakerManager.initialize(...)`; changing the switch at runtime requires restarting the replica.
 
-**Solution**:
-```yaml
-# Correct fallback response format
-fallback:
-  strategy: default
-  response:
-    id: "fallback-response"
-    object: "chat.completion"
-    choices:
-      - index: 0
-        message:
-          role: "assistant"
-          content: "Service is temporarily unavailable"
-        finish_reason: "stop"
-```
+## Cross-Replica Sharing
 
-### Debugging Tools
+With `model.circuit-breaker.shared-state.enabled=true`, `CircuitBreakerManager` records open breakers in Redis using the hash `jairouter:circuit-breaker:open` (field = instance key, value = open time). Each replica syncs the open state every 5 seconds (initial delay 15 seconds) and tries to restore existing breakers.
 
-#### 1. Circuit Breaker State Check
+Note that this is a **minimal sync of the open state**, not a full distributed state machine: the `HALF_OPEN` probe slot and success/failure counts stay in each replica's memory, and there is no "write Redis before deciding" atomic quota in this repository. When Redis is unavailable these operations fail open, so breaker decisions fall back to local in-memory state.
 
-```bash
-#!/bin/bash
-# Circuit breaker state check script
+## Monitoring and Metrics
 
-echo "=== Circuit Breaker State ==="
-curl -s "http://localhost:8080/actuator/metrics/jairouter.circuitbreaker.state" | jq .
+### Metrics
 
-echo "=== Circuit Breaker Call Statistics ==="
-curl -s "http://localhost:8080/actuator/metrics/jairouter.circuitbreaker.calls" | jq .
+`DefaultMetricsCollector` registers only the following breaker metrics (`metricPrefix` defaults to `jairouter`, from `monitoring.prefix`):
 
-echo "=== Circuit Breaker Failure Statistics ==="
-curl -s "http://localhost:8080/actuator/metrics/jairouter.circuitbreaker.failures" | jq .
-```
+| Metric | Type | Tags | Notes |
+|---|---|---|---|
+| `jairouter_circuit_breaker_events_total` | Counter | `service` (actually the instance key), `event` | Breaker event count; `event` is one of `success`, `state_change`, `reset` |
+| `jairouter_circuit_breaker_state` | Gauge | `service` (actually the instance key) | State after the latest event: `0`=`CLOSED`, `1`=`OPEN`, `2`=`HALF_OPEN` |
 
-#### 2. Circuit Breaker Test Tool
+Notes: failures do not emit a separate `event` (they only update internal counters and emit `state_change` when the threshold is reached); `success` is emitted both in `CLOSED` and in half-open before the recovery threshold is reached. The repository ships no Grafana dashboard or Alertmanager rules; configure alerting yourself from the metrics above.
 
-```bash
-#!/bin/bash
-# Circuit breaker test script
+### Monitoring Endpoints
 
-SERVICE_URL="http://localhost:8080/v1/chat/completions"
-TEST_PAYLOAD='{"model": "test-model", "messages": [{"role": "user", "content": "test"}]}'
+`CircuitBreakerMonitorController` is mounted at `/api/v1/circuit-breaker-monitor` and exposes instance status, event history, sample-rate/history-size updates, pause/resume, reset and JSON/CSV export. `CircuitBreakerConfigController` at `/api/config/circuit-breaker` exposes the global breaker configuration and history. The service-level endpoint is `/api/services/{serviceType}/circuitbreaker` (see the API documentation).
 
-echo "Starting circuit breaker test..."
+Fields of the global `CircuitBreakerGlobalConfigDTO` and their current consumers:
 
-for i in {1..20}; do
-  RESPONSE=$(curl -s -w "%{http_code}" -X POST "$SERVICE_URL" \
-    -H "Content-Type: application/json" \
-    -d "$TEST_PAYLOAD")
-  
-  HTTP_CODE=$(echo "$RESPONSE" | tail -c 4)
-  echo "Request $i: HTTP $HTTP_CODE"
-  
-  if [ "$HTTP_CODE" = "503" ]; then
-    echo "Circuit breaker is open"
-    break
-  fi
-  
-  sleep 1
-done
-```
+| Field | Default | Current consumer |
+|---|---|---|
+| `adaptiveThresholdEnabled` | `false` | Effective: written to `AdaptiveThresholdManager` immediately on save and synced from the database at startup |
+| `historyRetentionDays` | `30` | Effective: only used for history cleanup |
+| `cleanupIntervalMinutes` | `30` | Persisted and echoed only, not read at runtime |
+| `defaultFailureThreshold` | `5` | Persisted and echoed only, not read at runtime (use `model.circuit-breaker.*` for thresholds) |
+| `defaultSuccessThreshold` | `2` | Persisted and echoed only, not read at runtime |
+| `defaultTimeoutMs` | `60000` | Persisted and echoed only, not read at runtime |
 
-## Best Practices
+Monitoring's own sample rate, history size and switches live in `jairouter.circuit-breaker.monitor.*` (`enabled` default `true`, `sampleRate` default `0.1` clamped to `0..1`, `historySize` default `500` clamped to `50..5000`, `websocketEnabled` default `true`).
 
-### 1. Circuit Breaker Configuration Strategy
+## Fallback and Troubleshooting
 
-```yaml
-# Configure different circuit breaker strategies based on service characteristics
+- **Fallback** is independent of circuit breakers and configured in `config/router/fallback.yml` (`model.fallback.enabled`, `model.fallback.strategy`; shipped as `enabled: true` and `strategy: default`). `FallbackManager` selects a strategy from the service or global fallback configuration.
+- An instance stuck in `OPEN`: check upstream connectivity, the global `timeout` (how long before a probe is allowed) and `failureThreshold`; reset that instance's breaker through the monitoring endpoint if needed.
+- Typical causes of tripping: connection failures, timeouts or upstream errors; the monitoring history and last-failure detail expose `reason` and exception class.
+- Confirm the failure is upstream rather than local network before raising thresholds; successful requests automatically clear the failure count in `CLOSED`, so short bursts may not need tuning at all.
 
-# Critical services: Fast circuit breaking, fast recovery
-critical-services:
-  circuit-breaker:
-    failure-threshold: 3
-    recovery-timeout: 30000
-    success-threshold: 2
+## Related Documentation
 
-# Normal services: Standard configuration
-normal-services:
-  circuit-breaker:
-    failure-threshold: 5
-    recovery-timeout: 60000
-    success-threshold: 3
-
-# Experimental services: Extremely sensitive circuit breaking
-experimental-services:
-  circuit-breaker:
-    failure-threshold: 1
-    recovery-timeout: 120000
-    success-threshold: 5
-```
-
-### 2. Monitoring and Alerts
-
-- Set up circuit breaker state monitoring
-- Configure failure rate alerts
-- Monitor circuit breaker opening frequency
-- Set up fallback response monitoring
-
-### 3. Testing and Validation
-
-- Regularly perform circuit breaker testing
-- Verify the correctness of fallback responses
-- Test recovery mechanisms
-- Verify monitoring and alerts
-
-## Next Steps
-
-After completing circuit breaker configuration, you can continue to learn about:
-
-- **[Monitoring Guide](../monitoring/index.md)** - Setting up circuit breaker monitoring and alerts
-- **[Troubleshooting](../troubleshooting/index.md)** - Circuit breaker problem diagnosis
-- **[API Reference](../api-reference/index.md)** - Circuit breaker related APIs
-- **[Deployment Guide](../deployment/index.md)** - Production environment circuit breaker configuration
+- [Instance Examples](instance-examples.md)
+- [Validation Rules](validation-rules.md)
+- [Version Management](version-management.md)
