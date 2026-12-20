@@ -202,13 +202,16 @@ public final class RateLimiterTracingWrapper implements RateLimiter {
             span.setAttribute("rl.allowed", true);
             span.setAttribute("rl.check_time_ms", checkTimeMs);
         }
+        long remainingCapacity = calculateRemainingCapacity();
         
         // 记录允许事件
         if (context != null && context.isActive()) {
             Map<String, Object> eventAttributes = new HashMap<>();
             eventAttributes.put("allowed", true);
             eventAttributes.put("check_time_ms", checkTimeMs);
-            eventAttributes.put("remaining_capacity", calculateRemainingCapacity());
+            if (remainingCapacity >= 0) {
+                eventAttributes.put("remaining_capacity", remainingCapacity);
+            }
             context.addEvent("rl.request_allowed", eventAttributes);
         }
         
@@ -225,7 +228,9 @@ public final class RateLimiterTracingWrapper implements RateLimiter {
         logData.put("total_requests", totalRequests.get());
         logData.put("allowed_requests", allowedRequests.get());
         logData.put("pass_rate", calculatePassRate());
-        logData.put("remaining_capacity", calculateRemainingCapacity());
+        if (remainingCapacity >= 0) {
+            logData.put("remaining_capacity", remainingCapacity);
+        }
         
         // 添加服务类型统计
         String serviceType = rateLimitContext.getServiceType().toString();
@@ -252,6 +257,7 @@ public final class RateLimiterTracingWrapper implements RateLimiter {
             span.setAttribute("rl.check_time_ms", checkTimeMs);
             span.setAttribute("rl.rejection_reason", "rate_limit_exceeded");
         }
+        long remainingCapacity = calculateRemainingCapacity();
         
         // 记录拒绝事件
         if (context != null && context.isActive()) {
@@ -259,7 +265,9 @@ public final class RateLimiterTracingWrapper implements RateLimiter {
             eventAttributes.put("allowed", false);
             eventAttributes.put("check_time_ms", checkTimeMs);
             eventAttributes.put("rejection_reason", "rate_limit_exceeded");
-            eventAttributes.put("remaining_capacity", calculateRemainingCapacity());
+            if (remainingCapacity >= 0) {
+                eventAttributes.put("remaining_capacity", remainingCapacity);
+            }
             context.addEvent("rl.request_rejected", eventAttributes);
         }
         
@@ -277,7 +285,9 @@ public final class RateLimiterTracingWrapper implements RateLimiter {
         logData.put("total_requests", totalRequests.get());
         logData.put("rejected_requests", rejectedRequests.get());
         logData.put("rejection_rate", calculateRejectionRate());
-        logData.put("remaining_capacity", calculateRemainingCapacity());
+        if (remainingCapacity >= 0) {
+            logData.put("remaining_capacity", remainingCapacity);
+        }
         
         // 添加服务类型统计
         String serviceType = rateLimitContext.getServiceType().toString();
@@ -403,12 +413,14 @@ public final class RateLimiterTracingWrapper implements RateLimiter {
     }
     
     /**
-     * 计算剩余容量（估算值）
+     * 读取底层限流器的运行态剩余容量。
+     *
+     * <p>底层返回负数（接口默认 {@code -1}）表示该算法不提供准确的剩余容量查询
+     * （例如分布式滑动窗口限流器），调用方应把该字段视为未知而不写入具体数值，
+     * 不能用配置容量或满额容量代替。</p>
      */
     private long calculateRemainingCapacity() {
-        // 这是一个估算值，实际实现可能需要从底层限流器获取
-        // 这里返回配置的容量作为占位符
-        return getConfig().getCapacity();
+        return delegate.getRemainingCapacity();
     }
     
     /**
