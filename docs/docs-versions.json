@@ -327,31 +327,29 @@
     },
     "docs/en/configuration/store-config.md": {
       "FilePath": "docs/en/configuration/store-config.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-11-01T12:00:41.833397",
-      "ContentHash": "c6fa2c5716f9eb5a",
-      "GitCommit": "ca46e701",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-20T03:40:01.437870",
+      "ContentHash": "cd8a66dac37768f8",
+      "GitCommit": "568c9f65",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/deployment/database.md"
-      ],
-      "ReviewedAt": "2026-12-20T11:30:53.553886"
+      ]
     },
     "docs/en/configuration/validation-rules.md": {
       "FilePath": "docs/en/configuration/validation-rules.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-10-25T02:24:27.471051",
-      "ContentHash": "a6285ff0ac479b8d",
-      "GitCommit": "6c1c3b66",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-20T03:40:01.439178",
+      "ContentHash": "781227cc6697472f",
+      "GitCommit": "568c9f65",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/configuration/index.md",
         "docs/en/deployment/production.md",
         "docs/en/troubleshooting/common-issues.md"
-      ],
-      "ReviewedAt": "2026-12-20T11:30:53.553886"
+      ]
     },
     "docs/en/configuration/version-management.md": {
       "FilePath": "docs/en/configuration/version-management.md",
@@ -1511,31 +1509,29 @@
     },
     "docs/zh/configuration/store-config.md": {
       "FilePath": "docs/zh/configuration/store-config.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-11-01T12:00:42.544390",
-      "ContentHash": "531408c6f4dd12ea",
-      "GitCommit": "ca46e701",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-20T03:40:02.242402",
+      "ContentHash": "f1c42aed079af6ca",
+      "GitCommit": "568c9f65",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/deployment/database.md"
-      ],
-      "ReviewedAt": "2026-12-20T11:30:53.553886"
+      ]
     },
     "docs/zh/configuration/validation-rules.md": {
       "FilePath": "docs/zh/configuration/validation-rules.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-10-25T02:24:28.134598",
-      "ContentHash": "e2db8c499a912a2c",
-      "GitCommit": "6c1c3b66",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-20T03:40:02.243721",
+      "ContentHash": "33b4c6899273ac9e",
+      "GitCommit": "568c9f65",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/configuration/index.md",
         "docs/zh/deployment/production.md",
         "docs/zh/troubleshooting/common-issues.md"
-      ],
-      "ReviewedAt": "2026-12-20T11:30:53.553886"
+      ]
     },
     "docs/zh/configuration/version-management.md": {
       "FilePath": "docs/zh/configuration/version-management.md",
@@ -11636,7 +11632,39 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-20T03:11:49.862394",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/store-config.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-20T03:40:01.437882",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/validation-rules.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-20T03:40:01.439182",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/store-config.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-20T03:40:02.242414",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/validation-rules.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-20T03:40:02.243725",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-20T11:30:53.555408"
+  "last_updated": "2026-12-20T03:40:02.915899"
 }
