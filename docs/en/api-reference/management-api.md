@@ -640,9 +640,6 @@ Enable tracing.
 #### `POST /api/tracing/actuator/disable`
 Disable tracing.
 
-#### `GET /api/tracing/actuator/export`
-Export tracing data.
-
 #### `POST /api/tracing/actuator/clear-cache`
 Clear tracing cache.
 
@@ -666,7 +663,7 @@ Get traced services.
 Get tracing statistics.
 
 #### `POST /api/tracing/query/export`
-Export trace data.
+Export trace data. The JSON request body accepts `startTime` and `endTime` (ISO-8601 instants), `format` (`json` or `csv`, defaulting to `json`), `maxRecords` (maximum number of records; defaults to 0, which returns no records), and optional filters `serviceName`, `operationName`, `traceId`, `minDuration`, `maxDuration`, `hasError`. The exported text is returned in `data.data` as a JSON or CSV string.
 
 #### `POST /api/tracing/query/cleanup`
 Cleanup old traces.
