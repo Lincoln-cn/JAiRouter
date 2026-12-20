@@ -2,6 +2,7 @@ package org.unreal.modelrouter.auth.security.health;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Component;
 import org.slf4j.Logger;
@@ -10,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Properties;
 import org.unreal.modelrouter.common.exception.ClientErrors;
 
 /**
@@ -80,31 +82,32 @@ public final class JwtPersistenceHealthIndicator {
         
         try {
             long startTime = System.currentTimeMillis();
-            
-            // 执行ping命令
-            String pingResult = redisTemplate.getConnectionFactory()
-                .getConnection()
-                .ping();
-            
-            long responseTime = System.currentTimeMillis() - startTime;
-            
-            if ("PONG".equals(pingResult)) {
-                redisDetails.put("status", "UP");
-                redisDetails.put("responseTimeMs", responseTime);
-                
-                // 检查连接池状态
-                checkRedisConnectionPool(redisDetails);
-                
-                // 检查Redis内存使用
-                checkRedisMemoryUsage(redisDetails);
-                
-                details.put("redis", redisDetails);
-                return true;
-            } else {
-                redisDetails.put("status", "DOWN");
-                redisDetails.put("error", "Unexpected ping response: " + pingResult);
-                details.put("redis", redisDetails);
-                return false;
+
+            // PING、INFO clients 与 INFO memory 复用同一连接（#2009），用完关闭
+            try (RedisConnection connection = redisTemplate.getConnectionFactory().getConnection()) {
+                // 执行ping命令
+                String pingResult = connection.ping();
+
+                long responseTime = System.currentTimeMillis() - startTime;
+
+                if ("PONG".equals(pingResult)) {
+                    redisDetails.put("status", "UP");
+                    redisDetails.put("responseTimeMs", responseTime);
+
+                    // 检查连接池状态（真实 INFO clients 读数）
+                    checkRedisConnectionPool(redisDetails, connection);
+
+                    // 检查Redis内存使用（真实 INFO memory 读数）
+                    checkRedisMemoryUsage(redisDetails, connection);
+
+                    details.put("redis", redisDetails);
+                    return true;
+                } else {
+                    redisDetails.put("status", "DOWN");
+                    redisDetails.put("error", "Unexpected ping response: " + pingResult);
+                    details.put("redis", redisDetails);
+                    return false;
+                }
             }
             
         } catch (Exception e) {
@@ -119,28 +122,75 @@ public final class JwtPersistenceHealthIndicator {
     
     /**
      * 检查Redis连接池状态
+     *
+     * <p>读取 {@code INFO clients} 的 {@code connected_clients} 与 {@code maxclients}，
+     * 写入 {@code redis.connectionPool} 子对象；读数缺失或无法解析时状态为 {@code UNCHECKED}（#2009）。</p>
      */
-    private void checkRedisConnectionPool(final Map<String, Object> redisDetails) {
+    private void checkRedisConnectionPool(final Map<String, Object> redisDetails, final RedisConnection connection) {
+        final Map<String, Object> connectionPool = new HashMap<>();
         try {
-            // 这里可以添加连接池状态检查
-            // 由于不同的Redis连接池实现方式不同，这里提供基础框架
-            redisDetails.put("connectionPool", "Available");
+            final Properties info = connection.serverCommands().info("clients");
+            final Long connectedClients = parseLong(info, "connected_clients");
+            final Long maxClients = parseLong(info, "maxclients");
+            if (connectedClients == null || maxClients == null || connectedClients < 0 || maxClients < 0) {
+                connectionPool.put("status", "UNCHECKED");
+            } else {
+                connectionPool.put("status", "UP");
+                connectionPool.put("connectedClients", connectedClients);
+                connectionPool.put("maxClients", maxClients);
+            }
         } catch (Exception e) {
             log.warn("检查 Redis 连接池状态失败", e);
-            redisDetails.put("connectionPoolError", ClientErrors.message(e, "检查 Redis 连接池状态失败"));
+            connectionPool.put("status", "UNCHECKED");
+            connectionPool.put("error", ClientErrors.message(e, "检查 Redis 连接池状态失败"));
         }
+        redisDetails.put("connectionPool", connectionPool);
     }
     
     /**
      * 检查Redis内存使用情况
+     *
+     * <p>解析 {@code INFO memory} 的 {@code used_memory} 与 {@code maxmemory}（字节），
+     * {@code maxmemory=0} 表示未设上限（{@code maxMemoryUnlimited=true}）；
+     * 读数缺失、为负或无法解析时状态为 {@code UNCHECKED}，不输出占位读数（#2009）。</p>
      */
-    private void checkRedisMemoryUsage(final Map<String, Object> redisDetails) {
+    private void checkRedisMemoryUsage(final Map<String, Object> redisDetails, final RedisConnection connection) {
+        final Map<String, Object> memoryCheck = new HashMap<>();
         try {
-            // 简化实现，实际项目中可以通过INFO命令获取详细信息
-            redisDetails.put("memoryCheck", "Available");
+            final Properties info = connection.serverCommands().info("memory");
+            final Long usedMemory = parseLong(info, "used_memory");
+            final Long maxMemory = parseLong(info, "maxmemory");
+            if (usedMemory == null || maxMemory == null || usedMemory < 0 || maxMemory < 0) {
+                memoryCheck.put("status", "UNCHECKED");
+            } else {
+                memoryCheck.put("status", "UP");
+                memoryCheck.put("usedMemoryBytes", usedMemory);
+                memoryCheck.put("maxMemoryBytes", maxMemory);
+                memoryCheck.put("maxMemoryUnlimited", maxMemory == 0L);
+            }
         } catch (Exception e) {
             log.warn("检查 Redis 内存使用失败", e);
-            redisDetails.put("memoryCheckError", ClientErrors.message(e, "检查 Redis 内存使用失败"));
+            memoryCheck.put("status", "UNCHECKED");
+            memoryCheck.put("error", ClientErrors.message(e, "检查 Redis 内存使用失败"));
+        }
+        redisDetails.put("memoryCheck", memoryCheck);
+    }
+
+    /**
+     * 从 INFO 结果中解析非负整数字段；缺失或非法时返回 null（由调用方标为 UNCHECKED）。
+     */
+    private static Long parseLong(final Properties info, final String key) {
+        if (info == null) {
+            return null;
+        }
+        final String raw = info.getProperty(key);
+        if (raw == null) {
+            return null;
+        }
+        try {
+            return Long.parseLong(raw.trim());
+        } catch (NumberFormatException e) {
+            return null;
         }
     }
     
