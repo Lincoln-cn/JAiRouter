@@ -117,6 +117,29 @@ public interface ApiCallHistoryRepository extends JpaRepository<ApiCallHistoryEn
             @Param("endTime") LocalDateTime endTime);
 
     /**
+     * 按自然分钟分桶统计调用次数与成功次数（#2013）。
+     *
+     * <p>返回列依次为：年、月、日、时、分、调用总数、成功数（{@code isSuccess = true}）。
+     * 使用标准 {@code EXTRACT} 表达式，兼容 H2 与 PostgreSQL；时间边界两端包含。
+     * 仅返回有调用记录的分钟，空桶由调用方按窗口补齐。</p>
+     */
+    @Query("SELECT EXTRACT(YEAR FROM c.createdAt), EXTRACT(MONTH FROM c.createdAt), "
+           + "EXTRACT(DAY FROM c.createdAt), EXTRACT(HOUR FROM c.createdAt), "
+           + "EXTRACT(MINUTE FROM c.createdAt), COUNT(c), "
+           + "SUM(CASE WHEN c.isSuccess = true THEN 1 ELSE 0 END) "
+           + "FROM ApiCallHistoryEntity c "
+           + "WHERE c.createdAt BETWEEN :startTime AND :endTime "
+           + "GROUP BY EXTRACT(YEAR FROM c.createdAt), EXTRACT(MONTH FROM c.createdAt), "
+           + "EXTRACT(DAY FROM c.createdAt), EXTRACT(HOUR FROM c.createdAt), "
+           + "EXTRACT(MINUTE FROM c.createdAt) "
+           + "ORDER BY EXTRACT(YEAR FROM c.createdAt), EXTRACT(MONTH FROM c.createdAt), "
+           + "EXTRACT(DAY FROM c.createdAt), EXTRACT(HOUR FROM c.createdAt), "
+           + "EXTRACT(MINUTE FROM c.createdAt)")
+    List<Object[]> countByMinute(
+            @Param("startTime") LocalDateTime startTime,
+            @Param("endTime") LocalDateTime endTime);
+
+    /**
      * HTTP 状态码分布
      */
     @Query("SELECT c.httpStatusCode, COUNT(c) "

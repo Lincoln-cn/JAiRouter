@@ -6,8 +6,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.unreal.modelrouter.monitor.dto.ModelCallStats;
+import org.unreal.modelrouter.persistence.jpa.repository.ApiCallHistoryRepository;
 import org.unreal.modelrouter.persistence.repository.ModelCallStatsRepository;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -33,11 +39,28 @@ public class ModelCallAnalyzer {
 
     private static final Logger logger = LoggerFactory.getLogger(ModelCallAnalyzer.class);
 
+    /**
+     * 趋势窗口上限：7 天（10080 分钟），与调用历史统计默认窗口一致，避免无界分钟桶撑爆内存。
+     */
+    static final int MAX_TREND_MINUTES = 7 * 24 * 60;
+
     private final ModelCallStatsRepository statsRepository;
 
+    private final ApiCallHistoryRepository historyRepository;
+
+    private final Clock clock;
+
     @Autowired
-    public ModelCallAnalyzer(final ModelCallStatsRepository statsRepository) {
+    public ModelCallAnalyzer(final ModelCallStatsRepository statsRepository,
+            final ApiCallHistoryRepository historyRepository) {
+        this(statsRepository, historyRepository, Clock.systemDefaultZone());
+    }
+
+    ModelCallAnalyzer(final ModelCallStatsRepository statsRepository,
+            final ApiCallHistoryRepository historyRepository, final Clock clock) {
         this.statsRepository = statsRepository;
+        this.historyRepository = historyRepository;
+        this.clock = clock;
     }
 
     /**
@@ -229,24 +252,67 @@ public class ModelCallAnalyzer {
     }
 
     /**
-     * 获取模型调用趋势（最近 N 分钟）
-     * 注：简化实现，返回当前统计
+     * 获取模型调用趋势（最近 N 分钟，按自然分钟分桶）。
+     *
+     * <p>数据取自调用历史表 {@code api_call_history} 的 {@code createdAt}，按分钟聚合；
+     * 返回从窗口首个分钟到当前分钟（含）共 effectiveMinutes 个桶，时间戳升序，
+     * 无调用的分钟桶计数为 0。每个桶字段：{@code timestamp}（桶起始时刻 epoch 毫秒）、
+     * {@code totalCalls}、{@code totalSuccess}、{@code totalFailure}。</p>
+     *
+     * <p>{@code minutes} 下限夹取为 1、上限夹取为 {@value #MAX_TREND_MINUTES}（7 天）。
+     * 窗口对齐到分钟：例如 {@code now = 10:30:45}、{@code minutes = 3} 时覆盖
+     * {@code [10:28:00, 10:30:45]}，三个桶的 timestamp 分别为 10:28:00、10:29:00、10:30:00。
+     * 只统计调用历史已落库的记录；历史记录关闭（{@code jairouter.call-history.enabled=false}）时各桶为 0。</p>
      *
      * @param minutes 分钟数
-     * @return 趋势数据
+     * @return 趋势数据（按时间升序）
      */
     public List<Map<String, Object>> getCallTrend(final int minutes) {
-        List<Map<String, Object>> trend = new ArrayList<>();
-        
-        // 当前实现返回当前时刻的统计
-        // 未来可以实现时间序列存储
-        Map<String, Object> currentPoint = new HashMap<>();
-        currentPoint.put("timestamp", System.currentTimeMillis());
-        currentPoint.put("totalCalls", statsRepository.getTotalCalls());
-        currentPoint.put("totalSuccess", statsRepository.getTotalSuccess());
-        currentPoint.put("totalFailure", statsRepository.getTotalFailure());
-        trend.add(currentPoint);
+        final int effectiveMinutes = Math.max(1, Math.min(minutes, MAX_TREND_MINUTES));
+        final ZoneId zone = clock.getZone();
+        final Instant now = clock.instant();
+        final LocalDateTime nowLocal = LocalDateTime.ofInstant(now, zone);
+        final LocalDateTime currentMinute = nowLocal.truncatedTo(ChronoUnit.MINUTES);
+        final LocalDateTime windowStart = currentMinute.minusMinutes(effectiveMinutes - 1L);
 
+        // #2013：真实时间桶，取自 api_call_history 的分钟级聚合（空窗口返回空行）。
+        final List<Object[]> rows = historyRepository.countByMinute(windowStart, nowLocal);
+        final Map<LocalDateTime, long[]> counts = new HashMap<>();
+        if (rows != null) {
+            for (final Object[] row : rows) {
+                if (row == null || row.length < 7 || row[0] == null || row[1] == null || row[2] == null
+                        || row[3] == null || row[4] == null || row[5] == null) {
+                    continue;
+                }
+                final LocalDateTime bucket = LocalDateTime.of(
+                        ((Number) row[0]).intValue(),
+                        ((Number) row[1]).intValue(),
+                        ((Number) row[2]).intValue(),
+                        ((Number) row[3]).intValue(),
+                        ((Number) row[4]).intValue());
+                if (bucket.isBefore(windowStart) || bucket.isAfter(currentMinute)) {
+                    continue;
+                }
+                final long total = ((Number) row[5]).longValue();
+                final long success = row[6] == null ? 0L : ((Number) row[6]).longValue();
+                counts.merge(bucket, new long[] {total, success},
+                        (left, right) -> new long[] {left[0] + right[0], left[1] + right[1]});
+            }
+        }
+
+        final List<Map<String, Object>> trend = new ArrayList<>(effectiveMinutes);
+        for (int i = 0; i < effectiveMinutes; i++) {
+            final LocalDateTime bucketStart = windowStart.plusMinutes(i);
+            final long[] bucketCounts = counts.getOrDefault(bucketStart, new long[] {0L, 0L});
+            final long total = bucketCounts[0];
+            final long success = bucketCounts[1];
+            final Map<String, Object> point = new HashMap<>();
+            point.put("timestamp", bucketStart.atZone(zone).toInstant().toEpochMilli());
+            point.put("totalCalls", total);
+            point.put("totalSuccess", success);
+            point.put("totalFailure", Math.max(0L, total - success));
+            trend.add(point);
+        }
         return trend;
     }
 

@@ -922,7 +922,11 @@ POST /api/v1/circuit-breaker-monitor/instances/reset              # config:circu
 获取按服务类型分组的统计。
 
 #### `GET /api/model-stats/trend`
-获取使用趋势。
+获取最近 N 分钟的调用趋势，按自然分钟分桶（数据取自调用历史 `api_call_history.createdAt`，需启用 `jairouter.call-history.enabled`，默认启用）。
+
+- 查询参数：`minutes`（整数，默认 `60`）。低于 1 按 1 处理，高于 10080（7 天）按 10080 夹取。
+- 响应 `data` 为按时间升序的分钟桶数组：从 `当前分钟 - (有效分钟数 - 1)` 到当前分钟（含），共 `有效分钟数` 个桶；没有调用的分钟桶计数为 0。
+- 桶字段：`timestamp`（桶起始时刻的 epoch 毫秒）、`totalCalls`（该分钟调用数）、`totalSuccess`（`isSuccess = true` 的调用数）、`totalFailure`（`totalCalls - totalSuccess`）。窗口两端边界均包含，窗口外记录不计入。
 
 #### `POST /api/model-stats/refresh`
 刷新统计。
