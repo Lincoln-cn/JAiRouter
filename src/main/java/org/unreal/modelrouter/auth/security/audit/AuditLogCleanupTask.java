@@ -28,6 +28,7 @@ public class AuditLogCleanupTask {
     private final ExtendedSecurityAuditService auditService;
     private final AuditConfig auditConfig;
     private final ScheduledTaskLock taskLock;
+    private final AuditLogStorageSizeProvider storageSizeProvider;
 
     /**
      * 定时清理过期审计日志
@@ -106,7 +107,7 @@ public class AuditLogCleanupTask {
             return;  // 未配置限制
         }
 
-        // 0 表示「大小未知」（真实测量尚未实现），不能当作「0 MB 未超限」参与比较
+        // 0 表示「大小未知」（数据库不支持或测量失败），不能当作「0 MB 未超限」参与比较
         long currentSizeMb = getCurrentAuditLogSize();
         if (currentSizeMb <= 0) {
             return;
@@ -152,22 +153,21 @@ public class AuditLogCleanupTask {
     /**
      * 获取当前审计日志的存储大小
      *
-     * <p>真实测量尚未实现（另开 issue 跟踪），这里返回 0 表示「未知」；
+     * <p>委托 {@link AuditLogStorageSizeProvider} 按实际 JDBC 数据库查询审计表占用
+     * （#2007）；返回 0 表示「未知」（数据库不支持或查询失败），
      * {@link #checkStorageSize()} 据此直接跳过本次判断，不做任何超限推断。</p>
      *
      * @return 存储大小（MB）；0 表示未知
      */
     private long getCurrentAuditLogSize() {
-        // TODO 真实实现另开 issue：需要向具体存储实现查询（数据库查表大小 / 文件存储计算目录大小）
-        log.warn("审计日志存储大小检查尚未实现，跳过本次判断（max-storage-size-mb 配置暂不生效）");
-        return 0;
+        return storageSizeProvider.measureSizeMb();
     }
 
     /**
      * 触发存储空间告警
      *
      * <p>只会在 {@link #checkStorageSize()} 取得真实（正数）测量值且确认超限时被调用，
-     * 因此入参是真实数值；真实测量实现落地前该分支不可达。</p>
+     * 因此入参是真实数值（#2007）。</p>
      *
      * @param currentSize 当前大小（MB，真实测量值）
      * @param maxSize 最大大小（MB）

@@ -43,6 +43,9 @@ class AuditLogCleanupRiskLevelTest {
     @Mock
     private ExtendedSecurityAuditService auditService;
 
+    @Mock
+    private AuditLogStorageSizeProvider storageSizeProvider;
+
     private AuditConfig auditConfig;
     private AuditLogCleanupTask cleanupTask;
 
@@ -51,7 +54,7 @@ class AuditLogCleanupRiskLevelTest {
         auditConfig = new AuditConfig();
         auditConfig.setEnabled(true);
         auditConfig.setRetentionDays(90);
-        cleanupTask = new AuditLogCleanupTask(auditService, auditConfig, alwaysAcquireLock());
+        cleanupTask = new AuditLogCleanupTask(auditService, auditConfig, alwaysAcquireLock(), storageSizeProvider);
     }
 
     /**

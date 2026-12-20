@@ -34,6 +34,9 @@ class AuditLogCleanupTaskTest {
     @Mock
     private ExtendedSecurityAuditService auditService;
 
+    @Mock
+    private AuditLogStorageSizeProvider storageSizeProvider;
+
     private AuditConfig auditConfig;
     private AuditLogCleanupTask cleanupTask;
 
@@ -44,7 +47,7 @@ class AuditLogCleanupTaskTest {
         auditConfig.setRetentionDays(90);
         auditConfig.setMaxStorageSizeMb(1000);
         
-        cleanupTask = new AuditLogCleanupTask(auditService, auditConfig, alwaysAcquireLock());
+        cleanupTask = new AuditLogCleanupTask(auditService, auditConfig, alwaysAcquireLock(), storageSizeProvider);
     }
 
     /**
@@ -68,7 +71,7 @@ class AuditLogCleanupTaskTest {
         void cleanupSkippedWhenLockNotAcquired() {
             ScheduledTaskLock denied = mock(ScheduledTaskLock.class);
             when(denied.acquire(anyString(), any())).thenReturn(null);
-            AuditLogCleanupTask guarded = new AuditLogCleanupTask(auditService, auditConfig, denied);
+            AuditLogCleanupTask guarded = new AuditLogCleanupTask(auditService, auditConfig, denied, storageSizeProvider);
 
             guarded.cleanupExpiredAuditLogs();
 
@@ -158,15 +161,17 @@ class AuditLogCleanupTaskTest {
     class CheckStorageSizeTests {
 
         @Test
-        @DisplayName("检查存储空间 - 未超限")
+        @DisplayName("检查存储空间 - 真实测量值未超限时不触发紧急清理")
         void testCheckStorageSize_UnderLimit() {
             // Arrange
             auditConfig.setMaxStorageSizeMb(1000); // 1000MB 限制
+            when(storageSizeProvider.measureSizeMb()).thenReturn(500L);
 
             // Act
             cleanupTask.checkStorageSize();
 
             // Assert - 不应触发紧急清理
+            verify(storageSizeProvider).measureSizeMb();
             verify(auditService, never()).cleanupExpiredLogs(anyInt());
             verify(auditService, never()).cleanupExpiredLogs(anyInt(), any());
         }
@@ -181,25 +186,73 @@ class AuditLogCleanupTaskTest {
             cleanupTask.checkStorageSize();
 
             // Assert - 不应调用任何清理
+            verifyNoInteractions(storageSizeProvider);
             verify(auditService, never()).cleanupExpiredLogs(anyInt());
             verify(auditService, never()).cleanupExpiredLogs(anyInt(), any());
         }
 
         @Test
-        @DisplayName("检查存储空间 - 小于50MB的上限不触发紧急清理（存储大小测量未实现）")
+        @DisplayName("检查存储空间 - 大小未知（0）时跳过判断：不取租约、不触发紧急清理")
         void testCheckStorageSize_SmallLimitDoesNotTriggerCleanup() {
             // Arrange
             // 旧实现硬编码返回 50，导致 maxStorageSizeMb=30 时每小时误触发紧急清理；
-            // 真实大小测量未实现时必须跳过判断，而不是拿假值比较
+            // 测量返回 0 表示「未知」时必须跳过判断，而不是拿假值比较
             auditConfig.setMaxStorageSizeMb(30);
+            when(storageSizeProvider.measureSizeMb()).thenReturn(0L);
+            ScheduledTaskLock denied = mock(ScheduledTaskLock.class);
+            AuditLogCleanupTask guarded = new AuditLogCleanupTask(auditService, auditConfig, denied, storageSizeProvider);
             // 给两个重载都打桩：若紧急清理被误触发，红文应直接展示误触发的调用而不是 mock NPE
             lenient().when(auditService.cleanupExpiredLogs(anyInt())).thenReturn(Mono.just(0L));
             lenient().when(auditService.cleanupExpiredLogs(anyInt(), any())).thenReturn(Mono.just(0L));
 
             // Act
-            cleanupTask.checkStorageSize();
+            guarded.checkStorageSize();
 
             // Assert
+            verify(storageSizeProvider).measureSizeMb();
+            verify(denied, never()).acquire(anyString(), any());
+            verify(auditService, never()).cleanupExpiredLogs(anyInt());
+            verify(auditService, never()).cleanupExpiredLogs(anyInt(), any());
+        }
+
+        @Test
+        @DisplayName("检查存储空间 - 真实测量值超过上限时执行紧急清理（保留期减半）")
+        void testCheckStorageSize_OverLimitTriggersEmergencyCleanup() {
+            auditConfig.setMaxStorageSizeMb(1000);
+            auditConfig.setRetentionDays(90);
+            when(storageSizeProvider.measureSizeMb()).thenReturn(1001L);
+            when(auditService.cleanupExpiredLogs(45)).thenReturn(Mono.just(7L));
+
+            cleanupTask.checkStorageSize();
+
+            verify(auditService).cleanupExpiredLogs(45);
+            verify(auditService, never()).cleanupExpiredLogs(anyInt(), any());
+        }
+
+        @Test
+        @DisplayName("检查存储空间 - 等于上限不触发紧急清理")
+        void testCheckStorageSize_AtLimitDoesNotTriggerCleanup() {
+            auditConfig.setMaxStorageSizeMb(1000);
+            when(storageSizeProvider.measureSizeMb()).thenReturn(1000L);
+
+            cleanupTask.checkStorageSize();
+
+            verify(auditService, never()).cleanupExpiredLogs(anyInt());
+            verify(auditService, never()).cleanupExpiredLogs(anyInt(), any());
+        }
+
+        @Test
+        @DisplayName("检查存储空间 - 超限但其他副本持有租约时不触发紧急清理")
+        void testCheckStorageSize_OverLimitButLeaseDenied() {
+            auditConfig.setMaxStorageSizeMb(1000);
+            when(storageSizeProvider.measureSizeMb()).thenReturn(2000L);
+            ScheduledTaskLock denied = mock(ScheduledTaskLock.class);
+            when(denied.acquire(eq("audit.storage-size"), any())).thenReturn(null);
+            AuditLogCleanupTask guarded = new AuditLogCleanupTask(auditService, auditConfig, denied, storageSizeProvider);
+
+            guarded.checkStorageSize();
+
+            verify(denied).acquire(eq("audit.storage-size"), any());
             verify(auditService, never()).cleanupExpiredLogs(anyInt());
             verify(auditService, never()).cleanupExpiredLogs(anyInt(), any());
         }
