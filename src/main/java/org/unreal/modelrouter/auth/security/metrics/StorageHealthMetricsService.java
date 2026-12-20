@@ -5,6 +5,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -14,6 +15,7 @@ import org.slf4j.LoggerFactory;
 
 import jakarta.annotation.PostConstruct;
 import java.util.Map;
+import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -81,27 +83,26 @@ public class StorageHealthMetricsService {
         Timer.Sample sample = Timer.start(meterRegistry);
         try {
             long startTime = System.currentTimeMillis();
-            
-            // 执行ping命令检查连接
-            String result = redisTemplate.getConnectionFactory()
-                .getConnection()
-                .ping();
-                
-            long responseTime = System.currentTimeMillis() - startTime;
-            redisResponseTime.set(responseTime);
-            
-            if ("PONG".equals(result)) {
-                redisConnectionStatus.set(1);
-                recordSuccess("redis_ping");
-                
-                // 获取Redis内存使用情况
-                checkRedisMemoryUsage();
-                
-            } else {
-                redisConnectionStatus.set(0);
-                recordError("redis_ping", "Unexpected ping response: " + result);
+            // PING 与 INFO memory 复用同一连接（#2008）；连接用完归还
+            try (RedisConnection connection = redisTemplate.getConnectionFactory().getConnection()) {
+                // 执行ping命令检查连接
+                String result = connection.ping();
+
+                long responseTime = System.currentTimeMillis() - startTime;
+                redisResponseTime.set(responseTime);
+
+                if ("PONG".equals(result)) {
+                    redisConnectionStatus.set(1);
+                    recordSuccess("redis_ping");
+
+                    // 获取Redis内存使用情况（同一连接）
+                    checkRedisMemoryUsage(connection);
+
+                } else {
+                    redisConnectionStatus.set(0);
+                    recordError("redis_ping", "Unexpected ping response: " + result);
+                }
             }
-            
         } catch (Exception e) {
             redisConnectionStatus.set(0);
             recordError("redis_ping", e.getMessage());
@@ -116,15 +117,26 @@ public class StorageHealthMetricsService {
     
     /**
      * 检查Redis内存使用情况
+     *
+     * <p>在 PING 成功的同一连接上执行 {@code INFO memory}，解析 {@code used_memory}（字节）
+     * 写入 {@link #redisMemoryUsage}；解析失败或命令异常时保留上一次有效读数，不写 0 覆盖。</p>
      */
-    private void checkRedisMemoryUsage() {
+    private void checkRedisMemoryUsage(final RedisConnection connection) {
         try {
-            // 这里可以通过Redis INFO命令获取内存使用情况
-            // 简化实现，实际项目中可以解析INFO memory命令的结果
-            redisMemoryUsage.set(0); // 占位实现
-            
+            final Properties info = connection.serverCommands().info("memory");
+            final String rawUsedMemory = info == null ? null : info.getProperty("used_memory");
+            if (rawUsedMemory == null) {
+                log.debug("Redis INFO memory 未返回 used_memory，保留上一次读数");
+                return;
+            }
+            final long usedMemoryBytes = Long.parseLong(rawUsedMemory.trim());
+            if (usedMemoryBytes < 0) {
+                log.warn("Redis INFO memory 返回的 used_memory 为负值（{}），保留上一次读数", usedMemoryBytes);
+                return;
+            }
+            redisMemoryUsage.set(usedMemoryBytes);
         } catch (Exception e) {
-            log.debug("获取Redis内存使用情况失败: {}", e.getMessage());
+            log.debug("获取Redis内存使用情况失败，保留上一次读数: {}", e.getMessage());
         }
     }
     
