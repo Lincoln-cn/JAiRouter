@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.config.core.MonitoringProperties;
+import org.unreal.modelrouter.monitor.monitoring.MetricsMemoryManager;
 import org.unreal.modelrouter.monitor.monitoring.config.MonitoringEnabledCondition;
 
 import java.time.Duration;
@@ -30,21 +31,22 @@ public class DefaultMetricsCollector implements MetricsCollector {
     private final MeterRegistry meterRegistry;
     private final MonitoringProperties monitoringProperties;
 
-    // 缓存各种指标实例
-    private final ConcurrentHashMap<String, Counter> counters = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, Timer> timers = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, DistributionSummary> summaries = new ConcurrentHashMap<>();
+    // 缓存 Counter/Timer/Summary 实例（#2011：委托给 MetricsMemoryManager 的有界 LRU 缓存）
+    private final MeterCache meterCache;
+    // Gauge 绑定的可变对象必须由采集器长期持有，不参与缓存淘汰
     private final ConcurrentHashMap<String, AtomicLong> gaugeValues = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, AtomicReference<Double>> usageGauges = new ConcurrentHashMap<>();
 
     // 委托助手，包含追踪指标和缓存指标方法
     private final TracingMetricsDelegate tracingDelegate;
 
-    public DefaultMetricsCollector(final MeterRegistry meterRegistry, final MonitoringProperties monitoringProperties) {
+    public DefaultMetricsCollector(final MeterRegistry meterRegistry, final MonitoringProperties monitoringProperties,
+                                   final MetricsMemoryManager memoryManager) {
         this.meterRegistry = meterRegistry;
         this.monitoringProperties = monitoringProperties;
+        this.meterCache = new MeterCache(memoryManager);
         this.tracingDelegate = new TracingMetricsDelegate(
-                meterRegistry, monitoringProperties, counters, timers, summaries, usageGauges);
+                meterRegistry, monitoringProperties, meterCache, usageGauges);
         logger.info("DefaultMetricsCollector initialized with prefix: {}", monitoringProperties.getPrefix());
     }
 
@@ -56,7 +58,7 @@ public class DefaultMetricsCollector implements MetricsCollector {
 
             // 记录请求总数
             String counterKey = "requests.total." + service + "." + method + "." + status;
-            Counter counter = counters.computeIfAbsent(counterKey, key -> 
+            Counter counter = meterCache.counter(counterKey, () ->
                 Counter.builder(metricPrefix + "requests_total")
                     .tag("service", service)
                     .tag("method", method)
@@ -68,7 +70,7 @@ public class DefaultMetricsCollector implements MetricsCollector {
 
             // 记录响应时间
             String timerKey = "request.duration." + service + "." + method;
-            Timer timer = timers.computeIfAbsent(timerKey, key ->
+            Timer timer = meterCache.timer(timerKey, () ->
                 Timer.builder(metricPrefix + "request_duration_seconds")
                     .tag("service", service)
                     .tag("method", method)
@@ -94,7 +96,7 @@ public class DefaultMetricsCollector implements MetricsCollector {
             
             // 记录后端调用总数
             String counterKey = "backend.calls.total." + adapter + "." + instance + "." + status;
-            Counter counter = counters.computeIfAbsent(counterKey, key ->
+            Counter counter = meterCache.counter(counterKey, () ->
                 Counter.builder(metricPrefix + "backend_calls_total")
                     .tag("adapter", adapter)
                     .tag("instance", instance)
@@ -106,7 +108,7 @@ public class DefaultMetricsCollector implements MetricsCollector {
 
             // 记录后端调用时间
             String timerKey = "backend.call.duration." + adapter + "." + instance;
-            Timer timer = timers.computeIfAbsent(timerKey, key ->
+            Timer timer = meterCache.timer(timerKey, () ->
                 Timer.builder(metricPrefix + "backend_call_duration_seconds")
                     .tag("adapter", adapter)
                     .tag("instance", instance)
@@ -130,7 +132,7 @@ public class DefaultMetricsCollector implements MetricsCollector {
             String result = allowed ? "allowed" : "rejected";
             
             String counterKey = "rate.limit.events.total." + service + "." + algorithm + "." + result;
-            Counter counter = counters.computeIfAbsent(counterKey, key ->
+            Counter counter = meterCache.counter(counterKey, () ->
                 Counter.builder(metricPrefix + "rate_limit_events_total")
                     .tag("service", service)
                     .tag("algorithm", algorithm)
@@ -155,7 +157,7 @@ public class DefaultMetricsCollector implements MetricsCollector {
             
             // 记录熔断器事件
             String counterKey = "circuit.breaker.events.total." + service + "." + event;
-            Counter counter = counters.computeIfAbsent(counterKey, key ->
+            Counter counter = meterCache.counter(counterKey, () ->
                 Counter.builder(metricPrefix + "circuit_breaker_events_total")
                     .tag("service", service)
                     .tag("event", event)
@@ -194,7 +196,7 @@ public class DefaultMetricsCollector implements MetricsCollector {
             String instanceLabel = (selectedInstance == null || selectedInstance.isBlank())
                     ? "unknown" : selectedInstance;
             String counterKey = "loadbalancer.selections.total." + service + "." + strategy + "." + instanceLabel;
-            Counter counter = counters.computeIfAbsent(counterKey, key ->
+            Counter counter = meterCache.counter(counterKey, () ->
                 Counter.builder(metricPrefix + "loadbalancer_selections_total")
                     .tag("service", service)
                     .tag("strategy", strategy)
@@ -220,7 +222,7 @@ public class DefaultMetricsCollector implements MetricsCollector {
 
             String counterKey = "loadbalancer.delegations.total." + service + "."
                     + configuredStrategy + "." + effectiveStrategy;
-            Counter counter = counters.computeIfAbsent(counterKey, key ->
+            Counter counter = meterCache.counter(counterKey, () ->
                 Counter.builder(metricPrefix + "loadbalancer_delegations_total")
                     .tag("service", service)
                     .tag("configured_strategy", configuredStrategy)
@@ -256,7 +258,7 @@ public class DefaultMetricsCollector implements MetricsCollector {
 
             // 记录健康检查响应时间
             String timerKey = "health.check.duration." + adapter + "." + instance;
-            Timer timer = timers.computeIfAbsent(timerKey, key ->
+            Timer timer = meterCache.timer(timerKey, () ->
                 Timer.builder(metricPrefix + "health_check_duration_seconds")
                     .tag("adapter", adapter)
                     .tag("instance", instance)
@@ -280,7 +282,7 @@ public class DefaultMetricsCollector implements MetricsCollector {
             
             // 记录请求大小
             String requestSummaryKey = "request.size." + service;
-            DistributionSummary requestSummary = summaries.computeIfAbsent(requestSummaryKey, key ->
+            DistributionSummary requestSummary = meterCache.summary(requestSummaryKey, () ->
                 DistributionSummary.builder(metricPrefix + "request_size_bytes")
                     .tag("service", service)
                     .description("Request size in bytes")
@@ -290,7 +292,7 @@ public class DefaultMetricsCollector implements MetricsCollector {
 
             // 记录响应大小
             String responseSummaryKey = "response.size." + service;
-            DistributionSummary responseSummary = summaries.computeIfAbsent(responseSummaryKey, key ->
+            DistributionSummary responseSummary = meterCache.summary(responseSummaryKey, () ->
                 DistributionSummary.builder(metricPrefix + "response_size_bytes")
                     .tag("service", service)
                     .description("Response size in bytes")

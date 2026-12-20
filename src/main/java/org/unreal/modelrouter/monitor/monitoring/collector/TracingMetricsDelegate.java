@@ -28,23 +28,18 @@ final class TracingMetricsDelegate {
 
     private final MeterRegistry meterRegistry;
     private final MonitoringProperties monitoringProperties;
-    private final ConcurrentHashMap<String, Counter> counters;
-    private final ConcurrentHashMap<String, Timer> timers;
-    private final ConcurrentHashMap<String, DistributionSummary> summaries;
+    // #2011：Counter/Timer/Summary 实例统一走 MetricsMemoryManager 的有界 LRU 缓存
+    private final MeterCache meterCache;
     private final ConcurrentHashMap<String, AtomicReference<Double>> usageGauges;
 
     TracingMetricsDelegate(
             final MeterRegistry meterRegistry,
             final MonitoringProperties monitoringProperties,
-            final ConcurrentHashMap<String, Counter> counters,
-            final ConcurrentHashMap<String, Timer> timers,
-            final ConcurrentHashMap<String, DistributionSummary> summaries,
+            final MeterCache meterCache,
             final ConcurrentHashMap<String, AtomicReference<Double>> usageGauges) {
         this.meterRegistry = meterRegistry;
         this.monitoringProperties = monitoringProperties;
-        this.counters = counters;
-        this.timers = timers;
-        this.summaries = summaries;
+        this.meterCache = meterCache;
         this.usageGauges = usageGauges;
     }
 
@@ -58,7 +53,7 @@ final class TracingMetricsDelegate {
 
             // 记录追踪操作总数
             String counterKey = "tracing.operations.total." + operationName + "." + status;
-            Counter counter = counters.computeIfAbsent(counterKey, key ->
+            Counter counter = meterCache.counter(counterKey, () ->
                 Counter.builder(metricPrefix + "tracing_operations_total")
                     .tag("operation", operationName)
                     .tag("status", status)
@@ -69,7 +64,7 @@ final class TracingMetricsDelegate {
 
             // 记录追踪操作耗时
             String timerKey = "tracing.operation.duration." + operationName;
-            Timer timer = timers.computeIfAbsent(timerKey, key ->
+            Timer timer = meterCache.timer(timerKey, () ->
                 Timer.builder(metricPrefix + "tracing_operation_duration_seconds")
                     .tag("operation", operationName)
                     .description("Tracing operation duration in seconds")
@@ -93,7 +88,7 @@ final class TracingMetricsDelegate {
 
             // 记录追踪导出事件总数
             String counterKey = "tracing.export.total." + exporterType + "." + status;
-            Counter counter = counters.computeIfAbsent(counterKey, key ->
+            Counter counter = meterCache.counter(counterKey, () ->
                 Counter.builder(metricPrefix + "tracing_export_total")
                     .tag("exporter", exporterType)
                     .tag("status", status)
@@ -104,7 +99,7 @@ final class TracingMetricsDelegate {
 
             // 记录追踪导出耗时
             String timerKey = "tracing.export.duration." + exporterType;
-            Timer timer = timers.computeIfAbsent(timerKey, key ->
+            Timer timer = meterCache.timer(timerKey, () ->
                 Timer.builder(metricPrefix + "tracing_export_duration_seconds")
                     .tag("exporter", exporterType)
                     .description("Tracing export duration in seconds")
@@ -114,7 +109,7 @@ final class TracingMetricsDelegate {
 
             // 记录批次大小
             String summaryKey = "tracing.export.batch.size." + exporterType;
-            DistributionSummary summary = summaries.computeIfAbsent(summaryKey, key ->
+            DistributionSummary summary = meterCache.summary(summaryKey, () ->
                 DistributionSummary.builder(metricPrefix + "tracing_export_batch_size")
                     .tag("exporter", exporterType)
                     .description("Tracing export batch size")
@@ -137,7 +132,7 @@ final class TracingMetricsDelegate {
 
             // 记录采样决策
             String counterKey = "tracing.sampling.decisions." + result;
-            Counter counter = counters.computeIfAbsent(counterKey, key ->
+            Counter counter = meterCache.counter(counterKey, () ->
                 Counter.builder(metricPrefix + "tracing_sampling_decisions_total")
                     .tag("decision", result)
                     .tag("sampling_rate", String.valueOf(samplingRate))
@@ -161,7 +156,7 @@ final class TracingMetricsDelegate {
 
             // 记录Span数量
             String spanSummaryKey = "tracing.data.quality.span.count";
-            DistributionSummary spanSummary = summaries.computeIfAbsent(spanSummaryKey, key ->
+            DistributionSummary spanSummary = meterCache.summary(spanSummaryKey, () ->
                 DistributionSummary.builder(metricPrefix + "tracing_data_quality_span_count")
                     .description("Number of spans per trace")
                     .register(meterRegistry)
@@ -170,7 +165,7 @@ final class TracingMetricsDelegate {
 
             // 记录属性数量
             String attributeSummaryKey = "tracing.data.quality.attribute.count";
-            DistributionSummary attributeSummary = summaries.computeIfAbsent(attributeSummaryKey, key ->
+            DistributionSummary attributeSummary = meterCache.summary(attributeSummaryKey, () ->
                 DistributionSummary.builder(metricPrefix + "tracing_data_quality_attribute_count")
                     .description("Number of attributes per trace")
                     .register(meterRegistry)
@@ -179,7 +174,7 @@ final class TracingMetricsDelegate {
 
             // 记录错误数量
             String errorSummaryKey = "tracing.data.quality.error.count";
-            DistributionSummary errorSummary = summaries.computeIfAbsent(errorSummaryKey, key ->
+            DistributionSummary errorSummary = meterCache.summary(errorSummaryKey, () ->
                 DistributionSummary.builder(metricPrefix + "tracing_data_quality_error_count")
                     .description("Number of errors per trace")
                     .register(meterRegistry)
@@ -202,7 +197,7 @@ final class TracingMetricsDelegate {
 
             // 记录追踪处理事件总数
             String counterKey = "tracing.processing.total." + processorName + "." + status;
-            Counter counter = counters.computeIfAbsent(counterKey, key ->
+            Counter counter = meterCache.counter(counterKey, () ->
                 Counter.builder(metricPrefix + "tracing_processing_total")
                     .tag("processor", processorName)
                     .tag("status", status)
@@ -213,7 +208,7 @@ final class TracingMetricsDelegate {
 
             // 记录追踪处理耗时
             String timerKey = "tracing.processing.duration." + processorName;
-            Timer timer = timers.computeIfAbsent(timerKey, key ->
+            Timer timer = meterCache.timer(timerKey, () ->
                 Timer.builder(metricPrefix + "tracing_processing_duration_seconds")
                     .tag("processor", processorName)
                     .description("Tracing processing duration in seconds")
@@ -237,7 +232,7 @@ final class TracingMetricsDelegate {
 
             // 记录追踪分析事件总数
             String counterKey = "tracing.analysis.total." + analyzerName + "." + status;
-            Counter counter = counters.computeIfAbsent(counterKey, key ->
+            Counter counter = meterCache.counter(counterKey, () ->
                 Counter.builder(metricPrefix + "tracing_analysis_total")
                     .tag("analyzer", analyzerName)
                     .tag("status", status)
@@ -248,7 +243,7 @@ final class TracingMetricsDelegate {
 
             // 记录追踪分析耗时
             String timerKey = "tracing.analysis.duration." + analyzerName;
-            Timer timer = timers.computeIfAbsent(timerKey, key ->
+            Timer timer = meterCache.timer(timerKey, () ->
                 Timer.builder(metricPrefix + "tracing_analysis_duration_seconds")
                     .tag("analyzer", analyzerName)
                     .description("Tracing analysis duration in seconds")
@@ -258,7 +253,7 @@ final class TracingMetricsDelegate {
 
             // 记录Span数量
             String summaryKey = "tracing.analysis.span.count." + analyzerName;
-            DistributionSummary summary = summaries.computeIfAbsent(summaryKey, key ->
+            DistributionSummary summary = meterCache.summary(summaryKey, () ->
                 DistributionSummary.builder(metricPrefix + "tracing_analysis_span_count")
                     .tag("analyzer", analyzerName)
                     .description("Number of spans analyzed")
@@ -284,7 +279,7 @@ final class TracingMetricsDelegate {
             // 缓存命中 token 计数器
             if (cacheHitTokens > 0) {
                 String counterKey = "cache.hit.tokens.total." + adapter + "." + instance;
-                Counter counter = counters.computeIfAbsent(counterKey, key ->
+                Counter counter = meterCache.counter(counterKey, () ->
                     Counter.builder(metricPrefix + "cache_hit_tokens_total")
                         .tag("adapter", adapter)
                         .tag("instance", instance)
@@ -297,7 +292,7 @@ final class TracingMetricsDelegate {
             // 缓存未命中 token 计数器
             if (cacheMissTokens > 0) {
                 String counterKey = "cache.miss.tokens.total." + adapter + "." + instance;
-                Counter counter = counters.computeIfAbsent(counterKey, key ->
+                Counter counter = meterCache.counter(counterKey, () ->
                     Counter.builder(metricPrefix + "cache_miss_tokens_total")
                         .tag("adapter", adapter)
                         .tag("instance", instance)
@@ -310,8 +305,22 @@ final class TracingMetricsDelegate {
             // 缓存命中率 Gauge(按实例聚合，基于累积计数器)
             String hitCounterKey = "cache.hit.tokens.total." + adapter + "." + instance;
             String missCounterKey = "cache.miss.tokens.total." + adapter + "." + instance;
-            Counter hitCounter = counters.get(hitCounterKey);
-            Counter missCounter = counters.get(missCounterKey);
+            // 缓存条目被淘汰后按相同 id 重新注册会取回 Micrometer 中已存在的同一个 Counter，
+            // 这样命中率 Gauge 不会因缓存未命中而把累计值错当成 0；从未记录过的方向仍不创建零值 Counter。
+            Counter hitCounter = meterCache.restoreCounterIfRegistered(hitCounterKey, () ->
+                Counter.builder(metricPrefix + "cache_hit_tokens_total")
+                    .tag("adapter", adapter)
+                    .tag("instance", instance)
+                    .description("Total KV cache hit tokens")
+                    .register(meterRegistry)
+            );
+            Counter missCounter = meterCache.restoreCounterIfRegistered(missCounterKey, () ->
+                Counter.builder(metricPrefix + "cache_miss_tokens_total")
+                    .tag("adapter", adapter)
+                    .tag("instance", instance)
+                    .description("Total KV cache miss tokens")
+                    .register(meterRegistry)
+            );
             double hitTotal = hitCounter != null ? hitCounter.count() : 0;
             double missTotal = missCounter != null ? missCounter.count() : 0;
             double cumulativeTotal = hitTotal + missTotal;
@@ -345,7 +354,7 @@ final class TracingMetricsDelegate {
             String metricPrefix = (prefix != null && !prefix.isEmpty()) ? prefix + "_" : "";
 
             String counterKey = "response.cache.hits.total." + service + "." + model;
-            Counter counter = counters.computeIfAbsent(counterKey, key ->
+            Counter counter = meterCache.counter(counterKey, () ->
                 Counter.builder(metricPrefix + "response_cache_hits_total")
                     .tag("service", service)
                     .tag("model", model)
@@ -366,7 +375,7 @@ final class TracingMetricsDelegate {
             String metricPrefix = (prefix != null && !prefix.isEmpty()) ? prefix + "_" : "";
 
             String counterKey = "response.cache.misses.total." + service + "." + model;
-            Counter counter = counters.computeIfAbsent(counterKey, key ->
+            Counter counter = meterCache.counter(counterKey, () ->
                 Counter.builder(metricPrefix + "response_cache_misses_total")
                     .tag("service", service)
                     .tag("model", model)
@@ -388,8 +397,20 @@ final class TracingMetricsDelegate {
                                              final String metricPrefix) {
         String hitCounterKey = "response.cache.hits.total." + service + "." + model;
         String missCounterKey = "response.cache.misses.total." + service + "." + model;
-        Counter hitCounter = counters.get(hitCounterKey);
-        Counter missCounter = counters.get(missCounterKey);
+        Counter hitCounter = meterCache.restoreCounterIfRegistered(hitCounterKey, () ->
+            Counter.builder(metricPrefix + "response_cache_hits_total")
+                .tag("service", service)
+                .tag("model", model)
+                .description("Total response cache hits")
+                .register(meterRegistry)
+        );
+        Counter missCounter = meterCache.restoreCounterIfRegistered(missCounterKey, () ->
+            Counter.builder(metricPrefix + "response_cache_misses_total")
+                .tag("service", service)
+                .tag("model", model)
+                .description("Total response cache misses")
+                .register(meterRegistry)
+        );
         double hitTotal = hitCounter != null ? hitCounter.count() : 0;
         double missTotal = missCounter != null ? missCounter.count() : 0;
         double cumulativeTotal = hitTotal + missTotal;

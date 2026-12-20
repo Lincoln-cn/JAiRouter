@@ -6,6 +6,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.unreal.modelrouter.config.core.MonitoringProperties;
+import org.unreal.modelrouter.monitor.monitoring.MetricsMemoryManager;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -24,7 +25,8 @@ class CacheMetricsTest {
         meterRegistry = new SimpleMeterRegistry();
         monitoringProperties = new MonitoringProperties();
         monitoringProperties.setPrefix("jairouter");
-        collector = new DefaultMetricsCollector(meterRegistry, monitoringProperties);
+        collector = new DefaultMetricsCollector(meterRegistry, monitoringProperties,
+                new MetricsMemoryManager(monitoringProperties));
     }
 
     @Test

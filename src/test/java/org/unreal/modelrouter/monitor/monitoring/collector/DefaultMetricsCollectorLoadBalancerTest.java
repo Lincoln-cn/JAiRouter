@@ -5,6 +5,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.unreal.modelrouter.config.core.MonitoringProperties;
+import org.unreal.modelrouter.monitor.monitoring.MetricsMemoryManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -26,7 +27,9 @@ class DefaultMetricsCollectorLoadBalancerTest {
     @DisplayName("同一策略选到不同实例，instance 标签各成一条序列（#1814）")
     void selectionsKeepPerInstanceSeries() {
         final SimpleMeterRegistry registry = new SimpleMeterRegistry();
-        final DefaultMetricsCollector collector = new DefaultMetricsCollector(registry, new MonitoringProperties());
+        final MonitoringProperties properties = new MonitoringProperties();
+        final DefaultMetricsCollector collector = new DefaultMetricsCollector(registry, properties,
+                new MetricsMemoryManager(properties));
 
         collector.recordLoadBalancer("chat", "least_connections", "inst-a");
         collector.recordLoadBalancer("chat", "least_connections", "inst-b");
@@ -40,7 +43,9 @@ class DefaultMetricsCollectorLoadBalancerTest {
     @DisplayName("实例名为空时落 unknown 标签，不抛异常（#1814）")
     void nullInstanceFallsBackToUnknown() {
         final SimpleMeterRegistry registry = new SimpleMeterRegistry();
-        final DefaultMetricsCollector collector = new DefaultMetricsCollector(registry, new MonitoringProperties());
+        final MonitoringProperties properties = new MonitoringProperties();
+        final DefaultMetricsCollector collector = new DefaultMetricsCollector(registry, properties,
+                new MetricsMemoryManager(properties));
 
         collector.recordLoadBalancer("chat", "random", null);
         collector.recordLoadBalancer("chat", "random", "  ");
