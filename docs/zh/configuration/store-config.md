@@ -39,7 +39,7 @@ store:
 | 配置项 | 默认值 | 说明 |
 |-------|--------|------|
 | `store.type` | `jpa` | 存储类型，合法值只有 `jpa` 与 `h2`（均为 JPA 实现） |
-| `store.path` | `config/` | 配置文件导入/导出的目录路径 |
+| `store.path` | `./config` | 历史遗留配置字段：`StoreManagerConfiguration` 仍绑定了它，但 `getPath()` 在生产代码中无读取方，不驱动配置导入/导出 |
 
 ### H2 数据库存储高级配置
 

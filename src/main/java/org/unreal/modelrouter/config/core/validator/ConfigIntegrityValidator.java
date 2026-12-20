@@ -24,7 +24,7 @@ import java.util.List;
  *   <li>限流算法（{@code model.rate-limit.enabled=true} 时）：token-bucket, leaky-bucket, sliding-window, warm-up</li>
  *   <li>熔断器（{@code model.circuit-breaker.enabled=true} 时）：failureThreshold &gt; 0（&gt; 100 记警告）、
  *       timeout &gt; 0（&gt; 300000ms 记警告）</li>
- *   <li>存储类型：jpa, redis, memory, h2</li>
+ *   <li>存储类型：jpa, h2</li>
  *   <li>告警项：{@code monitoring.enabled=false}、{@code jairouter.tracing.enabled=false}</li>
  * </ul>
  *

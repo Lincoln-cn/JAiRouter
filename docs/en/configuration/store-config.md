@@ -39,7 +39,7 @@ store:
 | Configuration Item | Default Value | Description |
 |--------------------|---------------|-------------|
 | `store.type` | `jpa` | Storage type; only `jpa` and `h2` are accepted (both are the JPA implementation) |
-| `store.path` | `config/` | Directory used to import/export configuration files |
+| `store.path` | `./config` | Legacy field: still bound by `StoreManagerConfiguration`, but `getPath()` has no production callers and does not drive configuration import/export |
 
 ### H2 Database Storage Advanced Configuration
 

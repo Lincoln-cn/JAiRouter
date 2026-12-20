@@ -40,7 +40,8 @@
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/api-reference/universal-api.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-20T11:30:53.553886"
     },
     "docs/en/api-reference/index.md": {
       "FilePath": "docs/en/api-reference/index.md",
@@ -194,7 +195,7 @@
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2026-12-20T11:30:53.553886"
     },
     "docs/en/configuration/jwt-persistence.md": {
       "FilePath": "docs/en/configuration/jwt-persistence.md",
@@ -335,7 +336,7 @@
       "Dependencies": [
         "docs/en/deployment/database.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2026-12-20T11:30:53.553886"
     },
     "docs/en/configuration/validation-rules.md": {
       "FilePath": "docs/en/configuration/validation-rules.md",
@@ -350,7 +351,7 @@
         "docs/en/deployment/production.md",
         "docs/en/troubleshooting/common-issues.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2026-12-20T11:30:53.553886"
     },
     "docs/en/configuration/version-management.md": {
       "FilePath": "docs/en/configuration/version-management.md",
@@ -361,7 +362,7 @@
       "Author": "Lincoln",
       "ChangeSummary": "",
       "Dependencies": [],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2026-12-20T11:30:53.553886"
     },
     "docs/en/deployment/china-optimization.md": {
       "FilePath": "docs/en/deployment/china-optimization.md",
@@ -1224,7 +1225,8 @@
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/api-reference/universal-api.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-20T11:30:53.553886"
     },
     "docs/zh/api-reference/index.md": {
       "FilePath": "docs/zh/api-reference/index.md",
@@ -1377,7 +1379,7 @@
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2026-12-20T11:30:53.553886"
     },
     "docs/zh/configuration/jwt-persistence.md": {
       "FilePath": "docs/zh/configuration/jwt-persistence.md",
@@ -1518,7 +1520,7 @@
       "Dependencies": [
         "docs/zh/deployment/database.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2026-12-20T11:30:53.553886"
     },
     "docs/zh/configuration/validation-rules.md": {
       "FilePath": "docs/zh/configuration/validation-rules.md",
@@ -1533,7 +1535,7 @@
         "docs/zh/deployment/production.md",
         "docs/zh/troubleshooting/common-issues.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2026-12-20T11:30:53.553886"
     },
     "docs/zh/configuration/version-management.md": {
       "FilePath": "docs/zh/configuration/version-management.md",
@@ -1544,7 +1546,7 @@
       "Author": "Lincoln",
       "ChangeSummary": "",
       "Dependencies": [],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2026-12-20T11:30:53.553886"
     },
     "docs/zh/deployment/china-optimization.md": {
       "FilePath": "docs/zh/deployment/china-optimization.md",
@@ -11636,5 +11638,5 @@
       "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-20T03:11:50.250264"
+  "last_updated": "2026-12-20T11:30:53.555408"
 }
