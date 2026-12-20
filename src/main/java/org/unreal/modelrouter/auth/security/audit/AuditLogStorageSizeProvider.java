@@ -61,7 +61,8 @@ public class AuditLogStorageSizeProvider {
                 return 0;
             }
             return (bytes + BYTES_PER_MB - 1) / BYTES_PER_MB;
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
+            // JdbcTemplate 会把 SQLException 等底层异常翻译为 DataAccessException（RuntimeException）
             log.warn("审计日志存储大小测量失败，跳过本次容量判断: {}", e.toString());
             return 0;
         }
