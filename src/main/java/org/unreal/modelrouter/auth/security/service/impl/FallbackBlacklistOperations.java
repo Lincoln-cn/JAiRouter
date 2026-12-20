@@ -93,13 +93,6 @@ public final class FallbackBlacklistOperations {
     }
 
     /**
-     * 清理Fallback过期条目（不支持）
-     */
-    public Mono<Void> cleanupExpiredEntries() {
-        return Mono.empty();
-    }
-
-    /**
      * 获取Fallback黑名单统计信息
      */
     public Mono<Map<String, Object>> getBlacklistStats(final int memoryCacheSize) {
