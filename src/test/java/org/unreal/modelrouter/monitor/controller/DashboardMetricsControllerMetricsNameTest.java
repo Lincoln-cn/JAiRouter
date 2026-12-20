@@ -68,9 +68,6 @@ class DashboardMetricsControllerMetricsNameTest {
     /** 注册来源：monitor/monitoring/circuitbreaker/MetricsDegradationStrategy.java */
     private static final Path DEGRADATION_STRATEGY_SOURCE =
             MAIN_JAVA.resolve("monitor/monitoring/circuitbreaker/MetricsDegradationStrategy.java");
-    /** 注册来源：monitor/monitoring/error/MetricsErrorHandler.java */
-    private static final Path METRICS_ERROR_HANDLER_SOURCE =
-            MAIN_JAVA.resolve("monitor/monitoring/error/MetricsErrorHandler.java");
     /** 注册来源：auth/security/audit/AuditMetricsService.java */
     private static final Path AUDIT_METRICS_SOURCE =
             MAIN_JAVA.resolve("auth/security/audit/AuditMetricsService.java");
@@ -104,9 +101,6 @@ class DashboardMetricsControllerMetricsNameTest {
             Map.entry(DashboardMetricsController.METRIC_MONITORING_RETRY_ACTIVE, CACHE_AND_RETRY_SOURCE),
             // MetricsDegradationStrategy.java
             Map.entry(DashboardMetricsController.METRIC_MONITORING_DEGRADATION_LEVEL, DEGRADATION_STRATEGY_SOURCE),
-            // MetricsErrorHandler.java
-            Map.entry(DashboardMetricsController.METRIC_MONITORING_DEGRADATIONS, METRICS_ERROR_HANDLER_SOURCE),
-            Map.entry(DashboardMetricsController.METRIC_MONITORING_ERRORS, METRICS_ERROR_HANDLER_SOURCE),
             // #1404 补的两条埋点（此前与其余「暂无埋点」读点同列）
             Map.entry(DashboardMetricsController.METRIC_SECURITY_ACTIVE_USERS, ACTIVE_USER_TRACKER_SOURCE),
             Map.entry(DashboardMetricsController.METRIC_HTTP_SERVER_REQUESTS_ACTIVE,
@@ -120,7 +114,7 @@ class DashboardMetricsControllerMetricsNameTest {
 
     private static final List<Path> ALL_REGISTRATION_SOURCES = List.of(
             SECURITY_METRICS_SOURCE, CACHE_AND_RETRY_SOURCE, DEGRADATION_STRATEGY_SOURCE,
-            METRICS_ERROR_HANDLER_SOURCE, AUDIT_METRICS_SOURCE,
+            AUDIT_METRICS_SOURCE,
             ACTIVE_USER_TRACKER_SOURCE, ACTIVE_REQUEST_FILTER_SOURCE);
 
     private SimpleMeterRegistry meterRegistry;
@@ -142,8 +136,6 @@ class DashboardMetricsControllerMetricsNameTest {
                 .register(meterRegistry).increment(3);
         Counter.builder(DashboardMetricsController.METRIC_AUDIT_EVENTS_TOTAL)
                 .register(meterRegistry).increment(5);
-        Counter.builder(DashboardMetricsController.METRIC_MONITORING_ERRORS)
-                .register(meterRegistry).increment(2);
         AtomicInteger cacheSizeHolder = new AtomicInteger(42);
         AtomicInteger degradationLevelHolder = new AtomicInteger(3);
         Gauge.builder(DashboardMetricsController.METRIC_MONITORING_CACHE_SIZE,
@@ -162,7 +154,6 @@ class DashboardMetricsControllerMetricsNameTest {
         assertNotZero(number(security, "authSuccesses"), "security.authSuccesses");
         assertNotZero(number(security, "jwtValidations"), "security.jwtValidations");
         assertNotZero(number(audit, "totalEvents"), "audit.totalEvents");
-        assertNotZero(number(monitoring, "errorsTotal"), "monitoring.errorsTotal");
         assertNotZero(number(monitoring, "cacheSize"), "monitoring.cacheSize");
         assertNotZero(number(monitoring, "degradationLevel"), "monitoring.degradationLevel");
 
@@ -170,7 +161,8 @@ class DashboardMetricsControllerMetricsNameTest {
         assertEquals(7.0, number(security, "authSuccesses"), "authSuccesses 应读到写入值 7");
         assertEquals(3.0, number(security, "jwtValidations"), "jwtValidations 应读到写入值 3");
         assertEquals(5.0, number(audit, "totalEvents"), "audit.totalEvents 应读到写入值 5");
-        assertEquals(2.0, number(monitoring, "errorsTotal"), "errorsTotal 应读到写入值 2");
+        assertFalse(monitoring.containsKey("errorsTotal"), "errorsTotal 已随 MetricsErrorHandler 退场移除");
+        assertFalse(monitoring.containsKey("degradations"), "degradations 已随 MetricsErrorHandler 退场移除");
         assertEquals(42.0, number(monitoring, "cacheSize"), "cacheSize 应读到写入值 42");
         assertEquals(3.0, number(monitoring, "degradationLevel"), "degradationLevel 应读到写入值 3");
     }
@@ -197,7 +189,8 @@ class DashboardMetricsControllerMetricsNameTest {
         // 名字对齐后仍无注册点的，同样必须是 null
         assertNull(number(security, "authSuccesses"), "authSuccesses 未注册时必须返回 null 而不是 0.0");
         assertNull(number(audit, "totalEvents"), "audit.totalEvents 未注册时必须返回 null 而不是 0.0");
-        assertNull(number(monitoring, "errorsTotal"), "errorsTotal 未注册时必须返回 null 而不是 0.0");
+        assertFalse(monitoring.containsKey("errorsTotal"),
+                "errorsTotal 已随 MetricsErrorHandler 退场移除，不再作为字段返回");
         assertNull(number(monitoring, "degradationLevel"), "degradationLevel 未注册时必须返回 null 而不是 0.0");
 
         // 确无埋点且前端零消费的字段已整体移除（#1371：不返回常量 0）
@@ -263,8 +256,8 @@ class DashboardMetricsControllerMetricsNameTest {
     @Test
     @DisplayName("常量表每个读点名都能在注册来源源码里找到字面量定义（防漂移）")
     void everyMeterConstantMatchesItsRegistrationSource() throws IOException {
-        assertEquals(21, CONSTANTS_WITH_REGISTRATION.size(),
-                "有注册点的读点常量数量应与取证清单一致（21 个：#1371 的 19 个 + #1404 补埋点的 2 个）");
+        assertEquals(19, CONSTANTS_WITH_REGISTRATION.size(),
+                "有注册点的读点常量数量应与取证清单一致（19 个：#1371 的 19 个 + #1404 补埋点的 2 个 - #1997 退场的 2 个）");
 
         for (Map.Entry<String, Path> entry : CONSTANTS_WITH_REGISTRATION.entrySet()) {
             String meterName = entry.getKey();

@@ -1,4 +1,4 @@
-﻿# Web Console Operation Guide
+# Web Console Operation Guide
 
 <!-- Version Info -->
 > **Doc Version**: 1.1.0
@@ -418,7 +418,7 @@ Every call is recorded at one of three levels (metadata only, sanitized summary,
 
 ### 9.5 Slow Queries: what "fired" and "suppressed" mean
 
-Slow queries are counted, grouped by operation type, and reported per group with count, average, max, min and total time, plus a hotspot table pointing at the worst offenders. The two numbers on the right are easy to misread: alerts **fired** and alerts **suppressed**. Suppression is the cooldown — one hotspot that keeps crossing the threshold is recorded once and then goes quiet, so more suppressions than firings means the cooldown is working, not that the threshold is broken.
+Slow queries are counted, grouped by operation type, and reported per group with count, average, max, min and total time. The two numbers on the right are easy to misread: alerts **fired** and alerts **suppressed**. Suppression is the cooldown — one operation that keeps crossing the threshold is recorded once and then goes quiet, so more suppressions than firings means the cooldown is working, not that the threshold is broken.
 
 ### 9.6 Quota Runtime Configuration: hot-reload vs restart-required
 

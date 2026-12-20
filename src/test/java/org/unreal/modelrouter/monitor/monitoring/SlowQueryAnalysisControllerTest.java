@@ -14,7 +14,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.unreal.modelrouter.monitor.monitoring.alert.SlowQueryAlertService;
 import org.unreal.modelrouter.monitor.monitoring.alert.SlowQueryAlertStats;
 
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -36,9 +35,6 @@ class SlowQueryAnalysisControllerTest {
 
     @Mock
     private SlowQueryDetector slowQueryDetector;
-
-    @Mock
-    private PerformanceTracker performanceTracker;
 
     @Mock
     private SlowQueryAlertService slowQueryAlertService;
@@ -120,40 +116,6 @@ class SlowQueryAnalysisControllerTest {
         }
     }
 
-    // ==================== 获取性能热点测试 ====================
-
-    @Nested
-    @DisplayName("GET /api/monitoring/slow-queries/hotspots - 获取性能热点测试")
-    class GetPerformanceHotspotsTests {
-
-        @Test
-        @DisplayName("SLOW-004: 成功获取性能热点")
-        void testGetPerformanceHotspots_success() {
-            // Given
-            PerformanceTracker.PerformanceHotspot hotspot = mock(PerformanceTracker.PerformanceHotspot.class);
-            when(performanceTracker.getPerformanceHotspots(10)).thenReturn(List.of(hotspot));
-
-            // When
-            List<PerformanceTracker.PerformanceHotspot> result = controller.getPerformanceHotspots(10);
-
-            // Then
-            assertEquals(1, result.size());
-        }
-
-        @Test
-        @DisplayName("SLOW-005: 空热点列表")
-        void testGetPerformanceHotspots_empty() {
-            // Given
-            when(performanceTracker.getPerformanceHotspots(10)).thenReturn(List.of());
-
-            // When
-            List<PerformanceTracker.PerformanceHotspot> result = controller.getPerformanceHotspots(10);
-
-            // Then
-            assertTrue(result.isEmpty());
-        }
-    }
-
     // ==================== 重置统计信息测试 ====================
 
     @Nested
@@ -165,14 +127,12 @@ class SlowQueryAnalysisControllerTest {
         void testResetStats_success() {
             // Given
             doNothing().when(slowQueryDetector).resetStats();
-            doNothing().when(performanceTracker).clearStats();
 
             // When
             controller.resetStats();
 
             // Then
             verify(slowQueryDetector, times(1)).resetStats();
-            verify(performanceTracker, times(1)).clearStats();
         }
     }
 
@@ -186,21 +146,16 @@ class SlowQueryAnalysisControllerTest {
         @DisplayName("SLOW-007: 成功获取趋势数据")
         void testGetSlowQueryTrends_success() {
             // Given
-            PerformanceTracker.OperationStats opStats = mock(PerformanceTracker.OperationStats.class);
-            when(opStats.getCallCount()).thenReturn(100L);
-
-            when(performanceTracker.getAllOperationStats())
-                    .thenReturn(Map.of("test-operation", opStats));
-            when(slowQueryDetector.getSlowQueryStats("test-operation")).thenReturn(testStats);
             when(slowQueryDetector.getTotalSlowQueryCount()).thenReturn(10L);
 
             // When
             Map<String, Object> result = controller.getSlowQueryTrends();
 
             // Then
-            assertTrue(result.containsKey("slowOperations"));
+            assertFalse(result.containsKey("slowOperations"), "恒空的 slowOperations 字段已随 PerformanceTracker 退场移除");
             assertTrue(result.containsKey("totalSlowQueries"));
             assertEquals(10L, result.get("totalSlowQueries"));
+            assertEquals(1, result.size());
         }
     }
 

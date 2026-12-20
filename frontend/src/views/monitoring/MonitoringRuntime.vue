@@ -78,33 +78,6 @@
 
     <el-card shadow="hover" class="runtime-card">
       <template #header>
-        <span class="card-title">{{ t('monitoringRuntime.errorStatsTitle') }}</span>
-      </template>
-      <pre class="raw-block">{{ pretty(errorStats) }}</pre>
-
-      <div v-if="canWrite" class="runtime-actions">
-        <div class="inline-field">
-          <span class="config-label">{{ t('monitoringRuntime.componentLabel') }}</span>
-          <el-input v-model="errorComponent" style="width: 160px" />
-        </div>
-        <div class="inline-field">
-          <span class="config-label">{{ t('monitoringRuntime.operationLabel') }}</span>
-          <el-input v-model="errorOperation" style="width: 160px" />
-        </div>
-        <ConfirmAction
-          v-permission="'monitoring:config:write'"
-          :title="resetErrorsTitle"
-          :width="320"
-          :confirm-text="t('monitoringRuntime.resetErrors')"
-          @confirm="applyAction(() => resetMonitoringErrors(errorComponent, errorOperation))"
-        >
-          <el-button type="warning" plain>{{ t('monitoringRuntime.resetErrors') }}</el-button>
-        </ConfirmAction>
-      </div>
-    </el-card>
-
-    <el-card shadow="hover" class="runtime-card">
-      <template #header>
         <span class="card-title">{{ t('monitoringRuntime.cacheTitle') }}</span>
       </template>
       <pre class="raw-block">{{ pretty(cacheStats) }}</pre>
@@ -189,7 +162,6 @@ import PageSkeleton from '@/components/PageSkeleton.vue'
 import ConfirmAction from '@/components/ConfirmAction.vue'
 import { usePermission } from '@/composables/usePermission'
 import {
-  countErrorEntries,
   readBreakerState,
   readCacheEntries,
   readDegradationLevel
@@ -206,10 +178,8 @@ import {
   getMonitoringBreakerStats,
   getMonitoringCacheStats,
   getMonitoringDegradationStatus,
-  getMonitoringErrorStats,
   getMonitoringHealth,
   getMonitoringPipelineBreakerStats,
-  resetMonitoringErrors,
   setMonitoringDegradationAutoMode,
   setMonitoringDegradationLevel,
   type MonitoringHealth
@@ -226,7 +196,6 @@ const loading = ref(false)
 const acting = ref(false)
 const health = ref<MonitoringHealth | null>(null)
 const degradation = ref<Record<string, unknown> | null>(null)
-const errorStats = ref<Record<string, unknown> | null>(null)
 const cacheStats = ref<Record<string, unknown> | null>(null)
 const pipelineBreakerStats = ref<Record<string, unknown> | null>(null)
 const monitoringBreakerStats = ref<Record<string, unknown> | null>(null)
@@ -240,8 +209,6 @@ const previews = ref<Partial<Record<MonitoringEmergencyAction, Record<string, un
 
 const degradationLevel = ref('NONE')
 const degradationAutoMode = ref(true)
-const errorComponent = ref('')
-const errorOperation = ref('')
 const degradationLevels = DEGRADATION_LEVELS
 
 /**
@@ -290,19 +257,6 @@ const clearCacheTitle = computed(() => {
     : t('monitoringRuntime.clearCacheConfirmWithEntries', { entries })
 })
 
-const resetErrorsTitle = computed(() => {
-  const component = errorComponent.value.trim()
-  const operation = errorOperation.value.trim()
-  const keys = previewNumber('reset-errors', 'keys') ?? countErrorEntries(errorStats.value)
-  if (!component || !operation || keys === null) {
-    return t('monitoringRuntime.resetErrorsConfirm')
-  }
-  const total = previewNumber('reset-errors', 'totalErrors')
-  return total === null
-    ? t('monitoringRuntime.resetErrorsConfirmWithTarget', { component, operation, keys })
-    : t('monitoringRuntime.resetErrorsConfirmWithTargetAndTotal', { component, operation, keys, total })
-})
-
 const forceRecoveryTitle = computed(() => {
   const level = previewText('force-recovery', 'level') ?? readDegradationLevel(degradation.value)
   return level === null
@@ -342,7 +296,6 @@ const monitoringCloseBreakerTitle = computed(() => {
 const loadPreviews = async () => {
   const actions: MonitoringEmergencyAction[] = [
     'clear-cache',
-    'reset-errors',
     'force-recovery',
     'breaker-open',
     'breaker-close'
@@ -379,11 +332,10 @@ const pretty = (source: Record<string, unknown> | null): string => {
 const loadAll = async () => {
   loading.value = true
   try {
-    const [healthResult, degradationResult, errorResult, cacheResult, pipelineResult, breakerResult] =
+    const [healthResult, degradationResult, cacheResult, pipelineResult, breakerResult] =
       await Promise.allSettled([
         getMonitoringHealth(),
         getMonitoringDegradationStatus(),
-        getMonitoringErrorStats(),
         getMonitoringCacheStats(),
         getMonitoringPipelineBreakerStats(),
         getMonitoringBreakerStats()
@@ -393,7 +345,6 @@ const loadAll = async () => {
 
     health.value = healthResult.status === 'fulfilled' ? healthResult.value : null
     degradation.value = degradationResult.status === 'fulfilled' ? degradationResult.value : null
-    errorStats.value = errorResult.status === 'fulfilled' ? errorResult.value : null
     cacheStats.value = cacheResult.status === 'fulfilled' ? cacheResult.value : null
     pipelineBreakerStats.value = pipelineResult.status === 'fulfilled' ? pipelineResult.value : null
     monitoringBreakerStats.value = breakerResult.status === 'fulfilled' ? breakerResult.value : null

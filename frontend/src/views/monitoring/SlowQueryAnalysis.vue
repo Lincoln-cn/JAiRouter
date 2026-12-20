@@ -119,53 +119,6 @@
       </el-table>
     </el-card>
 
-    <!-- 性能热点 -->
-    <el-card shadow="hover" class="section-gap">
-      <template #header>
-        <div class="card-header">
-          <span class="card-title">{{ t('slowQuery.hotspotsTitle', { limit: hotspotLimit }) }}</span>
-          <el-input-number
-            v-model="hotspotLimit"
-            :min="5"
-            :max="50"
-            size="small"
-            controls-position="right"
-            style="width: 100px"
-            @change="loadHotspots"
-          />
-        </div>
-      </template>
-      <el-table
-        :data="hotspots"
-        v-loading="loadingHotspots"
-        stripe
-        border
-        style="width: 100%"
-      >
-        <el-table-column type="index" label="#" width="60" align="center" />
-        <el-table-column prop="operationName" :label="t('slowQuery.operationNameColumn')" min-width="200" />
-        <el-table-column :label="t('slowQuery.callCountColumn')" width="120" align="center">
-          <template #default="{ row }">{{ row.stats.callCount }}</template>
-        </el-table-column>
-        <el-table-column :label="t('slowQuery.averageDurationColumn')" width="130" align="center">
-          <template #default="{ row }">{{ t('slowQuery.durationMs', { value: row.stats.averageDuration.toFixed(1) }) }}</template>
-        </el-table-column>
-        <el-table-column :label="t('slowQuery.maxDurationColumn')" width="130" align="center">
-          <template #default="{ row }">{{ t('slowQuery.durationMs', { value: row.stats.maxDuration }) }}</template>
-        </el-table-column>
-        <el-table-column :label="t('slowQuery.totalDurationColumn')" width="150" align="center">
-          <template #default="{ row }">{{ formatDuration(row.totalDuration) }}</template>
-        </el-table-column>
-        <template #empty>
-          <EmptyState
-            icon="DataLine"
-            :title="t('slowQuery.noHotspotsEmpty')"
-            :description="t('slowQuery.noHotspotsEmptyDescription')"
-          />
-        </template>
-      </el-table>
-    </el-card>
-
     <!-- 告警状态 -->
     <el-card v-if="alertStatus.alertServiceEnabled" shadow="hover">
       <template #header>
@@ -220,12 +173,10 @@ import { usePermission } from '@/composables/usePermission'
 import {
   getSlowQueryStats,
   getSlowQueryCount,
-  getPerformanceHotspots,
   getAlertStats,
   getAlertSystemStatus,
   resetSlowQueryStats,
   type SlowQueryStats,
-  type PerformanceHotspot,
   type SlowQueryAlertStats,
   type AlertSystemStatus
 } from '@/api/slowQuery'
@@ -250,11 +201,9 @@ interface TableRow {
 }
 
 const loading = ref(false)
-const loadingHotspots = ref(false)
 const errorOccurred = ref(false)
 const stats = ref<Record<string, SlowQueryStats>>({})
 const totalCount = ref(0)
-const hotspots = ref<PerformanceHotspot[]>([])
 const alertStats = ref<SlowQueryAlertStats>({
   totalAlertsTriggered: 0,
   totalAlertsSuppressed: 0,
@@ -265,7 +214,6 @@ const alertStatus = ref<AlertSystemStatus>({ alertServiceEnabled: false })
 
 const filterThreshold = ref(0)
 const filterOperation = ref('')
-const hotspotLimit = ref(10)
 /** 重置统计是写操作：确认后按钮进入 loading，避免重复提交 */
 const resetting = ref(false)
 
@@ -357,17 +305,6 @@ const loadCount = async () => {
   }
 }
 
-const loadHotspots = async () => {
-  loadingHotspots.value = true
-  try {
-    hotspots.value = await getPerformanceHotspots(hotspotLimit.value)
-  } catch {
-    hotspots.value = []
-  } finally {
-    loadingHotspots.value = false
-  }
-}
-
 const loadAlerts = async () => {
   try {
     alertStats.value = await getAlertStats()
@@ -380,7 +317,7 @@ const loadAlerts = async () => {
 const loadAll = async () => {
   loading.value = true
   try {
-    await Promise.all([loadStats(), loadCount(), loadHotspots(), loadAlerts()])
+    await Promise.all([loadStats(), loadCount(), loadAlerts()])
   } finally {
     loading.value = false
   }

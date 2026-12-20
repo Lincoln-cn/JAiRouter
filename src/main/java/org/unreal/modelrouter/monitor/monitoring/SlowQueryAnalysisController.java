@@ -5,15 +5,12 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.unreal.modelrouter.monitor.monitoring.SlowQueryDetector.SlowQueryStats;
 import org.unreal.modelrouter.monitor.monitoring.alert.SlowQueryAlertService;
 import org.unreal.modelrouter.monitor.monitoring.alert.SlowQueryAlertStats;
 
-import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 /**
  * 慢查询统计和趋势分析控制器
@@ -24,16 +21,13 @@ import java.util.stream.Collectors;
 public class SlowQueryAnalysisController {
     
     private final SlowQueryDetector slowQueryDetector;
-    private final PerformanceTracker performanceTracker;
     
     // 慢查询告警服务（可选）
     @Autowired(required = false)
     private SlowQueryAlertService slowQueryAlertService;
     
-    public SlowQueryAnalysisController(final SlowQueryDetector slowQueryDetector, 
-                                     final PerformanceTracker performanceTracker) {
+    public SlowQueryAnalysisController(final SlowQueryDetector slowQueryDetector) {
         this.slowQueryDetector = slowQueryDetector;
-        this.performanceTracker = performanceTracker;
     }
     
     /**
@@ -66,23 +60,11 @@ public class SlowQueryAnalysisController {
     }
     
     /**
-     * 获取性能热点
-     * @param limit 结果数量限制，默认为10
-     * @return 性能热点列表
-     */
-    @GetMapping("/hotspots")
-    public List<PerformanceTracker.PerformanceHotspot> getPerformanceHotspots(
-            @RequestParam(defaultValue = "10") final int limit) {
-        return performanceTracker.getPerformanceHotspots(limit);
-    }
-    
-    /**
      * 重置统计信息
      */
     @DeleteMapping("/stats")
     public void resetStats() {
         slowQueryDetector.resetStats();
-        performanceTracker.clearStats();
     }
     
     /**
@@ -93,15 +75,6 @@ public class SlowQueryAnalysisController {
     public Map<String, Object> getSlowQueryTrends() {
         Map<String, Object> trends = new java.util.HashMap<>();
         
-        // 获取所有操作统计信息
-        Map<String, PerformanceTracker.OperationStats> allStats = performanceTracker.getAllOperationStats();
-        
-        // 过滤出有慢查询的操作
-        Map<String, PerformanceTracker.OperationStats> slowOperations = allStats.entrySet().stream()
-                .filter(entry -> slowQueryDetector.getSlowQueryStats(entry.getKey()).getCount() > 0)
-                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
-        
-        trends.put("slowOperations", slowOperations);
         trends.put("totalSlowQueries", slowQueryDetector.getTotalSlowQueryCount());
         
         return trends;

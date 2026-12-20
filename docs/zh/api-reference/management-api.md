@@ -552,12 +552,6 @@ GET /api/security/sla/accounts?page=0&size=20&keyword=build
 #### `GET /api/monitoring/health`
 获取监控系统健康状态。
 
-#### `GET /api/monitoring/errors/stats`
-获取错误统计。
-
-#### `POST /api/monitoring/errors/reset`
-重置错误状态。
-
 #### `GET /api/monitoring/degradation/status`
 获取降级状态。
 

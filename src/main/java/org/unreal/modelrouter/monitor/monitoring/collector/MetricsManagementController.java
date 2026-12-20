@@ -21,7 +21,6 @@ import org.unreal.modelrouter.common.exception.ApiException;
 import org.unreal.modelrouter.monitor.monitoring.config.DynamicMonitoringConfigUpdater;
 import org.unreal.modelrouter.monitor.monitoring.config.MonitoringEnabledCondition;
 import org.unreal.modelrouter.monitor.monitoring.config.MonitoringHotReloadValidator;
-import org.unreal.modelrouter.monitor.monitoring.error.MetricsErrorHandler;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -48,7 +47,6 @@ public class MetricsManagementController {
     private final MetricsCircuitBreaker circuitBreaker;
     private final MetricsMemoryManager memoryManager;
     private final DynamicMonitoringConfigUpdater configUpdater;
-    private final MetricsErrorHandler errorHandler;
     private final MetricsDegradationStrategy degradationStrategy;
     private final MetricsCacheAndRetry cacheAndRetry;
     private final MonitoringHealthChecker healthChecker;
@@ -58,7 +56,6 @@ public class MetricsManagementController {
                               final MetricsCircuitBreaker circuitBreaker,
                               final MetricsMemoryManager memoryManager,
                               final DynamicMonitoringConfigUpdater configUpdater,
-                              final MetricsErrorHandler errorHandler,
                               final MetricsDegradationStrategy degradationStrategy,
                               final MetricsCacheAndRetry cacheAndRetry,
                               final MonitoringHealthChecker healthChecker) {
@@ -67,7 +64,6 @@ public class MetricsManagementController {
         this.circuitBreaker = circuitBreaker;
         this.memoryManager = memoryManager;
         this.configUpdater = configUpdater;
-        this.errorHandler = errorHandler;
         this.degradationStrategy = degradationStrategy;
         this.cacheAndRetry = cacheAndRetry;
         this.healthChecker = healthChecker;
@@ -355,37 +351,6 @@ public class MetricsManagementController {
         } catch (RuntimeException e) {
             logger.error("Error controlling metrics pipeline circuit breaker", e);
             return ResponseEntity.internalServerError().body("Circuit breaker control failed");
-        }
-    }
-
-    /**
-     * 获取错误处理统计信息
-     */
-    @GetMapping("/error-handler")
-    public ResponseEntity<MetricsErrorHandler.MetricsErrorStats> getErrorHandlerStats() {
-        try {
-            MetricsErrorHandler.MetricsErrorStats stats = errorHandler.getErrorStats();
-            return ResponseEntity.ok(stats);
-        } catch (RuntimeException e) {
-            logger.error("Error getting error handler stats", e);
-            return ResponseEntity.internalServerError().build();
-        }
-    }
-
-    /**
-     * 重置错误状态
-     */
-    @PostMapping("/error-handler/reset")
-    public ResponseEntity<String> resetErrorState(
-            @RequestParam String component,
-            @RequestParam final String operation) {
-        try {
-            errorHandler.resetErrorState(component, operation);
-            logger.info("Reset error state for component: {}, operation: {}", component, operation);
-            return ResponseEntity.ok("Error state reset successfully");
-        } catch (RuntimeException e) {
-            logger.error("Error resetting error state", e);
-            return ResponseEntity.internalServerError().body("Failed to reset error state");
         }
     }
 

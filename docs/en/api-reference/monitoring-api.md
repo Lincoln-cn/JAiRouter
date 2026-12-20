@@ -428,14 +428,13 @@ Preview the impact of an emergency action before running it (read-only, no audit
 GET /api/monitoring/emergency/preview?action=clear-cache
 ```
 
-`action` accepts `clear-cache` / `reset-errors` / `force-recovery` / `breaker-open` / `breaker-close`.
-The `impact` object depends on the action: cache clearing returns the entry count and sample keys, error
-reset returns the key count, total errors and top keys, forced recovery returns the current degradation
-level, sampling rates and auto-mode flag, and breaker open/close returns state, failure rate, failure
-count and request count. Detail lists are capped at 20 rows while totals are reported separately. The
-endpoint requires `monitoring:config:read` (granted to ADMIN and OPERATOR by default) — seeing the page
-and being allowed to change configuration are separate, so writes still require
-`monitoring:config:write`.
+`action` accepts `clear-cache` / `force-recovery` / `breaker-open` / `breaker-close`.
+The `impact` object depends on the action: cache clearing returns the entry count and sample keys,
+forced recovery returns the current degradation level, sampling rates and auto-mode flag, and breaker
+open/close returns state, failure rate, failure count and request count. Detail lists are capped at
+20 rows while totals are reported separately. The endpoint requires `monitoring:config:read`
+(granted to ADMIN and OPERATOR by default) — seeing the page and being allowed to change
+configuration are separate, so writes still require `monitoring:config:write`.
 
 ### Internal operations surface (`/actuator/metrics/*`)
 
@@ -456,8 +455,6 @@ POST /actuator/metrics/memory/cleanup
 POST /actuator/metrics/memory/clear-cache
 POST /actuator/metrics/metrics-pipeline/circuit-breaker/{action}
 POST /actuator/metrics/circuit-breaker/{action}
-GET  /actuator/metrics/error-handler
-POST /actuator/metrics/error-handler/reset
 GET  /actuator/metrics/degradation
 POST /actuator/metrics/degradation/level
 POST /actuator/metrics/degradation/auto-mode
@@ -499,14 +496,6 @@ Get the service degradation status:
 
 ```http
 GET /api/monitoring/degradation/status
-```
-
-### Error Statistics
-
-Get error statistics:
-
-```http
-GET /api/monitoring/errors/stats
 ```
 
 ### Cache Statistics
@@ -812,4 +801,3 @@ Responses from `GET /api/call-history/**` are redacted per caller: with `callhis
 
 1. **Writes under `/api/monitoring/metrics/**` now have an explicit rule** — reads use `monitoring:metrics:read`, writes use `monitoring:metrics:write` (added by `#454`). Previously writes had no rule and were protected only by the `RbacUnmatchedPolicy` default `DENY_ALL` ("secure by accident"); the `OPERATOR` template now receives the write code automatically.
 2. **`/api/call-history/**` registers a GET rule only (`callhistory:read`); its write surface relies on deny-by-default and the exemption list** — `POST /record` is on the `RbacExemptEndpoints` ingestion exemption (authentication only), while `DELETE /cleanup` has **no** write rule and therefore falls into the `DENY_ALL` default posture (ADMIN only) rather than being allowed by `callhistory:read`. `#514` fixed the defect where `callhistory:view` authorized reads, writes and deletes alike; the current shape is "one GET rule + deny-by-default writes + ingestion exemption".
-

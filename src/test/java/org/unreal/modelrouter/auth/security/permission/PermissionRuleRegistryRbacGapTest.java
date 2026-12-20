@@ -65,8 +65,6 @@ class PermissionRuleRegistryRbacGapTest {
                 PermissionCodes.MONITORING_CONFIG_WRITE, "降级级别");
         assertRuleCode(HttpMethod.POST, "/api/monitoring/degradation/auto-mode",
                 PermissionCodes.MONITORING_CONFIG_WRITE, "降级自动模式");
-        assertRuleCode(HttpMethod.POST, "/api/monitoring/errors/reset",
-                PermissionCodes.MONITORING_CONFIG_WRITE, "错误统计重置");
     }
 
     @Test

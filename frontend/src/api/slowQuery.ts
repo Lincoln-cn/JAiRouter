@@ -8,7 +8,6 @@ import type { RouterResponse } from '@/types'
  * - GET  /stats              全量操作慢查询统计（Map<string, SlowQueryStats>）
  * - GET  /stats/{operation}  特定操作统计
  * - GET  /count              总慢查询数
- * - GET  /hotspots           性能热点（limit 参数，默认 10）
  * - GET  /trends             慢查询趋势
  * - GET  /alerts/stats       告警统计
  * - GET  /alerts/status      告警系统状态
@@ -23,22 +22,6 @@ export interface SlowQueryStats {
   maxDuration: number
   minDuration: number
   averageDuration: number
-}
-
-/** 操作统计（性能热点用） */
-export interface OperationStats {
-  callCount: number
-  totalDuration: number
-  maxDuration: number
-  minDuration: number
-  averageDuration: number
-}
-
-/** 性能热点 */
-export interface PerformanceHotspot {
-  operationName: string
-  stats: OperationStats
-  totalDuration: number
 }
 
 /** 告警统计 */
@@ -74,14 +57,6 @@ export const getSlowQueryCount = async (): Promise<number> => {
   return (response.data as unknown as number) ?? 0
 }
 
-/** 获取性能热点 */
-export const getPerformanceHotspots = async (limit: number = 10): Promise<PerformanceHotspot[]> => {
-  const response = await request.get<PerformanceHotspot[]>('/monitoring/slow-queries/hotspots', {
-    params: { limit }
-  })
-  return response.data ?? []
-}
-
 /** 获取告警统计 */
 export const getAlertStats = async (): Promise<SlowQueryAlertStats> => {
   const response = await request.get<SlowQueryAlertStats>('/monitoring/slow-queries/alerts/stats')
@@ -103,4 +78,3 @@ export const getAlertSystemStatus = async (): Promise<AlertSystemStatus> => {
 export const resetSlowQueryStats = async (): Promise<void> => {
   await request.delete('/monitoring/slow-queries/stats')
 }
-

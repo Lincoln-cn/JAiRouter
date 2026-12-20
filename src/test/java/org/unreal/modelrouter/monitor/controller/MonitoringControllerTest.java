@@ -21,7 +21,6 @@ import org.unreal.modelrouter.monitor.monitoring.circuitbreaker.MetricsCircuitBr
 import org.unreal.modelrouter.monitor.monitoring.circuitbreaker.MetricsDegradationStrategy;
 import org.unreal.modelrouter.monitor.monitoring.circuitbreaker.MonitoringHealthChecker;
 import org.unreal.modelrouter.monitor.monitoring.config.DynamicMonitoringConfigUpdater;
-import org.unreal.modelrouter.monitor.monitoring.error.MetricsErrorHandler;
 import org.unreal.modelrouter.monitor.monitoring.security.SecurityAlertService;
 import org.unreal.modelrouter.auth.security.audit.SecurityAuditService;
 import org.unreal.modelrouter.common.controller.response.RouterResponse;
@@ -64,9 +63,6 @@ class MonitoringControllerTest {
 
     @Mock
     private DynamicMonitoringConfigUpdater configUpdater;
-
-    @Mock
-    private MetricsErrorHandler errorHandler;
 
     @Mock
     private MonitoringHealthChecker healthChecker;
@@ -312,35 +308,6 @@ class MonitoringControllerTest {
             StepVerifier.create(result)
                     .assertNext(response -> {
                         assertTrue(response.isSuccess());
-                    })
-                    .verifyComplete();
-        }
-    }
-
-    // ==================== 错误统计测试 ====================
-
-    @Nested
-    @DisplayName("GET /api/monitoring/errors/stats - 错误统计测试")
-    class GetErrorStatsTests {
-
-        @Test
-        @DisplayName("MONITOR-007: 成功获取错误统计")
-        void testGetErrorStats_success() {
-            // Given
-            MetricsErrorHandler.MetricsErrorStats stats = mock(MetricsErrorHandler.MetricsErrorStats.class);
-            when(stats.getActiveErrorComponents()).thenReturn(0);
-            when(stats.getDegradedComponents()).thenReturn(0);
-            when(stats.getTotalErrors()).thenReturn(0);
-            when(errorHandler.getErrorStats()).thenReturn(stats);
-
-            // When
-            var result = controller.getErrorStats();
-
-            // Then
-            StepVerifier.create(result)
-                    .assertNext(response -> {
-                        assertTrue(response.isSuccess());
-                        assertNotNull(response.getData());
                     })
                     .verifyComplete();
         }
@@ -598,12 +565,6 @@ class MonitoringControllerTest {
             when(healthResult.getDetails()).thenReturn(new HashMap<>());
             when(healthChecker.performHealthCheck()).thenReturn(healthResult);
 
-            MetricsErrorHandler.MetricsErrorStats errorStats = mock(MetricsErrorHandler.MetricsErrorStats.class);
-            when(errorStats.getActiveErrorComponents()).thenReturn(0);
-            when(errorStats.getDegradedComponents()).thenReturn(0);
-            when(errorStats.getTotalErrors()).thenReturn(0);
-            when(errorHandler.getErrorStats()).thenReturn(errorStats);
-
             MetricsDegradationStrategy.DegradationStatus degradationStatus = mock(MetricsDegradationStrategy.DegradationStatus.class);
             when(degradationStatus.getLevel()).thenReturn(MetricsDegradationStrategy.DegradationLevel.NONE);
             when(degradationStatus.getSamplingRate()).thenReturn(1.0);
@@ -666,12 +627,6 @@ class MonitoringControllerTest {
             when(healthResult.isHealthy()).thenReturn(true);
             when(healthResult.getDetails()).thenReturn(new HashMap<>());
             when(healthChecker.performHealthCheck()).thenReturn(healthResult);
-
-            MetricsErrorHandler.MetricsErrorStats errorStats = mock(MetricsErrorHandler.MetricsErrorStats.class);
-            when(errorStats.getActiveErrorComponents()).thenReturn(0);
-            when(errorStats.getDegradedComponents()).thenReturn(0);
-            when(errorStats.getTotalErrors()).thenReturn(0);
-            when(errorHandler.getErrorStats()).thenReturn(errorStats);
 
             MetricsDegradationStrategy.DegradationStatus degradationStatus =
                     mock(MetricsDegradationStrategy.DegradationStatus.class);
@@ -832,26 +787,12 @@ class MonitoringControllerTest {
         }
 
         @Test
-        @DisplayName("PREVIEW-002: reset-errors 返回键数、错误总数与逐键明细")
-        void previewResetErrors() {
-            when(errorHandler.getErrorStats())
-                    .thenReturn(new MetricsErrorHandler.MetricsErrorStats(3, 1, 42));
-            when(errorHandler.snapshotErrorKeys(20)).thenReturn(List.of(
-                    new MetricsErrorHandler.ErrorKeySnapshot("collector", "scrape", 30),
-                    new MetricsErrorHandler.ErrorKeySnapshot("reporter", "flush", 12)));
-
+        @DisplayName("PREVIEW-002: reset-errors 已随 MetricsErrorHandler 退场，不再作为预览动作")
+        void previewResetErrorsIsUnknownAction() {
             StepVerifier.create(controller.previewEmergencyAction("reset-errors"))
                     .assertNext(response -> {
-                        @SuppressWarnings("unchecked")
-                        Map<String, Object> impact = (Map<String, Object>) response.getData().get("impact");
-                        assertEquals(3, impact.get("keys"));
-                        assertEquals(42, impact.get("totalErrors"));
-                        @SuppressWarnings("unchecked")
-                        List<MetricsErrorHandler.ErrorKeySnapshot> sample =
-                                (List<MetricsErrorHandler.ErrorKeySnapshot>) impact.get("sampleKeys");
-                        assertEquals(2, sample.size());
-                        assertEquals("collector", sample.get(0).getComponent());
-                        assertEquals(30, sample.get(0).getCount());
+                        assertFalse(response.isSuccess());
+                        assertEquals("获取应急操作影响面失败", response.getMessage());
                     })
                     .verifyComplete();
 

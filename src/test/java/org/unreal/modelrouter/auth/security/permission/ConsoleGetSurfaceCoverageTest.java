@@ -99,7 +99,6 @@ class ConsoleGetSurfaceCoverageTest {
                 "/api/monitoring/slow-queries/stats",
                 "/api/monitoring/slow-queries/stats/op1",
                 "/api/monitoring/slow-queries/count",
-                "/api/monitoring/slow-queries/hotspots",
                 "/api/monitoring/slow-queries/trends",
                 "/api/monitoring/slow-queries/alerts/stats",
                 "/api/monitoring/slow-queries/alerts/status",

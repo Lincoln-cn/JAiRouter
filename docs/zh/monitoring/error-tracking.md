@@ -1,4 +1,4 @@
-﻿# 错误追踪功能
+# 错误追踪功能
 
 <!-- 版本信息 -->
 > **文档版本**: 1.0.0
@@ -187,53 +187,9 @@ groups:
 
 ## API 接口
 
-### 错误统计 API
-
-```http
-GET /api/monitoring/errors/stats
-```
-
-返回错误统计信息：
-
-```json
-{
-  "totalErrors": 42,
-  "errorTypes": {
-    "NullPointerException": 15,
-    "TimeoutException": 12,
-    "IllegalArgumentException": 8
-  },
-  "topOperations": {
-    "chat_request": 20,
-    "embedding_request": 15
-  },
-  "aggregationWindowMinutes": 5,
-  "activeAggregations": 3
-}
-```
-
-### 错误详情 API
-
-```http
-GET /api/monitoring/errors/stats
-```
-
-返回详细的错误信息：
-
-```json
-{
-  "errorType": "NullPointerException",
-  "operation": "chat_request",
-  "count": 15,
-  "firstOccurrence": "2025-08-28T10:30:45Z",
-  "lastOccurrence": "2025-08-28T10:35:22Z",
-  "sampleStackTrace": "java.lang.NullPointerException: ...",
-  "context": {
-    "userId": "user123",
-    "requestId": "req-456"
-  }
-}
-```
+> `/api/monitoring/errors/stats`、`/api/monitoring/errors/reset` 与
+> `/actuator/metrics/error-handler*` 已移除：其背后的错误处理器从未接入任何写入方（#1997）。
+> 当前可用的监控端点见[管理 API](../api-reference/management-api.md)。
 
 ## 环境配置覆盖
 
