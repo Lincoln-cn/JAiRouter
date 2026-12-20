@@ -185,22 +185,16 @@ class ConfigBindingSweepTest {
      * <p><b>这张表是双向的</b>：多一个键（新增了未登记的非绑定键）或少了某个键（该键的消费方被删掉、
      * 或改成了绑定字段）都会让 {@code writeSweepReport} 失败。要改就必须显式改这里 —— 否则这类键
      * 会在下一次「配置面瘦身」时被当成没人读的孤儿键删掉（#295/#312/#320 三次都是这么踩的）。</p>
+     *
+     * <p><b>2026-12-20（#1994）：</b>删除遗留的重复绑定类 {@code JwtUserProperties}
+     * （{@code @ConfigurationProperties(prefix = "jairouter.security.jwt")}，全仓除自身外无任何引用）后，
+     * 原先由它作为认领前缀被严格绑定报出的 13 个 {@code jairouter.security.jwt.*} 键不再出现在
+     * 原始未绑定集合里（登记表因此相应缩减）。这些键的 {@code @ConditionalOnProperty} 真实消费方仍在
+     * （如 {@code JwtBlacklistCacheManager}、{@code EnhancedSecurityConfiguration}、
+     * {@code JwtServiceConfiguration}），未删除任何配置键或行为。</p>
      */
     static final Set<String> REGISTERED_UNBOUND_KEYS = Set.of(
             "jairouter.security.audit.extended.enabled",
-            "jairouter.security.jwt.blacklist-enabled",
-            "jairouter.security.jwt.blacklist.composite.enabled",
-            "jairouter.security.jwt.blacklist.persistence.enabled",
-            "jairouter.security.jwt.blacklist.redis.enabled",
-            "jairouter.security.jwt.persistence.cleanup.batch-size",
-            "jairouter.security.jwt.persistence.cleanup.enabled",
-            "jairouter.security.jwt.persistence.cleanup.retention-days",
-            "jairouter.security.jwt.persistence.cleanup.schedule",
-            "jairouter.security.jwt.persistence.composite.enabled",
-            "jairouter.security.jwt.persistence.enabled",
-            "jairouter.security.jwt.persistence.redis.enabled",
-            "jairouter.security.jwt.persistence.startup-recovery.enabled",
-            "jairouter.security.jwt.persistence.sync.enabled",
             "jairouter.security.monitoring.alerts.enabled",
             "jairouter.security.monitoring.alerts.window-check-interval-ms",
             "jairouter.tracing.performance.scheduler.queue-capacity",
