@@ -17,7 +17,6 @@ import org.unreal.modelrouter.monitor.monitoring.circuitbreaker.MetricsCircuitBr
 import org.unreal.modelrouter.monitor.monitoring.circuitbreaker.MetricsDegradationStrategy;
 import org.unreal.modelrouter.monitor.monitoring.circuitbreaker.MonitoringHealthChecker;
 import org.unreal.modelrouter.monitor.monitoring.config.DynamicMonitoringConfigUpdater;
-import org.unreal.modelrouter.monitor.monitoring.error.MetricsErrorHandler;
 
 import java.util.Map;
 
@@ -42,7 +41,6 @@ class MetricsManagementControllerTest {
     private MetricsCircuitBreaker circuitBreaker;
     private MetricsMemoryManager memoryManager;
     private DynamicMonitoringConfigUpdater configUpdater;
-    private MetricsErrorHandler errorHandler;
     private MetricsDegradationStrategy degradationStrategy;
     private MetricsCacheAndRetry cacheAndRetry;
     private MonitoringHealthChecker healthChecker;
@@ -55,14 +53,13 @@ class MetricsManagementControllerTest {
         circuitBreaker = mock(MetricsCircuitBreaker.class);
         memoryManager = mock(MetricsMemoryManager.class);
         configUpdater = mock(DynamicMonitoringConfigUpdater.class);
-        errorHandler = mock(MetricsErrorHandler.class);
         degradationStrategy = mock(MetricsDegradationStrategy.class);
         cacheAndRetry = mock(MetricsCacheAndRetry.class);
         healthChecker = mock(MonitoringHealthChecker.class);
 
         controller = new MetricsManagementController(
                 monitoringProperties, asyncMetricsCollector, circuitBreaker,
-                memoryManager, configUpdater, errorHandler, degradationStrategy,
+                memoryManager, configUpdater, degradationStrategy,
                 cacheAndRetry, healthChecker
         );
     }

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  countErrorEntries,
   readBreakerState,
   readCacheEntries,
   readDegradationLevel
@@ -35,25 +34,6 @@ describe('runtimePreview：确认文案的影响面摘要', () => {
     it('非数字（字符串 / NaN）返回 null', () => {
       expect(readCacheEntries({ cacheSize: '12' })).toBeNull()
       expect(readCacheEntries({ cacheSize: Number.NaN })).toBeNull()
-    })
-  })
-
-  describe('countErrorEntries', () => {
-    it('统计 errors 的键数', () => {
-      expect(countErrorEntries({ errors: { a: 1, b: 2 } })).toBe(2)
-    })
-
-    it('统计 errorCounts 的键数', () => {
-      expect(countErrorEntries({ errorCounts: { a: 1 } })).toBe(1)
-    })
-
-    it('不把顶层元数据字段算成错误项', () => {
-      expect(countErrorEntries({ totalErrors: 9, anotherField: 1 })).toBeNull()
-    })
-
-    it('嵌套值是数组或非对象时返回 null', () => {
-      expect(countErrorEntries({ errors: [1, 2, 3] })).toBeNull()
-      expect(countErrorEntries({ errors: 3 })).toBeNull()
     })
   })
 

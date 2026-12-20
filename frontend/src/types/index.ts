@@ -82,11 +82,6 @@ export interface DashboardOverview {
   enabledCategories: string[]
   /** 健康检查结果（`MonitoringHealthChecker#performHealthCheck`） */
   healthy: boolean
-  errorStats: {
-    activeErrorComponents: number
-    degradedComponents: number
-    totalErrors: number
-  }
   degradationStatus: {
     /** 降级级别枚举名 */
     level: string

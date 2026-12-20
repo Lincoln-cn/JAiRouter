@@ -6,7 +6,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.unreal.modelrouter.monitor.monitoring.AsyncMetricsProcessor;
 import org.unreal.modelrouter.monitor.monitoring.MetricsMemoryManager;
-import org.unreal.modelrouter.monitor.monitoring.error.MetricsErrorHandler;
 
 import java.util.Map;
 
@@ -29,16 +28,13 @@ class MonitoringHealthCheckerTest {
             "java.sql.SQLException: 连接失败 jdbc:postgresql://db.internal:5432/prod?password=s3cret";
 
     private MeterRegistry meterRegistry;
-    private MetricsErrorHandler errorHandler;
     private MonitoringHealthChecker checker;
 
     @BeforeEach
     void setUp() {
         meterRegistry = mock(MeterRegistry.class);
-        errorHandler = mock(MetricsErrorHandler.class);
         checker = new MonitoringHealthChecker(
                 meterRegistry,
-                errorHandler,
                 mock(MetricsDegradationStrategy.class),
                 mock(MetricsCacheAndRetry.class),
                 mock(AsyncMetricsProcessor.class),
@@ -46,16 +42,15 @@ class MonitoringHealthCheckerTest {
     }
 
     @Test
-    @DisplayName("组件读取失败：详情里的 error 是固定短语，不含异常原文")
-    void componentFailureDoesNotEchoExceptionDetail() {
-        when(errorHandler.getErrorStats()).thenThrow(new RuntimeException(LEAKY));
-
+    @DisplayName("已退场的 errorHandler 不再出现在健康详情与摘要中")
+    void retiredErrorHandlerIsAbsentFromHealthDetails() {
         Map<String, Object> details = checker.performHealthCheck().getDetails();
-        Map<?, ?> errorHandlerDetails = (Map<?, ?>) details.get("errorHandler");
 
-        assertNotNull(errorHandlerDetails, "详情里应保留 errorHandler 一节");
-        assertEquals("检查错误处理器状态失败", errorHandlerDetails.get("error"));
-        assertNoLeak(String.valueOf(errorHandlerDetails.get("error")));
+        assertFalse(details.containsKey("errorHandler"), "已退场的 errorHandler 不应再出现在健康详情中");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> summary = (Map<String, Object>) details.get("summary");
+        assertNotNull(summary, "详情里应保留 summary 一节");
+        assertEquals(5, summary.get("totalComponents"), "退场后剩余 5 个监控组件参与摘要统计");
     }
 
     @Test

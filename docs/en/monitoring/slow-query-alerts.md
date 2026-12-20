@@ -1,4 +1,4 @@
-﻿# JAiRouter Slow Query Alert Feature
+# JAiRouter Slow Query Alert Feature
 
 <!-- 版本信息 -->
 > **Doc Version**: 1.0.0
@@ -45,8 +45,6 @@ spring:
 
 ### 📈 Performance Analysis and Statistics
 - Detailed slow query statistics (count, average time, maximum time, etc.)
-- Performance trend analysis and hotspot identification
-- Historical data tracking of operation performance
 
 ### 🔗 Complete Integration Support
 - Integration with distributed tracing systems for complete request chains

@@ -97,14 +97,10 @@ public class DashboardMetricsController {
     /** 注册来源：MetricsCacheAndRetry.java:85 */
     static final String METRIC_MONITORING_RETRY_ACTIVE = "jairouter.metrics.retry.active";
 
-    // ---- 监控降级 / 错误（注册来源：MetricsDegradationStrategy.java 与 error/MetricsErrorHandler.java）----
+    // ---- 监控降级（注册来源：MetricsDegradationStrategy.java）----
 
     /** 注册来源：monitor/monitoring/circuitbreaker/MetricsDegradationStrategy.java:95 */
     static final String METRIC_MONITORING_DEGRADATION_LEVEL = "jairouter.metrics.degradation.level";
-    /** 注册来源：monitor/monitoring/error/MetricsErrorHandler.java:51 */
-    static final String METRIC_MONITORING_DEGRADATIONS = "jairouter.metrics.degradations";
-    /** 注册来源：monitor/monitoring/error/MetricsErrorHandler.java:47 */
-    static final String METRIC_MONITORING_ERRORS = "jairouter.metrics.errors";
 
     // ---- HTTP / 进程（注册来源：Spring Boot Actuator 自带的 MeterBinder，非本仓代码注册）----
 
@@ -349,10 +345,6 @@ public class DashboardMetricsController {
 
         // 降级统计
         monitoring.put("degradationLevel", getGaugeValue(METRIC_MONITORING_DEGRADATION_LEVEL));
-        monitoring.put("degradations", getCounterValue(METRIC_MONITORING_DEGRADATIONS));
-
-        // 错误统计
-        monitoring.put("errorsTotal", getCounterValue(METRIC_MONITORING_ERRORS));
 
         return monitoring;
     }

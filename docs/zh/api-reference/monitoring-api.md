@@ -409,8 +409,8 @@ PUT /api/monitoring/config/performance
 GET /api/monitoring/emergency/preview?action=clear-cache
 ```
 
-`action` 取值：`clear-cache` / `reset-errors` / `force-recovery` / `breaker-open` / `breaker-close`。
-响应的 `impact` 字段按动作不同：清缓存给出条目数与键名样例，错误重置给出键数、错误总数与 top 键，
+`action` 取值：`clear-cache` / `force-recovery` / `breaker-open` / `breaker-close`。
+响应的 `impact` 字段按动作不同：清缓存给出条目数与键名样例，
 强制恢复给出当前降级级别、采样率与自动模式，熔断开合给出状态、失败率、失败数与请求数。明细最多返回
 20 条、总数单独给出。该端点需要 `monitoring:config:read`（默认授 ADMIN 与 OPERATOR）—— 页面可见与
 能否改配置是两件事，写操作仍要求 `monitoring:config:write`。
@@ -434,8 +434,6 @@ POST /actuator/metrics/memory/cleanup
 POST /actuator/metrics/memory/clear-cache
 POST /actuator/metrics/metrics-pipeline/circuit-breaker/{action}
 POST /actuator/metrics/circuit-breaker/{action}
-GET  /actuator/metrics/error-handler
-POST /actuator/metrics/error-handler/reset
 GET  /actuator/metrics/degradation
 POST /actuator/metrics/degradation/level
 POST /actuator/metrics/degradation/auto-mode
@@ -472,14 +470,6 @@ GET /api/monitoring/metrics-pipeline/circuit-breaker/stats
 
 ```http
 GET /api/monitoring/degradation/status
-```
-
-### 错误统计
-
-获取错误统计信息：
-
-```http
-GET /api/monitoring/errors/stats
 ```
 
 ### 缓存统计
@@ -782,4 +772,3 @@ management:
 
 1. **`/api/monitoring/metrics/**` 的写操作已有显式规则** —— 读 `monitoring:metrics:read`、写 `monitoring:metrics:write`（`#454` 补）。此前写操作没有规则、只靠 `RbacUnmatchedPolicy` 的默认 `DENY_ALL`（仅 `ROLE_ADMIN`）兜住，属「碰巧安全」；现在「谁能注册指标」是一条可授的权限，`OPERATOR` 模板按「所有 `:read`/`:write` 码」自动获得它。
 2. **`/api/call-history/**` 只登记了 GET 规则（`callhistory:read`），写面靠默认拒绝与豁免** —— `POST /record` 在 `RbacExemptEndpoints` 摄取面豁免清单上（仅要求认证）；`DELETE /cleanup` **没有**登记写规则，因此落入 `DENY_ALL` 默认姿态（仅 ADMIN 可用），不是被 `callhistory:read` 放行。`#514` 修的是「`callhistory:view` 曾经连读写删一起放行」这个缺陷，现状已由「GET 一条规则 + 写面默认拒绝 + 摄取豁免」取代。
-

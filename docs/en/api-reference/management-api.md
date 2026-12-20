@@ -562,12 +562,6 @@ Get configuration snapshot.
 #### `GET /api/monitoring/health`
 Get monitoring system health.
 
-#### `GET /api/monitoring/errors/stats`
-Get error statistics.
-
-#### `POST /api/monitoring/errors/reset`
-Reset error status.
-
 #### `GET /api/monitoring/degradation/status`
 Get degradation status.
 

@@ -8,7 +8,6 @@ import org.unreal.modelrouter.common.exception.ClientErrors;
 import org.unreal.modelrouter.monitor.monitoring.AsyncMetricsProcessor;
 import org.unreal.modelrouter.monitor.monitoring.MetricsMemoryManager;
 import org.unreal.modelrouter.monitor.monitoring.event.ProcessingStats;
-import org.unreal.modelrouter.monitor.monitoring.error.MetricsErrorHandler;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -25,7 +24,6 @@ public class MonitoringHealthChecker {
     private static final Logger logger = LoggerFactory.getLogger(MonitoringHealthChecker.class);
     
     private final MeterRegistry meterRegistry;
-    private final MetricsErrorHandler errorHandler;
     private final MetricsDegradationStrategy degradationStrategy;
     private final MetricsCacheAndRetry cacheAndRetry;
     private final AsyncMetricsProcessor asyncProcessor;
@@ -34,17 +32,14 @@ public class MonitoringHealthChecker {
     // 健康检查阈值
     private static final double MAX_ERROR_RATE = 0.1; // 10%
     private static final double MAX_MEMORY_USAGE = 0.9; // 90%
-    private static final int MAX_DEGRADED_COMPONENTS = 5;
     private static final Duration MAX_PROCESSING_DELAY = Duration.ofSeconds(30);
     
     public MonitoringHealthChecker(final MeterRegistry meterRegistry,
-                                 final MetricsErrorHandler errorHandler,
                                  final MetricsDegradationStrategy degradationStrategy,
                                  final MetricsCacheAndRetry cacheAndRetry,
                                  final AsyncMetricsProcessor asyncProcessor,
                                  final MetricsMemoryManager memoryManager) {
         this.meterRegistry = meterRegistry;
-        this.errorHandler = errorHandler;
         this.degradationStrategy = degradationStrategy;
         this.cacheAndRetry = cacheAndRetry;
         this.asyncProcessor = asyncProcessor;
@@ -59,14 +54,6 @@ public class MonitoringHealthChecker {
             Map<String, Object> details = new HashMap<>();
             boolean isHealthy = true;
             StringBuilder issues = new StringBuilder();
-            
-            // 检查错误处理器状态
-            HealthStatus errorHandlerStatus = checkErrorHandler();
-            details.put("errorHandler", errorHandlerStatus.getDetails());
-            if (!errorHandlerStatus.isHealthy()) {
-                isHealthy = false;
-                issues.append("ErrorHandler: ").append(errorHandlerStatus.getDetails().get("reason")).append("; ");
-            }
             
             // 检查降级策略状态
             HealthStatus degradationStatus = checkDegradationStrategy();
@@ -120,31 +107,6 @@ public class MonitoringHealthChecker {
             Map<String, Object> errorDetails = new HashMap<>();
             errorDetails.put("error", ClientErrors.message(e, "监控系统健康检查失败"));
             return new HealthCheckResult(false, errorDetails, "Health check exception");
-        }
-    }
-    
-    /**
-     * 检查错误处理器状态
-     */
-    private HealthStatus checkErrorHandler() {
-        try {
-            MetricsErrorHandler.MetricsErrorStats stats = errorHandler.getErrorStats();
-            Map<String, Object> details = new HashMap<>();
-            
-            details.put("activeErrorComponents", stats.getActiveErrorComponents());
-            details.put("degradedComponents", stats.getDegradedComponents());
-            details.put("totalErrors", stats.getTotalErrors());
-            
-            boolean isHealthy = stats.getDegradedComponents() <= MAX_DEGRADED_COMPONENTS;
-            details.put("status", isHealthy ? "UP" : "DOWN");
-            details.put("reason", isHealthy ? "正常" : "降级组件过多");
-            
-            return new HealthStatus(isHealthy, details);
-        } catch (Exception e) {
-            Map<String, Object> details = new HashMap<>();
-            details.put("status", "DOWN");
-            details.put("error", ClientErrors.message(e, "检查错误处理器状态失败"));
-            return new HealthStatus(false, details);
         }
     }
     
@@ -299,10 +261,9 @@ public class MonitoringHealthChecker {
         
         try {
             // 统计各组件状态
-            int totalComponents = 6; // 总组件数
+            int totalComponents = 5; // 总组件数
             int healthyComponents = 0;
             
-            if (checkErrorHandler().isHealthy()) healthyComponents++;
             if (checkDegradationStrategy().isHealthy()) healthyComponents++;
             if (checkCacheAndRetry().isHealthy()) healthyComponents++;
             if (checkAsyncProcessor().isHealthy()) healthyComponents++;

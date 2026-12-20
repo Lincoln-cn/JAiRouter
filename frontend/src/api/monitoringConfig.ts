@@ -14,9 +14,9 @@ import type { RouterResponse } from '@/types'
  * - PUT  /config/sampling                 采样率（6 项，热改）
  * - PUT  /config/performance              采集性能（异步/批大小/缓冲区，热改）
  * - GET  /config/snapshot                 配置快照（生效值）
- * - GET  /health、/errors/stats、/degradation/status、/cache/stats、
+ * - GET  /health、/degradation/status、/cache/stats、
  *        /metrics-pipeline/circuit-breaker/stats、/circuit-breaker/stats
- * - POST /errors/reset、/degradation/{level,auto-mode,force-recovery}、/cache/clear、
+ * - POST /degradation/{level,auto-mode,force-recovery}、/cache/clear、
  *        /metrics-pipeline/circuit-breaker/{force-open,force-close}、/circuit-breaker/{force-open,force-close}
  * - GET  /emergency/preview?action=       应急操作的影响面快照（#1173，只读）
  *
@@ -65,11 +65,6 @@ export interface MonitoringHealth {
   healthy: boolean
   details?: Record<string, unknown>
   issues?: string[]
-}
-
-/** 错误统计 */
-export interface MonitoringErrorStats {
-  [key: string]: unknown
 }
 
 /** 降级状态 */
@@ -128,15 +123,6 @@ export const getMonitoringConfigSnapshot = async (): Promise<MonitoringConfig | 
 export const getMonitoringHealth = async (): Promise<MonitoringHealth | null> => {
   const response = await request.get<RouterResponse<MonitoringHealth>>('/monitoring/health')
   return unwrap(response)
-}
-
-export const getMonitoringErrorStats = async (): Promise<MonitoringErrorStats | null> => {
-  const response = await request.get<RouterResponse<MonitoringErrorStats>>('/monitoring/errors/stats')
-  return unwrap(response)
-}
-
-export const resetMonitoringErrors = async (component: string, operation: string): Promise<void> => {
-  await request.post<RouterResponse<unknown>>('/monitoring/errors/reset', { component, operation })
 }
 
 export const getMonitoringDegradationStatus =
@@ -209,7 +195,6 @@ export const forceCloseMonitoringBreaker = async (): Promise<void> => {
  */
 export type MonitoringEmergencyAction =
   | 'clear-cache'
-  | 'reset-errors'
   | 'force-recovery'
   | 'breaker-open'
   | 'breaker-close'

@@ -1,4 +1,4 @@
-﻿# Error Tracking Feature
+# Error Tracking Feature
 
 <!-- 版本信息 -->
 > **Doc Version**: 1.0.0
@@ -187,53 +187,10 @@ groups:
 
 ## API Endpoints
 
-### Error Statistics API
-
-```http
-GET /api/monitoring/errors/stats
-```
-
-Returns error statistics:
-
-```json
-{
-  "totalErrors": 42,
-  "errorTypes": {
-    "NullPointerException": 15,
-    "TimeoutException": 12,
-    "IllegalArgumentException": 8
-  },
-  "topOperations": {
-    "chat_request": 20,
-    "embedding_request": 15
-  },
-  "aggregationWindowMinutes": 5,
-  "activeAggregations": 3
-}
-```
-
-### Error Details API
-
-```http
-GET /api/monitoring/errors/stats
-```
-
-Returns detailed error information:
-
-```json
-{
-  "errorType": "NullPointerException",
-  "operation": "chat_request",
-  "count": 15,
-  "firstOccurrence": "2025-08-28T10:30:45Z",
-  "lastOccurrence": "2025-08-28T10:35:22Z",
-  "sampleStackTrace": "java.lang.NullPointerException: ...",
-  "context": {
-    "userId": "user123",
-    "requestId": "req-456"
-  }
-}
-```
+> `/api/monitoring/errors/stats`, `/api/monitoring/errors/reset` and
+> `/actuator/metrics/error-handler*` were removed: the error handler behind them was never wired
+> to any producer (#1997). See the [Management API](../api-reference/management-api.md) for the
+> currently available monitoring endpoints.
 
 ## Environment Configuration Overrides
 

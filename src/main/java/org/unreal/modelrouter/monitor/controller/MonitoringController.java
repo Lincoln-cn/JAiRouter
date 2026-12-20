@@ -22,7 +22,6 @@ import org.unreal.modelrouter.monitor.monitoring.circuitbreaker.MetricsDegradati
 import org.unreal.modelrouter.monitor.monitoring.circuitbreaker.MonitoringHealthChecker;
 import org.unreal.modelrouter.monitor.monitoring.config.DynamicMonitoringConfigUpdater;
 import org.unreal.modelrouter.monitor.monitoring.config.MonitoringHotReloadValidator;
-import org.unreal.modelrouter.monitor.monitoring.error.MetricsErrorHandler;
 import org.unreal.modelrouter.monitor.monitoring.security.SecurityAlertService;
 import org.unreal.modelrouter.common.controller.response.RouterResponse;
 import org.unreal.modelrouter.common.dto.AuditEventType;
@@ -47,7 +46,6 @@ public class MonitoringController {
 
     private final MonitoringProperties monitoringProperties;
     private final DynamicMonitoringConfigUpdater configUpdater;
-    private final MetricsErrorHandler errorHandler;
     private final MonitoringHealthChecker healthChecker;
     private final MetricsCacheAndRetry cacheAndRetry;
     private final MetricsDegradationStrategy degradationStrategy;
@@ -62,7 +60,6 @@ public class MonitoringController {
 
     public MonitoringController(final MonitoringProperties monitoringProperties,
                               final DynamicMonitoringConfigUpdater configUpdater,
-                              final MetricsErrorHandler errorHandler,
                               final MonitoringHealthChecker healthChecker,
                               final MetricsCacheAndRetry cacheAndRetry,
                               final MetricsDegradationStrategy degradationStrategy,
@@ -71,7 +68,6 @@ public class MonitoringController {
                               final SecurityAuditService securityAuditService) {
         this.monitoringProperties = monitoringProperties;
         this.configUpdater = configUpdater;
-        this.errorHandler = errorHandler;
         this.healthChecker = healthChecker;
         this.cacheAndRetry = cacheAndRetry;
         this.degradationStrategy = degradationStrategy;
@@ -389,49 +385,6 @@ public class MonitoringController {
     }
 
     /**
-     * 获取错误处理统计信息
-     */
-    @GetMapping("/errors/stats")
-    public Mono<RouterResponse<Map<String, Object>>> getErrorStats() {
-        return Mono.fromCallable(() -> {
-            MetricsErrorHandler.MetricsErrorStats stats = errorHandler.getErrorStats();
-
-            Map<String, Object> response = new HashMap<>();
-            response.put("activeErrorComponents", stats.getActiveErrorComponents());
-            response.put("degradedComponents", stats.getDegradedComponents());
-            response.put("totalErrors", stats.getTotalErrors());
-
-            return RouterResponse.success(response);
-        }).onErrorResume(e -> {
-            logger.error("获取错误统计信息失败: {}", e.getMessage());
-            return Mono.just(RouterResponse.<Map<String, Object>>error("获取错误统计信息失败"));
-        });
-    }
-
-    /**
-     * 重置指定组件的错误状态
-     */
-    @PostMapping("/errors/reset")
-    public Mono<RouterResponse<Object>> resetErrorState(@RequestBody final Map<String, String> request,
-            final Authentication authentication) {
-        return Mono.fromCallable(() -> {
-            String component = request.get("component");
-            String operation = request.get("operation");
-
-            if (component == null || operation == null) {
-                throw ApiException.of(ErrorCode.INVALID_REQUEST.code(), "Missing 'component' or 'operation' parameter");
-            }
-
-            errorHandler.resetErrorState(component, operation);
-            auditChange(authentication, "EMERGENCY_ERROR_RESET", component + ":" + operation);
-            return RouterResponse.<Object>success("错误状态已重置: " + component + ":" + operation);
-        }).onErrorResume(e -> {
-            logger.error("重置错误状态失败: {}", e.getMessage());
-            return Mono.error(ApiExceptions.wrap(e, "重置失败"));
-        });
-    }
-
-    /**
      * 获取降级策略状态
      */
     @GetMapping("/degradation/status")
@@ -697,14 +650,6 @@ public class MonitoringController {
             MonitoringHealthChecker.HealthCheckResult healthResult = healthChecker.performHealthCheck();
             overview.put("healthy", healthResult.isHealthy());
 
-            // 错误统计
-            MetricsErrorHandler.MetricsErrorStats errorStats = errorHandler.getErrorStats();
-            overview.put("errorStats", Map.of(
-                "activeErrorComponents", errorStats.getActiveErrorComponents(),
-                "degradedComponents", errorStats.getDegradedComponents(),
-                "totalErrors", errorStats.getTotalErrors()
-            ));
-
             // 降级状态
             MetricsDegradationStrategy.DegradationStatus degradationStatus = degradationStrategy.getDegradationStatus();
             overview.put("degradationStatus", Map.of(
@@ -752,15 +697,14 @@ public class MonitoringController {
     /**
      * 应急操作的影响面预览（#1173）。
      *
-     * <p><b>为什么需要它</b>：确认框里的「N 条缓存」「M 个错误键」前端能从现有只读接口算出来，
-     * 但「清掉的是哪几个指标」「重置的是哪几个 component/operation」算不出来 —— 那部分信息
-     * 只在 {@link MetricsCacheAndRetry} 与 {@link MetricsErrorHandler} 的内部 Map 里。本端点按
-     * action 返回该动作的影响面快照，前端只管渲染。</p>
+     * <p><b>为什么需要它</b>：确认框里的「N 条缓存」前端能从现有只读接口算出来，
+     * 但「清掉的是哪几个指标」算不出来 —— 那部分信息只在 {@link MetricsCacheAndRetry}
+     * 的内部 Map 里。本端点按 action 返回该动作的影响面快照，前端只管渲染。</p>
      *
      * <p><b>只读</b>：不改任何状态、不写审计。明细按 {@value #PREVIEW_SAMPLE_LIMIT} 条截断，
-     * 总数单独返回 —— 缓存上限 10000 条、错误键数量不设上限，全量返回会让响应失去可读性。</p>
+     * 总数单独返回 —— 缓存上限 10000 条，全量返回会让响应失去可读性。</p>
      *
-     * @param action 动作：{@code clear-cache} / {@code reset-errors} / {@code force-recovery} /
+     * @param action 动作：{@code clear-cache} / {@code force-recovery} /
      *               {@code breaker-open} / {@code breaker-close}
      * @return {@code { action, impact }}，未知动作返回 400
      */
@@ -775,12 +719,6 @@ public class MonitoringController {
                     impact.put("entries", stats.getCurrentSize());
                     impact.put("maxSize", stats.getMaxSize());
                     impact.put("sampleKeys", cacheAndRetry.snapshotKeys(PREVIEW_SAMPLE_LIMIT));
-                }
-                case "reset-errors" -> {
-                    MetricsErrorHandler.MetricsErrorStats stats = errorHandler.getErrorStats();
-                    impact.put("keys", stats.getActiveErrorComponents());
-                    impact.put("totalErrors", stats.getTotalErrors());
-                    impact.put("sampleKeys", errorHandler.snapshotErrorKeys(PREVIEW_SAMPLE_LIMIT));
                 }
                 case "force-recovery" -> {
                     MetricsDegradationStrategy.DegradationStatus status = degradationStrategy.getDegradationStatus();
