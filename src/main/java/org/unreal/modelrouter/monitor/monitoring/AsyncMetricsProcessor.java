@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.config.core.MonitoringProperties;
 import org.unreal.modelrouter.monitor.monitoring.circuitbreaker.MetricsCircuitBreaker;
+import org.unreal.modelrouter.monitor.monitoring.circuitbreaker.MetricsCacheAndRetry;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.unreal.modelrouter.monitor.monitoring.collector.MetricsCollector;
 import org.unreal.modelrouter.monitor.monitoring.config.MonitoringEnabledCondition;
@@ -53,6 +54,8 @@ public class AsyncMetricsProcessor {
     // #848：必须是同步采集器；用限定符锁定实现，避免 @Primary 的异步采集器把事件回灌给本处理器
     private final MetricsCollector metricsCollector;
     private final MetricsCircuitBreaker circuitBreaker;
+    // issue #2010: 写入失败的指标事件交给真实重试队列，不再静默丢弃
+    private final MetricsCacheAndRetry metricsCacheAndRetry;
 
     // 异步处理相关
     private final ExecutorService executorService;
@@ -70,10 +73,12 @@ public class AsyncMetricsProcessor {
 
     public AsyncMetricsProcessor(final MonitoringProperties monitoringProperties,
                                @Qualifier("defaultMetricsCollector") final MetricsCollector metricsCollector,
-                               final MetricsCircuitBreaker circuitBreaker) {
+                               final MetricsCircuitBreaker circuitBreaker,
+                               final MetricsCacheAndRetry metricsCacheAndRetry) {
         this.monitoringProperties = monitoringProperties;
         this.metricsCollector = metricsCollector;
         this.circuitBreaker = circuitBreaker;
+        this.metricsCacheAndRetry = metricsCacheAndRetry;
 
         int bufferSize = monitoringProperties.getPerformance().getBufferSize();
         this.metricsQueue = new ArrayBlockingQueue<>(bufferSize);
@@ -346,63 +351,78 @@ public class AsyncMetricsProcessor {
 
     /**
      * 处理单个指标事件
+     *
+     * <p>issue #2010: 单次写入失败不再静默丢弃 —— 把同一事件交给
+     * {@link MetricsCacheAndRetry} 做退避重试（最多 3 次），
+     * 重试的尝试/成功/失败与活跃数会真实反映在指标与 /cache-retry 统计中。</p>
      */
     private void processEvent(final MetricsEvent event) {
         try {
-            if (event instanceof RequestMetricsEvent) {
-                RequestMetricsEvent req = (RequestMetricsEvent) event;
-                metricsCollector.recordRequest(req.getService(), req.getMethod(), req.getDuration(), req.getStatus());
-            } else if (event instanceof BackendCallMetricsEvent) {
-                BackendCallMetricsEvent backend = (BackendCallMetricsEvent) event;
-                metricsCollector.recordBackendCall(backend.getAdapter(),
-                        backend.getInstance(), backend.getDuration(), backend.isSuccess());
-            } else if (event instanceof RateLimitMetricsEvent) {
-                RateLimitMetricsEvent rateLimit = (RateLimitMetricsEvent) event;
-                metricsCollector.recordRateLimit(rateLimit.getService(),
-                        rateLimit.getAlgorithm(), rateLimit.isAllowed());
-            } else if (event instanceof CircuitBreakerMetricsEvent) {
-                CircuitBreakerMetricsEvent cb = (CircuitBreakerMetricsEvent) event;
-                metricsCollector.recordCircuitBreaker(cb.getService(), cb.getState(), cb.getEvent());
-            } else if (event instanceof LoadBalancerMetricsEvent) {
-                LoadBalancerMetricsEvent lb = (LoadBalancerMetricsEvent) event;
-                metricsCollector.recordLoadBalancer(lb.getService(),
-                        lb.getStrategy(), lb.getSelectedInstance());
-            } else if (event instanceof HealthCheckMetricsEvent) {
-                HealthCheckMetricsEvent health = (HealthCheckMetricsEvent) event;
-                metricsCollector.recordHealthCheck(health.getAdapter(),
-                        health.getInstance(), health.isHealthy(), health.getResponseTime());
-            } else if (event instanceof RequestSizeMetricsEvent) {
-                RequestSizeMetricsEvent size = (RequestSizeMetricsEvent) event;
-                metricsCollector.recordRequestSize(size.getService(), size.getRequestSize(), size.getResponseSize());
-            } else if (event instanceof TraceMetricsEvent) {
-                TraceMetricsEvent trace = (TraceMetricsEvent) event;
-                metricsCollector.recordTrace(trace.getTraceId(), trace.getSpanId(),
-                        trace.getOperationName(), trace.getDuration(), trace.isSuccess());
-            } else if (event instanceof TraceExportMetricsEvent) {
-                TraceExportMetricsEvent traceExport = (TraceExportMetricsEvent) event;
-                metricsCollector.recordTraceExport(traceExport.getExporterType(),
-                        traceExport.getDuration(), traceExport.isSuccess(),
-                        traceExport.getBatchSize());
-            } else if (event instanceof TraceSamplingMetricsEvent) {
-                TraceSamplingMetricsEvent traceSampling = (TraceSamplingMetricsEvent) event;
-                metricsCollector.recordTraceSampling(traceSampling.getSamplingRate(), traceSampling.isSampled());
-            } else if (event instanceof TraceDataQualityMetricsEvent) {
-                TraceDataQualityMetricsEvent traceDataQuality = (TraceDataQualityMetricsEvent) event;
-                metricsCollector.recordTraceDataQuality(traceDataQuality.getTraceId(),
-                        traceDataQuality.getSpanCount(), traceDataQuality.getAttributeCount(),
-                        traceDataQuality.getErrorCount());
-            } else if (event instanceof TraceProcessingMetricsEvent) {
-                TraceProcessingMetricsEvent traceProcessing = (TraceProcessingMetricsEvent) event;
-                metricsCollector.recordTraceProcessing(traceProcessing.getProcessorName(),
-                        traceProcessing.getDuration(), traceProcessing.isSuccess());
-            } else if (event instanceof TraceAnalysisMetricsEvent) {
-                TraceAnalysisMetricsEvent traceAnalysis = (TraceAnalysisMetricsEvent) event;
-                metricsCollector.recordTraceAnalysis(traceAnalysis.getAnalyzerName(),
-                        traceAnalysis.getSpanCount(), traceAnalysis.getDuration(),
-                        traceAnalysis.isSuccess());
-            }
+            applyEvent(event);
         } catch (Exception e) {
             logger.warn("Failed to process metrics event: {}", e.getMessage());
+            metricsCacheAndRetry.executeWithRetry("metrics-event:" + event.getClass().getSimpleName(), () -> {
+                applyEvent(event);
+                return null;
+            });
+        }
+    }
+
+    /**
+     * 按事件类型写入同步采集器（可能抛出运行时异常，由调用方决定降级/重试）。
+     */
+    private void applyEvent(final MetricsEvent event) {
+        if (event instanceof RequestMetricsEvent) {
+            RequestMetricsEvent req = (RequestMetricsEvent) event;
+            metricsCollector.recordRequest(req.getService(), req.getMethod(), req.getDuration(), req.getStatus());
+        } else if (event instanceof BackendCallMetricsEvent) {
+            BackendCallMetricsEvent backend = (BackendCallMetricsEvent) event;
+            metricsCollector.recordBackendCall(backend.getAdapter(),
+                    backend.getInstance(), backend.getDuration(), backend.isSuccess());
+        } else if (event instanceof RateLimitMetricsEvent) {
+            RateLimitMetricsEvent rateLimit = (RateLimitMetricsEvent) event;
+            metricsCollector.recordRateLimit(rateLimit.getService(),
+                    rateLimit.getAlgorithm(), rateLimit.isAllowed());
+        } else if (event instanceof CircuitBreakerMetricsEvent) {
+            CircuitBreakerMetricsEvent cb = (CircuitBreakerMetricsEvent) event;
+            metricsCollector.recordCircuitBreaker(cb.getService(), cb.getState(), cb.getEvent());
+        } else if (event instanceof LoadBalancerMetricsEvent) {
+            LoadBalancerMetricsEvent lb = (LoadBalancerMetricsEvent) event;
+            metricsCollector.recordLoadBalancer(lb.getService(),
+                    lb.getStrategy(), lb.getSelectedInstance());
+        } else if (event instanceof HealthCheckMetricsEvent) {
+            HealthCheckMetricsEvent health = (HealthCheckMetricsEvent) event;
+            metricsCollector.recordHealthCheck(health.getAdapter(),
+                    health.getInstance(), health.isHealthy(), health.getResponseTime());
+        } else if (event instanceof RequestSizeMetricsEvent) {
+            RequestSizeMetricsEvent size = (RequestSizeMetricsEvent) event;
+            metricsCollector.recordRequestSize(size.getService(), size.getRequestSize(), size.getResponseSize());
+        } else if (event instanceof TraceMetricsEvent) {
+            TraceMetricsEvent trace = (TraceMetricsEvent) event;
+            metricsCollector.recordTrace(trace.getTraceId(), trace.getSpanId(),
+                    trace.getOperationName(), trace.getDuration(), trace.isSuccess());
+        } else if (event instanceof TraceExportMetricsEvent) {
+            TraceExportMetricsEvent traceExport = (TraceExportMetricsEvent) event;
+            metricsCollector.recordTraceExport(traceExport.getExporterType(),
+                    traceExport.getDuration(), traceExport.isSuccess(),
+                    traceExport.getBatchSize());
+        } else if (event instanceof TraceSamplingMetricsEvent) {
+            TraceSamplingMetricsEvent traceSampling = (TraceSamplingMetricsEvent) event;
+            metricsCollector.recordTraceSampling(traceSampling.getSamplingRate(), traceSampling.isSampled());
+        } else if (event instanceof TraceDataQualityMetricsEvent) {
+            TraceDataQualityMetricsEvent traceDataQuality = (TraceDataQualityMetricsEvent) event;
+            metricsCollector.recordTraceDataQuality(traceDataQuality.getTraceId(),
+                    traceDataQuality.getSpanCount(), traceDataQuality.getAttributeCount(),
+                    traceDataQuality.getErrorCount());
+        } else if (event instanceof TraceProcessingMetricsEvent) {
+            TraceProcessingMetricsEvent traceProcessing = (TraceProcessingMetricsEvent) event;
+            metricsCollector.recordTraceProcessing(traceProcessing.getProcessorName(),
+                    traceProcessing.getDuration(), traceProcessing.isSuccess());
+        } else if (event instanceof TraceAnalysisMetricsEvent) {
+            TraceAnalysisMetricsEvent traceAnalysis = (TraceAnalysisMetricsEvent) event;
+            metricsCollector.recordTraceAnalysis(traceAnalysis.getAnalyzerName(),
+                    traceAnalysis.getSpanCount(), traceAnalysis.getDuration(),
+                    traceAnalysis.isSuccess());
         }
     }
 
