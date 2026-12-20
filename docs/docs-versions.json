@@ -59,10 +59,10 @@
     },
     "docs/en/api-reference/management-api.md": {
       "FilePath": "docs/en/api-reference/management-api.md",
-      "Version": "1.0.14",
-      "LastModified": "2026-12-15T17:52:37.327692",
-      "ContentHash": "7f5c2840b3e5b9d2",
-      "GitCommit": "2a37c571",
+      "Version": "1.0.15",
+      "LastModified": "2026-12-20T03:11:48.219382",
+      "ContentHash": "4acb4c31fb398abe",
+      "GitCommit": "c5a0c7e5",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -72,10 +72,10 @@
     },
     "docs/en/api-reference/monitoring-api.md": {
       "FilePath": "docs/en/api-reference/monitoring-api.md",
-      "Version": "1.0.13",
-      "LastModified": "2026-12-13T12:11:08.260948",
-      "ContentHash": "b290dd8393fbe0fd",
-      "GitCommit": "77283907",
+      "Version": "1.0.14",
+      "LastModified": "2026-12-20T03:11:48.221753",
+      "ContentHash": "9a97108c5302ff86",
+      "GitCommit": "c5a0c7e5",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -647,10 +647,10 @@
     },
     "docs/en/getting-started/web-console.md": {
       "FilePath": "docs/en/getting-started/web-console.md",
-      "Version": "1.0.14",
-      "LastModified": "2026-12-12T16:12:06.198656",
-      "ContentHash": "b4e1b7a1a3a517cb",
-      "GitCommit": "116ede0b",
+      "Version": "1.0.15",
+      "LastModified": "2026-12-20T03:11:48.753626",
+      "ContentHash": "c54f0d72ea05cccd",
+      "GitCommit": "c5a0c7e5",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -734,14 +734,15 @@
     },
     "docs/en/monitoring/error-tracking.md": {
       "FilePath": "docs/en/monitoring/error-tracking.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:34.421354",
-      "ContentHash": "754cfce6593cccac",
-      "GitCommit": "e75f4909",
-      "Author": "Lincoln",
+      "Version": "1.0.1",
+      "LastModified": "2026-12-20T03:11:48.823328",
+      "ContentHash": "b391a43b4b6fb99b",
+      "GitCommit": "c5a0c7e5",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "Dependencies": [
+        "docs/en/api-reference/management-api.md"
+      ]
     },
     "docs/en/monitoring/index.md": {
       "FilePath": "docs/en/monitoring/index.md",
@@ -807,10 +808,10 @@
     },
     "docs/en/monitoring/slow-query-alerts.md": {
       "FilePath": "docs/en/monitoring/slow-query-alerts.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-12-01T18:18:54.125318",
-      "ContentHash": "55ef1934e55047dc",
-      "GitCommit": "2dd0844e",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-20T03:11:48.853564",
+      "ContentHash": "def4041633d19f99",
+      "GitCommit": "c5a0c7e5",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -1242,10 +1243,10 @@
     },
     "docs/zh/api-reference/management-api.md": {
       "FilePath": "docs/zh/api-reference/management-api.md",
-      "Version": "1.0.14",
-      "LastModified": "2026-12-15T17:52:38.422325",
-      "ContentHash": "092bbd24784f76ae",
-      "GitCommit": "2a37c571",
+      "Version": "1.0.15",
+      "LastModified": "2026-12-20T03:11:49.253029",
+      "ContentHash": "95225dbe1bb68987",
+      "GitCommit": "c5a0c7e5",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1255,10 +1256,10 @@
     },
     "docs/zh/api-reference/monitoring-api.md": {
       "FilePath": "docs/zh/api-reference/monitoring-api.md",
-      "Version": "1.0.13",
-      "LastModified": "2026-12-13T12:11:08.974809",
-      "ContentHash": "264ab97880673e96",
-      "GitCommit": "77283907",
+      "Version": "1.0.14",
+      "LastModified": "2026-12-20T03:11:49.255415",
+      "ContentHash": "2497bd5ec686c40f",
+      "GitCommit": "c5a0c7e5",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1830,10 +1831,10 @@
     },
     "docs/zh/getting-started/web-console.md": {
       "FilePath": "docs/zh/getting-started/web-console.md",
-      "Version": "1.0.14",
-      "LastModified": "2026-12-12T16:12:06.971955",
-      "ContentHash": "303014b2989311c2",
-      "GitCommit": "116ede0b",
+      "Version": "1.0.15",
+      "LastModified": "2026-12-20T03:11:49.760439",
+      "ContentHash": "0800852bd88d1d46",
+      "GitCommit": "c5a0c7e5",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1917,14 +1918,15 @@
     },
     "docs/zh/monitoring/error-tracking.md": {
       "FilePath": "docs/zh/monitoring/error-tracking.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:40.237781",
-      "ContentHash": "eae0e40aca6b2ba1",
-      "GitCommit": "e75f4909",
-      "Author": "Lincoln",
+      "Version": "1.0.1",
+      "LastModified": "2026-12-20T03:11:49.831913",
+      "ContentHash": "385571c417c28390",
+      "GitCommit": "c5a0c7e5",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "Dependencies": [
+        "docs/zh/api-reference/management-api.md"
+      ]
     },
     "docs/zh/monitoring/index.md": {
       "FilePath": "docs/zh/monitoring/index.md",
@@ -1994,10 +1996,10 @@
     },
     "docs/zh/monitoring/slow-query-alerts.md": {
       "FilePath": "docs/zh/monitoring/slow-query-alerts.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-12-01T18:18:54.865788",
-      "ContentHash": "c2b2962797a5c001",
-      "GitCommit": "2dd0844e",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-20T03:11:49.862389",
+      "ContentHash": "e46784623a8ac7df",
+      "GitCommit": "c5a0c7e5",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -11552,7 +11554,87 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-19T17:23:53.484133",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/api-reference/management-api.md",
+      "OldVersion": "1.0.14",
+      "NewVersion": "1.0.15",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-20T03:11:48.219390",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/api-reference/monitoring-api.md",
+      "OldVersion": "1.0.13",
+      "NewVersion": "1.0.14",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-20T03:11:48.221758",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/getting-started/web-console.md",
+      "OldVersion": "1.0.14",
+      "NewVersion": "1.0.15",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-20T03:11:48.753636",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/error-tracking.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-20T03:11:48.823333",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/slow-query-alerts.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-20T03:11:48.853569",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/api-reference/management-api.md",
+      "OldVersion": "1.0.14",
+      "NewVersion": "1.0.15",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-20T03:11:49.253038",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/api-reference/monitoring-api.md",
+      "OldVersion": "1.0.13",
+      "NewVersion": "1.0.14",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-20T03:11:49.255419",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/getting-started/web-console.md",
+      "OldVersion": "1.0.14",
+      "NewVersion": "1.0.15",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-20T03:11:49.760448",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/error-tracking.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-20T03:11:49.831919",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/slow-query-alerts.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-20T03:11:49.862394",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-19T17:23:54.089491"
+  "last_updated": "2026-12-20T03:11:50.250264"
 }
