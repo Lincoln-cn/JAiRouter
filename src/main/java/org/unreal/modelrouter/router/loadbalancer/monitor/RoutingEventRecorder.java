@@ -292,13 +292,6 @@ public class RoutingEventRecorder {
         return paused.get();
     }
 
-    /**
-     * 获取指定服务类型的暂停状态
-     */
-    public boolean isServicePaused(String serviceType) {
-        AtomicBoolean servicePause = servicePaused.get(serviceType);
-        return servicePause != null && servicePause.get();
-    }
 
     /**
      * 获取所有暂停的服务类型

@@ -90,21 +90,6 @@ public class ServiceStateManager {
         return status != null ? status : false;
     }
 
-    /**
-     * 获取特定实例的健康状态（三态返回）
-     *
-     * @param instanceKey 实例键值 (格式：serviceType:instanceId)
-     * @return "HEALTHY" - 健康，"UNHEALTHY" - 不健康，"UNKNOWN" - 未知（未检查）
-     * @since v2.3.3
-     */
-    public String getInstanceHealthStatus(final String instanceKey) {
-        // v2.7.11: 使用 BitSet 查询
-        Boolean status = instanceHealthBits.getHealth(instanceKey);
-        if (status == null) {
-            return "UNKNOWN";
-        }
-        return status ? "HEALTHY" : "UNHEALTHY";
-    }
 
     /**
      * 更新服务健康状态
@@ -154,12 +139,6 @@ public class ServiceStateManager {
         }
     }
 
-    /**
-     * 获取所有服务的健康状态
-     */
-    public Map<String, Boolean> getAllServiceHealthStatus() {
-        return new ConcurrentHashMap<>(serviceHealthStatus);
-    }
 
     /**
      * 获取所有实例的健康状态
@@ -168,21 +147,5 @@ public class ServiceStateManager {
         return new ConcurrentHashMap<>(instanceHealthStatus);
     }
     
-    /**
-     * 清理过期的实例健康状态
-     */
-    public void clearExpiredInstanceHealthStatus() {
-        log.info("清理过期的实例健康状态，清理前缓存大小: {}", instanceHealthStatus.size());
-        // v2.7.11: 同时清理 BitSet 和 Map
-        instanceHealthBits.clear();
-        instanceHealthStatus.clear();
-        log.info("实例健康状态缓存清理完成");
-    }
 
-    /**
-     * v2.7.11: 获取 BitSet 统计信息
-     */
-    public HealthStateBitSet.Stats getBitSetStats() {
-        return instanceHealthBits.getStats();
-    }
 }

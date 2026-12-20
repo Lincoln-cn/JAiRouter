@@ -233,25 +233,7 @@ public class CircuitBreakerStatePersistenceAdapter {
         saveCircuitBreakerState(circuitBreaker).subscribe();
     }
 
-    /**
-     * 事件驱动：熔断触发时同步
-     * 
-     * @param circuitBreaker 熔断器实例
-     */
-    public void onCircuitBreakerTripped(final CircuitBreaker circuitBreaker) {
-        logger.info("Circuit breaker tripped event, triggering state sync");
-        saveCircuitBreakerState(circuitBreaker).subscribe();
-    }
 
-    /**
-     * 事件驱动：恢复时同步
-     * 
-     * @param circuitBreaker 熔断器实例
-     */
-    public void onCircuitBreakerRecovered(final CircuitBreaker circuitBreaker) {
-        logger.info("Circuit breaker recovered event, triggering state sync");
-        saveCircuitBreakerState(circuitBreaker).subscribe();
-    }
 
     /**
      * 获取待同步的状态数量
@@ -260,35 +242,4 @@ public class CircuitBreakerStatePersistenceAdapter {
         return pendingSync.size();
     }
 
-    /**
-     * 重试所有待同步的状态
-     * 
-     * @param cbManager 熔断器管理器
-     * @param instanceUrls 实例 URL 映射 (instanceId -> instanceUrl)
-     */
-    public void retryPendingSyncs(
-            final org.unreal.modelrouter.router.circuitbreaker.CircuitBreakerManager cbManager,
-            final Map<String, String> instanceUrls) {
-        if (pendingSync.isEmpty()) {
-            logger.debug("No pending syncs to retry");
-            return;
-        }
-
-        logger.info("Retrying {} pending state syncs", pendingSync.size());
-        
-        java.util.Set<String> keys = new java.util.HashSet<>(pendingSync.keySet());
-        for (String instanceId : keys) {
-            String instanceUrl = instanceUrls.get(instanceId);
-            if (instanceUrl != null) {
-                CircuitBreaker cb = cbManager.getCircuitBreaker(instanceId, instanceUrl);
-                if (cb != null) {
-                    saveCircuitBreakerState(cb).subscribe();
-                } else {
-                    pendingSync.remove(instanceId);
-                }
-            } else {
-                pendingSync.remove(instanceId);
-            }
-        }
-    }
 }

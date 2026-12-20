@@ -16,7 +16,6 @@
 
 package org.unreal.modelrouter.router.fallback;
 
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -115,13 +114,7 @@ public final class FallbackRequestKey {
         return modelName;
     }
 
-    public String getCallerId() {
-        return callerId;
-    }
 
-    public String getRequestHash() {
-        return requestHash;
-    }
 
     @Override
     public boolean equals(final Object other) {

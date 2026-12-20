@@ -141,28 +141,6 @@ public class AccountManager implements UserDetailsService {
         passwordEncoder.matches(rawPassword, DUMMY_BCRYPT_HASH);
     }
 
-    /**
-     * 根据用户名查找账户信息
-     *
-     * @param username 用户名
-     * @return 账户信息Optional
-     */
-    public Optional<JwtAccountProperties> findAccountByUsername(final String username) {
-        if (!securityProperties.getJwt().isEnabled()) {
-            log.warn("JWT认证功能未启用");
-            return Optional.empty();
-        }
-
-        List<JwtAccountProperties> accounts = securityProperties.getJwt().getAccounts();
-        if (accounts == null || accounts.isEmpty()) {
-            return Optional.empty();
-        }
-
-        return accounts.stream()
-                .filter(JwtAccountProperties::isEnabled)
-                .filter(account -> account.getUsername().equals(username))
-                .findFirst();
-    }
 
     /**
      * 验证用户名和密码并生成JWT令牌

@@ -17,7 +17,6 @@ import reactor.core.publisher.Mono;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -44,7 +43,6 @@ public final class DataSyncServiceImpl implements DataSyncService {
     // Redis键前缀
     private static final String TOKEN_PREFIX = "jwt:token:";
     private static final String BLACKLIST_PREFIX = "jwt:blacklist:";
-    private static final String SYNC_STATS_KEY = "jwt:sync:stats";
     private static final String SYNC_LOCK_KEY = "jwt:sync:lock";
     
     // StoreManager键前缀

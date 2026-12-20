@@ -19,10 +19,4 @@ public class TraceRetentionPolicy {
         return Duration.between(createdAt, Instant.now()).compareTo(retentionDuration) > 0;
     }
 
-    public String getPolicyName() {
-        return policyName;
-    }
-    public Duration getRetentionDuration() {
-        return retentionDuration;
-    }
 }

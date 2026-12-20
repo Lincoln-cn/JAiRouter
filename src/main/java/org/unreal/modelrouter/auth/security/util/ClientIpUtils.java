@@ -4,7 +4,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.server.ServerWebExchange;
 import org.unreal.modelrouter.common.util.ClientIpResolver;
 
-import java.net.InetSocketAddress;
 import java.util.Arrays;
 import java.util.List;
 
@@ -51,45 +50,4 @@ public class ClientIpUtils {
         return ClientIpResolver.resolve(exchange);
     }
     
-    /**
-     * 获取客户端IP地址的详细信息（用于调试）
-     */
-    public static String getClientIpDetails(final ServerWebExchange exchange) {
-        if (exchange == null || exchange.getRequest() == null) {
-            return "ServerWebExchange或Request为null";
-        }
-        
-        StringBuilder details = new StringBuilder();
-        details.append("IP获取详情:\n");
-        
-        // 检查所有代理头
-        for (String header : PROXY_HEADERS) {
-            String value = exchange.getRequest().getHeaders().getFirst(header);
-            if (value != null && !value.trim().isEmpty()) {
-                details.append(String.format("  %s: %s\n", header, value));
-            }
-        }
-        
-        // 检查远程地址
-        try {
-            InetSocketAddress remoteAddress = exchange.getRequest().getRemoteAddress();
-            if (remoteAddress != null) {
-                details.append(String.format("  RemoteAddress: %s\n", remoteAddress.toString()));
-                if (remoteAddress.getAddress() != null) {
-                    details.append(String.format("  RemoteAddress.HostAddress: %s\n", 
-                        remoteAddress.getAddress().getHostAddress()));
-                }
-            } else {
-                details.append("  RemoteAddress: null\n");
-            }
-        } catch (Exception e) {
-            details.append(String.format("  RemoteAddress异常: %s\n", e.getMessage()));
-        }
-        
-        // 最终获取的IP
-        String finalIp = getClientIpAddress(exchange);
-        details.append(String.format("  最终IP: %s", finalIp));
-        
-        return details.toString();
-    }
 }

@@ -210,21 +210,6 @@ public class ComponentFactory {
     
     /* ---------------- CircuitBreaker ---------------- */
     
-    /**
-     * 创建熔断器
-     * @param instanceId 实例ID
-     * @param failureThreshold 失败阈值
-     * @param timeout 超时时间
-     * @param successThreshold 成功阈值
-     * @return 熔断器实例
-     */
-    public org.unreal.modelrouter.router.circuitbreaker.CircuitBreaker createCircuitBreaker(
-            final String instanceId, final int failureThreshold, final long timeout, final int successThreshold) {
-        org.unreal.modelrouter.router.circuitbreaker.CircuitBreaker circuitBreaker = 
-                new org.unreal.modelrouter.router.circuitbreaker.DefaultCircuitBreaker(
-                        instanceId, failureThreshold, timeout, successThreshold);
-        return wrapWithTracing(circuitBreaker, instanceId);
-    }
     
     /* ---------------- 追踪包装器集成方法 ---------------- */
     
@@ -290,20 +275,4 @@ public class ComponentFactory {
         return tracingWrapperFactory != null;
     }
     
-    /**
-     * 获取组件工厂统计信息
-     * 
-     * @return 统计信息Map
-     */
-    public java.util.Map<String, Object> getFactoryStatistics() {
-        java.util.Map<String, Object> stats = new java.util.HashMap<>();
-        stats.put("factory_class", this.getClass().getSimpleName());
-        stats.put("tracing_enabled", isTracingEnabled());
-        
-        if (tracingWrapperFactory != null) {
-            stats.putAll(tracingWrapperFactory.getWrapperStatistics());
-        }
-        
-        return stats;
-    }
 }

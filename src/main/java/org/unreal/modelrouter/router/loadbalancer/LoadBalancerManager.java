@@ -148,36 +148,7 @@ public class LoadBalancerManager {
         });
     }
 
-    /**
-     * 为指定服务类型设置负载均衡器
-     */
-    public void setLoadBalancer(final ModelServiceRegistry.ServiceType serviceType, final LoadBalancer loadBalancer) {
-        if (loadBalancer == null) {
-            throw new IllegalArgumentException("LoadBalancer cannot be null");
-        }
-        loadBalancers.put(serviceType, loadBalancer);
-        logger.info("Set custom load balancer for service type: {}", serviceType);
-    }
 
-    /**
-     * 动态更新单个服务的负载均衡配置
-     */
-    public void updateServiceLoadBalancer(final ModelServiceRegistry.ServiceType serviceType,
-                                          final ModelRouterProperties.LoadBalanceConfig config) {
-        try {
-            LoadBalancer newLoadBalancer = componentFactory.createLoadBalancer(config);
-            LoadBalancer oldLoadBalancer = loadBalancers.put(serviceType, newLoadBalancer);
-
-            logger.info("Updated load balancer for service type: {} from {} to {}",
-                    serviceType,
-                    oldLoadBalancer != null ? oldLoadBalancer.getClass().getSimpleName() : "null",
-                    newLoadBalancer.getClass().getSimpleName());
-        } catch (Exception e) {
-            logger.error("Failed to update load balancer for service type: {}. Error: {}",
-                    serviceType, e.getMessage());
-            throw new RuntimeException("Failed to update load balancer", e);
-        }
-    }
 
     /**
      * 获取所有负载均衡器的状态信息
@@ -356,10 +327,4 @@ public class LoadBalancerManager {
         return componentFactory.createLoadBalancer(config);
     }
 
-    /**
-     * 检查是否有指定服务类型的负载均衡器
-     */
-    public boolean hasLoadBalancer(final ModelServiceRegistry.ServiceType serviceType) {
-        return loadBalancers.containsKey(serviceType);
-    }
 }

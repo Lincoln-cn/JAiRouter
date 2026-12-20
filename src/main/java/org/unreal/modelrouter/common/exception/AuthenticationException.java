@@ -42,12 +42,6 @@ public class AuthenticationException extends SecurityException {
         return new AuthenticationException("无效的API Key", INVALID_API_KEY);
     }
     
-    /**
-     * 创建过期API Key异常
-     */
-    public static AuthenticationException expiredApiKey() {
-        return new AuthenticationException("API Key已过期", EXPIRED_API_KEY);
-    }
     
     /**
      * 创建过期JWT令牌异常
@@ -56,17 +50,5 @@ public class AuthenticationException extends SecurityException {
         return new AuthenticationException("JWT令牌已过期", EXPIRED_JWT_TOKEN);
     }
     
-    /**
-     * 创建每日配额超限异常
-     */
-    public static AuthenticationException dailyQuotaExceeded() {
-        return new AuthenticationException("超过每日请求配额限制", DAILY_QUOTA_EXCEEDED);
-    }
 
-    /**
-     * 创建 Token 配额超限异常
-     */
-    public static AuthenticationException tokenQuotaExceeded() {
-        return new AuthenticationException("超过每日 Token 使用配额限制", TOKEN_QUOTA_EXCEEDED);
-    }
 }

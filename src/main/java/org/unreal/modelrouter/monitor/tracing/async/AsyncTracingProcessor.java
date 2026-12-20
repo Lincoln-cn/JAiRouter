@@ -141,24 +141,6 @@ public final class AsyncTracingProcessor {
           .onErrorReturn(false);
     }
 
-    /**
-     * 批量提交追踪数据
-     */
-    public Mono<Integer> submitTraceDataBatch(final List<TraceData> traceDataList) {
-        return Flux.fromIterable(traceDataList)
-                .flatMap(traceData -> submitTraceData(
-                        traceData.getTraceId(),
-                        traceData.getSpanId(),
-                        traceData.getOperationName(),
-                        traceData.getStartTime(),
-                        traceData.getDuration(),
-                        traceData.isSuccess(),
-                        traceData.getSpanContext()
-                ))
-                .map(success -> success ? 1 : 0)
-                .reduce(0, Integer::sum)
-                .subscribeOn(processingScheduler);
-    }
 
     /**
      * 设置处理管道

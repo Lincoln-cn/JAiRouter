@@ -129,16 +129,4 @@ public record ApiKeyAuditEvent(
         );
     }
 
-    /**
-     * 创建批量导入事件
-     */
-    public static ApiKeyAuditEvent batchImport(final String ipAddress,
-                                                final int successCount,
-                                                final int failureCount) {
-        return new ApiKeyAuditEvent(
-            EventType.BATCH_IMPORT, null,
-            "批量导入完成: 成功 " + successCount + ", 失败 " + failureCount,
-            null, ipAddress, null, failureCount == 0, Instant.now()
-        );
-    }
 }

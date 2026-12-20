@@ -113,9 +113,6 @@ public class ConsistentHashLoadBalancer implements LoadBalancer {
         return metricsCollector;
     }
     
-    public ServiceStateManager getServiceStateManager() {
-        return serviceStateManager;
-    }
 
     public ConsistentHashLoadBalancer() {
         this(DEFAULT_VIRTUAL_NODES);

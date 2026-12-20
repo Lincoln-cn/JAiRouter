@@ -125,97 +125,10 @@ public class ReactiveTracingContextHolder {
                 .put(TracingConstants.ContextKeys.SPAN_ID, tracingContext.getSpanId());
     }
     
-    /**
-     * 检查当前Reactor上下文是否包含追踪信息
-     * 
-     * @return 包含检查结果的Mono
-     */
-    public static Mono<Boolean> hasTracingContext() {
-        return Mono.deferContextual(contextView -> {
-            boolean hasContext = contextView.hasKey(TracingConstants.ContextKeys.TRACING_CONTEXT);
-            return Mono.just(hasContext);
-        });
-    }
     
-    /**
-     * 检查指定的Reactor上下文是否包含追踪信息
-     * 
-     * @param context Reactor上下文
-     * @return 是否包含追踪信息
-     */
-    public static boolean hasTracingContext(final Context context) {
-        return context.hasKey(TracingConstants.ContextKeys.TRACING_CONTEXT);
-    }
     
-    /**
-     * 从Reactor上下文中移除追踪信息
-     * 
-     * @param context Reactor上下文
-     * @return 移除追踪信息后的上下文
-     */
-    public static Context clearTracingContext(final Context context) {
-        return context.delete(TracingConstants.ContextKeys.TRACING_CONTEXT)
-                .delete(TracingConstants.ContextKeys.TRACE_ID)
-                .delete(TracingConstants.ContextKeys.SPAN_ID);
-    }
     
-    /**
-     * 复制追踪上下文到新的Reactor上下文
-     * 
-     * @param sourceContext 源上下文
-     * @param targetContext 目标上下文
-     * @return 包含追踪信息的目标上下文
-     */
-    public static Context copyTracingContext(final Context sourceContext, final Context targetContext) {
-        Optional<TracingContext> tracingContext = getCurrentContext(sourceContext);
-        if (tracingContext.isPresent()) {
-            return withTracingContext(targetContext, tracingContext.get());
-        }
-        return targetContext;
-    }
     
-    /**
-     * 创建包含追踪信息的上下文写入器
-     * 
-     * @param tracingContext 追踪上下文
-     * @return 上下文写入器函数
-     */
-    public static java.util.function.Function<Context, Context> contextWriter(final TracingContext tracingContext) {
-        return context -> withTracingContext(context, tracingContext);
-    }
     
-    /**
-     * 执行带有追踪上下文的操作
-     * 
-     * @param tracingContext 追踪上下文
-     * @param operation 要执行的操作
-     * @param <T> 操作返回类型
-     * @return 包含操作结果的Mono
-     */
-    public static <T> Mono<T> withContext(final TracingContext tracingContext, final Mono<T> operation) {
-        if (tracingContext == null) {
-            return operation;
-        }
-        
-        return operation.contextWrite(withTracingContext(tracingContext));
-    }
     
-    /**
-     * 执行带有追踪上下文的操作（使用现有上下文）
-     * 
-     * @param operation 要执行的操作
-     * @param <T> 操作返回类型
-     * @return 包含操作结果的Mono
-     */
-    public static <T> Mono<T> withCurrentContext(final java.util.function.Function<TracingContext, Mono<T>> operation) {
-        return getCurrentContext()
-                .flatMap(operation)
-                .switchIfEmpty(Mono.defer(() -> {
-                    // 当没有追踪上下文时，仍然执行操作但传入null
-                    if (log.isDebugEnabled()) {
-                        log.debug("在没有追踪上下文的情况下执行操作");
-                    }
-                    return operation.apply(null);
-                }));
-    }
 }

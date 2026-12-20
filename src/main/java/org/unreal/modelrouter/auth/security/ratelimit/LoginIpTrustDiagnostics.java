@@ -80,9 +80,4 @@ public class LoginIpTrustDiagnostics {
         return untrustedForwardedLogins.get();
     }
 
-    /** 仅供测试：重置告警与计数状态。 */
-    public void resetForTests() {
-        warned.set(false);
-        untrustedForwardedLogins.set(0);
-    }
 }

@@ -136,16 +136,4 @@ public final class ApiKeyHashUtil {
         }
     }
 
-    /**
-     * 从哈希值中提取盐值
-     *
-     * @param storedHash 存储的哈希值
-     * @return 盐值的 Base64 编码
-     */
-    public static String extractSalt(final String storedHash) {
-        if (storedHash == null || !storedHash.contains(":")) {
-            return null;
-        }
-        return storedHash.split(":")[0];
-    }
 }

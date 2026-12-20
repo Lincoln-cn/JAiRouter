@@ -55,56 +55,7 @@ public final class SafeFileOperations {
         return targetPath.toFile();
     }
 
-    /**
-     * 安全地创建目录路径
-     *
-     * @param baseDirectory 基础目录
-     * @param subDirectory 子目录名
-     * @return 安全的路径对象
-     * @throws SecurityException 如果检测到路径遍历攻击
-     * @throws IOException 如果目录创建失败
-     */
-    public static Path createSafeDirectory(final String baseDirectory, final String subDirectory) throws IOException {
-        if (baseDirectory == null || subDirectory == null) {
-            throw new IllegalArgumentException("Base directory and sub directory cannot be null");
-        }
 
-        // 规范化基础目录路径
-        Path basePath = Paths.get(baseDirectory).toAbsolutePath().normalize();
-
-        // 清理子目录名
-        String sanitizedSubDir = sanitizeFileName(subDirectory);
-
-        // 创建目标目录路径
-        Path targetPath = basePath.resolve(sanitizedSubDir).normalize();
-
-        // 检查目标路径是否在基础目录内
-        if (!targetPath.startsWith(basePath)) {
-            throw new SecurityException("Path traversal attempt detected: " + subDirectory);
-        }
-
-        // 创建目录
-        Files.createDirectories(targetPath);
-
-        return targetPath;
-    }
-
-    /**
-     * 验证文件路径是否安全
-     *
-     * @param baseDirectory 基础目录
-     * @param filePath 文件路径
-     * @return 是否安全
-     */
-    public static boolean isPathSafe(final String baseDirectory, final String filePath) {
-        try {
-            Path basePath = Paths.get(baseDirectory).toAbsolutePath().normalize();
-            Path targetPath = Paths.get(filePath).toAbsolutePath().normalize();
-            return targetPath.startsWith(basePath);
-        } catch (Exception e) {
-            return false;
-        }
-    }
 
     /**
      * 清理文件名，移除危险字符

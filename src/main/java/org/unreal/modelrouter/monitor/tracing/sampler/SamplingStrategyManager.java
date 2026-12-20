@@ -131,8 +131,4 @@ public class SamplingStrategyManager {
         refreshStrategies();
     }
 
-    /** 供诊断/测试查看当前装配了哪些策略 */
-    public Map<String, Sampler> availableStrategies() {
-        return Map.copyOf(strategies);
-    }
 }

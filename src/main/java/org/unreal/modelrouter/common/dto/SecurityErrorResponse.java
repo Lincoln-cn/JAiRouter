@@ -59,44 +59,8 @@ public final class SecurityErrorResponse {
     public SecurityErrorResponse() {
     }
 
-    /**
-     * 创建认证错误响应
-     */
-    public static SecurityErrorResponse authenticationError(final String message, final String errorCode) {
-        return SecurityErrorResponse.builder()
-                .timestamp(LocalDateTime.now())
-                .status(401)
-                .error("Unauthorized")
-                .message(message)
-                .errorCode(errorCode)
-                .build();
-    }
 
-    /**
-     * 创建授权错误响应
-     */
-    public static SecurityErrorResponse authorizationError(final String message, final String errorCode) {
-        return SecurityErrorResponse.builder()
-                .timestamp(LocalDateTime.now())
-                .status(403)
-                .error("Forbidden")
-                .message(message)
-                .errorCode(errorCode)
-                .build();
-    }
 
-    /**
-     * 创建数据脱敏错误响应
-     */
-    public static SecurityErrorResponse sanitizationError(final String message, final String errorCode) {
-        return SecurityErrorResponse.builder()
-                .timestamp(LocalDateTime.now())
-                .status(500)
-                .error("Internal Server Error")
-                .message(message)
-                .errorCode(errorCode)
-                .build();
-    }
 
     public static SecurityErrorResponseBuilder builder() {
         return new SecurityErrorResponseBuilder();

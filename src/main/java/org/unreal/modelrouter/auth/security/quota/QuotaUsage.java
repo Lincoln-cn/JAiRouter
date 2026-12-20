@@ -22,13 +22,4 @@ public record QuotaUsage(QuotaDimension dimension,
                          long requestCount,
                          long tokenCount) {
 
-    /**
-     * 判断该用量是否已经过期（窗口起点早于给定截止时间）。
-     *
-     * @param cutoff 截止时间
-     * @return 窗口起点早于截止时间时返回 {@code true}
-     */
-    public boolean expiredBefore(final LocalDateTime cutoff) {
-        return cutoff != null && windowStart != null && windowStart.isBefore(cutoff);
-    }
 }

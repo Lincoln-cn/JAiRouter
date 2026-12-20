@@ -93,12 +93,6 @@ public class WarmUpRateLimiter implements RateLimiter {
         return config; 
     }
     
-    /**
-     * 重置预热状态，用于手动触发预热
-     */
-    public void resetWarmUp() {
-        lastWarmUpTime.set(System.nanoTime());
-    }
 
     /**
      * 记录限流指标

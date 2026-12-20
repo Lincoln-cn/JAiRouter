@@ -51,14 +51,6 @@ public final class ClientIpResolver {
         policy = newPolicy != null ? newPolicy : TrustedProxyPolicy.empty();
     }
 
-    /**
-     * 当前生效的信任策略。
-     *
-     * @return 策略，绝不为 null
-     */
-    public static TrustedProxyPolicy currentPolicy() {
-        return policy;
-    }
 
     /**
      * 推导客户端 IP。

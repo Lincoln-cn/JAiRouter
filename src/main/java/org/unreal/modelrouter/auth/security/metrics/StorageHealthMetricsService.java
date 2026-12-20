@@ -232,13 +232,6 @@ public class StorageHealthMetricsService {
         return summary;
     }
     
-    /**
-     * 手动触发健康检查
-     */
-    public void triggerHealthCheck() {
-        log.info("手动触发存储健康检查");
-        checkStorageHealth();
-    }
     
     /**
      * 注册健康状态指标

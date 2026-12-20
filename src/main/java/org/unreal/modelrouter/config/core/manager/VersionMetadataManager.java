@@ -153,24 +153,6 @@ public class VersionMetadataManager {
         return false;
     }
 
-    /**
-     * 初始化元数据
-     *
-     * @param key            配置键
-     * @param initialVersion 初始版本号
-     * @return 创建的元数据
-     */
-    public synchronized ConfigMetadata initializeMetadata(final String key, final int initialVersion) {
-        ConfigMetadata metadata = new ConfigMetadata();
-        metadata.setConfigKey(key);
-        metadata.setInitialVersion(initialVersion);
-        metadata.setCurrentVersion(0);
-        metadata.setCreatedAt(LocalDateTime.now());
-        metadata.setTotalVersions(0);
-        saveMetadata(key, metadata);
-        logger.info("已初始化配置元数据：{}", key);
-        return metadata;
-    }
 
     /**
      * 更新元数据的版本信息
@@ -191,22 +173,6 @@ public class VersionMetadataManager {
         }
     }
 
-    /**
-     * 更新元数据的当前版本（用于版本应用）
-     *
-     * @param key     配置键
-     * @param version 版本号
-     * @param userId  操作用户
-     */
-    public synchronized void updateCurrentVersion(final String key, final int version, final String userId) {
-        ConfigMetadata metadata = getMetadata(key);
-        if (metadata != null) {
-            metadata.setCurrentVersion(version);
-            metadata.setLastModified(LocalDateTime.now());
-            metadata.setLastModifiedBy(userId);
-            saveMetadata(key, metadata);
-        }
-    }
 
     /**
      * 减少元数据的版本计数
@@ -226,12 +192,4 @@ public class VersionMetadataManager {
         }
     }
 
-    /**
-     * 获取当前配置键
-     *
-     * @return 当前配置键
-     */
-    public String getCurrentKey() {
-        return CURRENT_KEY;
-    }
 }

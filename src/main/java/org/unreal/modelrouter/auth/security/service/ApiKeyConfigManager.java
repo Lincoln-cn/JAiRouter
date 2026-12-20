@@ -64,14 +64,6 @@ public class ApiKeyConfigManager {
         }
     }
 
-    /**
-     * 从 YAML 配置初始化 API Key
-     */
-    public Map<String, Object> loadFromYaml(final List<ApiKey> yamlKeys) {
-        Map<String, Object> config = new HashMap<>();
-        config.put(storeApiKeys, yamlKeys);
-        return config;
-    }
 
     /**
      * 获取版本配置
@@ -114,12 +106,4 @@ public class ApiKeyConfigManager {
         return versions.isEmpty() ? 0 : versions.stream().mapToInt(Integer::intValue).max().orElse(0);
     }
 
-    /**
-     * 从版本配置中加载 API Keys
-     */
-    @SuppressWarnings("unchecked")
-    public List<Map<String, Object>> loadApiKeysFromVersionConfig(final Map<String, Object> versionConfig) {
-        List<Map<String, Object>> keys = (List<Map<String, Object>>) versionConfig.get(storeApiKeys);
-        return keys != null ? keys : new java.util.ArrayList<>();
-    }
 }
