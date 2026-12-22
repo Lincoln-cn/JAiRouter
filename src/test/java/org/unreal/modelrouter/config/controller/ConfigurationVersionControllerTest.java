@@ -24,6 +24,7 @@ import reactor.test.StepVerifier;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -378,6 +379,109 @@ class ConfigurationVersionControllerTest {
                         assertTrue(apiEx.getMessage().contains("正整数"));
                     })
                     .verify();
+        }
+    }
+
+    // ==================== 获取全部版本详细信息测试 ====================
+
+    @Nested
+    @DisplayName("GET /api/config/version/info - 获取全部版本详细信息测试")
+    class GetAllVersionInfoTests {
+
+        @Test
+        @DisplayName("VERSION-015: 所有版本的实例敏感请求头脱敏且保留元数据")
+        void testGetAllVersionInfo_masksSensitiveHeadersInEveryVersion() {
+            // Given：版本 3（当前）与版本 2 都带有上游鉴权头
+            String auth3 = "Bearer sk-live-version-secret-1234567890";
+            String apiKey3 = "xai-version-key-0123456789";
+            Map<String, Object> headers3 = new LinkedHashMap<>();
+            headers3.put("Authorization", auth3);
+            headers3.put("x-api-key", apiKey3);
+            headers3.put("Content-Type", "application/json");
+            Map<String, Object> instance3 = new LinkedHashMap<>();
+            instance3.put("name", "probe-instance-3");
+            instance3.put("baseUrl", "https://upstream.example");
+            instance3.put("headers", headers3);
+            Map<String, Object> chat3 = new LinkedHashMap<>();
+            chat3.put("instances", List.of(instance3));
+            Map<String, Object> services3 = new LinkedHashMap<>();
+            services3.put("chat", chat3);
+            Map<String, Object> metadata3 = new LinkedHashMap<>();
+            metadata3.put("operation", "更新配置");
+            metadata3.put("operationDetail", "update by test");
+            metadata3.put("timestamp", 1700000000000L);
+            Map<String, Object> config3 = new LinkedHashMap<>();
+            config3.put("adapter", "normal");
+            config3.put("services", services3);
+            config3.put("_metadata", metadata3);
+
+            String auth2 = "Bearer sk-second-secret-abcdefghijklmn";
+            Map<String, Object> headers2 = new LinkedHashMap<>();
+            headers2.put("Authorization", auth2);
+            Map<String, Object> instance2 = new LinkedHashMap<>();
+            instance2.put("name", "probe-instance-2");
+            instance2.put("headers", headers2);
+            Map<String, Object> embedding2 = new LinkedHashMap<>();
+            embedding2.put("instances", List.of(instance2));
+            Map<String, Object> services2 = new LinkedHashMap<>();
+            services2.put("embedding", embedding2);
+            Map<String, Object> config2 = new LinkedHashMap<>();
+            config2.put("services", services2);
+
+            when(configVersionManager.getAllVersions()).thenReturn(List.of(2, 3));
+            when(configVersionManager.getActualCurrentVersion()).thenReturn(3);
+            when(configVersionManager.getVersionConfig(3)).thenReturn(config3);
+            when(configVersionManager.getVersionConfig(2)).thenReturn(config2);
+
+            // When
+            var result = controller.getAllVersionInfo();
+
+            // Then
+            StepVerifier.create(result)
+                    .assertNext(response -> {
+                        assertTrue(response.isSuccess());
+                        assertEquals(2, response.getData().size());
+                        assertEquals(3, response.getData().get(0).getVersion());
+                        assertTrue(response.getData().get(0).getCurrent());
+                        assertEquals(2, response.getData().get(1).getVersion());
+                        assertFalse(response.getData().get(1).getCurrent());
+
+                        VersionInfoResponse latest = response.getData().get(0);
+                        assertEquals("更新配置", latest.getOperation());
+                        assertEquals("update by test", latest.getOperationDetail());
+                        assertEquals(1700000000000L, latest.getTimestamp());
+
+                        Map<String, String> typedHeaders = latest.getConfig()
+                                .getServiceConfig("chat").instances().get(0).headers();
+                        assertEquals("***7890", typedHeaders.get("Authorization"));
+                        assertEquals("***6789", typedHeaders.get("x-api-key"));
+                        assertEquals("application/json", typedHeaders.get("Content-Type"));
+
+                        // config 与 configAsMap 都会进入响应序列化，两处都不能残留原值
+                        Map<String, Object> asMap = latest.getConfigAsMap();
+                        @SuppressWarnings("unchecked")
+                        Map<String, Object> chat = (Map<String, Object>)
+                                ((Map<String, Object>) asMap.get("services")).get("chat");
+                        @SuppressWarnings("unchecked")
+                        Map<String, String> mapHeaders = (Map<String, String>)
+                                ((Map<String, Object>) ((List<?>) chat.get("instances")).get(0))
+                                        .get("headers");
+                        assertEquals(typedHeaders, mapHeaders);
+                        assertFalse(latest.getConfig().toMap().toString().contains("sk-live-version-secret"));
+                        assertFalse(asMap.toString().contains("sk-live-version-secret"));
+
+                        // 其他版本同样脱敏
+                        Map<String, String> olderHeaders = response.getData().get(1).getConfig()
+                                .getServiceConfig("embedding").instances().get(0).headers();
+                        assertEquals("***klmn", olderHeaders.get("Authorization"));
+                        assertFalse(response.getData().get(1).getConfigAsMap().toString().contains("sk-second-secret"));
+
+                        // 脱敏只作用于返回副本，存储/原始配置不能被改写
+                        assertEquals(auth3, headers3.get("Authorization"));
+                        assertEquals(apiKey3, headers3.get("x-api-key"));
+                        assertEquals(auth2, headers2.get("Authorization"));
+                    })
+                    .verifyComplete();
         }
     }
 }
