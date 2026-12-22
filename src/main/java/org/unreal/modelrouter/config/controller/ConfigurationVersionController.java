@@ -197,8 +197,9 @@ public class ConfigurationVersionController {
             List<VersionInfoResponse> versionInfos = new ArrayList<>();
 
             for (Integer version : versionNumbers) {
-                // 获取配置详情（Map 格式）
-                Map<String, Object> configMap = configVersionManager.getVersionConfig(version);
+                // 获取配置详情（Map 格式）；列表与单版本、对比接口一样必须脱敏后再返回（#2029）
+                Map<String, Object> configMap = SensitiveHeaderMasker.maskConfigTree(
+                        configVersionManager.getVersionConfig(version));
 
                 VersionInfoResponse versionInfo = new VersionInfoResponse();
                 versionInfo.setVersion(version);
