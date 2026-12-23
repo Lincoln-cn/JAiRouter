@@ -639,6 +639,13 @@ public class RateLimitManager {
             LOGGER.info("Service limiter removed for {}", type);
             return;
         }
+        final String invalidField = RateLimitValidation.firstInvalidField(cfg);
+        if (invalidField != null) {
+            // #2022: 防御性校验，非法配置不覆盖已有运行时限流器。
+            LOGGER.warn("Ignoring invalid service rate limit config for {}: invalid {}",
+                    type, invalidField);
+            return;
+        }
         serviceLimiters.put(type, createScopedLimiter(cfg, "service:" + type.name().toLowerCase()));
         LOGGER.info("Service limiter set for {}", type);
     }

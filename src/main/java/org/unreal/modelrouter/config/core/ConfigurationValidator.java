@@ -57,6 +57,12 @@ public class ConfigurationValidator {
     public static final Set<String> SUPPORTED_RATE_LIMIT_ALGORITHMS = Set.of(
             "token-bucket", "leaky-bucket", "sliding-window", "warm-up");
 
+    /**
+     * 限流作用域白名单，与 {@code ScopedRateLimiterWrapper#tryAcquire} 的分支一致。
+     */
+    public static final Set<String> SUPPORTED_RATE_LIMIT_SCOPES = Set.of(
+            "service", "model", "client-ip", "instance");
+
     // IP地址正则表达式
     private static final Pattern IP_PATTERN = Pattern.compile(
             "^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$"
@@ -233,10 +239,7 @@ public class ConfigurationValidator {
             return false;
         }
         String normalizedScope = scope.toLowerCase(java.util.Locale.ROOT);
-        return "service".equals(normalizedScope)
-                || "model".equals(normalizedScope)
-                || "client-ip".equals(normalizedScope)
-                || "instance".equals(normalizedScope);
+        return SUPPORTED_RATE_LIMIT_SCOPES.contains(normalizedScope);
     }
 
     /**
