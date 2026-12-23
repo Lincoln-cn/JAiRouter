@@ -184,6 +184,11 @@ public class NonStreamingRequestProcessor {
         // #1574 / #1576：写侧语义缓存作用域与读侧同源（ResponseCacheResolver.prepareKey 写入的
         // attribute），L3 公共池可用时优先写公共池；属性缺失时回落租户作用域。
         final String semanticWriteScope = resolveSemanticWriteScope(httpRequest, capturedKeyId, requestedModel);
+        // #2028：语义缓存写侧必须使用读侧同源的原始请求文本，与调用历史的记录级别和
+        // maxContentLength 截断解耦；历史捕获的 capturedRequestBody 可能为 null、被截断，
+        // 或是适配器改写后的形态（顶层字段进入 extra_body 会改变语义签名）。
+        final String semanticRequestText = ruleSkipsCache
+                ? null : resolveSemanticCacheText(httpRequest, request);
         long requestStartTime = System.currentTimeMillis();
 
         // v2.9.2: 记录治理 - 序列化转换后的请求体用于调用历史捕获
@@ -260,7 +265,7 @@ public class NonStreamingRequestProcessor {
                     adapterType, serviceType, requestStartTime, path, transformResponseFn, multipartHandler,
                     capturedKeyId, responseCacheKey, requestedModel, capturedRequestBody, selectedInstance,
                     quotaReservation, isNativeResponse(httpRequest), callTraceId, ruleSkipsCache,
-                    semanticWriteScope);
+                    semanticWriteScope, semanticRequestText);
         }
         // #719：失败结算交给 BaseAdapter 在「确定不再重试」时统一执行；这里只在取消时立刻回滚
         // （取消不会重试，且不结算会让预留一直挂着）。
@@ -389,7 +394,8 @@ public class NonStreamingRequestProcessor {
             final boolean nativeResponse,
             final String callTraceId,
             final boolean ruleSkipsCache,
-            final String semanticWriteScope) {
+            final String semanticWriteScope,
+            final String semanticRequestText) {
         final String piiScopeId = java.util.UUID.randomUUID().toString();
 
         // 支持multipart请求（如STT）；可逆脱敏（#987）的 tokenizeNow 内部有同步 JPA 写。
@@ -512,7 +518,7 @@ public class NonStreamingRequestProcessor {
                         // issue #1287: 含可逆脱敏内容的响应不写缓存（fail-safe，精确缓存与语义缓存都跳过）
                         if (!ruleSkipsCache && !piiSensitiveContent) {
                             cacheSuccessfulResponse(responseCacheKey, transformedData,
-                                    semanticWriteScope, capturedRequestBody);
+                                    semanticWriteScope, semanticRequestText);
                         } else if (piiSensitiveContent) {
                             logger.warn("响应携带可逆脱敏占位符（或还原不完整），跳过写缓存（精确缓存与语义缓存）: key={}",
                                     responseCacheKey);
@@ -669,6 +675,40 @@ public class NonStreamingRequestProcessor {
             return tenantScopeValue;
         }
         return SemanticCacheScope.tenant(capturedKeyId, null, requestedModel);
+    }
+
+    /**
+     * 解析写侧语义缓存使用的原始请求文本（#2028）。
+     *
+     * <p>优先使用读侧 {@code ResponseCacheResolver.rememberSemanticText} 写入的
+     * {@link ServiceRequestHandler#SEMANTIC_TEXT_ATTRIBUTE}；该属性缺失时回落到
+     * 原始请求对象序列化。这里刻意不复用 {@code capturedRequestBody}：后者仅在调用历史
+     * 记录级别非 METADATA_ONLY 时生成，并受 maxContentLength 截断及适配器请求改写影响。</p>
+     *
+     * @param httpRequest HTTP 请求（语义文本属性来源）
+     * @param originalRequest 适配器转换前的原始请求对象
+     * @return 语义缓存使用的原始请求文本；语义缓存未启用或无法序列化时为 {@code null}
+     */
+    private String resolveSemanticCacheText(final ServerHttpRequest httpRequest,
+                                            final Object originalRequest) {
+        if (semanticCacheService == null || !semanticCacheService.isEnabled()) {
+            return null;
+        }
+        if (httpRequest != null) {
+            final Object text = httpRequest.getAttributes().get(ServiceRequestHandler.SEMANTIC_TEXT_ATTRIBUTE);
+            if (text instanceof String rawText && !rawText.isBlank()) {
+                return rawText;
+            }
+        }
+        if (originalRequest == null) {
+            return null;
+        }
+        try {
+            return objectMapper.writeValueAsString(originalRequest);
+        } catch (JacksonException e) {
+            logger.debug("序列化语义缓存原始请求失败: {}", e.getMessage());
+            return null;
+        }
     }
 
     private String extractResponseCacheKey(final ServerHttpRequest httpRequest) {        if (httpRequest == null) {
