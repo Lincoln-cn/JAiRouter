@@ -177,6 +177,30 @@ class GlobalRatelimitConfigControllerTest {
     }
 
     @Test
+    @DisplayName("GGL-010 不支持的作用域被拒绝且不落库")
+    void unsupportedScopeIsRejected() {
+        for (final String scope : java.util.List.of("global", "tenant", "SERVICE+", "")) {
+            final Map<String, Object> request = new LinkedHashMap<>();
+            request.put("scope", scope);
+            final ResponseEntity<RouterResponse<Map<String, Object>>> response = controller.updateConfig(request);
+            assertEquals(400, response.getStatusCode().value(), "scope " + scope + " 应被拒绝");
+        }
+        verify(storeConfigRepository, never()).saveConfigMap(anyMap());
+        verify(configVersionManager, never()).saveAsNewVersion(anyMap(), any(String.class), any(String.class));
+        verify(modelServiceRegistry, never()).refreshFromMergedConfig();
+    }
+
+    @Test
+    @DisplayName("GGL-011 全局限流配置为空时快照默认 scope 为 service")
+    void snapshotDefaultsScopeToServiceWhenConfigMissing() {
+        properties.setRateLimit(null);
+        final ResponseEntity<RouterResponse<Map<String, Object>>> response = controller.getConfig();
+        assertEquals(200, response.getStatusCode().value());
+        final Map<?, ?> global = (Map<?, ?>) dataOf(response).get("global");
+        assertEquals("service", global.get("scope"));
+    }
+
+    @Test
     @DisplayName("GGL-009 全部合法热改字段可写入")
     void allHotEditableFieldsAreAccepted() {
         when(storeConfigRepository.getConfigAsMap()).thenReturn(new LinkedHashMap<>());

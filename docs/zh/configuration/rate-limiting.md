@@ -136,13 +136,15 @@ jairouter.ratelimit.max-concurrent-per-key: 100
 
 ## 全局限流配置
 
+`model.rate-limit` 是 L1 / L2 之外的兜底限流层。**本地模式下它按 `scope` 分桶**：默认 `scope: service` 时，每个服务类型（`chat`、`embedding` 等）各自拥有一份容量与补充速率，并不共享一个总量；`scope: model` 按服务类型与模型、`scope: client-ip` 按客户端 IP、`scope: instance` 按服务类型与实例分桶。热更新接口只接受这四种取值（不接受 `global`）。开启分布式限流后，各副本共用同一个 Redis 键，此时该层不再按上述维度拆分。
+
 ### 基础配置
 
 在 `config/router/services.yml` 文件中配置全局限流：
 ```yaml
 # config/router/services.yml
 model:
-  # 全局限流配置
+  # 全局限流层配置（本地模式按 scope 分桶）
   rate-limit:
     enabled: true
     algorithm: "token-bucket"
@@ -620,7 +622,7 @@ jairouter.ratelimit.client-ip-cache:
 
 ```yaml
 model:
-  # 全局限流：保护整个系统
+  # 全局限流层：兜底请求限流；本地默认 scope=service，每个服务类型各自一份上限
   rate-limit:
     enabled: true
     algorithm: "token-bucket"
@@ -654,7 +656,7 @@ model:
 
 1. **实例级限流**：最高优先级，直接保护实例
 2. **服务级限流**：中等优先级，保护服务类型
-3. **全局限流**：最低优先级，保护整个系统
+3. **全局限流**：最低优先级，位于 L1 / L2 之外的兜底层；本地模式按 `scope` 分桶（默认按服务类型，口径见上文「全局限流配置」）
 
 ## 动态限流配置
 
@@ -796,7 +798,7 @@ model:
 ```yaml
 # 多层限流保护
 model:
-  # 全局限流：保护整个网关
+  # 全局限流层：兜底；本地默认 scope=service，每个服务类型各自一份上限
   rate-limit:
     enabled: true
     algorithm: "token-bucket"

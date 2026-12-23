@@ -5,12 +5,12 @@
 # 位置：org.unreal.modelrouter.router.ratelimit
 
 model:
-  # 全局限流配置
+  # 全局限流层配置（L1/L2 之外的兜底请求限流；本地模式按 scope 分桶）
   rate-limit:
     # 限流功能开关
     enabled: true
     
-    # 限流算法（支持: token-bucket, sliding-window）
+    # 限流算法（支持: token-bucket, leaky-bucket, sliding-window, warm-up）
     algorithm: "token-bucket"
     
     # 令牌桶容量
@@ -19,7 +19,8 @@ model:
     # 令牌生成速率（每秒）
     rate: 100
     
-    # 限流范围（支持: service, instance, global）
+    # 分桶维度（本地模式；支持: service, model, client-ip, instance）
+    # 默认 service：每个服务类型各自一份容量与补充速率，不是所有服务共享一个总量
     scope: "service"
     
     # 是否启用客户端维度限流（按下方 key-dimension 指定的维度区分被限流对象）

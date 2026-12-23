@@ -219,8 +219,8 @@ class ServiceRequestHandlerGlobalRateLimitTest {
         cfg.setAlgorithm("token-bucket");
         cfg.setCapacity(capacity);
         cfg.setRate(rate);
-        // 与生产配置一致：scope 决定分桶键；"global" 走默认单桶（全进程一个桶）
-        cfg.setScope("global");
+        // 与生产默认配置一致：本地模式 scope=service，按服务类型分桶（#2023）
+        cfg.setScope("service");
         return cfg;
     }
 
