@@ -406,11 +406,11 @@ final class ResponseCacheResolver {
      * @return SSE 响应实体
      */
     /**
-     * 把语义缓存的非流式响应体包成 SSE 帧回放.
+     * 把语义缓存的非流式响应体包成 SSE 帧回放，或按 chunk 回放流式缓存值.
      *
-     * <p>语义缓存只存非流式响应（{@code transformedData}）。客户端发的是
-     * {@code stream=true} 时，若直接返回 JSON，按 SSE 解析的 SDK 会失败，
-     * 所以这里补一帧 data（响应 JSON）与一帧 [DONE]。</p>
+     * <p>语义缓存既可能存非流式响应（{@code transformedData}），也可能存
+     * {@link CachedStreamingResponse}。客户端发的是 {@code stream=true} 时，若直接返回 JSON，
+     * 按 SSE 解析的 SDK 会失败：非流式值在这里包成 data 帧与 [DONE] 回放，流式值按原 chunk 回放。</p>
      *
      * @param value 缓存值
      * @return SSE 响应，序列化失败时返回 {@code null} 让调用方回退 JSON
