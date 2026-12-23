@@ -268,10 +268,10 @@
     },
     "docs/en/configuration/rate-limiting.md": {
       "FilePath": "docs/en/configuration/rate-limiting.md",
-      "Version": "1.0.12",
-      "LastModified": "2026-12-19T17:23:52.750595",
-      "ContentHash": "1f5d1926ca3a0c5f",
-      "GitCommit": "48ed101a",
+      "Version": "1.0.13",
+      "LastModified": "2026-12-23T12:43:57.053420",
+      "ContentHash": "ebc6e2722f873612",
+      "GitCommit": "a14afcc2",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1448,10 +1448,10 @@
     },
     "docs/zh/configuration/rate-limiting.md": {
       "FilePath": "docs/zh/configuration/rate-limiting.md",
-      "Version": "1.0.12",
-      "LastModified": "2026-12-19T17:23:53.484123",
-      "ContentHash": "af7cdffbbf017c8d",
-      "GitCommit": "48ed101a",
+      "Version": "1.0.13",
+      "LastModified": "2026-12-23T12:43:57.911093",
+      "ContentHash": "74d64f3321af9be0",
+      "GitCommit": "a14afcc2",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -11740,7 +11740,23 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-20T11:50:34.192816",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/rate-limiting.md",
+      "OldVersion": "1.0.12",
+      "NewVersion": "1.0.13",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-23T12:43:57.053433",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/rate-limiting.md",
+      "OldVersion": "1.0.12",
+      "NewVersion": "1.0.13",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-23T12:43:57.911103",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-23T08:19:54.421511"
+  "last_updated": "2026-12-23T12:43:58.642969"
 }
