@@ -29,7 +29,7 @@
     />
 
     <template v-else>
-      <!-- 全局限流（服务级合计，热更新） -->
+      <!-- 全局限流（按 scope 分桶，热更新） -->
       <ConfigSectionCard
         :title="t('ratelimitGlobal.globalTitle')"
         :description="t('ratelimitGlobal.globalDesc')"
@@ -222,7 +222,7 @@ const canWrite = computed(() => hasPermission('config:ratelimit:write'))
 const loading = ref(false)
 const config = ref<RatelimitConfig | null>(null)
 
-/** 全局限流（服务级合计）快照，与 L1/L2 分属不同后端接口 */
+/** 全局限流（按 scope 分桶）快照，与 L1/L2 分属不同后端接口 */
 const globalSnapshot = ref<GlobalRateLimitSnapshot | null>(null)
 const globalError = ref('')
 

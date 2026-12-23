@@ -26,11 +26,13 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 全局限流配置管理控制器（服务级全局限流器）.
+ * 全局限流配置管理控制器（按 scope 分桶的兜底限流层）.
  *
  * <p>与 {@link RatelimitConfigController} 管的两层不同：那个管的是 API Key 级（L1）与终端用户级（L2），
  * 参数由各自的 Properties 在判定前读取；本控制器管的是 {@code RateLimitManager} 的
- * <b>全局（服务级合计）限流器</b>，参数来自合并配置顶层的 {@code rateLimit} 段。</p>
+ * <b>全局兜底限流层</b>（{@code globalLimiter}），参数来自合并配置顶层的 {@code rateLimit} 段。
+ * 本地模式下该层按配置的 {@code scope} 分桶：默认 {@code service} 表示每个服务类型各自
+ * 享有一份容量与补充速率，而不是所有服务共享一个总量；分布式模式下各副本共用同一个 Redis 键。</p>
  *
  * <p><b>为什么现在能热改</b>：修复前 {@code ModelServiceRegistry} 只把合并配置的
  * {@code services} 子树回写到 {@code ModelRouterProperties}，也不重建全局限流器，
@@ -47,7 +49,7 @@ import java.util.Set;
 @Slf4j
 @RestController
 @RequestMapping("/api/config/ratelimit-global")
-@Tag(name = "全局限流配置管理", description = "服务级全局限流器的查询与热更新接口")
+@Tag(name = "全局限流配置管理", description = "全局限流层（本地模式按 scope 分桶）的查询与热更新接口")
 public class GlobalRatelimitConfigController {
 
     /** 允许热改的字段。 */
@@ -61,7 +63,7 @@ public class GlobalRatelimitConfigController {
     private static final Set<String> SUPPORTED_ALGORITHMS =
             Set.of("token-bucket", "leaky-bucket", "sliding-window");
 
-    /** 支持的限流作用域（与 ConfigurationValidator 的校验口径一致）。 */
+    /** 支持的限流作用域（与 ConfigurationValidator 的校验口径一致；不接受 "global"）。 */
     private static final Set<String> SUPPORTED_SCOPES =
             Set.of("service", "model", "client-ip", "instance");
 

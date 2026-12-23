@@ -146,6 +146,8 @@ Service-level limits can be configured **dynamically and hot-applied** from the 
 
 ## Global Rate Limiting Configuration
 
+`model.rate-limit` is the fallback rate-limiting layer outside L1 and L2. **In local mode it creates buckets by the configured `scope`**: with the default `scope: service`, each service type (`chat`, `embedding`, and so on) has its own capacity and refill rate instead of sharing one total. `scope: model` buckets by service type and model, `scope: client-ip` by client IP, and `scope: instance` by service type and instance. The hot-update API accepts only these four values (not `global`). When distributed rate limiting is enabled, replicas share one Redis key and the local scope bucketing above no longer applies.
+
 ### Basic Configuration
 
 Configure global rate limiting in the `config/router/services.yml` file:
@@ -153,7 +155,7 @@ Configure global rate limiting in the `config/router/services.yml` file:
 ```yaml
 # config/router/services.yml
 model:
-  # Global rate limiting configuration
+  # Global rate-limiting layer (local mode buckets by scope)
   rate-limit:
     enabled: true
     algorithm: "token-bucket"
@@ -648,7 +650,7 @@ Configure multi-layer rate limiting in the `config/router/services.yml` file:
 
 ```yaml
 model:
-  # Global rate limiting: Protect the entire system
+  # Global rate-limiting layer: fallback; local default scope=service gives each service type its own limit
   rate-limit:
     enabled: true
     algorithm: "token-bucket"
@@ -682,7 +684,7 @@ model:
 
 1. **Instance-Level Rate Limiting**: Highest priority, directly protects instances
 2. **Service-Level Rate Limiting**: Medium priority, protects service types
-3. **Global Rate Limiting**: Lowest priority, protects the entire system
+3. **Global Rate Limiting**: Lowest priority fallback outside L1 and L2; in local mode it buckets by `scope` (by service type by default; see "Global Rate Limiting Configuration" above)
 
 ## Dynamic Rate Limiting Configuration
 
@@ -826,7 +828,7 @@ model:
 ```yaml
 # Multi-layer rate limiting protection
 model:
-  # Global rate limiting: Protect the entire gateway
+  # Global rate-limiting layer: fallback; local default scope=service gives each service type its own limit
   rate-limit:
     enabled: true
     algorithm: "token-bucket"
