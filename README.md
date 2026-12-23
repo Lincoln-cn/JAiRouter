@@ -47,8 +47,8 @@ product:         JAiRouter
 repository:      Lincoln-cn/JAiRouter
 checkout_dir:    model-router            # the local/git directory name differs from the product name
 artifact:        model-router            # Maven artifactId
-project_version: 3.10.2                   # pom.xml
-latest_release:  v3.10.2 (2026-12-17)
+project_version: 3.10.3                   # pom.xml
+latest_release:  v3.10.3 (2026-12-23)
 stack:
   backend:  Java 17 + Spring Boot 4.1.4 (WebFlux / reactive)
   frontend: Vue 3 + TypeScript + Vite, bilingual zh-CN / en-US
