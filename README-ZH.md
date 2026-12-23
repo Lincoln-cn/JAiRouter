@@ -49,7 +49,7 @@ artifact:        model-router            # Maven artifactId
 project_version: 3.10.3                   # pom.xml
 latest_release:  v3.10.3 (2026-12-23)
 stack:
-  backend:  Java 17 + Spring Boot 4.1.2（WebFlux / 响应式）
+  backend:  Java 17 + Spring Boot 4.1.4（WebFlux / 响应式）
   frontend: Vue 3 + TypeScript + Vite，中英双语（zh-CN / en-US）
   build:    Maven wrapper —— ./mvnw（Unix）· .\mvnw.cmd（Windows）
 runtime:

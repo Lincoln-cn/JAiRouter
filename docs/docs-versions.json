@@ -2,10 +2,10 @@
   "versions": {
     "README-ZH.md": {
       "FilePath": "README-ZH.md",
-      "Version": "1.0.45",
-      "LastModified": "2026-12-17T16:08:09.206402",
-      "ContentHash": "f939339e1ca20686",
-      "GitCommit": "3a0ea6cf",
+      "Version": "1.0.46",
+      "LastModified": "2026-12-23T14:45:44.612928",
+      "ContentHash": "c173afd5b90a7987",
+      "GitCommit": "10531279",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -17,10 +17,10 @@
     },
     "README.md": {
       "FilePath": "README.md",
-      "Version": "1.0.47",
-      "LastModified": "2026-12-17T16:08:09.208064",
-      "ContentHash": "e277f73b43eb4f4a",
-      "GitCommit": "3a0ea6cf",
+      "Version": "1.0.48",
+      "LastModified": "2026-12-23T14:45:44.615600",
+      "ContentHash": "db657df32be29473",
+      "GitCommit": "10531279",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -11772,7 +11772,23 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-23T13:49:36.966261",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "README-ZH.md",
+      "OldVersion": "1.0.45",
+      "NewVersion": "1.0.46",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-23T14:45:44.612936",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "README.md",
+      "OldVersion": "1.0.47",
+      "NewVersion": "1.0.48",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-23T14:45:44.615605",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-23T13:49:37.929653"
+  "last_updated": "2026-12-23T14:45:46.632099"
 }
