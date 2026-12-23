@@ -17,6 +17,7 @@ import org.unreal.modelrouter.config.sync.repository.StoreConfigRepository;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 import org.unreal.modelrouter.router.ratelimit.RateLimitConfig;
 import org.unreal.modelrouter.router.ratelimit.RateLimitManager;
+import org.unreal.modelrouter.router.ratelimit.RateLimitValidation;
 
 import java.util.Map;
 
@@ -58,12 +59,19 @@ public class ServiceRateLimitController {
         if (type == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown service type: " + serviceType);
         }
-        if (Boolean.TRUE.equals(rateLimitConfig.get("enabled"))) {
+        final RateLimitConfig cfg = RateLimitConfig.fromMap(rateLimitConfig);
+        if (cfg.isEnabled()) {
             long capacity = numberValue(rateLimitConfig.get("capacity"));
             long rate = numberValue(rateLimitConfig.get("rate"));
             if (capacity <= 0 || rate <= 0) {
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST, "capacity and rate must be > 0 when enabled");
+            }
+            // #2022: 校验必须发生在持久化之前；非法配置不得落库，也不得覆盖现有运行时限流器。
+            final String invalidField = RateLimitValidation.firstInvalidField(cfg);
+            if (invalidField != null) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "invalid rate limit config: " + invalidField);
             }
         }
 
@@ -74,7 +82,6 @@ public class ServiceRateLimitController {
             return serviceConfig;
         });
 
-        RateLimitConfig cfg = RateLimitConfig.fromMap(rateLimitConfig);
         rateLimitManager.setRateLimiter(type, cfg);
         log.info("Rate limit config saved and applied for service: {}", serviceType);
 

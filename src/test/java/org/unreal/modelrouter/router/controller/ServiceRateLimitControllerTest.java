@@ -187,5 +187,66 @@ class ServiceRateLimitControllerTest {
             assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
             verify(serviceConfigManager, never()).saveServiceConfigRaw(anyString(), any());
         }
+
+        // ==================== #2022: 启用配置的 algorithm/scope 白名单校验 ====================
+
+        private void assertRejectedBeforePersistence(final Map<String, Object> config, final String expectedField) {
+            when(serviceTypeResolver.parseServiceType("chat")).thenReturn(ModelServiceRegistry.ServiceType.chat);
+
+            ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                    () -> controller.updateRateLimitConfig("chat", config));
+
+            assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+            assertNotNull(ex.getReason());
+            assertTrue(ex.getReason().contains(expectedField), ex.getReason());
+            verify(serviceConfigManager, never()).saveServiceConfigRaw(anyString(), any());
+            verify(rateLimitManager, never()).setRateLimiter(any(), any());
+        }
+
+        @Test
+        @DisplayName("RL-009: 启用但缺少 algorithm 返回 400 且不落库、不热应用")
+        void testUpdateRateLimitConfig_missingAlgorithm() {
+            assertRejectedBeforePersistence(Map.of(
+                    "enabled", true, "capacity", 100L, "rate", 10L, "scope", "service"), "algorithm");
+        }
+
+        @Test
+        @DisplayName("RL-010: 启用但 algorithm 不在工厂白名单返回 400 且不落库")
+        void testUpdateRateLimitConfig_unknownAlgorithm() {
+            assertRejectedBeforePersistence(Map.of(
+                    "enabled", true, "algorithm", "fixed-window",
+                    "capacity", 100L, "rate", 10L, "scope", "service"), "algorithm");
+        }
+
+        @Test
+        @DisplayName("RL-011: 启用但缺少 scope 返回 400 且不落库、不热应用")
+        void testUpdateRateLimitConfig_missingScope() {
+            assertRejectedBeforePersistence(Map.of(
+                    "enabled", true, "algorithm", "token-bucket", "capacity", 100L, "rate", 10L), "scope");
+        }
+
+        @Test
+        @DisplayName("RL-012: 启用但 scope 不在白名单返回 400 且不落库")
+        void testUpdateRateLimitConfig_unknownScope() {
+            assertRejectedBeforePersistence(Map.of(
+                    "enabled", true, "algorithm", "token-bucket",
+                    "capacity", 100L, "rate", 10L, "scope", "cluster"), "scope");
+        }
+
+        @Test
+        @DisplayName("RL-013: warm-up 预热期 <= 0 返回 400 且不落库")
+        void testUpdateRateLimitConfig_invalidWarmUpPeriod() {
+            assertRejectedBeforePersistence(Map.of(
+                    "enabled", true, "algorithm", "warm-up",
+                    "capacity", 100L, "rate", 10L, "scope", "service", "warmUpPeriod", 0L), "warmUpPeriod");
+        }
+
+        @Test
+        @DisplayName("RL-014: 非规范大小写 scope 返回 400（运行时限流器按小写字面量分桶）")
+        void testUpdateRateLimitConfig_nonCanonicalScope() {
+            assertRejectedBeforePersistence(Map.of(
+                    "enabled", true, "algorithm", "token-bucket",
+                    "capacity", 100L, "rate", 10L, "scope", "SERVICE"), "scope");
+        }
     }
 }
