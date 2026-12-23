@@ -23,7 +23,7 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 
 ### [3.10.3] - 2026-12-23 - Audit rounds 20–32: real observability readings, trace export and routing boundaries
 
-> Collects the audit fixes and documentation corrections merged after v3.10.2 (the parenthesized references in this section are merged PR numbers). No database schema changes; one placeholder endpoint is retired and several behaviour corrections are listed under "Before upgrading".
+> Collects the audit fixes, documentation corrections and dependency security fixes merged after v3.10.2 (the parenthesized references in this section are merged PR numbers). No database schema changes; one placeholder endpoint is retired and several behaviour corrections are listed under "Before upgrading".
 
 #### Concurrency, rate limiting and routing rules
 
@@ -63,6 +63,11 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 - Outdated validation-rule and storage docs are corrected with manual review recorded (#2005); the circuit-breaker docs are rewritten to match the implementation (#2006)
 - Global rate-limit documentation is aligned: local mode buckets by `scope` (default `service`, one allowance per service type), while distributed mode shares the same Redis key across replicas (#2032)
 
+#### Dependency security
+
+- Spring Boot is upgraded from 4.1.2 to 4.1.4 (same 4.1 patch line, resolving Spring Framework 7.0.12 and Spring Security 7.1.4), addressing CVE-2026-59414 (#2038)
+- The frontend axios dependency is upgraded from 1.20.0 to 1.23.0, addressing CVE-2026-139876; the unused transitive `proxy-from-env` entry is removed from the lockfile (#2038)
+
 #### Before upgrading
 
 - The placeholder `GET /api/tracing/actuator/export` endpoint is retired. Use `POST /api/tracing/query/export` with a JSON body (`startTime`, `endTime`, `format`, `maxRecords` and optional filters); the exported text is returned in `data.data`.
@@ -70,6 +75,7 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 - Safe-regex validation covers more constructs (quantifiers in `COMMENTS`-mode comments, named backreferences and more), so more unsafe or invalid `REGEX` configurations are rejected or skipped. After the `WEIGHT` `MIN_VALUE` seed fix, matching results may differ from before. Sampling rates accept only finite values in `[0, 1]`.
 - Cluster concurrency quota acquisition has an explicit timeout and falls back locally; both the cluster fallback path and the case where a per-subject cap is disabled keep the site-wide concurrency gate; invalid service-level rate-limit overrides are rejected.
 - Streaming requests explicitly carrying `stream_options.include_usage` are now forwarded upstream and use the actual returned usage; non-streaming semantic cache can write and match from the original request even when call history is disabled or truncated; monitoring aggregate read endpoints are cached, so readings may lag slightly.
+- Spring Boot is upgraded to 4.1.4 and frontend axios to 1.23.0 to include the dependency security fixes. This repository does not use server-side gRPC reflection affected by the Spring Boot 4.1.4 default change.
 
 ### [3.10.2] - 2026-12-17 - Audit rounds 10–21: startup races, streaming and export boundaries, rule safety and release guards
 
