@@ -1,8 +1,8 @@
 # Changelog
 
 <!-- 版本信息 -->
-> **Document Version**: 3.10.2
-> **Last Updated**: 2026-12-17
+> **Document Version**: 3.10.3
+> **Last Updated**: 2026-12-23
 > **Git Commit**: -
 > **Author**: Lincoln
 <!-- /版本信息 -->
@@ -20,6 +20,56 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 - **Patch Version**: Backward-compatible bug fixes
 
 ## Version History
+
+### [3.10.3] - 2026-12-23 - Audit rounds 20–32: real observability readings, trace export and routing boundaries
+
+> Collects the audit fixes and documentation corrections merged after v3.10.2 (the parenthesized references in this section are merged PR numbers). No database schema changes; one placeholder endpoint is retired and several behaviour corrections are listed under "Before upgrading".
+
+#### Concurrency, rate limiting and routing rules
+
+- The cluster fallback path now stacks the site-wide concurrency cap (#1956); the site-wide gate remains when a per-subject cap is disabled (#1964); cluster concurrency quota acquisition has an explicit timeout and falls back locally (#2000)
+- Service-level rate-limit configuration is validated to reject invalid overrides (#2031)
+- Safe-regex validation recognizes quantifiers hidden in comments after a `COMMENTS`-mode group (#1965) and named backreferences, and allows valid group prefixes (#1961); the global regex compile cache is bounded (#1971)
+- `WEIGHT` conditions fix the `MIN_VALUE` seed that matched constantly (#1969); the in-house ratio sampler fixes its actual sampling rate and determinism, keeping a deterministic fallback for non-standard trace IDs (#1967)
+- Sampling-rate configuration rejects NaN and other non-finite values (#1998)
+
+#### Streaming, caching and messaging
+
+- An explicitly supplied `stream_options.include_usage` is forwarded verbatim to OpenAI-compatible upstreams, and usage is validated from what the upstream actually returns (#2034)
+- Non-streaming semantic-cache writes use the same original request text as reads, unaffected by call-history logging level or `maxContentLength` truncation (#2035)
+- The WebSocket monitoring auth interceptor is always registered: with JWT disabled, JWT bearer handshakes fail closed (401), while the API Key branch still checks key validity and branch read permission (#1992)
+- Health state is persisted before notification, and snapshots with no subscribers are skipped (#1999)
+- The configuration-version list API masks sensitive request headers (#2030)
+
+#### Real observability readings and tracing
+
+- Audit-log capacity checks measure actual table usage (#2016)
+- The Redis memory metric reads real `INFO memory` (#2017); JWT persistence health checks read real `INFO clients/memory` (#2018)
+- JWT blacklist cleanup counts actual Redis deletions and stops masking failures (#2025)
+- Model call trends, trace operation lists and remaining rate-limit capacity in tracing read real data (#2024, #1988, #2026)
+- Metric instance caches are wired into the `MetricsMemoryManager` LRU (#2020); the metrics retry queue is wired and monitoring aggregate read endpoints are cached (#2019)
+- The placeholder trace export endpoint is retired and docs point to `POST /api/tracing/query/export` (#2021); frontend trace search export now downloads the backend-returned content (#1973)
+
+#### Trace queries, event history and cleanup
+
+- Trace search sends time ranges as millisecond timestamps (#1975); recent-trace pagination keeps list semantics (#1977); search excludes traces of tracing endpoints themselves (#1979)
+- Trace export honours search filters and includes retained error traces (#1985); operation lists are aggregated from real traces instead of placeholder constants (#1988); the cleanup endpoint validates retention and returns 400 (#1989)
+- Trace cache fallback copies the read-only list before sorting (#1982); error-trace iteration copies a snapshot under lock (#1983)
+- Circuit-breaker and routing event recorders restore chronological order and return the latest window from the ring buffer (#1959); recorders reuse the clamped history window (#1957)
+- The error-handling, performance-tracing, JWT-persistence metric and cleanup metric services that were never wired into call paths are retired (#2003, #2002); confirmed zero-reference legacy methods and whole classes are removed (#2001)
+
+#### Documentation corrections
+
+- Outdated validation-rule and storage docs are corrected with manual review recorded (#2005); the circuit-breaker docs are rewritten to match the implementation (#2006)
+- Global rate-limit documentation is aligned: local mode buckets by `scope` (default `service`, one allowance per service type), while distributed mode shares the same Redis key across replicas (#2032)
+
+#### Before upgrading
+
+- The placeholder `GET /api/tracing/actuator/export` endpoint is retired. Use `POST /api/tracing/query/export` with a JSON body (`startTime`, `endTime`, `format`, `maxRecords` and optional filters); the exported text is returned in `data.data`.
+- With JWT disabled, WebSocket handshakes carrying the JWT bearer subprotocol now return 401; the API Key branch is unchanged, and default behaviour with JWT enabled is unchanged.
+- Safe-regex validation covers more constructs (quantifiers in `COMMENTS`-mode comments, named backreferences and more), so more unsafe or invalid `REGEX` configurations are rejected or skipped. After the `WEIGHT` `MIN_VALUE` seed fix, matching results may differ from before. Sampling rates accept only finite values in `[0, 1]`.
+- Cluster concurrency quota acquisition has an explicit timeout and falls back locally; both the cluster fallback path and the case where a per-subject cap is disabled keep the site-wide concurrency gate; invalid service-level rate-limit overrides are rejected.
+- Streaming requests explicitly carrying `stream_options.include_usage` are now forwarded upstream and use the actual returned usage; non-streaming semantic cache can write and match from the original request even when call history is disabled or truncated; monitoring aggregate read endpoints are cached, so readings may lag slightly.
 
 ### [3.10.2] - 2026-12-17 - Audit rounds 10–21: startup races, streaming and export boundaries, rule safety and release guards
 
