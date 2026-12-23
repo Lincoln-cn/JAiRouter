@@ -55,6 +55,13 @@ public class OpenAiRequestTransformerImpl implements OpenAiRequestTransformer {
             if (request.stream() != null) {
                 openAiRequest.put("stream", request.stream());
             }
+            // #2027: OpenAI 兼容上游只有收到 stream_options.include_usage=true 才会回传 usage 块；
+            // 仅在客户端显式给出 include_usage 时按原值转发，未提供或值为 null 时不改变请求形状。
+            if (request.streamOptions() != null && request.streamOptions().includeUsage() != null) {
+                ObjectNode streamOptions = objectMapper.createObjectNode();
+                streamOptions.put("include_usage", request.streamOptions().includeUsage());
+                openAiRequest.set("stream_options", streamOptions);
+            }
             if (request.n() != null) {
                 openAiRequest.put("n", request.n());
             }

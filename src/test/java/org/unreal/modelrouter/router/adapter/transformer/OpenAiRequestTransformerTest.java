@@ -150,6 +150,56 @@ class OpenAiRequestTransformerTest {
             assertFalse(body.has("tools"));
             assertFalse(body.has("tool_choice"));
         }
+
+        @Test
+        @DisplayName("#2027: stream_options.include_usage=true 按原值转发给上游")
+        void transformChatRequestForwardsIncludeUsageTrue() {
+            JsonNode body = (JsonNode) transformer.transformChatRequest(
+                chatRequestWithStreamOptions(new ChatDTO.Request.StreamOptions(Boolean.TRUE)), modelNameAdapter);
+
+            assertTrue(body.has("stream_options"), "开启 include_usage 时出站请求必须携带 stream_options");
+            assertTrue(body.get("stream_options").has("include_usage"));
+            assertTrue(body.get("stream_options").get("include_usage").isBoolean());
+            assertTrue(body.get("stream_options").get("include_usage").asBoolean());
+            assertTrue(body.get("stream").asBoolean());
+        }
+
+        @Test
+        @DisplayName("#2027: stream_options.include_usage=false 显式值同样原样转发，不静默改写")
+        void transformChatRequestForwardsIncludeUsageFalse() {
+            JsonNode body = (JsonNode) transformer.transformChatRequest(
+                chatRequestWithStreamOptions(new ChatDTO.Request.StreamOptions(Boolean.FALSE)), modelNameAdapter);
+
+            assertTrue(body.has("stream_options"), "客户端显式传入 false 时也应保留其选择");
+            assertTrue(body.get("stream_options").get("include_usage").isBoolean());
+            assertFalse(body.get("stream_options").get("include_usage").asBoolean());
+        }
+
+        @Test
+        @DisplayName("#2027: 未提供 stream_options 时不新增字段，保持既有请求形状")
+        void transformChatRequestWithoutStreamOptionsKeepsLegacyShape() {
+            JsonNode body = (JsonNode) transformer.transformChatRequest(
+                chatRequestWithStreamOptions(null), modelNameAdapter);
+
+            assertFalse(body.has("stream_options"));
+        }
+
+        @Test
+        @DisplayName("#2027: stream_options 对象未设置 include_usage 时不输出 null 值")
+        void transformChatRequestOmitsNullIncludeUsage() {
+            JsonNode body = (JsonNode) transformer.transformChatRequest(
+                chatRequestWithStreamOptions(new ChatDTO.Request.StreamOptions(null)), modelNameAdapter);
+
+            assertFalse(body.has("stream_options"));
+        }
+
+        private ChatDTO.Request chatRequestWithStreamOptions(final ChatDTO.Request.StreamOptions streamOptions) {
+            return new ChatDTO.Request(
+                "gpt-4",
+                List.of(new ChatDTO.Message("user", "Hello", null)),
+                Boolean.TRUE, 256, 0.2, null, null, null, null, null, null, null, streamOptions
+            );
+        }
     }
 
     @Nested
