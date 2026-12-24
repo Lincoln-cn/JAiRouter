@@ -661,7 +661,11 @@ const handleCleanupExpiredTokens = async () => {
   loading.value = true
   try {
     const result: CleanupResult = await cleanupExpiredTokens()
-    ElMessage.success(t('jwtTokens.messages.cleanupSuccess', { cleanedTokens: result.cleanedTokens, cleanedBlacklistEntries: result.cleanedBlacklistEntries }))
+    if (result.success === false) {
+      ElMessage.error(t('jwtTokens.messages.cleanupFailedDetail', { error: result.errorMessage || t('jwtTokens.messages.unknownError') }))
+    } else {
+      ElMessage.success(t('jwtTokens.messages.cleanupSuccess', { removedTokens: result.removedTokens, removedBlacklistEntries: result.removedBlacklistEntries }))
+    }
     await loadTokens()
   } catch (error) {
     ElMessage.error(t('jwtTokens.messages.cleanupFailedDetail', { error: getErrorMessage(error) || t('jwtTokens.messages.unknownError') }))

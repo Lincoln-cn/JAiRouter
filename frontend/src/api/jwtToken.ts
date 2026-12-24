@@ -35,12 +35,17 @@ export interface PagedResult<T> {
     hasPrevious: boolean
 }
 
-// 清理结果类型
+// 清理结果类型（对应后端 JwtCleanupService.CleanupResult）
 export interface CleanupResult {
-    cleanedTokens: number
-    cleanedBlacklistEntries: number
-    executionTime: number
-    timestamp: string
+    removedTokens: number
+    removedBlacklistEntries: number
+    startTime: string
+    endTime: string
+    durationMs: number
+    success: boolean
+    errorMessage?: string | null
+    details?: Record<string, unknown> | null
+    totalRemoved?: number
 }
 
 // 定义令牌撤销请求类型
@@ -160,10 +165,14 @@ export const cleanupExpiredTokens = async (): Promise<CleanupResult> => {
     try {
         const response = await request.post<RouterResponse<CleanupResult>>('/auth/jwt/cleanup')
         return response.data.data || {
-            cleanedTokens: 0,
-            cleanedBlacklistEntries: 0,
-            executionTime: 0,
-            timestamp: new Date().toISOString()
+            removedTokens: 0,
+            removedBlacklistEntries: 0,
+            startTime: '',
+            endTime: '',
+            durationMs: 0,
+            success: true,
+            errorMessage: null,
+            details: null
         }
     } catch (error) {
         console.error('清理过期令牌失败:', error)
