@@ -204,13 +204,13 @@ How it works:
 
 1. The request text is normalized (lowercased, punctuation folded to single spaces), split into character 3-grams, and hashed to a 64-bit fingerprint with SHA-256.
 2. A new request is compared against every cached entry for the same model by Hamming distance; a distance at most `max-hamming-distance` **and** a token count within 20% counts as a hit.
-3. A hit returns the cached response without calling the upstream. A miss forwards as usual and, on success, records a semantic entry alongside the exact one.
+3. A hit returns the cached response without calling the upstream. A miss forwards as usual and, on success, records a semantic entry. The write side uses the same original request text as the read side, regardless of the call-history record level or `maxContentLength` truncation.
 
 Why SimHash instead of vector embeddings: embeddings would require an extra upstream call per request, cancelling out the very call the cache is meant to save. SimHash needs no external calls and no extra dependency; the trade-off is that it only recognizes small wording changes ("what's the weather today" vs "how's the weather today"), not questions asked in different words.
 
 Behavior:
 
-- **Non-streaming path only** — a streaming response cannot be replayed as a block.
+- **Both non-streaming and streaming paths are supported**: a non-streaming hit replays the whole cached response, while a streaming hit replays the cached value as SSE frames and adds the usage frame when requested.
 - Enabled only for requests judged deterministic (`temperature` zero or unset, and `n` not greater than 1); otherwise it would conflict with sampling. Set `allow-non-deterministic: true` to override.
 - Entries are bucketed per model with at most `max-entries-per-model` each (oldest evicted first), and expire after `ttl`, 10 minutes by default.
 - Replicas keep independent caches, same as the in-process exact cache.

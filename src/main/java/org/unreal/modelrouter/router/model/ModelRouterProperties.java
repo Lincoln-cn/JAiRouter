@@ -339,7 +339,7 @@ public final class ModelRouterProperties {
         private String algorithm = "token-bucket"; // 算法类型: token-bucket, leaky-bucket, sliding-window等
         private Long capacity = 100L;        // 容量
         private Long rate = 10L;             // 速率
-        private String scope = "service";    // 作用域: service, instance, client-ip等
+        private String scope = "service";    // 作用域: service, model, client-ip, instance（全局限流层按该维度分桶）
         private String key;                  // 限流键值（可选）
         private Boolean clientIpEnable = false; // 是否启用客户端IP级别的限流
         private String keyDimension;        // 限流键维度: client-ip(默认) / api-key / tenant（#161）

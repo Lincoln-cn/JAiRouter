@@ -1,7 +1,7 @@
 import request from '@/utils/request'
 import type { RouterResponse } from '@/types'
 
-/** 全局限流（服务级合计）的可热改字段，键名与后端 `/api/config/ratelimit-global` 一一对应 */
+/** 全局限流（按 scope 分桶）的可热改字段，键名与后端 `/api/config/ratelimit-global` 一一对应 */
 export interface GlobalRateLimitValues {
   enabled: boolean
   algorithm: string

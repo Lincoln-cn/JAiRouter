@@ -1,5 +1,8 @@
 package org.unreal.modelrouter.router.adapter.processor;
 
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,6 +22,7 @@ import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.unreal.modelrouter.common.dto.ChatDTO;
+import org.unreal.modelrouter.router.adapter.transformer.OpenAiRequestTransformerImpl;
 import org.unreal.modelrouter.router.adapter.transformer.ResponseTransformer;
 import org.unreal.modelrouter.router.model.ModelRouterProperties;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType;
@@ -106,6 +110,35 @@ class StreamingIncludeUsageFrameTest {
     }
 
     @Test
+    @DisplayName("#2027 include_usage=true 经真实请求转换后上游回传的用量保持原值（9/4/13）")
+    void includeUsageForwardedThroughTransformerKeepsUpstreamUsageValues() throws Exception {
+        final ObjectMapper mapper = new ObjectMapper();
+        final ChatDTO.Request clientRequest = chatRequestWithStreamOptions(true);
+        final ObjectNode outbound = (ObjectNode) new OpenAiRequestTransformerImpl(mapper)
+                .transformChatRequest(clientRequest, model -> model);
+        assertTrue(outbound.path("stream_options").path("include_usage").asBoolean(),
+                "适配器转换后的出站对象必须携带 include_usage=true");
+
+        // 模拟标准 OpenAI/vLLM：只有出站请求带 stream_options.include_usage=true 才返回 usage 块。
+        final boolean upstreamReturnsUsage = outbound.path("stream_options").path("include_usage").asBoolean();
+        final WebClient client = WebClient.builder()
+                .exchangeFunction(ignored -> Mono.just(upstreamReturnsUsage
+                        ? sseResponse(FIRST_CHUNK, UPSTREAM_USAGE_CHUNK, DONE)
+                        : sseResponse(FIRST_CHUNK, SECOND_CHUNK, DONE)))
+                .build();
+
+        final List<String> data = collectWith(client, true, clientRequest);
+
+        assertEquals(3, data.size(), "内容块 + 上游 usage 帧 + [DONE]");
+        assertEquals(DONE, data.get(data.size() - 1));
+        final JsonNode usage = mapper.readTree(data.get(1)).get("usage");
+        assertNotNull(usage, "最终客户端必须收到上游 usage 帧");
+        assertEquals(9, usage.get("prompt_tokens").asInt());
+        assertEquals(4, usage.get("completion_tokens").asInt());
+        assertEquals(13, usage.get("total_tokens").asInt());
+    }
+
+    @Test
     @DisplayName("#720 include_usage 未开启：流内容与改动前完全一致")
     void withoutIncludeUsageLeavesStreamUntouched() {
         final List<String> data = collect(false, FIRST_CHUNK, SECOND_CHUNK, DONE);
@@ -127,16 +160,28 @@ class StreamingIncludeUsageFrameTest {
         assertEquals(1, data.stream().filter(item -> item.contains("\"usage\"")).count(),
                 "usage 帧不得重复");
         assertEquals(DONE, data.get(data.size() - 1), "[DONE] 必须只出现一次且在最后");
+        try {
+            final JsonNode usage = new ObjectMapper().readTree(data.get(1)).get("usage");
+            assertEquals(9, usage.get("prompt_tokens").asInt());
+            assertEquals(4, usage.get("completion_tokens").asInt());
+            assertEquals(13, usage.get("total_tokens").asInt());
+        } catch (Exception e) {
+            throw new AssertionError("usage 帧必须是可解析的 JSON", e);
+        }
     }
 
     // ==================== 辅助 ====================
 
     private List<String> collect(final boolean includeUsage, final String... chunks) {
-        final ServerHttpRequest request = requestWithAttribute(includeUsage);
         final WebClient client = clientOf(sseResponse(chunks));
+        return collectWith(client, includeUsage, chatRequest());
+    }
 
+    private List<String> collectWith(final WebClient client, final boolean includeUsage,
+                                     final ChatDTO.Request requestDto) {
+        final ServerHttpRequest request = requestWithAttribute(includeUsage);
         final ResponseEntity<?> response = processor.processStreamingRequest(
-                chatRequest(), "Bearer downstream", client, "/v1/chat/completions",
+                requestDto, "Bearer downstream", client, "/v1/chat/completions",
                 instance, ServiceType.chat, "openai-compat", request).block(Duration.ofSeconds(10));
 
         assertNotNull(response, "流式响应不应为空");
@@ -190,5 +235,12 @@ class StreamingIncludeUsageFrameTest {
         return new ChatDTO.Request("gpt-4",
                 List.of(new ChatDTO.Message("user", "hello", null)),
                 true, 256, 0.0, null, null, null, null, null, null, null);
+    }
+
+    private ChatDTO.Request chatRequestWithStreamOptions(final boolean includeUsage) {
+        return new ChatDTO.Request("gpt-4",
+                List.of(new ChatDTO.Message("user", "hello", null)),
+                true, 256, 0.0, null, null, null, null, null, null, null,
+                new ChatDTO.Request.StreamOptions(includeUsage));
     }
 }
