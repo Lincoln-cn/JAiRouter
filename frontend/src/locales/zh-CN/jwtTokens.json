@@ -70,7 +70,7 @@
       "blacklistAddSuccess": "已添加到黑名单",
       "blacklistAddFailed": "添加失败",
       "cleanupConfirmMessage": "确定要清理所有过期的令牌吗？此操作不可撤销。",
-      "cleanupSuccess": "清理完成！清理了 {cleanedTokens} 个过期令牌和 {cleanedBlacklistEntries} 个黑名单条目",
+      "cleanupSuccess": "清理完成！清理了 {removedTokens} 个过期令牌和 {removedBlacklistEntries} 个黑名单条目",
       "cleanupFailedDetail": "清理过期令牌失败: {error}",
       "selectTokensFirst": "请先选择要撤销的令牌",
       "batchRevokeSuccess": "成功撤销{count}个令牌",

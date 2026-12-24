@@ -70,7 +70,7 @@
       "blacklistAddSuccess": "Added to blacklist",
       "blacklistAddFailed": "Add failed",
       "cleanupConfirmMessage": "Delete all expired tokens? This action cannot be undone.",
-      "cleanupSuccess": "Cleanup done! Removed {cleanedTokens} expired tokens and {cleanedBlacklistEntries} blacklist entries",
+      "cleanupSuccess": "Cleanup done! Removed {removedTokens} expired tokens and {removedBlacklistEntries} blacklist entries",
       "cleanupFailedDetail": "Failed to clean up expired tokens: {error}",
       "selectTokensFirst": "Please select tokens to revoke first",
       "batchRevokeSuccess": "Successfully revoked {count} tokens",
