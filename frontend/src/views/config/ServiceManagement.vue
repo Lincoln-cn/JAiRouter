@@ -546,6 +546,12 @@ const loading = ref(false)
 const configLoading = ref(false)
 const submitting = ref(false)
 const dialogVisible = ref(false)
+// 服务端限流原始 map 中界面未展示的字段（如 warmUpPeriod / keyDimension）。
+// 第二次 canonical PUT 会整体替换 rateLimit 块，这里原样带回，避免保存时被静默抹掉。
+const rateLimitExtraFields = ref<Record<string, unknown>>({})
+const RATE_LIMIT_FORM_KEYS = new Set([
+  'enabled', 'algorithm', 'capacity', 'rate', 'scope', 'key', 'clientIpEnable'
+])
 // 单实例抽屉：create / edit 两态，标题由 drawerTitle 派生
 const drawerMode = ref<'create' | 'edit'>('create')
 const submitError = ref('')
@@ -883,6 +889,7 @@ const handleAddService = () => {
     return
   }
 
+  rateLimitExtraFields.value = {}
   drawerMode.value = 'create'
   submitError.value = ''
   form.type = '' // 由下拉选择填入
@@ -898,6 +905,7 @@ const handleAddService = () => {
 const handleEdit = async (row: Service) => {
   drawerMode.value = 'edit'
   submitError.value = ''
+  rateLimitExtraFields.value = {}
   configLoading.value = true
   try {
     const response = await getServiceConfig(row.type)
@@ -932,6 +940,9 @@ const handleEdit = async (row: Service) => {
       const rateLimitRes = await getServiceRateLimit(row.type)
       const rl = rateLimitRes.data?.data
       if (rl && Object.keys(rl).length > 0) {
+        rateLimitExtraFields.value = Object.fromEntries(
+          Object.entries(rl).filter(([key, value]) => !RATE_LIMIT_FORM_KEYS.has(key) && value !== undefined)
+        )
         form.rateLimit = {
           enabled: rl.enabled ?? false,
           algorithm: rl.algorithm || 'token-bucket',
@@ -1014,12 +1025,14 @@ const handleSave = async () => {
       try {
         const rateLimitPayload = form.rateLimit.enabled
           ? {
+              ...rateLimitExtraFields.value,
               enabled: true,
               algorithm: form.rateLimit.algorithm,
               capacity: form.rateLimit.capacity,
               rate: form.rateLimit.rate,
               scope: form.rateLimit.scope,
-              key: form.rateLimit.key
+              key: form.rateLimit.key,
+              clientIpEnable: form.rateLimit.clientIpEnable
             }
           : { enabled: false }
         await updateServiceRateLimit(form.type, rateLimitPayload)
