@@ -5,5 +5,10 @@
     "新增条目前请先问一句：能不能升级解决？能升级就不该进这张表。",
     "2026-11-04：升级到 Spring Boot 4.1.2 / Spring Framework 7.0.x 后，原本登记的两条 6.2 线 advisory（GHSA-9qf2-26p9-2q2q、GHSA-j9f9-w8pj-32f8）已有回补版本，扫描不再命中，故移除。"
   ],
-  "accepted": []
+  "accepted": [
+    {
+      "id": "GHSA-j78m-9g88-c867",
+      "reason": "经代码取证确认不可达（2026-12-25）：io.jsonwebtoken:jjwt-impl 0.12.3 仅被本仓用于 HS256 JWS 的签发与验签 —— DefaultJwtTokenValidator.java:709-718/733-741、JwtTokenLifecycleServiceImpl.java:307-313、AccountManager.java:261 只调用 Jwts.builder().signWith(HMAC) 与 Jwts.parser().verifyWith(HMAC).parseSignedClaims(...)；src/main 无 decryptWith / parseEncryptedClaims / Jwts.encrypter 等 JWE 解密调用，也无 JWE 解密密钥，漏洞所在的 DefaultJwtParser 的 JWE 解压路径（GHSA-j78m-9g88-c867，CVE-2026-142242）不可达。上游（Maven Central 与 GitHub jwtk/jjwt）截至 2026-12-25 最新版本 0.13.0 仍在受影响范围 <=0.13.0 内、无修复版本，无法升级解决。回归测试 DefaultJwtTokenValidatorJweRejectionTest 锁定 JWE 被拒绝。重新评估：上游发布修复版本时升级并移除本条；或代码中出现任何 JWE 解密用法时立即移除并按真实影响处置。对应 Dependabot alert #113（按 not_used 关闭）与 issue #2048。"
+    }
+  ]
 }
