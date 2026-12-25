@@ -26,14 +26,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>数据是手工构造的边界样本：恰在窗口起点 / 终点的行、窗口外的行、无 API Key 的行、
  * 多币种、零成本、以及三种「算不出成本」形态（金额空 / 币种空 / 两者都空）。
- * 锁定口径：新聚合一律 {@code [start, end)}；金额按币种分桶不相加；零计入、空不计入；
- * 未定价行不消失而是单独可数。</p>
+ * 锁定口径：预算 SUM 聚合是 {@code [start, end)}（窗口不重叠）；成本报表聚合
+ * （costReportByTimeRange / unpricedUsageByTimeRange）与既有 /statistics 一致使用
+ * {@code BETWEEN} 两端闭，保证同一时间窗下报表与统计卡的币种金额能直接对账。
+ * 金额按币种分桶不相加；零计入、空不计入；未定价行不消失而是单独可数。</p>
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
 @ContextConfiguration(classes = ModelRouterApplication.class)
-@DisplayName("成本预算与成本报表聚合（半开窗口 / 分币种 / 未定价）")
+@DisplayName("成本预算与成本报表聚合（预算半开 / 报表两端闭 / 分币种 / 未定价）")
 class TokenUsageRepositoryCostBudgetTest {
 
     private static final LocalDateTime START = LocalDateTime.of(2026, 12, 25, 0, 0);
@@ -71,7 +73,7 @@ class TokenUsageRepositoryCostBudgetTest {
                 row(LocalDateTime.of(2026, 12, 25, 16, 0), "key-a", null, null, 11),       // 两者都空：未定价
                 row(LocalDateTime.of(2026, 12, 25, 17, 0), "key-b", "USD", null, 13),      // 只有币种：未定价
                 row(LocalDateTime.of(2026, 12, 25, 18, 0), "key-b", null, "4.00000000", 17), // 只有金额：未定价
-                row(END, "key-a", "USD", "999.00000000", 1),                               // 恰在终点：排除
+                row(END, "key-a", "USD", "999.00000000", 1),                               // 恰在终点：预算排除、报表计入
                 row(START.minusNanos(1_000), "key-a", "USD", "500.00000000", 1)));         // 起点前：排除
     }
 
@@ -138,7 +140,7 @@ class TokenUsageRepositoryCostBudgetTest {
 
         assertCurrencyRow(byCurrency.get("CNY"), "20.00000000", 1L, 200L);
         assertCurrencyRow(byCurrency.get("JPY"), "0", 1L, 10L);
-        assertCurrencyRow(byCurrency.get("USD"), "25.75000000", 4L, 250L);
+        assertCurrencyRow(byCurrency.get("USD"), "1024.75000000", 5L, 251L);
     }
 
     private static void assertCurrencyRow(final Object[] row, final String amount, final long count,
@@ -161,16 +163,14 @@ class TokenUsageRepositoryCostBudgetTest {
     }
 
     @Test
-    @DisplayName("与既有 sumCostByCurrencyByTimeRange 对账：以不触碰次日零点行的窗口比较，逐币种金额相等")
+    @DisplayName("与既有 sumCostByCurrencyByTimeRange 对账：同一 [start, end] 窗口（两端闭）逐币种金额相等")
     void reportReconcilesWithLegacySumOnSameWindow() {
-        // 既有查询用 BETWEEN（两端闭），把 end 放在 23:59:59，避免 26 日 00:00 的边界行造成已知差异
-        final LocalDateTime legacyEnd = LocalDateTime.of(2026, 12, 25, 23, 59, 59);
         final Map<String, BigDecimal> legacy = new LinkedHashMap<>();
-        for (Object[] row : repository.sumCostByCurrencyByTimeRange(START, legacyEnd)) {
+        for (Object[] row : repository.sumCostByCurrencyByTimeRange(START, END)) {
             legacy.put((String) row[0], (BigDecimal) row[1]);
         }
         final Map<String, BigDecimal> report = new LinkedHashMap<>();
-        for (Object[] row : repository.costReportByTimeRange(START, legacyEnd)) {
+        for (Object[] row : repository.costReportByTimeRange(START, END)) {
             report.put((String) row[0], (BigDecimal) row[1]);
         }
 
@@ -180,6 +180,7 @@ class TokenUsageRepositoryCostBudgetTest {
                     currency + " 的既有聚合与新报表明细应一致");
         }
         assertTrue(legacy.containsKey("USD"));
-        assertEquals(0, new BigDecimal("25.75").compareTo(legacy.get("USD")));
+        assertEquals(0, new BigDecimal("1024.75").compareTo(legacy.get("USD")),
+                "终点 26 日 00:00 的 999 USD 行与既有统计一样计入（含边界）");
     }
 }

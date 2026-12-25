@@ -194,6 +194,13 @@
           <span class="cost-hint">{{ t('callHistory.tokenUsage.chart.costHint') }}</span>
         </div>
       </template>
+      <div
+        v-if="!loading && costTruncated"
+        class="cost-notice cost-truncated-hint"
+        data-testid="cost-truncated-hint"
+      >
+        {{ t('callHistory.tokenUsage.chart.costTruncatedHint') }}
+      </div>
       <EmptyState
         v-if="!loading && costRows.length === 0"
         :title="t('callHistory.tokenUsage.chart.costEmptyTitle')"
@@ -207,7 +214,20 @@
             <span class="cost-currency">{{ scope.row.currency }}</span>
           </template>
         </el-table-column>
+        <el-table-column :label="t('callHistory.tokenUsage.chart.costRequests')" align="right" width="140">
+          <template #default="scope">{{ formatNumber(scope.row.requestCount) }}</template>
+        </el-table-column>
+        <el-table-column :label="t('callHistory.tokenUsage.chart.costTokens')" align="right">
+          <template #default="scope">{{ formatNumber(scope.row.totalTokens) }}</template>
+        </el-table-column>
       </el-table>
+      <div
+        v-if="!loading && unpricedRequestCount > 0"
+        class="cost-notice cost-unpriced-hint"
+        data-testid="cost-unpriced-hint"
+      >
+        {{ unpricedHintText }}
+      </div>
     </el-card>
 
     <!-- 最近使用记录 -->
@@ -275,9 +295,11 @@ import * as echarts from 'echarts'
 import type { ECharts } from 'echarts'
 import {
   getTokenUsageStatistics,
+  getCostReport,
   getRecentUsage
 } from '@/api/tokenUsage'
 import type {
+  CostReport,
   ModelTokenStats,
   TokenUsageStatistics,
   TokenUsageRecord
@@ -331,6 +353,9 @@ const statistics = ref<TokenUsageStatistics>({
 
 // 最近使用记录
 const recentUsage = ref<TokenUsageRecord[]>([])
+
+// 成本报表（v3.11 B3）：金额/请求数/token 数、未定价用量与本人视图截断标记
+const costReport = ref<CostReport | null>(null)
 
 // 图表引用
 const modelChartRef = ref<HTMLElement | null>(null)
@@ -404,10 +429,24 @@ const dimensionTabs = computed(() => [
   }
 ])
 
+/**
+ * 成本行来自 /token-usage/cost-report（口径与 /statistics 的币种金额一致，含请求数、token 数、
+ * 未定价用量与截断标记）。按金额降序展示；不提供「总计」行 —— 不同币种的金额不可相加。
+ */
 const costRows = computed(() =>
-  [...(statistics.value.byCostCurrency || [])]
+  [...(costReport.value?.byCurrency || [])]
     .filter((row) => !!row.currency)
     .sort((a, b) => (b.totalCost || 0) - (a.totalCost || 0))
+)
+
+const unpricedRequestCount = computed(() => costReport.value?.unpricedRequestCount || 0)
+const unpricedTotalTokens = computed(() => costReport.value?.unpricedTotalTokens || 0)
+const costTruncated = computed(() => costReport.value?.truncated === true)
+const unpricedHintText = computed(() =>
+  t('callHistory.tokenUsage.chart.costUnpricedHint', {
+    requests: formatNumber(unpricedRequestCount.value),
+    tokens: formatNumber(unpricedTotalTokens.value)
+  })
 )
 
 // 空态文案：区分「无数据」与「筛选无结果」——选了时间范围即视为筛选
@@ -862,6 +901,9 @@ const loadData = async () => {
     // 加载统计数据
     statistics.value = await getTokenUsageStatistics(startTime, endTime)
 
+    // 加载成本报表（金额/条数/token、未定价与截断标记）
+    costReport.value = await getCostReport(startTime, endTime)
+
     // 加载最近使用记录
     recentUsage.value = await getRecentUsage(50)
 
@@ -1009,6 +1051,22 @@ onBeforeUnmount(() => {
 .cost-currency {
   font-size: 12px;
   color: var(--ja-ink-3);
+}
+
+/* 成本卡提示行：未定价用量与本人视图截断，均不参与上方金额合计 */
+.cost-notice {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ja-ink-2);
+  background: var(--ja-surface-2);
+}
+
+.cost-truncated-hint {
+  margin-top: 0;
+  margin-bottom: 10px;
 }
 
 /* 单类数据：大数字 + 说明（替代无意义的单圈环形图） */

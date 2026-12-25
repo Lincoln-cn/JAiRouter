@@ -179,7 +179,11 @@
         "costAmount": "成本合计",
         "costEmptyTitle": "暂无成本数据",
         "costEmptyDescription": "这段时间内没有能算出成本的用量：模型的单价还没在 cost.pricing 里配置。",
-        "costHint": "只统计配置了单价的模型；不同币种不做合计。"
+        "costHint": "只统计配置了单价的模型；不同币种不做合计。",
+        "costRequests": "请求数",
+        "costTokens": "Token 数",
+        "costUnpricedHint": "另有 {requests} 条请求（{tokens} tokens）未定价，未计入以上金额。",
+        "costTruncatedHint": "当前统计已截断：仅统计最近的部分用量（超出单次统计上限），金额可能不完整。"
       }
     }
   }
