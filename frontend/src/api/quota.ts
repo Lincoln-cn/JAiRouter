@@ -151,3 +151,119 @@ export const getQuotaUsage = async (query: QuotaUsageQuery): Promise<QuotaUsageI
     return []
   }
 }
+
+// ── v3.11 B4：成本预算（软预算）配置与实时状态 ──
+
+export type CostBudgetScopeType = 'GLOBAL' | 'API_KEY'
+export type CostBudgetPeriod = 'DAILY' | 'MONTHLY'
+export type CostBudgetLevel = 'OK' | 'WARNING' | 'EXCEEDED'
+
+/** 预算配置（GET /api/config/quota/budgets 的列表项） */
+export interface CostBudget {
+  id: number
+  scopeType: CostBudgetScopeType
+  scopeId: string
+  period: CostBudgetPeriod
+  currency: string
+  limitAmount: number
+  enabled: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+/** 新建/更新预算请求体；更新时 null/省略字段保持原值 */
+export interface CostBudgetPayload {
+  scopeType?: CostBudgetScopeType
+  scopeId?: string
+  period?: CostBudgetPeriod
+  currency?: string
+  limitAmount?: number
+  enabled?: boolean
+}
+
+/** 预算配置列表过滤条件；空字符串/undefined 不发送 */
+export interface CostBudgetQuery {
+  scopeType?: CostBudgetScopeType | ''
+  scopeId?: string
+  period?: CostBudgetPeriod | ''
+  currency?: string
+  enabled?: boolean
+}
+
+/** 预算实时状态（每个预算按自己的币种独立评估，不换算、不跨币种合计） */
+export interface CostBudgetStatus {
+  budgetId: number
+  scopeType: CostBudgetScopeType
+  scopeId: string
+  period: CostBudgetPeriod
+  currency: string
+  limitAmount: number
+  spentAmount: number
+  remainingAmount: number
+  utilizationRatio: number
+  level: CostBudgetLevel
+  enabled: boolean
+  windowStart: string
+  windowEnd: string
+  evaluatedAt: string
+}
+
+/**
+ * 查询成本预算配置列表
+ * GET /api/config/quota/budgets
+ */
+export const getCostBudgets = async (query: CostBudgetQuery = {}): Promise<CostBudget[]> => {
+  const params: Record<string, string | boolean> = {}
+  if (query.scopeType) params.scopeType = query.scopeType
+  if (query.scopeId) params.scopeId = query.scopeId
+  if (query.period) params.period = query.period
+  if (query.currency) params.currency = query.currency
+  if (query.enabled !== undefined) params.enabled = query.enabled
+
+  const response = await request.get<RouterResponse<CostBudget[]>>('/config/quota/budgets', { params })
+  return response.data.data ?? []
+}
+
+/**
+ * 新建成本预算
+ * POST /api/config/quota/budgets → 201 RouterResponse<CostBudget>
+ */
+export const createCostBudget = async (payload: CostBudgetPayload): Promise<CostBudget> => {
+  const response = await request.post<RouterResponse<CostBudget>>('/config/quota/budgets', payload)
+  return response.data.data as CostBudget
+}
+
+/**
+ * 更新成本预算（局部更新：只提交需要改的字段）
+ * PUT /api/config/quota/budgets/{id}
+ */
+export const updateCostBudget = async (id: number, payload: CostBudgetPayload): Promise<CostBudget> => {
+  const response = await request.put<RouterResponse<CostBudget>>(`/config/quota/budgets/${id}`, payload)
+  return response.data.data as CostBudget
+}
+
+/**
+ * 删除成本预算
+ * DELETE /api/config/quota/budgets/{id}
+ */
+export const deleteCostBudget = async (id: number): Promise<void> => {
+  await request.delete<RouterResponse<void>>(`/config/quota/budgets/${id}`)
+}
+
+/**
+ * 查询全部成本预算实时状态
+ * GET /api/monitoring/quota/budgets → RouterResponse<CostBudgetStatus[]>
+ */
+export const getCostBudgetStatuses = async (): Promise<CostBudgetStatus[]> => {
+  const response = await request.get<RouterResponse<CostBudgetStatus[]>>('/monitoring/quota/budgets')
+  return response.data.data ?? []
+}
+
+/**
+ * 查询单个成本预算实时状态
+ * GET /api/monitoring/quota/budgets/{id}
+ */
+export const getCostBudgetStatus = async (id: number): Promise<CostBudgetStatus | null> => {
+  const response = await request.get<RouterResponse<CostBudgetStatus>>(`/monitoring/quota/budgets/${id}`)
+  return response.data.data ?? null
+}

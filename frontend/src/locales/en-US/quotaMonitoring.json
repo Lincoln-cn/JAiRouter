@@ -56,6 +56,28 @@
     "requestCountUnit": "req",
     "tokenCountUnit": "tokens",
     "confirm": "Confirm",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "budgetStatus": {
+      "title": "Cost Budget Status",
+      "hint": "Shown per currency without conversion or aggregation",
+      "loadFailedTitle": "Failed to load cost budget statuses",
+      "loadFailed": "Failed to load cost budget statuses",
+      "emptyTitle": "No cost budget status yet",
+      "emptyDescription": "Create cost budgets in the quota configuration. Spent, limit, and window details will appear here after creation.",
+      "disabledTag": "Disabled",
+      "spentLabel": "Spent",
+      "limitLabel": "Limit",
+      "remainingLabel": "Remaining",
+      "utilizationLabel": "Utilization",
+      "windowLabel": "Window",
+      "evaluatedAtLabel": "Evaluated At",
+      "scopeGlobal": "Global",
+      "scopeApiKey": "API Key",
+      "periodDaily": "Daily",
+      "periodMonthly": "Monthly",
+      "levelOk": "Normal",
+      "levelWarning": "Warning",
+      "levelExceeded": "Exceeded"
+    }
   }
 }

@@ -56,6 +56,28 @@
     "requestCountUnit": "次",
     "tokenCountUnit": "tokens",
     "confirm": "确认",
-    "cancel": "取消"
+    "cancel": "取消",
+    "budgetStatus": {
+      "title": "成本预算状态",
+      "hint": "按币种独立展示，不换算、不合计",
+      "loadFailedTitle": "成本预算状态加载失败",
+      "loadFailed": "加载成本预算状态失败",
+      "emptyTitle": "暂无成本预算状态",
+      "emptyDescription": "可在配额配置中创建成本预算；创建后将在此显示已用、限额与窗口信息。",
+      "disabledTag": "已停用",
+      "spentLabel": "已用",
+      "limitLabel": "限额",
+      "remainingLabel": "剩余",
+      "utilizationLabel": "利用率",
+      "windowLabel": "统计窗口",
+      "evaluatedAtLabel": "评估时间",
+      "scopeGlobal": "全平台",
+      "scopeApiKey": "API Key",
+      "periodDaily": "按日",
+      "periodMonthly": "按月",
+      "levelOk": "正常",
+      "levelWarning": "预警",
+      "levelExceeded": "超预算"
+    }
   }
 }

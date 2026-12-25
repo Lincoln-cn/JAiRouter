@@ -106,6 +106,9 @@
       </template>
     </el-alert>
 
+    <!-- v3.11 B4：成本预算状态（按币种独立展示，不换算不合计） -->
+    <CostBudgetStatusCard ref="budgetStatusRef" :auto-load="false" class="section-gap" />
+
     <!-- 用量明细表格 -->
     <el-card shadow="hover" class="section-gap">
       <template #header>
@@ -199,6 +202,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import FilterBar from '@/components/FilterBar.vue'
 import TimeText from '@/components/TimeText.vue'
 import MetricStrip, { type MetricStripItem } from '@/components/MetricStrip.vue'
+import CostBudgetStatusCard from '@/components/quota/CostBudgetStatusCard.vue'
 import { useRouter } from 'vue-router'
 import {
   getQuotaStatus,
@@ -219,6 +223,7 @@ const errorOccurred = ref(false)
 const status = ref<QuotaStatus | null>(null)
 const usageList = ref<QuotaUsageItem[]>([])
 const limitMap = ref(new Map<string, QuotaUsageDetail>())
+const budgetStatusRef = ref<InstanceType<typeof CostBudgetStatusCard> | null>(null)
 
 const summaryItems = computed<MetricStripItem[]>(() => [
   {
@@ -363,7 +368,12 @@ const clearQuery = async () => {
 const loadAll = async () => {
   loading.value = true
   try {
-    await Promise.all([loadStatus(), loadUsage(), loadLimits()])
+    await Promise.all([
+      loadStatus(),
+      loadUsage(),
+      loadLimits(),
+      budgetStatusRef.value?.refresh?.() ?? Promise.resolve(),
+    ])
   } finally {
     loading.value = false
   }
