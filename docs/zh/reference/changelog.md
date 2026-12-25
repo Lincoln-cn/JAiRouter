@@ -2,8 +2,8 @@
 
 <!-- 版本信息 -->
 
-> **文档版本**: 3.10.3
-> **最后更新**: 2026-12-23
+> **文档版本**: 3.11.0
+> **最后更新**: 2026-12-26
 > **作者**: JAiRouter Team
 
 <!-- /版本信息 -->
@@ -21,6 +21,45 @@ JAiRouter 遵循 [语义化版本](https://semver.org/lang/zh-CN/) 规范：
 * **修订号 (PATCH)**: 向后兼容的问题修正
 
 ## 版本历史
+
+### [3.11.0] - 2026-12-26 - 能力感知路由与成本治理：v3.11 主题 A/B 落地
+
+> 本版为 v3.10.3 之后的 MINOR 发布，交付 v3.11 两个主题：能力感知路由（主题 A）与成本治理（主题 B），并汇总区间内的修复、文档与依赖维护（本节括号内为合并 PR 号）。新增 V32 数据库迁移；两主题默认向后兼容，升级注意事项见文末。
+
+#### 能力感知路由（主题 A）
+
+- 新增 `tools` 能力推断、实例 `capability.tools` 三态解析（`true` / `false` / `UNKNOWN`）与 `jairouter.routing.capability.*` 配置；仅在 chat 请求携带工具声明时要求 `TOOLS`。默认 `enabled: true`、`unknown-policy: allow`，未声明的存量实例不受影响（#2061）
+- 选路层在分支、资源池与 `auto-model` 解析后按能力声明过滤候选，无候选时返回明确的 503；新增请求、排除原因与无候选的 Micrometer 指标（#2062）
+- 能力需求从首次选路透传到流式/非流式与适配器重选上下文，重选不丢失约束（#2063）
+- 补充能力标签配置与运维文档、同步注释（#2064）
+
+#### 成本治理（主题 B）
+
+- 新增 Flyway V32：`cost_budget`、`cost_budget_state` 两表与 `token_usage` 两条索引；实现按范围（`GLOBAL` / `API_KEY`）、自然周期（`DAILY` / `MONTHLY`）与币种（`USD` / `CNY` / `EUR` / `JPY` / `GBP`）的预算模型、精确阈值判定与成本汇总（#2065）
+- 新增 `/api/config/quota/budgets` 与 `/api/monitoring/quota/budgets`、60 秒后台巡检、`WARNING`（80%）/ `EXCEEDED`（100%）的阈值 Counter、结构化日志、进程内事件与去重状态；软预算仅告警，不拦截请求（#2066）
+- 新增 `GET /api/token-usage/cost-report` 按币种成本报表与控制台成本区块：未定价用量单独统计，受限范围超过 20000 行时置 `truncated`，不跨币种相加或换算（#2067）
+- 控制台配额配置页新增成本预算管理与预算状态区（新建、编辑、启停、删除及实时已用/剩余/利用率/级别展示），沿用既有配额读写权限（#2068）
+- 修复已删除 API Key 的预算：保持原绑定的预算仍可修改其它字段；巡检跳过缺失的 Key、不告警也不保留 Gauge；新建或改绑到不存在的 API Key 返回 400（#2070）
+- 新增中英双语「成本预算」文档，补充成本报表与 API 文档、同步 Javadoc 口径，并记录成本硬上限等后续评估事项（#2072）
+
+#### 修复
+
+- JWT 清理结果按后端真实字段展示（`removedTokens`、`removedBlacklistEntries`、`durationMs` 等）；`success=false` 时显示错误而非成功提示（#2046）
+- 保存服务级限流时保留客户端 IP 开关与界面未展示的扩展字段，避免第二次 PUT 覆盖（#2047）
+
+#### 文档与依赖
+
+- 校准路线图过期事实（技术栈、存储、语义缓存、发布周期）并标注 v3.11 主题（#2051）
+- 前端依赖 `postcss-selector-parser` 由 7.1.6 升级到 7.2.1（#2033）
+- `jjwt-impl` 的 JWE 解压告警经代码取证为不可达（上游暂无修复版本）：在 OSV 基线登记风险接受，并新增压缩 JWE 拒绝回归测试（#2049）
+
+#### 升级前请留意
+
+- 本版包含 Flyway V32（H2 与 PostgreSQL 各一份）：新增 `cost_budget`、`cost_budget_state` 两表，并在既有 `token_usage` 上新增 `idx_token_usage_api_key_occurred`、`idx_token_usage_currency_occurred` 两索引。PostgreSQL 存量部署若表较大，建议在维护窗口先按迁移内注释用 `CREATE INDEX CONCURRENTLY IF NOT EXISTS` 预建同定义索引再执行迁移，否则普通 `CREATE INDEX` 期间会阻塞写入；两张新表无此问题。
+- 能力感知路由默认启用（`jairouter.routing.capability.enabled: true`）且 `unknown-policy: allow`：未声明 `capability.tools` 的存量实例按 `UNKNOWN` 保留，默认选路行为不变；将实例标为 `capability.tools: "false"` 或将 `unknown-policy` 设为 `deny` 后，带工具声明的请求将不再匹配相应实例。完整语义见[路由规则配置](../configuration/routing-rules.md)。
+- 成本预算为软预算，仅提供状态、指标、结构化日志与进程内事件，不拒绝请求。用量记账是异步 best-effort；阈值信号与巡检 Gauge 最多滞后约一个巡检周期（60 秒加执行时间），状态接口读时实时计算。未定价用量不计入预算金额；成本硬上限不在本版范围。
+- 绑定已删除 API Key 的 `API_KEY` 预算仍可改限额或删除，但不再参与巡检告警，也不再出现在 Gauge 中；新建或改绑到不存在的 API Key 返回 400。控制台可按需清理。
+- `jjwt-impl` JWE 解压告警（`GHSA-j78m-9g88-c867` / `CVE-2026-142242`）上游暂无修复版本；本版经代码取证不涉及 JWE 解密，登记为不可达并补 JWE 拒绝回归测试。若后续引入 JWE 解密须重新评估。
 
 ### [3.10.3] - 2026-12-23 - 第 20–32 轮审计修复：可观测性真实读数、追踪导出与路由边界
 

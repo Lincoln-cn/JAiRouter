@@ -1,8 +1,8 @@
 # Changelog
 
 <!-- 版本信息 -->
-> **Document Version**: 3.10.3
-> **Last Updated**: 2026-12-23
+> **Document Version**: 3.11.0
+> **Last Updated**: 2026-12-26
 > **Git Commit**: -
 > **Author**: Lincoln
 <!-- /版本信息 -->
@@ -20,6 +20,45 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 - **Patch Version**: Backward-compatible bug fixes
 
 ## Version History
+
+### [3.11.0] - 2026-12-26 - Capability-aware routing and cost governance: v3.11 themes A/B
+
+> This is a MINOR release after v3.10.3 that delivers the two v3.11 themes — capability-aware routing (theme A) and cost governance (theme B) — together with fixes, documentation and dependency maintenance in the interval (parenthesized references in this section are merged PR numbers). It adds a V32 database migration; both themes are backward compatible by default, and upgrade notes are at the end of this section.
+
+#### Capability-aware routing (theme A)
+
+- Added `tools` capability inference, three-state parsing of the instance `capability.tools` tag (`true` / `false` / `UNKNOWN`) and the `jairouter.routing.capability.*` settings. `TOOLS` is required only for chat requests that declare tools. Defaults are `enabled: true` and `unknown-policy: allow`, so existing instances without declarations keep routing as before (#2061)
+- The routing layer filters candidates by capability declarations after branches, resource pools and `auto-model` are resolved, and returns an explicit 503 when no candidate matches; request, exclusion-reason and no-candidate Micrometer metrics were added (#2062)
+- Capability requirements flow from initial selection into streaming and non-streaming execution and adapter reselection, so retries keep the constraint (#2063)
+- Added capability-tag configuration and operator documentation and synchronized comments (#2064)
+
+#### Cost governance (theme B)
+
+- Added Flyway V32: `cost_budget` and `cost_budget_state` tables plus two `token_usage` indexes; implemented a budget model, exact threshold evaluation and cost aggregation by scope (`GLOBAL` / `API_KEY`), calendar period (`DAILY` / `MONTHLY`) and currency (`USD` / `CNY` / `EUR` / `JPY` / `GBP`) (#2065)
+- Added `/api/config/quota/budgets` and `/api/monitoring/quota/budgets`, a 60-second background patrol, `WARNING` (80%) / `EXCEEDED` (100%) threshold counters, structured logs, an in-process event and deduplication state; soft budgets only alert and never block requests (#2066)
+- Added `GET /api/token-usage/cost-report` and the console cost section: unpriced usage is reported separately, restricted-scope reads above 20000 rows set `truncated`, and currencies are never added or converted across each other (#2067)
+- Added cost-budget management and budget-status views to the quota configuration page (create, edit, enable/disable, delete and real-time spent/remaining/utilization/level), reusing existing quota read/write permissions (#2068)
+- Fixed budgets of deleted API keys: a budget that keeps its original binding can still update other fields; the patrol skips a missing key without alerts or gauges; creating a budget for or rebinding to a nonexistent API key returns 400 (#2070)
+- Added bilingual Cost Budgets documentation, expanded cost-report and API docs and Javadoc wording, and recorded follow-up evaluation items such as hard caps (#2072)
+
+#### Fixes
+
+- JWT cleanup results now use the backend's real fields (`removedTokens`, `removedBlacklistEntries`, `durationMs` and so on); `success=false` shows the error instead of a success message (#2046)
+- Saving service-level rate limits now preserves the client IP switch and extension fields not shown in the form, so the second PUT no longer drops them (#2047)
+
+#### Documentation and dependencies
+
+- Corrected stale roadmap facts (tech stack, storage, semantic cache, release cadence) and marked the v3.11 themes (#2051)
+- Upgraded the frontend `postcss-selector-parser` dependency from 7.1.6 to 7.2.1 (#2033)
+- Recorded the `jjwt-impl` JWE decompression advisory as unreachable after code review (no upstream fix available): added the acceptance entry to the OSV baseline and regression tests rejecting compressed JWEs (#2049)
+
+#### Before upgrading
+
+- This release includes Flyway V32 (one script each for H2 and PostgreSQL): it adds `cost_budget` and `cost_budget_state` and two indexes on the existing `token_usage` table, `idx_token_usage_api_key_occurred` and `idx_token_usage_currency_occurred`. For large existing PostgreSQL tables, consider pre-creating the same indexes with `CREATE INDEX CONCURRENTLY IF NOT EXISTS` in a maintenance window, following the comments in the migration, before the migration runs; otherwise the ordinary `CREATE INDEX` inside Flyway may block writes while it builds. The two new tables do not have this concern.
+- Capability-aware routing is enabled by default (`jairouter.routing.capability.enabled: true`) with `unknown-policy: allow`: existing instances without `capability.tools` remain eligible as `UNKNOWN`, so default routing does not change. Marking an instance `capability.tools: "false"`, or setting `unknown-policy` to `deny`, excludes it from requests that declare tools. See [Routing Rules Configuration](../configuration/routing-rules.md) for the full semantics.
+- Cost budgets are soft budgets: they only provide status, metrics, structured logs and in-process events and never reject requests. Usage recording is asynchronous and best-effort; threshold signals and patrol gauges can lag by roughly one patrol interval (60 seconds plus execution time), while the status API computes in real time. Unpriced usage is excluded from budget amounts; hard caps are out of scope for this release.
+- An `API_KEY` budget bound to a deleted API key can still have its limit edited or be deleted, but it no longer participates in patrol alerts or appears in gauges; creating a budget for or rebinding to a nonexistent API key returns 400. Clean it up from the console as needed.
+- The `jjwt-impl` JWE decompression advisory (`GHSA-j78m-9g88-c867` / `CVE-2026-142242`) has no upstream fixed version. Code review confirms the repository does not perform JWE decryption; this release records that acceptance in the OSV baseline and adds regression tests rejecting compressed JWEs. Reassess if JWE decryption is ever introduced.
 
 ### [3.10.3] - 2026-12-23 - Audit rounds 20–32: real observability readings, trace export and routing boundaries
 
