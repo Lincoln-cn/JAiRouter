@@ -49,6 +49,8 @@ import org.unreal.modelrouter.router.adapter.ServiceCapability;
 import org.unreal.modelrouter.router.cache.ResponseCacheService;
 import org.unreal.modelrouter.router.cache.SemanticAdmissionPolicy;
 import org.unreal.modelrouter.router.cache.SemanticCacheService;
+import org.unreal.modelrouter.router.capability.Capability;
+import org.unreal.modelrouter.router.capability.CapabilityInference;
 import org.unreal.modelrouter.router.checker.ServiceStateManager;
 import org.unreal.modelrouter.router.ratelimit.ConcurrentStreamLimiter;
 import org.unreal.modelrouter.router.ratelimit.RateLimitContext;
@@ -73,6 +75,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 通用服务请求处理器.
@@ -135,6 +138,14 @@ public class ServiceRequestHandler {
      * Controller 在调用 handleRequest 前放入，handler 认证后读取以构建缓存键。
      */
     public static final String REQUEST_DTO_ATTRIBUTE = "JAIR_REQUEST_DTO";
+
+    /**
+     * v3.11 A3: 由网关一次性推断出的本次请求能力需求，随请求属性跨线程带到适配器重选.
+     *
+     * <p>重试/故障重选发生在 handler 清理 ThreadLocal 之后，且重试线程不一定能重读请求体；
+     * 适配器从 {@code RoutingContext} 快照回放该集合，而不是再次解析请求。</p>
+     */
+    public static final String REQUIRED_CAPABILITIES_ATTRIBUTE = "JAIR_REQUIRED_CAPABILITIES";
 
     /**
      * v2.9.9: ServerHttpRequest attribute key for storing the response cache key.
@@ -578,6 +589,16 @@ public class ServiceRequestHandler {
                 });
             }
 
+            // v3.11 A3 (#2054): 能力需求在网关内只推断一次，非空才写入请求属性 —— 适配器重选
+            // 在 ThreadLocal 清理之后进行，靠请求属性携带的不可变集合回放同一份需求，不重读 body。
+            final Object capabilitySourceDto = httpRequest != null
+                    ? httpRequest.getAttributes().get(REQUEST_DTO_ATTRIBUTE) : null;
+            final Set<Capability> requiredCapabilities =
+                    CapabilityInference.infer(serviceType, capabilitySourceDto);
+            if (httpRequest != null && !requiredCapabilities.isEmpty()) {
+                httpRequest.getAttributes().put(REQUIRED_CAPABILITIES_ATTRIBUTE, requiredCapabilities);
+            }
+
             // v3.8.6: API Key 级每分钟限流（默认开启）——按单个 API Key 的固定分钟窗口计数，
             // 后端为 Redis（跨副本共享）或本地内存（单副本）。这是 rateLimitPerMinute 的唯一
             // 判定点：认证侧的进程内滑动窗口与配额账本的 MINUTE 窗口都已移除。
@@ -724,7 +745,8 @@ public class ServiceRequestHandler {
                 ModelRouterProperties.ModelInstance selectedInstance;
                 try {
                     selectedInstance = selectInstance(
-                            serviceType, modelName, clientIp, tracingContext, requestHeaders);
+                            serviceType, modelName, clientIp, tracingContext, requestHeaders,
+                            requiredCapabilities);
                 } catch (Exception e) {
                     logger.error("Failed to select instance for service: {}, model: {}",
                             serviceType, modelName, e);
@@ -811,10 +833,15 @@ public class ServiceRequestHandler {
             final String modelName,
             final String clientIp,
             final TracingContext tracingContext,
-            final Map<String, String> requestHeaders) {
+            final Map<String, String> requestHeaders,
+            final Set<Capability> requiredCapabilities) {
 
-        ModelRouterProperties.ModelInstance instance = registry.selectInstance(
-                serviceType, modelName, clientIp, requestHeaders);
+        // #2054: 能力需求为空时继续走旧重载（零新增要求 ⇒ 完全回到有过滤前的旧路径），
+        // 非空时才进入带能力过滤的选路；null 的规则/亲和性快照让选路层沿用当前上下文。
+        ModelRouterProperties.ModelInstance instance = requiredCapabilities.isEmpty()
+                ? registry.selectInstance(serviceType, modelName, clientIp, requestHeaders)
+                : registry.selectInstance(serviceType, modelName, clientIp, requestHeaders,
+                        null, null, requiredCapabilities);
         // 透传给适配器复用，避免同一请求内二次选择（重复推进 LB 状态、重复计入路由监控）
         SelectedInstanceHolder.set(instance);
         // 追踪实例选择

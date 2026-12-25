@@ -10,6 +10,7 @@ import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpRequestDecorator;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
@@ -27,6 +28,9 @@ import org.unreal.modelrouter.router.adapter.support.RequestProcessingSupport;
 import org.unreal.modelrouter.router.adapter.support.ResilienceSupport;
 import org.unreal.modelrouter.router.adapter.tracing.AdapterTracingManager;
 import org.unreal.modelrouter.router.adapter.checker.CapabilityChecker;
+import org.unreal.modelrouter.router.capability.Capability;
+import org.unreal.modelrouter.router.handler.ServiceRequestHandler;
+import reactor.core.publisher.Flux;
 import org.unreal.modelrouter.router.model.ModelRouterProperties;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 import org.unreal.modelrouter.router.loadbalancer.AffinityContextHolder;
@@ -41,6 +45,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -437,6 +442,79 @@ class BaseAdapterFailoverTest {
         StepVerifier.create(result).expectNextCount(1).verifyComplete();
         assertEquals(Boolean.FALSE, acquiredDuringReselect.get());
         assertFalse(ServiceRateLimitHolder.isAcquired());
+    }
+
+    @Test
+    @DisplayName("#2054: 非流式重试重选携带快照中的能力需求，不会落到 UNSUPPORTED 候选")
+    void shouldCarryCapabilitiesToReselectForNonStreamingRetry() {
+        Map<String, Object> attributes = new HashMap<>();
+        attributes.put(ServiceRequestHandler.REQUIRED_CAPABILITIES_ATTRIBUTE, Set.of(Capability.TOOLS));
+        ServerHttpRequest request = requestWithAttributes(attributes);
+
+        when(instanceSelector.selectInstance(any(), anyString(), anyString())).thenReturn(instanceA);
+        when(retryPolicy.canRetry(anyInt(), any(), any())).thenAnswer(inv -> (int) inv.getArgument(0) < 1);
+        when(retryPolicy.isRetryableForService(any(ConnectException.class), any())).thenReturn(true);
+        // 旧 6 参路径返回不支持该能力的实例 C；若重选丢弃能力需求就会落到它
+        lenient().when(registry.selectInstance(any(), anyString(), any(), any(), any(), any()))
+                .thenReturn(instanceC);
+        when(registry.selectInstance(any(), anyString(), any(), any(), any(), any(),
+                eq(Set.of(Capability.TOOLS)))).thenReturn(instanceB);
+
+        List<ModelRouterProperties.ModelInstance> attempted = new ArrayList<>();
+        BaseAdapter.RequestProcessor<Object> processor = (req, auth, client, path, instance, st) -> {
+            attempted.add(instance);
+            return instance == instanceA
+                    ? Mono.error(new ConnectException("Connection refused to A"))
+                    : Mono.just(ResponseEntity.ok("{\"result\":\"ok\"}"));
+        };
+
+        Mono<?> result = adapter.doProcessRequest(new Object(), "Bearer test", request,
+                ModelServiceRegistry.ServiceType.chat, "test-model", processor);
+
+        StepVerifier.create(result).expectNextCount(1).verifyComplete();
+        assertEquals(List.of(instanceA, instanceB), attempted,
+                "重选必须只命中满足 TOOLS 声明的实例 B，而不是旧路径返回的 UNSUPPORTED 实例 C");
+        verify(registry).selectInstance(any(), anyString(), any(), any(), any(), any(),
+                eq(Set.of(Capability.TOOLS)));
+        verify(registry, never()).selectInstance(any(), anyString(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("#2054: 流式重试路径同样回放快照中的能力需求（不重解析请求体）")
+    void shouldCarryCapabilitiesToReselectForStreamingRetry() {
+        Map<String, Object> attributes = new HashMap<>();
+        attributes.put(ServiceRequestHandler.REQUIRED_CAPABILITIES_ATTRIBUTE, Set.of(Capability.TOOLS));
+        ServerHttpRequest request = requestWithAttributes(attributes);
+
+        when(instanceSelector.selectInstance(any(), anyString(), anyString())).thenReturn(instanceA);
+        when(retryPolicy.canRetry(anyInt(), any(), any())).thenAnswer(inv -> (int) inv.getArgument(0) < 1);
+        when(retryPolicy.isRetryableForService(any(ConnectException.class), any())).thenReturn(true);
+        lenient().when(registry.selectInstance(any(), anyString(), any(), any(), any(), any()))
+                .thenReturn(instanceC);
+        when(registry.selectInstance(any(), anyString(), any(), any(), any(), any(),
+                eq(Set.of(Capability.TOOLS)))).thenReturn(instanceB);
+
+        List<ModelRouterProperties.ModelInstance> attempted = new ArrayList<>();
+        BaseAdapter.RequestProcessor<Object> processor = (req, auth, client, path, instance, st) -> {
+            attempted.add(instance);
+            if (instance == instanceA) {
+                return Mono.error(new ConnectException("Connection refused to A"));
+            }
+            // 流式成功夹具：SSE 响应体，重试发生在响应头到达之前（与 StreamingRequestProcessor 的可重试边界一致）
+            return Mono.just(ResponseEntity.ok()
+                    .contentType(MediaType.TEXT_EVENT_STREAM)
+                    .body(Flux.just("data: {\"ok\":true}\n\n")));
+        };
+
+        Mono<?> result = adapter.doProcessRequest(new Object(), "Bearer test", request,
+                ModelServiceRegistry.ServiceType.chat, "test-model", processor);
+
+        StepVerifier.create(result).expectNextCount(1).verifyComplete();
+        assertEquals(List.of(instanceA, instanceB), attempted,
+                "流式重试重选同样必须只命中满足 TOOLS 声明的实例 B");
+        verify(registry).selectInstance(any(), anyString(), any(), any(), any(), any(),
+                eq(Set.of(Capability.TOOLS)));
+        verify(registry, never()).selectInstance(any(), anyString(), any(), any(), any(), any());
     }
 
     /**

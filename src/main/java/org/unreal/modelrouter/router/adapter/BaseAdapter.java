@@ -16,6 +16,7 @@ import org.unreal.modelrouter.router.adapter.support.AdapterContext;
 import org.unreal.modelrouter.router.adapter.support.RequestProcessingSupport;
 import org.unreal.modelrouter.router.adapter.support.ResilienceSupport;
 import org.unreal.modelrouter.router.adapter.util.ModelUtils;
+import org.unreal.modelrouter.router.capability.Capability;
 import org.unreal.modelrouter.common.dto.ChatDTO;
 import org.unreal.modelrouter.common.dto.EmbeddingDTO;
 import org.unreal.modelrouter.common.dto.ImageEditDTO;
@@ -39,6 +40,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -220,7 +222,8 @@ public abstract class BaseAdapter implements ServiceCapability {
     private record RoutingContext(String clientIp, Map<String, String> headers,
                                   RuleDecisionHolder.Evaluated evaluated,
                                   AffinityContextHolder.Snapshot affinity,
-                                  boolean serviceRateLimitAcquired) {
+                                  boolean serviceRateLimitAcquired,
+                                  Set<Capability> requiredCapabilities) {
     }
 
     private static RoutingContext captureRoutingContext(final ServerHttpRequest httpRequest) {
@@ -238,7 +241,30 @@ public abstract class BaseAdapter implements ServiceCapability {
                         .get(ServiceRateLimitHolder.REQUEST_ATTRIBUTE));
         return new RoutingContext(clientIp, headers,
                 RuleDecisionHolder.current(), AffinityContextHolder.snapshot(),
-                serviceRateLimitAcquired);
+                serviceRateLimitAcquired, captureRequiredCapabilities(httpRequest));
+    }
+
+    /**
+     * #2054: 回放网关一次性推断出的能力需求；属性缺失或为空 ⇒ 空集（旧行为）.
+     *
+     * <p>只从 {@code ServiceRequestHandler} 写入的请求属性读取，不重新解析请求体，
+     * 也不依赖 ThreadLocal 是否仍存活。</p>
+     */
+    private static Set<Capability> captureRequiredCapabilities(final ServerHttpRequest httpRequest) {
+        if (httpRequest == null) {
+            return Set.of();
+        }
+        Object raw = httpRequest.getAttributes().get(ServiceRequestHandler.REQUIRED_CAPABILITIES_ATTRIBUTE);
+        if (!(raw instanceof Set<?> values) || values.isEmpty()) {
+            return Set.of();
+        }
+        EnumSet<Capability> capabilities = EnumSet.noneOf(Capability.class);
+        for (Object value : values) {
+            if (value instanceof Capability capability) {
+                capabilities.add(capability);
+            }
+        }
+        return capabilities.isEmpty() ? Set.of() : Set.copyOf(capabilities);
     }
 
     private String instanceKey(final ModelRouterProperties.ModelInstance instance) {
@@ -273,10 +299,16 @@ public abstract class BaseAdapter implements ServiceCapability {
         try {
             for (int i = 0; i < maxAttempts; i++) {
                 try {
-                    ModelRouterProperties.ModelInstance candidate =
-                            getRegistry().selectInstance(serviceType, modelName,
+                    final Set<Capability> requiredCapabilities = routingContext.requiredCapabilities();
+                    // #2054: 能力需求为空时继续调用旧 6 参重载 —— 保持旧调用方/旧单测的既有路径
+                    ModelRouterProperties.ModelInstance candidate = requiredCapabilities.isEmpty()
+                            ? getRegistry().selectInstance(serviceType, modelName,
                                     routingContext.clientIp(), routingContext.headers(),
-                                    routingContext.evaluated(), routingContext.affinity());
+                                    routingContext.evaluated(), routingContext.affinity())
+                            : getRegistry().selectInstance(serviceType, modelName,
+                                    routingContext.clientIp(), routingContext.headers(),
+                                    routingContext.evaluated(), routingContext.affinity(),
+                                    requiredCapabilities);
                     if (candidate != null && !failedKeys.contains(instanceKey(candidate))) {
                         return candidate;
                     }
