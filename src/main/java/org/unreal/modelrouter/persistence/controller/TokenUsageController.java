@@ -22,6 +22,7 @@ import org.unreal.modelrouter.auth.security.permission.DataScopeResolver;
 import org.unreal.modelrouter.auth.security.permission.PermissionCodes;
 import org.unreal.modelrouter.common.constants.ErrorCode;
 import org.unreal.modelrouter.common.controller.response.RouterResponse;
+import org.unreal.modelrouter.monitor.dto.CostReportDTO;
 import org.unreal.modelrouter.monitor.dto.TokenUsageRecordDTO;
 import org.unreal.modelrouter.monitor.dto.TokenUsageStatisticsDTO;
 import org.unreal.modelrouter.persistence.jpa.entity.TokenUsageEntity;
@@ -205,6 +206,33 @@ public class TokenUsageController {
                         PermissionCodes.MONITORING_TOKENUSAGE_SELF_READ)
                 .map(scope -> ResponseEntity.ok(
                         RouterResponse.success(tokenUsageService.getTokenUsageStatistics(startTime, endTime, scope))));
+    }
+
+    /**
+     * 获取成本报表（v3.11 B3 · #2058）
+     */
+    @GetMapping("/cost-report")
+    @Operation(summary = "获取成本报表", description = "按币种汇总时间窗内已定价用量的成本、记录条数与 token 数，并单独给出未定价用量；"
+            + "不做跨币种合计。时间边界与 /statistics 一致；只持「本人读」码（monitoring:tokenusage:self:read）时"
+            + "只统计当前账号自己的用量（超上限时 truncated=true）")
+    public Mono<ResponseEntity<RouterResponse<CostReportDTO>>> getCostReport(
+            @Parameter(description = "开始时间 (ISO-8601)")
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+            LocalDateTime startTime,
+
+            @Parameter(description = "结束时间 (ISO-8601)")
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+            LocalDateTime endTime,
+
+            Authentication authentication) {
+
+        return dataScopeResolver
+                .resolveWithKeys(authentication, PermissionCodes.MONITORING_TOKENUSAGE_READ,
+                        PermissionCodes.MONITORING_TOKENUSAGE_SELF_READ)
+                .map(scope -> ResponseEntity.ok(
+                        RouterResponse.success(tokenUsageService.getCostReport(startTime, endTime, scope))));
     }
 
     /**

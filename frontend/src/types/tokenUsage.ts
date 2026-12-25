@@ -139,3 +139,31 @@ export interface CostByCurrencyStats {
   /** 该币种下的成本合计（每百万 token 单价 × 用量 / 1e6） */
   totalCost: number
 }
+
+/**
+ * 成本报表（v3.11 B3，#2058）：GET /api/token-usage/cost-report 的响应体。
+ *
+ * 口径：时间边界与 /statistics 一致（两端含）；byCurrency 按币种分别汇总金额、
+ * 记录条数与 token 数，不做跨币种合计；unpriced* 是金额/币种缺失、算不出成本的用量；
+ * truncated 只在本人视图达到单次聚合上限（最近 N 行）时为 true。
+ */
+export interface CostReport {
+  startTime: string
+  endTime: string
+  byCurrency: CostReportCurrency[]
+  unpricedRequestCount: number
+  unpricedTotalTokens: number
+  truncated: boolean
+}
+
+/** 成本报表中的单一币种汇总项 */
+export interface CostReportCurrency {
+  /** 币种（ISO 4217，如 USD、CNY） */
+  currency: string
+  /** 该币种已定价用量的金额合计 */
+  totalCost: number
+  /** 该币种已定价用量的记录条数 */
+  requestCount: number
+  /** 该币种已定价用量的 token 总数 */
+  totalTokens: number
+}

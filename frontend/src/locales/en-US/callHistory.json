@@ -179,7 +179,11 @@
         "costAmount": "Total cost",
         "costEmptyTitle": "No cost data yet",
         "costEmptyDescription": "No usage in this time range could be costed: no unit price is configured under cost.pricing.",
-        "costHint": "Only models with a configured price are counted; currencies are never summed together."
+        "costHint": "Only models with a configured price are counted; currencies are never summed together.",
+        "costRequests": "Requests",
+        "costTokens": "Tokens",
+        "costUnpricedHint": "{requests} more requests ({tokens} tokens) are unpriced and are not included in the amounts above.",
+        "costTruncatedHint": "This report is truncated: only recent usage is included because the one-time reporting limit was reached; amounts may be incomplete."
       }
     }
   }

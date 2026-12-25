@@ -362,6 +362,10 @@ public interface TokenUsageRepository extends JpaRepository<TokenUsageEntity, Lo
     /**
      * 成本报表（v3.11 B3）：按币种分组的已定价用量行数、成本合计与 token 合计。
      *
+     * <p>时间边界与 {@link #sumCostByCurrencyByTimeRange}、「/api/token-usage/statistics」完全一致，
+     * 使用 {@code BETWEEN}（两端闭），这样报表的币种金额能与既有统计卡直接对账，不会因端点那一行
+     * 不一致。预算的 {@code [start, end)} 聚合是另一套语义，不在此列。</p>
+     *
      * <p>只统计已算出金额的行（{@code cost_amount} 与 {@code cost_currency} 均非空）：
      * 未定价行单独由 {@link #unpricedUsageByTimeRange} 计数，不把「不知道多少钱」混成 0 或一个币种。
      * 币种之间不汇总、不折算汇率，保留原始币种桶。</p>
@@ -370,7 +374,7 @@ public interface TokenUsageRepository extends JpaRepository<TokenUsageEntity, Lo
      */
     @Query("SELECT t.costCurrency, SUM(t.costAmount), COUNT(t), COALESCE(SUM(t.totalTokens), 0) "
             + "FROM TokenUsageEntity t "
-            + "WHERE t.occurredAt >= :startTime AND t.occurredAt < :endTime "
+            + "WHERE t.occurredAt BETWEEN :startTime AND :endTime "
             + "AND t.costAmount IS NOT NULL AND t.costCurrency IS NOT NULL "
             + "GROUP BY t.costCurrency ORDER BY t.costCurrency")
     List<Object[]> costReportByTimeRange(
@@ -380,13 +384,14 @@ public interface TokenUsageRepository extends JpaRepository<TokenUsageEntity, Lo
     /**
      * 未定价用量（v3.11 B3）：{@code cost_amount IS NULL OR cost_currency IS NULL} 的行数与 token 合计。
      *
-     * <p>币种为空但金额非空、金额为空但币种非空都算「未定价」——报表既不能把它们计入某个币种桶，
-     * 也不能让它们静默消失，必须可见地告诉读者「有多少用量没算出成本」。</p>
+     * <p>时间边界与 {@link #costReportByTimeRange} 相同（{@code BETWEEN} 两端闭）。币种为空但金额非空、
+     * 金额为空但币种非空都算「未定价」——报表既不能把它们计入某个币种桶，也不能让它们静默消失，
+     * 必须可见地告诉读者「有多少用量没算出成本」。</p>
      *
      * @return 单行 {@code [unpricedRequestCount, unpricedTotalTokens]}
      */
     @Query("SELECT COUNT(t), COALESCE(SUM(t.totalTokens), 0) FROM TokenUsageEntity t "
-            + "WHERE t.occurredAt >= :startTime AND t.occurredAt < :endTime "
+            + "WHERE t.occurredAt BETWEEN :startTime AND :endTime "
             + "AND (t.costAmount IS NULL OR t.costCurrency IS NULL)")
     List<Object[]> unpricedUsageByTimeRange(
             @Param("startTime") LocalDateTime startTime,

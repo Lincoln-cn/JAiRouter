@@ -6,6 +6,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.unreal.modelrouter.monitor.dto.CostReportDTO;
 import org.unreal.modelrouter.monitor.dto.TokenUsageRecordDTO;
 import org.unreal.modelrouter.monitor.dto.TokenUsageStatisticsDTO;
 import org.unreal.modelrouter.persistence.jpa.entity.TokenUsageEntity;
@@ -311,6 +312,149 @@ public class TokenUsageService {
         dto.setByCostCurrency(costStats);
 
         return dto;
+    }
+
+    /**
+     * 获取成本报表（全局口径，v3.11 B3 · #2058）。
+     *
+     * <p>时间窗边界与 {@link #getTokenUsageStatistics(LocalDateTime, LocalDateTime)} 一致
+     * （仓库查询使用 {@code BETWEEN}，两端闭），缺省为最近 7 天。按币种分别汇总金额、
+     * 记录条数与 token 数，不做跨币种换算或合计；金额或币种缺失的用量进入未定价计数，
+     * 不混入任何币种桶。</p>
+     *
+     * @param startTime 开始时间，空则取最近 7 天
+     * @param endTime   结束时间，空则取当前
+     * @return 成本报表 DTO
+     */
+    @Transactional(readOnly = true)
+    public CostReportDTO getCostReport(final LocalDateTime startTime, final LocalDateTime endTime) {
+        final LocalDateTime effectiveStartTime = startTime != null ? startTime : LocalDateTime.now().minusDays(7);
+        final LocalDateTime effectiveEndTime = endTime != null ? endTime : LocalDateTime.now();
+
+        final List<CostReportDTO.CurrencyCost> byCurrency = new ArrayList<>();
+        final List<Object[]> pricedRows = tokenUsageRepository
+                .costReportByTimeRange(effectiveStartTime, effectiveEndTime);
+        if (pricedRows != null) {
+            for (Object[] row : pricedRows) {
+                byCurrency.add(CostReportDTO.CurrencyCost.builder()
+                        .currency((String) row[0])
+                        .totalCost(toAmount(row[1]))
+                        .requestCount(toLong(row[2]))
+                        .totalTokens(toLong(row[3]))
+                        .build());
+            }
+        }
+
+        long unpricedRequests = 0L;
+        long unpricedTokens = 0L;
+        final List<Object[]> unpricedRows = tokenUsageRepository
+                .unpricedUsageByTimeRange(effectiveStartTime, effectiveEndTime);
+        if (unpricedRows != null) {
+            for (Object[] row : unpricedRows) {
+                unpricedRequests += toLong(row[0]);
+                unpricedTokens += toLong(row[1]);
+            }
+        }
+
+        return CostReportDTO.builder()
+                .startTime(effectiveStartTime)
+                .endTime(effectiveEndTime)
+                .byCurrency(byCurrency)
+                .unpricedRequestCount(unpricedRequests)
+                .unpricedTotalTokens(unpricedTokens)
+                .truncated(false)
+                .build();
+    }
+
+    /**
+     * 获取成本报表（按数据面范围，v3.11 B3 · #2058）。
+     *
+     * <p>持全局读码（或 {@code null} scope）走 SQL 聚合；只持「本人读」码时只聚合
+     * {@link #readScopedRows} 取到的本人那一批受限页行（与统计共用同一过滤与
+     * {@code MAX_SCOPED_ROWS} 上限），不发起全表查询。命中上限时再多探一条：
+     * 只有确实存在下一条本人用量才把 {@code truncated} 置为 true（恰好等于上限不算截断）。</p>
+     *
+     * @param startTime 开始时间，空则取最近 7 天
+     * @param endTime   结束时间，空则取当前
+     * @param scope     数据面范围
+     * @return 成本报表 DTO
+     */
+    @Transactional(readOnly = true)
+    public CostReportDTO getCostReport(final LocalDateTime startTime, final LocalDateTime endTime,
+                                       final DataScope scope) {
+        if (scope == null || !scope.restricted()) {
+            return getCostReport(startTime, endTime);
+        }
+        final LocalDateTime effectiveStartTime = startTime != null ? startTime : LocalDateTime.now().minusDays(7);
+        final LocalDateTime effectiveEndTime = endTime != null ? endTime : LocalDateTime.now();
+        final List<TokenUsageEntity> rows = readScopedRows(
+                effectiveStartTime, effectiveEndTime, scope, maxScopedRows);
+        boolean truncated = false;
+        if (maxScopedRows > 0 && rows.size() >= maxScopedRows) {
+            // 读取页按 maxRows 截满时，后续行的偏移量恰好是 maxRows：PageRequest.of(page=maxRows,size=1)
+            // 等价于 offset=maxRows、limit=1，只多取一行用于区分「恰好等于上限」与「真的更多」。
+            final List<TokenUsageEntity> probe = fetchScopedPage(
+                    effectiveStartTime, effectiveEndTime, scope, PageRequest.of(maxScopedRows, 1));
+            truncated = probe != null && !probe.isEmpty();
+        }
+        return aggregateRestrictedCostReport(effectiveStartTime, effectiveEndTime, rows, truncated);
+    }
+
+    private CostReportDTO aggregateRestrictedCostReport(final LocalDateTime startTime,
+                                                        final LocalDateTime endTime,
+                                                        final List<TokenUsageEntity> rows,
+                                                        final boolean truncated) {
+        final Map<String, BigDecimal> costs = new TreeMap<>();
+        final Map<String, Long> requests = new TreeMap<>();
+        final Map<String, Long> tokens = new TreeMap<>();
+        long unpricedRequests = 0L;
+        long unpricedTokens = 0L;
+        for (TokenUsageEntity row : rows) {
+            final long rowTokens = row.getTotalTokens() != null ? row.getTotalTokens() : 0L;
+            if (row.getCostAmount() != null && row.getCostCurrency() != null) {
+                final String currency = row.getCostCurrency();
+                costs.merge(currency, row.getCostAmount(), BigDecimal::add);
+                requests.merge(currency, 1L, Long::sum);
+                tokens.merge(currency, rowTokens, Long::sum);
+            } else {
+                unpricedRequests++;
+                unpricedTokens += rowTokens;
+            }
+        }
+        final List<CostReportDTO.CurrencyCost> byCurrency = new ArrayList<>();
+        for (String currency : costs.keySet()) {
+            byCurrency.add(CostReportDTO.CurrencyCost.builder()
+                    .currency(currency)
+                    .totalCost(costs.get(currency))
+                    .requestCount(requests.get(currency))
+                    .totalTokens(tokens.get(currency))
+                    .build());
+        }
+        return CostReportDTO.builder()
+                .startTime(startTime)
+                .endTime(endTime)
+                .byCurrency(byCurrency)
+                .unpricedRequestCount(unpricedRequests)
+                .unpricedTotalTokens(unpricedTokens)
+                .truncated(truncated)
+                .build();
+    }
+
+    private static BigDecimal toAmount(final Object value) {
+        if (value instanceof BigDecimal decimal) {
+            return decimal;
+        }
+        if (value instanceof Number number) {
+            return new BigDecimal(number.toString());
+        }
+        return BigDecimal.ZERO;
+    }
+
+    private static long toLong(final Object value) {
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        return 0L;
     }
 
     /**
