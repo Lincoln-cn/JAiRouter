@@ -7,7 +7,7 @@
     :dirty-count="dirtyCount"
     :can-write="canWrite"
     save-permission="config:quota:write"
-    @refresh="loadConfig"
+    @refresh="handleRefresh"
     @save="handleSave"
     @discard="handleDiscard"
   >
@@ -92,6 +92,9 @@
           </div>
         </div>
       </ConfigSectionCard>
+
+      <!-- v3.11 B4：成本预算（软预算）：独立于配额运行时开关，接真实配置 API -->
+      <CostBudgetManagementCard ref="budgetRef" />
     </template>
   </ConfigPageShell>
 </template>
@@ -104,6 +107,7 @@ import { InfoFilled } from '@element-plus/icons-vue'
 import ConfigPageShell from '@/components/config/ConfigPageShell.vue'
 import ConfigSectionCard from '@/components/config/ConfigSectionCard.vue'
 import SettingsSwitch from '@/components/config/SettingsSwitch.vue'
+import CostBudgetManagementCard from '@/components/quota/CostBudgetManagementCard.vue'
 import { usePermission } from '@/composables/usePermission'
 import { useConfigDraft } from '@/composables/useConfigDraft'
 import { getQuotaConfig, updateQuotaConfig, type QuotaConfig } from '@/api/quota'
@@ -118,6 +122,7 @@ const canWrite = computed(() => hasPermission('config:quota:write'))
 
 const loading = ref(false)
 const config = ref<QuotaConfig | null>(null)
+const budgetRef = ref<InstanceType<typeof CostBudgetManagementCard> | null>(null)
 /** 即时开关提交失败的分区级错误（草稿错误由 useConfigDraft 写在 errors 上） */
 const switchError = ref('')
 
@@ -279,6 +284,11 @@ const loadConfig = async (): Promise<void> => {
   } finally {
     loading.value = false
   }
+}
+
+/** 手动刷新：本页运行时配置与成本预算列表一并重新拉取 */
+const handleRefresh = async (): Promise<void> => {
+  await Promise.all([loadConfig(), budgetRef.value?.refresh?.() ?? Promise.resolve()])
 }
 
 const handleSave = async (): Promise<void> => {
