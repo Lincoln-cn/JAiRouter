@@ -964,6 +964,9 @@ POST /api/v1/circuit-breaker-monitor/instances/reset              # config:circu
 #### `GET /api/token-usage/recent`
 获取最近的令牌使用。
 
+#### `GET /api/token-usage/cost-report`
+按币种汇总时间窗内已定价用量的成本、记录条数与 token 数，并单独统计未定价用量；不跨币种合计。查询参数、截断行为与响应字段见[按币种成本报表](../monitoring/cost-accounting.md#cost-report-by-currency)。
+
 ---
 
 ## 配置版本管理 {#config-version-mgmt}
@@ -1016,6 +1019,8 @@ POST /api/v1/circuit-breaker-monitor/instances/reset              # config:circu
 ### 基础路径: `/api/config/quota`、`/api/monitoring/quota`
 
 管理配额账本的运行时配置与观测配额运行状态。
+
+成本预算相关的 `GET/POST/PUT/DELETE /api/config/quota/budgets` 与 `GET /api/monitoring/quota/budgets` 端点沿用此处配额权限规则，完整字段与示例见[成本预算](../monitoring/cost-budget.md#api)。
 
 #### `GET /api/config/quota`
 

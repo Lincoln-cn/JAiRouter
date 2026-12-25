@@ -134,12 +134,13 @@ instances with unknown cost are neither compared for the cheapest tier nor dropp
 - ✅ Basic alert rules
 - ✅ Distributed tracing (Zipkin/OpenTelemetry)
 - ✅ Structured logging
+- ✅ Cost accounting and per-currency cost reports (unpriced usage counted separately, no cross-currency addition or conversion; see [Cost Accounting and Reconciliation](../monitoring/cost-accounting.md))
+- ✅ Cost budgets (v3.11 theme B #2043): soft budgets by global/API-key scope, calendar day/month and currency; 80% warning and 100% exceeded levels emit Prometheus metrics, structured logs and in-process events without blocking requests (see [Cost Budgets](../monitoring/cost-budget.md))
 
 #### Planned 📋
 - 📋 Business metrics analysis
 - 📋 Cost analysis
 - 📋 Custom alert rules
-- 📋 **Planned for v3.11 theme B (#2043, not implemented yet)**: cost budgets and per-currency cost reporting (no cross-currency addition or currency conversion; alerts use Prometheus metrics + structured logs)
 
 ## Technical Architecture
 
@@ -307,7 +308,7 @@ JAiRouter will continue to uphold the open-source spirit and is committed to pro
 
 ### v3.11 (in progress)
 - ✅ **Capability-aware routing (#2042, theme A)**: automatic `tools` inference for chat requests and filtering by instance `capability.tools` declarations are implemented; automatic `vision` inference is not part of v3.11 (separate follow-up design)
-- 📋 **Cost governance (#2043, theme B)**: cost budgets and per-currency cost reports (no cross-currency addition)
+- ✅ **Cost governance (#2043, theme B)**: cost budgets (global/API-key scope × calendar day/month × five currencies; soft budgets only warn and never block traffic, warning at 80% and exceeded at 100%), per-currency cost reports (separate unpriced usage, truncation flag for restricted scopes, no cross-currency addition) and the console management/status/cost sections are implemented; hard cost caps are out of scope for v3.11
 - 4.0 breaking changes are only collected in candidate list [#2044](https://github.com/Lincoln-cn/JAiRouter/issues/2044) and are not implemented in 3.11
 
 ### Long-term Vision
@@ -318,6 +319,6 @@ JAiRouter will continue to uphold the open-source spirit and is committed to pro
 
 ---
 
-**Last Updated**: December 25, 2026
+**Last Updated**: December 26, 2026
 
 For any suggestions or ideas, feel free to communicate with us via [GitHub Discussions](https://github.com/Lincoln-cn/JAiRouter/discussions).
