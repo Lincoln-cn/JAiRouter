@@ -1,8 +1,8 @@
 # Roadmap
 
 <!-- 版本信息 -->
-> **Doc Version**: 2.5.0
-> **Last Updated**: 2026-10-30
+> **Doc Version**: 2.6.0
+> **Last Updated**: 2026-12-25
 > **Git Tag**: v3.10.3
 > **Author**: Lincoln
 <!-- /版本信息 -->
@@ -79,6 +79,7 @@ changelog; one source of truth is the only version that stays true.
 - ✅ Service-type routing: chat / embedding / rerank / stt / tts / images each have their own `ServiceCapability` and instance pool
 - ✅ Tag-based selection: routing-rule `action.tags` (AND semantics) and `X-JAiRouter-Tags` (admission controlled by `jairouter.routing.tags-header`) restrict a request to instances carrying the given tags
 - 📋 **Request-content inference is not implemented**: the gateway does not read the request body to derive capabilities (e.g. an image block ⇒ vision, `tools` ⇒ function calling). Operators isolate by capability by tagging instances and selecting them in rules; there is no automatic fallback (issue #1739)
+- 📋 **Planned for v3.11 theme A (#2042, not implemented yet)**: infer the required capabilities from request content (initial scope: vision, tools / function calling) and filter candidate instances by them, combined with explicit tags and without falsely excluding instances when metadata is missing. Current behaviour remains as described above
 
 **2026-12-12**: Cost-based is implemented (`CostAwareLoadBalancer`, v3.10.0+). Cost comes from the
 `jairouter.cost.pricing` price table and an instance must declare `provider`/`model` in its `tags`;
@@ -138,10 +139,11 @@ instances with unknown cost are neither compared for the cheapest tier nor dropp
 - 📋 Business metrics analysis
 - 📋 Cost analysis
 - 📋 Custom alert rules
+- 📋 **Planned for v3.11 theme B (#2043, not implemented yet)**: cost budgets and per-currency cost reporting (no cross-currency addition or currency conversion; alerts use Prometheus metrics + structured logs)
 
 ## Technical Architecture
 
-### Current Architecture (v3.3.5)
+### Current Architecture (v3.10.x)
 ```
 Monolithic App → Modular Design → Reactive Programming
 ```
@@ -161,9 +163,9 @@ Monolithic App → Modular Design → Reactive Programming
 ### Tech Stack
 
 #### Core Technology
-- **Backend**: Spring Boot 3.5.5 + WebFlux (Reactive)
+- **Backend**: Spring Boot 4.1.4 + WebFlux (Reactive)
 - **Frontend**: Vue 3 + TypeScript + Element Plus
-- **Database**: H2 (embedded) + R2DBC
+- **Database**: H2 (embedded) / PostgreSQL + Spring Data JPA
 - **Cache**: Redis (optional)
 - **Monitoring**: Prometheus + Grafana
 - **Tracing**: OpenTelemetry + Zipkin
@@ -171,13 +173,16 @@ Monolithic App → Modular Design → Reactive Programming
 #### Data Storage
 - **Default**: H2 embedded database (single file; **cannot be shared across replicas**)
 - **Now supported**: **PostgreSQL** — setting `DATABASE_URL=jdbc:postgresql://…` switches to PostgreSQL (horizontal multi-replica scaling needs a shared external database);
-  both paths have **versioned schema migrations** (PostgreSQL runs Flyway with `ddl-auto` overridden to `validate`, H2 uses a startup compatibility patcher)
+  both paths have **versioned schema migrations**: both dialects use Flyway versioned scripts (`ddl-auto` overridden to `validate` for PostgreSQL and `none` for H2; scripts live under `db/migration/postgres` and `db/migration/h2` respectively)
 - **Planned**: MySQL (no driver or dialect scripts, not supported)
 - **Cache**: Redis (optional)
 
 > **Audit correction, 2026-10-16**: the text claimed "H2 only, PostgreSQL / MySQL planned" — **PostgreSQL has been supported since v3.0.0**
 > (see `org.postgresql:postgresql` + `flyway-database-postgresql` in `pom.xml`, the migration mode in `application-migrate.yml`
 > and the dialect override in `FlywayDialectEnvironmentPostProcessor`). MySQL is still unsupported.
+>
+> **Calibration, 2026-12-25**: the former wording "H2 uses a startup compatibility patcher" is outdated — H2 and PostgreSQL both let Flyway manage versioned migrations
+> (`FlywayDialectEnvironmentPostProcessor`; `ddl-auto` is `none` for H2); the main data-access path is Spring Data JPA (no R2DBC dependency).
 
 ## Performance Targets
 
@@ -221,10 +226,14 @@ Monolithic App → Modular Design → Reactive Programming
 
 ## Release Cycle
 
+> Starting with v3.11 the project pilots a **weekly release train**: a fixed release window with content-driven releases; merging to trunk does not mean shipping that week.
+
 | Version Type | Cycle | Description |
 |--------------|-------|-------------|
-| Feature | 1-2 months | New feature iteration |
-| Patch | As needed | Bug fixes and security updates |
+| Stable weekly release (pilot) | Fixed weekly release day | Ships only when merged, gate-green content exists that week; no release on an empty week. New features → minor; fixes only → patch |
+| Emergency hotfix | As needed | P0 / P1 fixes can ship as a hotfix at any time |
+
+Version numbers follow content; during 4.0 development, weekly `4.0.0-alpha.N` / `-rc.N` pre-releases apply, and GA ships once after the whole breaking-change list has landed and full verification passes.
 
 ---
 
@@ -294,7 +303,12 @@ JAiRouter will continue to uphold the open-source spirit and is committed to pro
 16. ✅ v3.5.2 feature release (released 2026-10-24): end-user rate limiting (per-`(API key × end user)` per-minute allowance, off by default, self-reported identity so not a security boundary, bounded local counter or cross-replica Redis counting); client-dimension wiring (#623, off in every bundled configuration so a cluster without an L7 proxy does not merge clients by IP); `Retry-After` on service-level 429 and all-instances-limited 503 (#624); bounded window table in `TokenBucketRateLimiter` (#625)
 17. ✅ v3.5.1 patch (released 2026-10-24): record-governance page and call-history key-source wiring (`encryption-key-source: env` went from "settable but inert" to actually effective, `GET /api/config/call-history` gains 8 read-only observation fields, new page `/security/record-governance`); live `gatewayResponseFilter` in the config snapshot; tech-debt batches A–D of #604 (end-to-end 400 case + bare-catch ceiling 835 → 786, `QuotaLedgerService` 1268 → 1094, `ServiceRequestHandler` 1027 → 785); API paths unified on `/api/v1/*`; fence-parity check wired into the docs gate
 18. ✅ v3.5.4 patch (released 2026-10-27): routing and circuit accounting (4xx no longer trips breakers #647, keep trying after rate limiting #654, random balancer lost its private breakers #648, balancers cached per strategy #649, adaptive thresholds actually applied #653, failures release in-flight counts #655), health checks hardened (#650–#652), shipped credentials closed out (built-in test API key moved to dev #663, random fallbacks for secret and password #664, implicit dev default removed #666), logback fallback (#669), staging requirements documented (#670); no API breaking changes
-19. 📋 Semantic cache evaluation (vector-similarity reuse, separate project); high-availability foundation (multi-node/Redis) re-assessed after v3.2.x
+19. ✅ Semantic cache (off by default; enabled explicitly with `jairouter.semantic-cache.enabled=true`, SimHash similarity reuse; introduced in v3.7.2, Redis shared backend added in v3.8.0)
+
+### Next Up (v3.11 planned, not yet implemented)
+- 📋 **Capability-aware routing (#2042)**: infer `vision` / `tools` requirements from request content and filter candidates by instance declarations, combined with explicit tags; not implemented yet
+- 📋 **Cost governance (#2043)**: cost budgets and per-currency cost reports (no cross-currency addition)
+- 4.0 breaking changes are only collected in candidate list [#2044](https://github.com/Lincoln-cn/JAiRouter/issues/2044) and are not implemented in 3.11
 
 ### Long-term Vision
 1. Become the standard in AI model routing
@@ -304,6 +318,6 @@ JAiRouter will continue to uphold the open-source spirit and is committed to pro
 
 ---
 
-**Last Updated**: October 24, 2026
+**Last Updated**: December 25, 2026
 
 For any suggestions or ideas, feel free to communicate with us via [GitHub Discussions](https://github.com/Lincoln-cn/JAiRouter/discussions).

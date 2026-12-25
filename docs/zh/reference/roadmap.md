@@ -1,8 +1,8 @@
 # 发展路线图
 
 <!-- 版本信息 -->
-> **文档版本**: 2.5.0
-> **最后更新**: 2026-12-13
+> **文档版本**: 2.6.0
+> **最后更新**: 2026-12-25
 > **Git 标签**: v3.10.3
 > **作者**: Lincoln
 <!-- /版本信息 -->
@@ -77,6 +77,7 @@ JAiRouter 致力于成为最优秀的开源 AI 模型服务路由网关，为用
 - ✅ 服务类型分流：chat / embedding / rerank / stt / tts / images 各由自己的 `ServiceCapability` 与实例池承载
 - ✅ 按标签圈选：路由规则 `action.tags`（AND 语义）与 `X-JAiRouter-Tags`（受 `jairouter.routing.tags-header` 准入）能把请求限制到带指定标签的实例
 - 📋 **请求内容推断未实现**：网关不从请求体推断所需能力（例如带图片块 ⇒ vision、带 `tools` ⇒ function calling）。需要按模态/能力隔离时，由运维给实例打标签并在规则里圈选；网关不会自动兜底（issue #1739）
+- 📋 **v3.11 主题 A 规划（#2042，尚未实现）**：从请求内容推断所需能力（首个范围：vision、tools / function calling）并据此过滤候选实例；与显式标签叠加，元数据缺失不误杀。当前行为仍以上一条为准
 
 **2026-12-12**：Cost-based 已实现（`CostAwareLoadBalancer`，v3.10.0+）。成本取 `jairouter.cost.pricing`
 价格表，实例需在 `tags` 里声明 `provider`/`model`；成本未知的实例不参与最低价比较，也不会被剔除。
@@ -131,10 +132,11 @@ JAiRouter 致力于成为最优秀的开源 AI 模型服务路由网关，为用
 - 📋 业务指标分析
 - 📋 成本分析
 - 📋 自定义告警规则
+- 📋 **v3.11 主题 B 规划（#2043，尚未实现）**：成本预算与按币种成本报表（不跨币种相加、不做汇率换算；告警沿用 Prometheus 指标 + 结构化日志）
 
 ## 技术架构
 
-### 当前架构 (v3.3.5)
+### 当前架构 (v3.10.x)
 ```
 单体应用 → 模块化设计 → 响应式编程
 ```
@@ -154,9 +156,9 @@ JAiRouter 致力于成为最优秀的开源 AI 模型服务路由网关，为用
 ### 技术栈
 
 #### 核心技术
-- **后端**: Spring Boot 3.5.5 + WebFlux (响应式)
+- **后端**: Spring Boot 4.1.4 + WebFlux (响应式)
 - **前端**: Vue 3 + TypeScript + Element Plus
-- **数据库**: H2 (嵌入式) + R2DBC
+- **数据库**: H2（嵌入式）/ PostgreSQL + Spring Data JPA
 - **缓存**: Redis (可选)
 - **监控**: Prometheus + Grafana
 - **追踪**: OpenTelemetry + Zipkin
@@ -164,13 +166,16 @@ JAiRouter 致力于成为最优秀的开源 AI 模型服务路由网关，为用
 #### 数据存储
 - **默认**: H2 嵌入式数据库（单文件；**不可跨副本共享**）
 - **现已支持**: **PostgreSQL** —— 显式设置 `DATABASE_URL=jdbc:postgresql://…` 即走 PostgreSQL（多副本横向扩展需要外部共享库）；
-  两条路径都有**版本化 schema 迁移**（PostgreSQL 走 Flyway 并把 `ddl-auto` 覆盖为 `validate`，H2 走启动期兼容补丁）
+  两条路径都有**版本化 schema 迁移**：两种方言都走 Flyway 版本化脚本（PostgreSQL 的 `ddl-auto` 覆盖为 `validate`、H2 为 `none`；脚本分别位于 `db/migration/postgres` 与 `db/migration/h2`）
 - **规划中**: MySQL（无驱动与方言脚本，未支持）
 - **缓存**: Redis (可选)
 
 > **2026-10-16 审计更正**：原文写「当前唯一支持 H2，PostgreSQL / MySQL 规划中」——**PostgreSQL 自 v3.0.0 起已支持**
 > （`pom.xml` 的 `org.postgresql:postgresql` + `flyway-database-postgresql`、`application-migrate.yml` 的迁移模式、
 > `FlywayDialectEnvironmentPostProcessor` 的方言覆盖）。MySQL 仍未支持。
+>
+> **2026-12-25 校准**：旧文写「H2 走启动期兼容补丁」已过时 —— H2 与 PostgreSQL 都由 Flyway 管理版本化迁移
+> （`FlywayDialectEnvironmentPostProcessor`，H2 的 `ddl-auto` 为 `none`）；数据访问主路径是 Spring Data JPA（无 R2DBC 依赖）。
 
 ## 性能目标
 
@@ -214,10 +219,14 @@ JAiRouter 致力于成为最优秀的开源 AI 模型服务路由网关，为用
 
 ## 版本发布周期
 
+> 自 v3.11 起试行**每周发布列车**：固定发布窗口 + 内容驱动，合并到主干不等于当周发布。
+
 | 版本类型 | 周期 | 说明 |
 |----------|------|------|
-| 功能版 | 1-2个月 | 新功能迭代 |
-| 补丁版 | 按需 | Bug 修复和安全更新 |
+| 稳定线周发布（试行） | 每周固定发布日 | 当周有已合并且门禁全绿的内容才发布，空周不发；有新功能 → minor 版本，纯修复 → patch 版本 |
+| 紧急热修 | 随时 | P0 / P1 修复可随时 hotfix |
+
+版本号跟内容走；4.0 开发期以每周 `4.0.0-alpha.N` / `-rc.N` 预发布推进，GA 只在破坏性变更清单全部落地并通过全量验收后发布一次。
 
 ---
 
@@ -289,7 +298,12 @@ JAiRouter 项目将继续秉承开源精神，致力于为用户提供最优秀�
 16. ✅ v3.5.2 功能版（2026-10-24 发布）：终端用户级限流（按 `(API Key × 终端用户)` 计每分钟额度，默认关闭、身份自报不构成安全边界，本机有界计数或 Redis 跨副本计数）；客户端维度限流接线（#623，仓库默认关闭，避免无 L7 反代时按 IP 合并客户端）；服务级 429 与实例全限 503 补 `Retry-After`（#624）；`TokenBucketRateLimiter` 窗口表改有界（#625）
 17. ✅ v3.5.1 补丁（2026-10-24 发布）：记录治理页与 call-history 密钥来源接线（`encryption-key-source: env` 由「能设不生效」改为真生效，`GET /api/config/call-history` 增 8 个只读观测字段，新页 `/security/record-governance`）；配置快照 `gatewayResponseFilter` 实时化；技术债 #604 的 A～D 批次（端到端 400 用例 + 裸捕获上限 835 → 786、`QuotaLedgerService` 1268 → 1094、`ServiceRequestHandler` 1027 → 785）；文档 API 路径统一 `/api/v1/*`、围栏配平检查接入文档门闩
 18. ✅ v3.5.4 补丁（2026-10-27 发布）：路由与熔断记账（4xx 不计熔断 #647、限流后继续尝试 #654、随机负载均衡器去自有熔断器 #648、按策略名缓存 #649、自适应阈值真正生效 #653、失败释放在途计数 #655）、健康检查加固（#650–#652）、随包凭据收口（内置测试 API Key 移入 dev #663、密钥与口令改随机兜底 #664、删隐式 dev 默认 #666）、logback 兜底（#669）、staging 必填项文档（#670）；无 API 破坏性变更
-19. 📋 语义缓存评估（向量相似度复用，独立项目）；高可用地基（多节点/Redis）在 v3.2.x 后再评估
+19. ✅ 语义缓存（默认关闭；`jairouter.semantic-cache.enabled=true` 显式启用，SimHash 相似度复用；v3.7.2 引入，v3.8.0 增加 Redis 共享后端）
+
+### 下一步（v3.11 规划，尚未实现）
+- 📋 **能力感知路由（#2042）**：从请求内容推断 `vision` / `tools` 能力并按实例声明过滤候选，与显式标签叠加；当前尚未实现
+- 📋 **成本治理（#2043）**：成本预算与按币种成本报表（不跨币种相加）
+- 4.0 的破坏性变更只在 [#2044](https://github.com/Lincoln-cn/JAiRouter/issues/2044) 候选清单中收集，3.11 不实施
 
 ### 长期愿景
 1. 成为 AI 模型路由领域的标准
@@ -299,6 +313,6 @@ JAiRouter 项目将继续秉承开源精神，致力于为用户提供最优秀�
 
 ---
 
-**更新时间**: 2026年10月24日
+**更新时间**: 2026年12月25日
 
 如有任何建议或想法，欢迎通过 [GitHub Discussions](https://github.com/Lincoln-cn/JAiRouter/discussions) 与我们交流。
