@@ -74,7 +74,7 @@ public class CostBudgetService {
         }
         final String scopeType = request.scopeType().name();
         final String period = request.period().name();
-        final String scopeId = resolveScopeId(request.scopeType(), request.scopeId(), null);
+        final String scopeId = resolveScopeId(request.scopeType(), request.scopeId(), null, null);
         final String currency = requireCurrency(request.currency());
         final BigDecimal limitAmount = requireAmount(request.limitAmount());
         final boolean enabled = request.enabled() == null || request.enabled();
@@ -111,7 +111,7 @@ public class CostBudgetService {
 
         final CostBudgetScopeType newScopeType = request.scopeType() != null ? request.scopeType() : oldScopeType;
         final CostBudgetPeriod newPeriod = request.period() != null ? request.period() : oldPeriod;
-        final String newScopeId = resolveScopeId(newScopeType, request.scopeId(), existing.getScopeId());
+        final String newScopeId = resolveScopeId(newScopeType, request.scopeId(), oldScopeType, existing.getScopeId());
         final String newCurrency = request.currency() != null
                 ? requireCurrency(request.currency()) : existing.getCurrency();
         final BigDecimal newLimitAmount = request.limitAmount() != null
@@ -163,16 +163,19 @@ public class CostBudgetService {
     }
 
     private String resolveScopeId(final CostBudgetScopeType scopeType, final String requestedScopeId,
-                                  final String existingScopeId) {
+                                  final CostBudgetScopeType existingScopeType, final String existingScopeId) {
         if (scopeType == CostBudgetScopeType.GLOBAL) {
             return CostBudgetRules.GLOBAL_SCOPE_ID;
         }
-        final String scopeId;
-        if (requestedScopeId != null) {
-            scopeId = requestedScopeId.trim();
-        } else {
-            scopeId = existingScopeId == null ? null : existingScopeId.trim();
+        final String trimmedExisting = existingScopeId == null ? null : existingScopeId.trim();
+        final String trimmedRequested = requestedScopeId == null ? null : requestedScopeId.trim();
+        // 保留原有 API_KEY 范围（含请求显式回传同一个 scopeId）时，不再要求该 Key 仍存在：
+        // 已删除 Key 的既有预算必须仍能停用、改限额，之后由管理员手动删除。
+        if (existingScopeType == CostBudgetScopeType.API_KEY && trimmedExisting != null
+                && (trimmedRequested == null || trimmedRequested.equals(trimmedExisting))) {
+            return trimmedExisting;
         }
+        final String scopeId = trimmedRequested;
         if (scopeId == null || scopeId.isEmpty()) {
             throw CostBudgetException.validation("scopeId is required for API_KEY budget");
         }

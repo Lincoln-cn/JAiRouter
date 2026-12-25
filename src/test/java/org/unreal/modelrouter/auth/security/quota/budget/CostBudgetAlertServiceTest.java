@@ -15,6 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.unreal.modelrouter.auth.security.service.ApiKeyService;
 import org.unreal.modelrouter.config.core.SchedulerConfig;
 import org.unreal.modelrouter.persistence.jpa.entity.CostBudgetEntity;
 import org.unreal.modelrouter.persistence.jpa.entity.CostBudgetStateEntity;
@@ -28,6 +29,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -65,6 +67,9 @@ class CostBudgetAlertServiceTest {
     @Mock
     private CostBudgetMetrics metrics;
 
+    @Mock
+    private ApiKeyService apiKeyService;
+
     private List<Object> events;
 
     private CostBudgetAlertService service;
@@ -80,7 +85,8 @@ class CostBudgetAlertServiceTest {
         final Clock fixedClock = Clock.fixed(NOW.atZone(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault());
         events = new ArrayList<>();
         final ApplicationEventPublisher publisher = events::add;
-        service = new CostBudgetAlertService(budgetRepository, stateRepository, statusService, metrics, publisher, fixedClock);
+        service = new CostBudgetAlertService(budgetRepository, stateRepository, statusService, metrics, publisher,
+                apiKeyService, fixedClock);
         alertLogger = (Logger) LoggerFactory.getLogger(CostBudgetAlertService.class);
         logAppender = new ListAppender<>();
         logAppender.start();
@@ -198,6 +204,44 @@ class CostBudgetAlertServiceTest {
     }
 
     @Test
+    @DisplayName("已删除 API Key 的启用预算：跳过评估、不告警、不保留 Gauge、不创建提醒状态")
+    void deletedApiKeyBudgetIsSkipped() {
+        final CostBudgetEntity budget = apiKeyBudget(21L, "kid-deleted", true);
+        when(budgetRepository.findAllByOrderByIdAsc()).thenReturn(List.of(budget));
+        when(apiKeyService.getKeyIdIndex()).thenReturn(Map.of());
+
+        service.evaluateEnabledBudgets();
+
+        verifyNoInteractions(statusService);
+        verify(metrics, never()).refresh(any());
+        verify(metrics, never()).recordThresholdReached(any());
+        verify(metrics).retainOnly(Set.of());
+        verify(stateRepository, never()).findById(anyLong());
+        verify(stateRepository, never()).saveAndFlush(any());
+        assertTrue(events.isEmpty());
+    }
+
+    @Test
+    @DisplayName("Key 仍存在的 API_KEY 预算照常评估（已删 Key 跳过用例的对照）")
+    void existingApiKeyBudgetIsEvaluated() {
+        final CostBudgetEntity budget = apiKeyBudget(22L, "kid-1", true);
+        final CostBudgetStatus status = status(budget, CostBudgetLevel.EXCEEDED);
+        when(budgetRepository.findAllByOrderByIdAsc()).thenReturn(List.of(budget));
+        when(apiKeyService.getKeyIdIndex()).thenReturn(Map.of("kid-1", "hash-1"));
+        when(stateRepository.findById(22L)).thenReturn(Optional.of(state(22L, DAY_START, (short) 0)));
+        when(statusService.calculate(budget, NOW)).thenReturn(status);
+        when(stateRepository.advanceAlertedLevel(22L, DAY_START, (short) 2, NOW)).thenReturn(1);
+
+        service.evaluateEnabledBudgets();
+
+        verify(metrics).refresh(status);
+        verify(metrics).retainOnly(Set.of(22L));
+        verify(metrics).recordThresholdReached(CostBudgetLevel.EXCEEDED);
+        assertEquals(1, events.size());
+        assertEquals(CostBudgetScopeType.API_KEY, ((CostBudgetThresholdReachedEvent) events.get(0)).scopeType());
+    }
+
+    @Test
     @DisplayName("窗口切换：旧窗口 high alerted_level 被归零后，新窗口仍会重新提醒")
     void windowRolloverResetsState() {
         final CostBudgetEntity budget = budget(4L, true);
@@ -285,10 +329,19 @@ class CostBudgetAlertServiceTest {
     }
 
     private static CostBudgetEntity budget(final Long id, final boolean enabled) {
+        return budget(id, "GLOBAL", "*", enabled);
+    }
+
+    private static CostBudgetEntity apiKeyBudget(final Long id, final String scopeId, final boolean enabled) {
+        return budget(id, "API_KEY", scopeId, enabled);
+    }
+
+    private static CostBudgetEntity budget(final Long id, final String scopeType, final String scopeId,
+                                           final boolean enabled) {
         return CostBudgetEntity.builder()
                 .id(id)
-                .scopeType("GLOBAL")
-                .scopeId("*")
+                .scopeType(scopeType)
+                .scopeId(scopeId)
                 .period("DAILY")
                 .currency("USD")
                 .limitAmount(new BigDecimal("100"))
@@ -313,7 +366,8 @@ class CostBudgetAlertServiceTest {
         };
         final BigDecimal limit = budget.getLimitAmount();
         final BigDecimal ratio = spent.divide(limit, 6, java.math.RoundingMode.HALF_UP);
-        return new CostBudgetStatus(budget.getId(), CostBudgetScopeType.GLOBAL, "*", CostBudgetPeriod.DAILY, "USD",
+        return new CostBudgetStatus(budget.getId(), CostBudgetScopeType.valueOf(budget.getScopeType()),
+                budget.getScopeId(), CostBudgetPeriod.DAILY, "USD",
                 limit, spent, limit.subtract(spent).max(BigDecimal.ZERO), ratio, level, true,
                 DAY_START, DAY_END, NOW);
     }

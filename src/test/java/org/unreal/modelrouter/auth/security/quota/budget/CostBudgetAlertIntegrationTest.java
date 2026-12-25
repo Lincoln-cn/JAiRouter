@@ -15,6 +15,7 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.unreal.modelrouter.ModelRouterApplication;
+import org.unreal.modelrouter.auth.security.service.ApiKeyService;
 import org.unreal.modelrouter.config.core.MonitoringProperties;
 import org.unreal.modelrouter.persistence.jpa.entity.CostBudgetEntity;
 import org.unreal.modelrouter.persistence.jpa.entity.CostBudgetStateEntity;
@@ -30,6 +31,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -43,6 +45,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -75,6 +80,8 @@ class CostBudgetAlertIntegrationTest {
 
     private CostBudgetAlertService alertService;
 
+    private ApiKeyService apiKeyService;
+
     @BeforeEach
     void setUp() {
         stateRepository.deleteAllInBatch();
@@ -86,7 +93,10 @@ class CostBudgetAlertIntegrationTest {
         publisher = events::add;
         statusService = new CostBudgetStatusService(budgetRepository, tokenUsageRepository, clock);
         metrics = new CostBudgetMetrics(registry, new MonitoringProperties());
-        alertService = new CostBudgetAlertService(budgetRepository, stateRepository, statusService, metrics, publisher, clock);
+        apiKeyService = mock(ApiKeyService.class);
+        lenient().when(apiKeyService.getKeyIdIndex()).thenReturn(Map.of("kid-a", "hash-a"));
+        alertService = new CostBudgetAlertService(budgetRepository, stateRepository, statusService, metrics,
+                publisher, apiKeyService, clock);
     }
 
     @AfterEach
@@ -145,7 +155,7 @@ class CostBudgetAlertIntegrationTest {
         assertEquals(1, events.size());
 
         final CostBudgetAlertService restarted = new CostBudgetAlertService(
-                budgetRepository, stateRepository, statusService, metrics, publisher, clock);
+                budgetRepository, stateRepository, statusService, metrics, publisher, apiKeyService, clock);
         restarted.evaluateEnabledBudgets();
         assertEquals(1, events.size(), "重启后同窗口同级别不应重发");
 
@@ -221,6 +231,24 @@ class CostBudgetAlertIntegrationTest {
     }
 
     @Test
+    @DisplayName("已删除 API Key 的启用预算不再评估/告警/Gauge，但状态查询仍返回历史窗口用量")
+    void deletedApiKeyBudgetIsNotEvaluatedButStatusRemains() {
+        final CostBudgetEntity budget = newBudget("API_KEY", "kid-deleted", "DAILY", "USD", true, "100");
+        final long id = budget.getId();
+        usage("kid-deleted", "USD", "120", "2026-12-25T08:00:00");
+        when(apiKeyService.getKeyIdIndex()).thenReturn(Map.of());
+
+        alertService.evaluateEnabledBudgets();
+
+        assertTrue(events.isEmpty());
+        assertNull(registry.find("jairouter_budget_spend_amount").tag("budget_id", String.valueOf(id)).gauge());
+        assertNull(stateRepository.findById(id).orElse(null));
+        final CostBudgetStatus status = statusService.get(id);
+        assertEquals(CostBudgetLevel.EXCEEDED, status.level());
+        assertEquals(0, new BigDecimal("120").compareTo(status.spentAmount()));
+    }
+
+    @Test
     @DisplayName("双副本同时评估同一预算：CAS 只让一个副本发事件，另一副本影响行数 0")
     void concurrentReplicasPublishSingleWarning() throws Exception {
         final CostBudgetEntity budget = newBudget("GLOBAL", "*", "DAILY", "USD", true, "100");
@@ -232,9 +260,9 @@ class CostBudgetAlertIntegrationTest {
         final CostBudgetMetrics metricsA = new CostBudgetMetrics(registryA, new MonitoringProperties());
         final CostBudgetMetrics metricsB = new CostBudgetMetrics(registryB, new MonitoringProperties());
         final CostBudgetAlertService replicaA = new CostBudgetAlertService(
-                budgetRepository, stateRepository, statusService, metricsA, publisher, clock);
+                budgetRepository, stateRepository, statusService, metricsA, publisher, apiKeyService, clock);
         final CostBudgetAlertService replicaB = new CostBudgetAlertService(
-                budgetRepository, stateRepository, statusService, metricsB, publisher, clock);
+                budgetRepository, stateRepository, statusService, metricsB, publisher, apiKeyService, clock);
 
         final ExecutorService pool = Executors.newFixedThreadPool(2);
         final CountDownLatch ready = new CountDownLatch(2);
