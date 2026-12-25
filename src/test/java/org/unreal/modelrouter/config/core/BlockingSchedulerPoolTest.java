@@ -47,6 +47,7 @@ class BlockingSchedulerPoolTest {
             "CircuitBreakerManager#reconcileSharedOpenStates",
             "ClusterConfigSyncService#tick",
             "ClusterHealthShareService#refresh",
+            "CostBudgetAlertService#evaluateEnabledBudgets",
             "ExporterHealthChecker#performHealthCheck",
             "JwtCleanupServiceImpl#performScheduledCleanup",
             "JwtBlacklistCacheManager#syncLocalCacheWithRedis",

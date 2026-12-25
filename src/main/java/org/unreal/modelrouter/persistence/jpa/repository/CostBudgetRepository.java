@@ -29,4 +29,9 @@ public interface CostBudgetRepository extends JpaRepository<CostBudgetEntity, Lo
      * 启用中的预算，供状态查询与越线巡检使用；顺序稳定便于前端展示。
      */
     List<CostBudgetEntity> findByEnabledTrueOrderByIdAsc();
+
+    /**
+     * 全部预算（含停用），按 id 升序；列表页与巡检用。
+     */
+    List<CostBudgetEntity> findAllByOrderByIdAsc();
 }

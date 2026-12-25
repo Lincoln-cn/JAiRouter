@@ -654,6 +654,107 @@ class PermissionClosureTest {
         }
     }
 
+    // ==================== v3.11-B 成本预算：复用配额前缀权限（无新增权限码） ====================
+
+    @Nested
+    @DisplayName("成本预算 API 权限：/api/config/quota/budgets/** 继承 config:quota:read/write；/api/monitoring/quota/budgets/** 继承 monitoring:quota:read")
+    class CostBudgetPermissionTests {
+
+        @Test
+        @DisplayName("GET /api/config/quota/budgets - 无 config:quota:read → 拒绝")
+        void budgetListWithoutPermissionDenied() {
+            AuthorizationContext ctx = context(HttpMethod.GET, "/api/config/quota/budgets");
+            JwtAuthentication auth = authenticated("user", List.of("USER"), List.of());
+
+            StepVerifier.create(manager.authorize(Mono.just(auth), ctx))
+                    .expectNextMatches(decision -> !decision.isGranted())
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("GET /api/config/quota/budgets - 携带 config:quota:read → 放行")
+        void budgetListWithPermissionGranted() {
+            AuthorizationContext ctx = context(HttpMethod.GET, "/api/config/quota/budgets");
+            JwtAuthentication auth = authenticated(
+                    "user", List.of("USER"), List.of(PermissionCodes.CONFIG_QUOTA_READ));
+
+            StepVerifier.create(manager.authorize(Mono.just(auth), ctx))
+                    .expectNextMatches(AuthorizationResult::isGranted)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("POST /api/config/quota/budgets - 仅 config:quota:read → 拒绝")
+        void budgetCreateWithOnlyReadDenied() {
+            AuthorizationContext ctx = context(HttpMethod.POST, "/api/config/quota/budgets");
+            JwtAuthentication auth = authenticated(
+                    "user", List.of("USER"), List.of(PermissionCodes.CONFIG_QUOTA_READ));
+
+            StepVerifier.create(manager.authorize(Mono.just(auth), ctx))
+                    .expectNextMatches(decision -> !decision.isGranted())
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("POST /api/config/quota/budgets - 携带 config:quota:write → 放行")
+        void budgetCreateWithWriteGranted() {
+            AuthorizationContext ctx = context(HttpMethod.POST, "/api/config/quota/budgets");
+            JwtAuthentication auth = authenticated(
+                    "operator", List.of("OPERATOR"), List.of(PermissionCodes.CONFIG_QUOTA_WRITE));
+
+            StepVerifier.create(manager.authorize(Mono.just(auth), ctx))
+                    .expectNextMatches(AuthorizationResult::isGranted)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("PUT /api/config/quota/budgets/7 - 携带 config:quota:write → 放行")
+        void budgetUpdateWithWriteGranted() {
+            AuthorizationContext ctx = context(HttpMethod.PUT, "/api/config/quota/budgets/7");
+            JwtAuthentication auth = authenticated(
+                    "operator", List.of("OPERATOR"), List.of(PermissionCodes.CONFIG_QUOTA_WRITE));
+
+            StepVerifier.create(manager.authorize(Mono.just(auth), ctx))
+                    .expectNextMatches(AuthorizationResult::isGranted)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("DELETE /api/config/quota/budgets/7 - 仅 config:quota:read → 拒绝")
+        void budgetDeleteWithOnlyReadDenied() {
+            AuthorizationContext ctx = context(HttpMethod.DELETE, "/api/config/quota/budgets/7");
+            JwtAuthentication auth = authenticated(
+                    "user", List.of("USER"), List.of(PermissionCodes.CONFIG_QUOTA_READ));
+
+            StepVerifier.create(manager.authorize(Mono.just(auth), ctx))
+                    .expectNextMatches(decision -> !decision.isGranted())
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("GET /api/monitoring/quota/budgets - 无 monitoring:quota:read → 拒绝")
+        void budgetStatusWithoutPermissionDenied() {
+            AuthorizationContext ctx = context(HttpMethod.GET, "/api/monitoring/quota/budgets");
+            JwtAuthentication auth = authenticated("viewer", List.of("VIEWER"), List.of());
+
+            StepVerifier.create(manager.authorize(Mono.just(auth), ctx))
+                    .expectNextMatches(decision -> !decision.isGranted())
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("GET /api/monitoring/quota/budgets/3 - 携带 monitoring:quota:read → 放行")
+        void budgetStatusWithPermissionGranted() {
+            AuthorizationContext ctx = context(HttpMethod.GET, "/api/monitoring/quota/budgets/3");
+            JwtAuthentication auth = authenticated(
+                    "user", List.of("USER"), List.of(PermissionCodes.MONITORING_QUOTA_READ));
+
+            StepVerifier.create(manager.authorize(Mono.just(auth), ctx))
+                    .expectNextMatches(AuthorizationResult::isGranted)
+                    .verifyComplete();
+        }
+    }
+
     // ==================== 回退行为验证 ====================
 
     @Nested
