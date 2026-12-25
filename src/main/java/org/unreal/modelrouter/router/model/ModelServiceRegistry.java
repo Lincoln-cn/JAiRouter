@@ -10,7 +10,12 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import org.unreal.modelrouter.config.core.MonitoringProperties;
 import org.unreal.modelrouter.router.adapter.AdapterRegistry;
+import org.unreal.modelrouter.router.capability.Capability;
+import org.unreal.modelrouter.router.capability.CapabilityMetadataResolver;
+import org.unreal.modelrouter.router.capability.CapabilityRoutingProperties;
+import org.unreal.modelrouter.router.capability.CapabilitySupport;
 import org.unreal.modelrouter.router.checker.ServiceStateManager;
 import org.unreal.modelrouter.router.circuitbreaker.CircuitBreaker;
 import org.unreal.modelrouter.router.circuitbreaker.CircuitBreakerManager;
@@ -43,9 +48,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -104,6 +111,18 @@ public class ModelServiceRegistry {
 
     /** issue #1734：请求级标签 header 的准入配置；未注入时按默认值（开启 + x- 前缀）处理。 */
     private TagsHeaderProperties tagsHeaderProperties;
+
+    /**
+     * 3.11-A2（#2053）：能力感知路由配置。为 null 时不启用（直接 new 出来的单测实例默认不启用）；
+     * Spring 装配后注入 {@link CapabilityRoutingProperties}（默认 enabled=true）。
+     */
+    private CapabilityRoutingProperties capabilityRoutingProperties;
+
+    /** 3.11-A2：实例能力标签解析器（无状态）；未注入时使用内置实例。 */
+    private CapabilityMetadataResolver capabilityMetadataResolver = new CapabilityMetadataResolver();
+
+    /** 3.11-A2：指标前缀来源；未注入时回落到 jairouter_。 */
+    private MonitoringProperties monitoringProperties;
 
     // v2.7.20: WebClient缓存管理器
     private final WebClientCacheManager webClientCacheManager;
@@ -211,6 +230,36 @@ public class ModelServiceRegistry {
     @Autowired(required = false)
     public void setTagsHeaderProperties(final TagsHeaderProperties tagsHeaderProperties) {
         this.tagsHeaderProperties = tagsHeaderProperties;
+    }
+
+    /**
+     * 3.11-A2（#2053）：能力感知路由配置。
+     *
+     * <p>required=false 让直接 new 出来的单测实例保持可构造；未注入时不启用，
+     * 避免旧夹具共享 mock 计数器被新的打点调用干扰。Spring 装配后由
+     * {@link CapabilityRoutingProperties}（默认 enabled=true、unknownPolicy=ALLOW）驱动。</p>
+     */
+    @Autowired(required = false)
+    public void setCapabilityRoutingProperties(final CapabilityRoutingProperties capabilityRoutingProperties) {
+        this.capabilityRoutingProperties = capabilityRoutingProperties;
+    }
+
+    /**
+     * 3.11-A2（#2053）：注入能力标签解析器（可选，便于测试替换）。
+     */
+    @Autowired(required = false)
+    public void setCapabilityMetadataResolver(final CapabilityMetadataResolver capabilityMetadataResolver) {
+        if (capabilityMetadataResolver != null) {
+            this.capabilityMetadataResolver = capabilityMetadataResolver;
+        }
+    }
+
+    /**
+     * 3.11-A2（#2053）：注入监控前缀配置（可选）。
+     */
+    @Autowired(required = false)
+    public void setMonitoringProperties(final MonitoringProperties monitoringProperties) {
+        this.monitoringProperties = monitoringProperties;
     }
 
     public ModelServiceRegistry(final ModelRouterProperties properties,
@@ -653,7 +702,7 @@ public class ModelServiceRegistry {
                                                               final String modelName,
                                                               final String clientIp,
                                                               final Map<String, String> headers) {
-        return selectInstance(serviceType, modelName, clientIp, headers, null, null);
+        return selectInstance(serviceType, modelName, clientIp, headers, null, null, null);
     }
 
     /**
@@ -670,6 +719,29 @@ public class ModelServiceRegistry {
                                                               final Map<String, String> headers,
                                                               final RuleDecisionHolder.Evaluated preservedEvaluation,
                                                               final AffinityContextHolder.Snapshot preservedAffinity) {
+        return selectInstance(serviceType, modelName, clientIp, headers, preservedEvaluation, preservedAffinity, null);
+    }
+
+    /**
+     * 3.11-A2（#2053）：显式携带能力需求的重选入口。
+     *
+     * <p>{@code requiredCapabilities} 是请求推断需要的能力（如 {@link Capability#TOOLS}），
+     * 与显式标签过滤叠加（AND）而非替代：在普通模型、资源池、auto-model、规则锁定实例
+     * 等各分支汇总为 {@code availableInstances} 之后、adapter 过滤之前统一按实例标签过滤。
+     * 语义：{@code capability.<name>=true} → 支持；显式 {@code false} → 不支持（排除）；
+     * 缺失或非法 → UNKNOWN，按 {@code jairouter.routing.capability.unknown-policy} 处理
+     * （ALLOW 放行，DENY 排除）。全部候选被排除时抛 503，不进入负载均衡。</p>
+     *
+     * <p>{@code null}/空集且开关启用时只记录一次 outcome=none 的请求计数，
+     * 不改变任何候选。旧签名委托到此方法并传 {@code null}。</p>
+     */
+    public ModelRouterProperties.ModelInstance selectInstance(final ServiceType serviceType,
+                                                              final String modelName,
+                                                              final String clientIp,
+                                                              final Map<String, String> headers,
+                                                              final RuleDecisionHolder.Evaluated preservedEvaluation,
+                                                              final AffinityContextHolder.Snapshot preservedAffinity,
+                                                              final Set<Capability> requiredCapabilities) {
         if (serviceType == null) {
             throw new IllegalArgumentException("ServiceType cannot be null");
         }
@@ -767,6 +839,36 @@ public class ModelServiceRegistry {
             }
         }
 
+        // 3.11-A2（#2053）：能力感知过滤 —— 必须在池/auto/普通候选都汇总之后，
+        // 否则池与 auto-model 会绕过约束；放在 adapter 过滤之前且保持原有错误语义。
+        CapabilityFilterOutcome capabilityOutcome = null;
+        List<Capability> appliedCapabilities = Collections.emptyList();
+        if (capabilityRoutingProperties != null && capabilityRoutingProperties.isEnabled()) {
+            appliedCapabilities = orderedCapabilities(requiredCapabilities);
+            if (appliedCapabilities.isEmpty()) {
+                recordCapabilityRequest(null, "none");
+            } else {
+                for (final Capability capability : appliedCapabilities) {
+                    recordCapabilityRequest(capability, "applied");
+                }
+                capabilityOutcome = filterByCapabilities(availableInstances, appliedCapabilities);
+                final List<String> capabilityNames = canonicalCapabilityNames(appliedCapabilities);
+                if (capabilityOutcome.kept().isEmpty()) {
+                    for (final Capability capability : appliedCapabilities) {
+                        recordCapabilityNoCandidate(capability);
+                    }
+                    LOGGER.warn("能力感知路由无可用候选: service={}, model={}, requiredCapabilities={}, "
+                                    + "candidatesBefore={}, excludedByCapability={}, declaredFalse={}, unknown={}",
+                            serviceType, effectiveModelName, capabilityNames,
+                            capabilityOutcome.candidatesBefore(), capabilityOutcome.excludedTotal(),
+                            capabilityOutcome.declaredFalseExcluded(), capabilityOutcome.unknownExcluded());
+                    throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                            capabilityNoCandidateMessage(effectiveModelName, capabilityNames, capabilityOutcome));
+                }
+                availableInstances = capabilityOutcome.kept();
+            }
+        }
+
         // #1238: 生效 adapter 未注册的实例不参与选路。否则错误要拖到转发阶段取适配器时才抛
         // （客户端看到 5xx），而健康检查只探网络可达性、一直报 HEALTHY，运维只能翻日志。
         availableInstances = dropInstancesWithUnresolvableAdapter(
@@ -823,6 +925,14 @@ public class ModelServiceRegistry {
             throw new ResponseStatusException(
                     HttpStatus.TOO_MANY_REQUESTS,
                     "All instances rate limited for model '" + effectiveModelName + "'");
+        }
+
+        if (capabilityOutcome != null) {
+            LOGGER.info("能力感知路由命中: service={}, model={}, requiredCapabilities={}, "
+                            + "candidatesBefore={}, excludedByCapability={}, unknownEligible={}, chosenInstance={}",
+                    serviceType, effectiveModelName, canonicalCapabilityNames(appliedCapabilities),
+                    capabilityOutcome.candidatesBefore(), capabilityOutcome.excludedTotal(),
+                    capabilityOutcome.unknownEligible(), instanceRef(selectedInstance));
         }
 
         // v2.7.0: 记录路由选择事件
@@ -1463,6 +1573,155 @@ public class ModelServiceRegistry {
         registry.counter("jairouter.routing.adapter.unresolvable",
                 "service", serviceType.name().toLowerCase(),
                 "adapter", adapterName).increment();
+    }
+
+    /**
+     * 3.11-A2（#2053）：按能力标签过滤候选（保序）。
+     *
+     * <p>单实例多个能力时，只要任一能力 UNSUPPORTED（显式 false）或 UNKNOWN+DENY 即排除；
+     * 排除计数每个实例只算一次，原因优先级 declared_false &gt; unknown。
+     * 每个导致排除的「能力+原因」都打一次 excluded 指标。</p>
+     */
+    private CapabilityFilterOutcome filterByCapabilities(final List<ModelRouterProperties.ModelInstance> candidates,
+                                                         final List<Capability> capabilities) {
+        final boolean denyUnknown = capabilityRoutingProperties != null
+                && capabilityRoutingProperties.getUnknownPolicy() == CapabilityRoutingProperties.UnknownPolicy.DENY;
+        final List<ModelRouterProperties.ModelInstance> kept = new ArrayList<>(candidates.size());
+        int declaredFalseExcluded = 0;
+        int unknownExcluded = 0;
+        int unknownEligible = 0;
+        for (final ModelRouterProperties.ModelInstance instance : candidates) {
+            final String instanceRef = instanceRef(instance);
+            boolean declaredFalse = false;
+            boolean unknownDenied = false;
+            boolean unknownAllowed = false;
+            for (final Capability capability : capabilities) {
+                final CapabilitySupport support = capabilityMetadataResolver.resolve(
+                        instance.getTags(), capability, instanceRef);
+                if (support == CapabilitySupport.SUPPORTED) {
+                    continue;
+                }
+                if (support == CapabilitySupport.UNKNOWN) {
+                    if (denyUnknown) {
+                        unknownDenied = true;
+                        recordCapabilityExcluded(capability, "unknown");
+                    } else {
+                        unknownAllowed = true;
+                    }
+                } else {
+                    declaredFalse = true;
+                    recordCapabilityExcluded(capability, "declared_false");
+                }
+            }
+            if (declaredFalse) {
+                declaredFalseExcluded++;
+                continue;
+            }
+            if (unknownDenied) {
+                unknownExcluded++;
+                continue;
+            }
+            if (unknownAllowed) {
+                unknownEligible++;
+            }
+            kept.add(instance);
+        }
+        return new CapabilityFilterOutcome(kept, candidates.size(), declaredFalseExcluded, unknownExcluded,
+                unknownEligible);
+    }
+
+    /** 3.11-A2：去 null、去重并按枚举名排序，保证日志与指标顺序确定。 */
+    private static List<Capability> orderedCapabilities(final Set<Capability> requiredCapabilities) {
+        if (requiredCapabilities == null || requiredCapabilities.isEmpty()) {
+            return Collections.emptyList();
+        }
+        final List<Capability> ordered = new ArrayList<>(requiredCapabilities.size());
+        for (final Capability capability : requiredCapabilities) {
+            if (capability != null && !ordered.contains(capability)) {
+                ordered.add(capability);
+            }
+        }
+        ordered.sort(Comparator.comparing(Capability::name));
+        return ordered;
+    }
+
+    private static List<String> canonicalCapabilityNames(final List<Capability> capabilities) {
+        return capabilities.stream().map(ModelServiceRegistry::canonicalCapabilityName).collect(Collectors.toList());
+    }
+
+    private static String canonicalCapabilityName(final Capability capability) {
+        return capability == null ? "none" : capability.name().toLowerCase(Locale.ROOT);
+    }
+
+    /** 3.11-A2：用于日志的实例标识；与能力标签解析器告警的引用保持一致。 */
+    private static String instanceRef(final ModelRouterProperties.ModelInstance instance) {
+        if (instance == null) {
+            return "<unknown>";
+        }
+        if (instance.getInstanceId() != null && !instance.getInstanceId().isBlank()) {
+            return instance.getInstanceId();
+        }
+        if (instance.getName() != null && !instance.getName().isBlank()) {
+            return instance.getName();
+        }
+        return instance.getId() != null && !instance.getId().isBlank() ? instance.getId() : "<unknown>";
+    }
+
+    private static String capabilityNoCandidateMessage(final String modelName,
+                                                       final List<String> capabilityNames,
+                                                       final CapabilityFilterOutcome outcome) {
+        return "No available instances supporting required capabilities " + capabilityNames
+                + " for model '" + modelName + "' (excluded by capability metadata: "
+                + outcome.excludedTotal() + " [declared_false=" + outcome.declaredFalseExcluded()
+                + ", unknown=" + outcome.unknownExcluded() + "])";
+    }
+
+    private String capabilityMetricPrefix() {
+        if (monitoringProperties == null) {
+            return "jairouter_";
+        }
+        final String prefix = monitoringProperties.getPrefix();
+        return prefix == null || prefix.isEmpty() ? "" : prefix + "_";
+    }
+
+    private void recordCapabilityRequest(final Capability capability, final String outcome) {
+        final MeterRegistry registry = this.meterRegistry;
+        if (registry == null) {
+            return;
+        }
+        registry.counter(capabilityMetricPrefix() + "routing_capability_requests_total",
+                "capability", canonicalCapabilityName(capability),
+                "outcome", outcome).increment();
+    }
+
+    private void recordCapabilityExcluded(final Capability capability, final String reason) {
+        final MeterRegistry registry = this.meterRegistry;
+        if (registry == null) {
+            return;
+        }
+        registry.counter(capabilityMetricPrefix() + "routing_capability_excluded_total",
+                "capability", canonicalCapabilityName(capability),
+                "reason", reason).increment();
+    }
+
+    private void recordCapabilityNoCandidate(final Capability capability) {
+        final MeterRegistry registry = this.meterRegistry;
+        if (registry == null) {
+            return;
+        }
+        registry.counter(capabilityMetricPrefix() + "routing_capability_no_candidate_total",
+                "capability", canonicalCapabilityName(capability)).increment();
+    }
+
+    /** 3.11-A2：单次能力过滤的结果统计。 */
+    private record CapabilityFilterOutcome(List<ModelRouterProperties.ModelInstance> kept,
+                                           int candidatesBefore,
+                                           int declaredFalseExcluded,
+                                           int unknownExcluded,
+                                           int unknownEligible) {
+        int excludedTotal() {
+            return declaredFalseExcluded + unknownExcluded;
+        }
     }
 
     /**
