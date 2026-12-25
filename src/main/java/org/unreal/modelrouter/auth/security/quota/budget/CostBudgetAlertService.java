@@ -6,6 +6,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.unreal.modelrouter.auth.security.service.ApiKeyService;
 import org.unreal.modelrouter.config.core.SchedulerConfig;
 import org.unreal.modelrouter.persistence.jpa.entity.CostBudgetEntity;
 import org.unreal.modelrouter.persistence.jpa.entity.CostBudgetStateEntity;
@@ -39,6 +40,8 @@ public class CostBudgetAlertService {
 
     private final ApplicationEventPublisher eventPublisher;
 
+    private final ApiKeyService apiKeyService;
+
     private final Clock clock;
 
     @Autowired
@@ -46,8 +49,10 @@ public class CostBudgetAlertService {
                                   final CostBudgetStateRepository stateRepository,
                                   final CostBudgetStatusService statusService,
                                   final CostBudgetMetrics metrics,
-                                  final ApplicationEventPublisher eventPublisher) {
-        this(budgetRepository, stateRepository, statusService, metrics, eventPublisher, Clock.systemDefaultZone());
+                                  final ApplicationEventPublisher eventPublisher,
+                                  final ApiKeyService apiKeyService) {
+        this(budgetRepository, stateRepository, statusService, metrics, eventPublisher, apiKeyService,
+                Clock.systemDefaultZone());
     }
 
     public CostBudgetAlertService(final CostBudgetRepository budgetRepository,
@@ -55,12 +60,14 @@ public class CostBudgetAlertService {
                                   final CostBudgetStatusService statusService,
                                   final CostBudgetMetrics metrics,
                                   final ApplicationEventPublisher eventPublisher,
+                                  final ApiKeyService apiKeyService,
                                   final Clock clock) {
         this.budgetRepository = budgetRepository;
         this.stateRepository = stateRepository;
         this.statusService = statusService;
         this.metrics = metrics;
         this.eventPublisher = eventPublisher;
+        this.apiKeyService = apiKeyService;
         this.clock = clock;
     }
 
@@ -76,6 +83,10 @@ public class CostBudgetAlertService {
             if (!budget.isEnabled()) {
                 continue;
             }
+            if (isDeletedApiKeyBudget(budget)) {
+                // 已删除 Key 的预算行保留供管理员清理，但不再评估、告警或保留 Gauge。
+                continue;
+            }
             activeIds.add(budget.getId());
             try {
                 evaluateBudget(budget, now);
@@ -85,6 +96,11 @@ public class CostBudgetAlertService {
             }
         }
         metrics.retainOnly(activeIds);
+    }
+
+    private boolean isDeletedApiKeyBudget(final CostBudgetEntity budget) {
+        return CostBudgetScopeType.API_KEY.name().equals(budget.getScopeType())
+                && !apiKeyService.getKeyIdIndex().containsKey(budget.getScopeId());
     }
 
     private void evaluateBudget(final CostBudgetEntity budget, final LocalDateTime now) {

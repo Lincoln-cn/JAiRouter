@@ -244,6 +244,36 @@ class CostBudgetServiceTest {
     }
 
     @Test
+    @DisplayName("API Key 删除后既有 API_KEY 预算仍可停用/改限额，显式回传原 scopeId 也不被 400 阻断")
+    void updateExistingApiKeyBudgetAfterKeyDeleted() {
+        final CostBudgetEntity existing = entity(5L, "API_KEY", "kid-deleted", "DAILY", "USD", "100", true);
+        when(budgetRepository.findById(5L)).thenReturn(Optional.of(existing));
+
+        final CostBudgetView view = service.update(5L, new CostBudgetRequest(
+                CostBudgetScopeType.API_KEY, "  kid-deleted  ", null, null, new BigDecimal("50"), Boolean.FALSE));
+
+        assertEquals(CostBudgetScopeType.API_KEY, view.scopeType());
+        assertEquals("kid-deleted", view.scopeId());
+        assertEquals(new BigDecimal("50"), view.limitAmount());
+        assertFalse(view.enabled());
+        verify(budgetRepository).save(existing);
+        verify(apiKeyService, never()).getKeyIdIndex();
+    }
+
+    @Test
+    @DisplayName("既有 API_KEY 预算改绑到另一个不存在的 Key 仍校验 400")
+    void updateApiKeyBudgetRejectsUnknownNewScope() {
+        final CostBudgetEntity existing = entity(5L, "API_KEY", "kid-1", "DAILY", "USD", "100", true);
+        when(budgetRepository.findById(5L)).thenReturn(Optional.of(existing));
+
+        final CostBudgetException ex = assertThrows(CostBudgetException.class, () ->
+                service.update(5L, new CostBudgetRequest(
+                        null, "kid-unknown", null, null, null, null)));
+        assertEquals(CostBudgetException.Kind.VALIDATION, ex.getKind());
+        verify(budgetRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("更新改到与别的预算相同的唯一键 → 冲突")
     void updateRejectsDuplicateWithOtherBudget() {
         final CostBudgetEntity existing = entity(5L, "GLOBAL", "*", "DAILY", "USD", "100", true);
