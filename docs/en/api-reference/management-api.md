@@ -920,6 +920,12 @@ Get token usage statistics.
 #### `GET /api/token-usage/recent`
 Get recent token usage.
 
+#### `GET /api/token-usage/cost-report`
+Aggregate priced cost, request count and token count by currency for a time window, plus separate
+unpriced usage counts; no cross-currency total. See
+[Cost report by currency](../monitoring/cost-accounting.md#cost-report-by-currency) for query parameters,
+truncation and response fields.
+
 ---
 
 ## Configuration Version Management
@@ -972,6 +978,10 @@ Get environment variable configuration.
 ### Base Paths: `/api/config/quota`, `/api/monitoring/quota`
 
 Manage the quota ledger's runtime configuration and observe quota status.
+
+The cost budget endpoints `GET/POST/PUT/DELETE /api/config/quota/budgets` and
+`GET /api/monitoring/quota/budgets` reuse these quota permission rules; see
+[Cost Budgets](../monitoring/cost-budget.md#api) for full fields and examples.
 
 #### `GET /api/config/quota`
 

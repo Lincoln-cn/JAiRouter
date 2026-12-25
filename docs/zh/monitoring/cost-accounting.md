@@ -25,10 +25,38 @@ cost_amount = round(prompt_tokens × input_per_million / 1_000_000, 8)
 ## 数据在哪里
 
 - 表 `token_usage`：`provider`、`model_name`、`prompt_tokens`、`completion_tokens`、`cost_amount`、`cost_currency`、`occurred_at`。
-- 接口：`GET /api/token-usage/statistics`、`GET /api/token-usage/recent`（控制台「Token 用量分析」页用的就是这两个）。
-- 控制台：**Token 用量分析**页可看按模型、按 API Key 的成本聚合。
+- 接口：`GET /api/token-usage/statistics`、`GET /api/token-usage/recent`、`GET /api/token-usage/cost-report`（控制台「Token 用量分析」页用到了它们）。
+- 控制台：**Token 用量分析**页可看按模型、按 API Key 的成本聚合，以及按币种成本报表（含未定价与截断提示）。
 
 对账要用全量明细，接口不够，直接查库导出 CSV。
+
+## 按币种成本报表 {#cost-report-by-currency}
+
+控制台「Token 用量分析」页的成本区块和接口 `GET /api/token-usage/cost-report` 使用同一份按币种报表。它回答「时间窗内每个币种花了多少、哪些用量没有价格」，是汇总视图，不替代上面的全量明细对账。
+
+查询参数 `startTime`、`endTime` 都可选，格式为 ISO-8601 本地时间（例如 `2026-12-01T00:00:00`）：
+
+- `endTime` 缺省取当前时间；`startTime` 缺省取 `当前时间 - 7 天`。两者独立补默认值；只要传了时间就使用传入值，不检查起止顺序。
+- 时间边界与 `/statistics` 一致，底层是 `BETWEEN`，**两端都包含**；这与成本预算的 `[start, end)` 窗口不同，对账时不要混用同一组边界。
+
+响应 `data` 的字段：
+
+| 字段 | 含义 |
+| --- | --- |
+| `startTime`、`endTime` | 实际使用的窗口起止 |
+| `byCurrency[]` | 每个币种一个桶：`currency`、`totalCost`（该币种已定价成本之和）、`requestCount`（已定价记录条数）、`totalTokens`（已定价记录的 `total_tokens` 之和） |
+| `unpricedRequestCount` | 时间窗内 `cost_amount IS NULL` **或** `cost_currency IS NULL` 的记录条数 |
+| `unpricedTotalTokens` | 上述未定价记录的 `total_tokens` 之和 |
+| `truncated` | 本次受限读取是否只用了最近 20000 行（见下） |
+
+四个口径要点：
+
+- **只把同时有金额和币种的记录放进币种桶**。`byCurrency` 为空数组表示窗口内没有已定价用量，不代表成本一定是 0（也可能全部是未定价）。
+- **未定价不会混进任何币种桶**。它的条数和 token 数只体现在 `unpricedRequestCount`、`unpricedTotalTokens`，也不参与「已定价币种金额合计」。
+- **不跨币种合计、不换汇**。各 `byCurrency[]` 独立存在；响应不给出跨币种总成本。
+- **权限与数据范围**：拥有全局读权限 `monitoring:tokenusage:read` 时按 SQL 聚合全量数据，`truncated` 始终为 `false`。只拥有本人读权限 `monitoring:tokenusage:self:read` 时只统计当前账号自己的记录：按最近用量顺序最多读取 20000 行（`MAX_SCOPED_ROWS`）；若还有更多匹配行，`truncated=true`，此时币种桶、未定价条数与 token 数都只是这 20000 行的部分汇总。缩小时间范围后重查即可获得更准确的结果。恰好 20000 行且没有更多记录时 `truncated=false`。
+
+成本预算（软预算告警）如何基于这些已定价金额按范围、周期与币种计算，见[成本预算](cost-budget.md)。
 
 ## 导出用量明细
 

@@ -31,6 +31,12 @@ import java.util.Map;
  * Token 使用量统计服务
  * 提供 Token 使用量的记录、查询和统计功能
  *
+ * <p>成本口径（v3.11 主题 B）：成本报表与成本预算都以已经落库的 {@code token_usage} 为权威来源，
+ * 只统计金额与币种均有值的已定价用量；不同币种分别汇总，不做换算、也不加总成一个跨币种金额。</p>
+ *
+ * <p>用量记账是 best-effort：{@link #recordTokenUsage} 捕获异常后只记录错误日志，不向调用方抛出，
+ * 也不重试；记账失败的成本与用量不会进入报表或预算的已用金额。</p>
+ *
  * @author JAiRouter Team
  * @since 1.9.5
  */
@@ -62,6 +68,14 @@ public class TokenUsageService {
      *
      * <p>#1873：不再在事务方法内吞异常 —— 去掉方法级事务，由 repository.save 自己的事务边界
      * 负责回滚，外层 catch 只做「记录失败不连累主请求」的容错。</p>
+     *
+     * <p>成本口径（v3.11 主题 B）：金额与币种按 {@code occurredAt} 当天生效的价格算定后
+     * 随用量一起落库，之后调价不会回算已落库的历史成本。未配置价格时两者为 {@code null}，
+     * 表示「未定价」而不是「成本为 0」。</p>
+     *
+     * <p>可靠性：本方法 best-effort，捕获所有记录异常后只写 error 日志，不重试也不向调用方
+     * 抛出；因此创建预算前已经落库的本窗口用量会计入，而记账失败的请求不会体现在成本报表
+     * 或预算的已用金额中。</p>
      *
      * @param record Token 使用量记录
      */
@@ -322,6 +336,8 @@ public class TokenUsageService {
      * 记录条数与 token 数，不做跨币种换算或合计；金额或币种缺失的用量进入未定价计数，
      * 不混入任何币种桶。</p>
      *
+     * <p>全局视图不受 {@link #MAX_SCOPED_ROWS} 限制，{@code truncated} 恒为 {@code false}。</p>
+     *
      * @param startTime 开始时间，空则取最近 7 天
      * @param endTime   结束时间，空则取当前
      * @return 成本报表 DTO
@@ -373,6 +389,9 @@ public class TokenUsageService {
      * {@link #readScopedRows} 取到的本人那一批受限页行（与统计共用同一过滤与
      * {@code MAX_SCOPED_ROWS} 上限），不发起全表查询。命中上限时再多探一条：
      * 只有确实存在下一条本人用量才把 {@code truncated} 置为 true（恰好等于上限不算截断）。</p>
+     *
+     * <p>受限视图仍按原始币种分别汇总金额、记录条数与 token，不换汇也不跨币种合计；
+     * 金额或币种任一缺失的行进入未定价计数，不混入任何币种桶。</p>
      *
      * @param startTime 开始时间，空则取最近 7 天
      * @param endTime   结束时间，空则取当前

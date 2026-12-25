@@ -35,11 +35,55 @@ the cost they were written with.
 
 - Table `token_usage`: `provider`, `model_name`, `prompt_tokens`, `completion_tokens`, `cost_amount`,
   `cost_currency`, `occurred_at`.
-- API: `GET /api/token-usage/statistics`, `GET /api/token-usage/recent` (what the console's
-  **Token usage analysis** page calls).
-- Console: the **Token usage analysis** page aggregates cost by model and by API key.
+- API: `GET /api/token-usage/statistics`, `GET /api/token-usage/recent` and
+  `GET /api/token-usage/cost-report` (used by the console's **Token usage analysis** page).
+- Console: the **Token usage analysis** page aggregates cost by model and by API key, and shows the
+  cost report by currency with unpriced and truncation notices.
 
 Reconciliation needs full detail, so export from the database rather than the API.
+
+## Cost report by currency {#cost-report-by-currency}
+
+The cost section of the console's **Token usage analysis** page and `GET /api/token-usage/cost-report`
+share one report by currency. It answers "how much did each currency cost in this window, and which
+usage has no price" as a summary; it does not replace exporting full detail for reconciliation above.
+
+`startTime` and `endTime` are optional ISO-8601 local date-times (for example `2026-12-01T00:00:00`):
+
+- `endTime` defaults to now; `startTime` defaults to `now - 7 days`. Each default is applied independently,
+  and supplied values are used as-is without checking their order.
+- Time bounds match `/statistics`: the query uses `BETWEEN`, so **both ends are inclusive**. Cost budgets
+  use `[start, end)` instead; do not apply the same bounds to both by habit.
+
+Fields of the response `data`:
+
+| Field | Meaning |
+| --- | --- |
+| `startTime`, `endTime` | The effective window |
+| `byCurrency[]` | One bucket per currency: `currency`, `totalCost` (sum of priced cost in that currency), `requestCount` (priced rows), `totalTokens` (`total_tokens` of priced rows) |
+| `unpricedRequestCount` | Rows in the window with `cost_amount IS NULL` **or** `cost_currency IS NULL` |
+| `unpricedTotalTokens` | Sum of `total_tokens` of those unpriced rows |
+| `truncated` | Whether this restricted read used only the most recent 20000 rows (see below) |
+
+Four rules:
+
+- **Only rows with both an amount and a currency enter a currency bucket.** An empty `byCurrency` array
+  means there was no priced usage in the window; it does not mean cost is necessarily 0 (all usage may be
+  unpriced).
+- **Unpriced rows never enter a currency bucket.** Their count and tokens appear only in
+  `unpricedRequestCount` and `unpricedTotalTokens`, and they are excluded from priced currency totals.
+- **No cross-currency total and no conversion.** Each `byCurrency[]` entry stands alone; the response has
+  no grand total across currencies.
+- **Permission and data scope:** with the global read permission `monitoring:tokenusage:read`, the database
+  aggregates all matching rows and `truncated` is always `false`. With only the self read permission
+  `monitoring:tokenusage:self:read`, only the current account's rows are counted: up to the most recent
+  20000 rows (`MAX_SCOPED_ROWS`) are read in recent-first order. If more matching rows exist,
+  `truncated=true`, and the currency buckets, unpriced counts and tokens are all partial sums over those
+  20000 rows. Narrow the time range and query again for a more complete result. Exactly 20000 rows with no
+  more beyond them gives `truncated=false`.
+
+To see how soft cost budgets alert on these priced amounts by scope, period and currency, see
+[Cost Budgets](cost-budget.md).
 
 ## Export the usage detail
 
