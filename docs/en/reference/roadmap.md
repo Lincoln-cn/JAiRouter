@@ -2,8 +2,8 @@
 
 <!-- 版本信息 -->
 > **Doc Version**: 2.6.0
-> **Last Updated**: 2026-12-25
-> **Git Tag**: v3.10.3
+> **Last Updated**: 2026-12-26
+> **Git Tag**: v3.11.0
 > **Author**: Lincoln
 <!-- /版本信息 -->
 
@@ -24,7 +24,7 @@ JAiRouter aims to become the best open-source AI model service routing gateway, 
 
 ## Current Version Status
 
-**Latest release: v3.10.3 (2026-12-23).** Per-release notes, upgrade notes and known limits live in the
+**Latest release: v3.11.0 (2026-12-26).** Per-release notes, upgrade notes and known limits live in the
 [changelog](changelog.md); downloads and container tags are on
 [Releases](https://github.com/Lincoln-cn/JAiRouter/releases).
 
@@ -144,7 +144,7 @@ instances with unknown cost are neither compared for the cheapest tier nor dropp
 
 ## Technical Architecture
 
-### Current Architecture (v3.10.x)
+### Current Architecture (v3.11.x)
 ```
 Monolithic App → Modular Design → Reactive Programming
 ```
@@ -306,7 +306,7 @@ JAiRouter will continue to uphold the open-source spirit and is committed to pro
 18. ✅ v3.5.4 patch (released 2026-10-27): routing and circuit accounting (4xx no longer trips breakers #647, keep trying after rate limiting #654, random balancer lost its private breakers #648, balancers cached per strategy #649, adaptive thresholds actually applied #653, failures release in-flight counts #655), health checks hardened (#650–#652), shipped credentials closed out (built-in test API key moved to dev #663, random fallbacks for secret and password #664, implicit dev default removed #666), logback fallback (#669), staging requirements documented (#670); no API breaking changes
 19. ✅ Semantic cache (off by default; enabled explicitly with `jairouter.semantic-cache.enabled=true`, SimHash similarity reuse; introduced in v3.7.2, Redis shared backend added in v3.8.0)
 
-### v3.11 (in progress)
+### v3.11 (released 2026-12-26)
 - ✅ **Capability-aware routing (#2042, theme A)**: automatic `tools` inference for chat requests and filtering by instance `capability.tools` declarations are implemented; automatic `vision` inference is not part of v3.11 (separate follow-up design)
 - ✅ **Cost governance (#2043, theme B)**: cost budgets (global/API-key scope × calendar day/month × five currencies; soft budgets only warn and never block traffic, warning at 80% and exceeded at 100%), per-currency cost reports (separate unpriced usage, truncation flag for restricted scopes, no cross-currency addition) and the console management/status/cost sections are implemented; hard cost caps are out of scope for v3.11
 - 4.0 breaking changes are only collected in candidate list [#2044](https://github.com/Lincoln-cn/JAiRouter/issues/2044) and are not implemented in 3.11
