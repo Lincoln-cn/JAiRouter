@@ -388,7 +388,7 @@ After a restart the persisted record wins; `config/router/tags-header.yml` only 
 
 `GET /api/config/routing/tags-header` reports a `source` field: `persisted` (changed in the console and stored), `default` (no persisted record, the yml default still applies), or `unreadable` (a persisted record exists but cannot be read or parsed; the response then carries this replica's in-memory value and the backend logs a warning — check the store and logs). `sync-interval-ms` values below `1000` are clamped to `1000`.
 
-> Capability isolation (vision, function calling, …) is also tag-based: the gateway does **not** parse the request body to infer capabilities. To select instances by modality or capability, tag them and list the tags in the rule's `tags`; see the [roadmap](../reference/roadmap.md#capability-matching-current-shape).
+> Capability isolation: since v3.11 the gateway includes capability-aware routing for `tools` (it detects tool declarations in the request and filters by instance tags; see the next section). Automatic `vision` inference is not part of v3.11. Image-modality isolation and other capabilities remain tag-based: tag instances and list the tags in the rule's `tags`.
 
 ### Priority and Empty-Candidate Semantics
 
@@ -400,3 +400,80 @@ After a restart the persisted record wins; `config/router/tags-header.yml` only 
 ### Relationship with Resource Pools
 
 Pool routing (request model = pool name) is **not affected by tag selection**: pool members are resolved from the pool configuration, not through the tag filter.
+
+---
+
+## Capability-Aware Routing (v3.11+, `tools` only)
+
+Starting with v3.11, for **chat** requests the gateway automatically detects whether the caller declares tool calling (`tools`) and requires the chosen instance to declare support. The only built-in capability in v3.11 is `tools`; automatic `vision` inference is out of scope for v3.11, and image-modality isolation remains tag-based as described above.
+
+### Instance Declaration: Reserved Tag `capability.tools`
+
+Capabilities are declared in the instance's `tags` under the reserved key `capability.tools`. Only `"true"` / `"false"` are accepted (trimmed, case-insensitive):
+
+```yaml
+model:
+  services:
+    chat:
+      instances:
+        - name: "qwen2.5-72b-tools"
+          instance-id: "inst-tools-1"
+          base-url: "http://10.0.0.1:8000"
+          tags:
+            gpu_type: a100
+            capability.tools: "true"   # explicitly supports tools
+        - name: "qwen2.5-72b-plain"
+          instance-id: "inst-plain-1"
+          base-url: "http://10.0.0.2:8000"
+          tags:
+            capability.tools: "false"  # explicitly unsupported: requests with tools skip it
+```
+
+| `capability.tools` value | Verdict | Requests with `tools` (default `unknown-policy: allow`) |
+|---|---|---|
+| `"true"` | supported | eligible |
+| `"false"` | unsupported | excluded |
+| missing, blank, or any other value | unknown (UNKNOWN) | eligible |
+
+> ⚠️ **To exclude an instance that does not support tools, you must explicitly set `capability.tools: "false"`.** An instance without that tag is UNKNOWN and may still be selected under the default `allow` policy. Values other than `true` / `false` are also treated as UNKNOWN and log a one-time warning per instance and key. Only `capability.tools` participates; ordinary tags such as `gpu_type` do not.
+
+### How the Request Is Inspected
+
+- Inference runs for `chat` service requests only; embedding / rerank / tts and other services are unaffected.
+- An OpenAI-compatible chat request with a non-empty top-level `tools` array requires `tools`.
+- An Anthropic request carrying `tools`, `tool_use`, or `tool_result` blocks (the translated request keeps the tool declarations) requires `tools`.
+- The legacy `functions` parameter is not inspected. Without such tool declarations no capability constraint is applied and behavior is unchanged.
+
+### Configuration
+
+```yaml
+jairouter:
+  routing:
+    capability:
+      enabled: true          # master switch (default true); false turns inference and filtering off
+      unknown-policy: allow  # allow (default) keeps UNKNOWN; deny keeps only instances explicitly declaring true
+```
+
+- With `enabled: true` (default) and `unknown-policy: allow` (default), **existing instances without any `capability.tools` tag are all kept as UNKNOWN**, so behavior after upgrading to v3.11 stays the same until operators start declaring tags or set `unknown-policy` to `deny`.
+- With `unknown-policy: deny`, a request that requires tools keeps only instances explicitly declaring `capability.tools: "true"`; missing or invalid values are excluded.
+
+### Filtering Semantics and Precedence
+
+- Inferred capability requirements are **hard constraints** combined with explicit tag selection (`TARGET_TAGS` rule or `X-JAiRouter-Tags`) via **AND**: an instance must satisfy both the explicit tags and the capability requirement.
+- Capability filtering runs after the normal, `auto-model`, and **resource pool** candidate sets are assembled; therefore, unlike pure tag selection, **pool and `auto-model` routing are also subject to capability constraints**.
+- An instance pinned by `TARGET_INSTANCE` also goes through capability filtering; if it explicitly lacks a required capability it is excluded and the empty-candidate semantics below apply.
+- Capability filtering runs after candidate sets are assembled and before load-balancer selection; health/availability handling keeps its existing logic. Retries and instance re-selection **keep the same capability requirements**, so they cannot fall back to an instance explicitly lacking the capability.
+- When no candidate remains after filtering the gateway returns `503 Service Unavailable` with a message of the form:
+  `No available instances supporting required capabilities [tools] for model '<model>' (excluded by capability metadata: <n> [declared_false=<f>, unknown=<u>])`
+
+### Observability
+
+Capability metrics reuse `monitoring.prefix` (default `jairouter`; metric names `<prefix>_routing_capability_*`):
+
+| Metric | Tags | Meaning |
+|---|---|---|
+| `<prefix>_routing_capability_requests_total` | `capability`, `outcome` (`applied` / `none`) | Requests entering routing with a capability constraint (`applied`) or without a detected capability requirement (`none`) |
+| `<prefix>_routing_capability_excluded_total` | `capability`, `reason` (`declared_false` / `unknown`) | Instances excluded by capability filtering |
+| `<prefix>_routing_capability_no_candidate_total` | `capability` | Times capability filtering left no candidate and produced 503 |
+
+> The default prefix yields `jairouter_routing_capability_requests_total` and so on. Other routing errors keep their existing semantics; the capability-specific empty-candidate response is the `503` above.

@@ -73,11 +73,11 @@ JAiRouter 致力于成为最优秀的开源 AI 模型服务路由网关，为用
 - ✅ Sticky（会话粘滞，`StickyLoadBalancer`）
 - ✅ Cost-based (成本优先，`CostAwareLoadBalancer`)
 
-#### 能力匹配（当前形态）ℹ️
+#### 能力匹配（v3.11 起）ℹ️
 - ✅ 服务类型分流：chat / embedding / rerank / stt / tts / images 各由自己的 `ServiceCapability` 与实例池承载
 - ✅ 按标签圈选：路由规则 `action.tags`（AND 语义）与 `X-JAiRouter-Tags`（受 `jairouter.routing.tags-header` 准入）能把请求限制到带指定标签的实例
-- 📋 **请求内容推断未实现**：网关不从请求体推断所需能力（例如带图片块 ⇒ vision、带 `tools` ⇒ function calling）。需要按模态/能力隔离时，由运维给实例打标签并在规则里圈选；网关不会自动兜底（issue #1739）
-- 📋 **v3.11 主题 A 规划（#2042，尚未实现）**：从请求内容推断所需能力（首个范围：vision、tools / function calling）并据此过滤候选实例；与显式标签叠加，元数据缺失不误杀。当前行为仍以上一条为准
+- ✅ **内置 `tools` 能力感知路由（v3.11 主题 A，#2042）**：chat 请求带工具声明时自动要求实例声明支持 `tools`；实例在 `tags` 中用保留键 `capability.tools` 声明（`true` 支持 / `false` 不支持 / 缺省或非法为 UNKNOWN），与显式标签 AND 叠加，默认 `unknown-policy: allow` 不误杀未声明实例；普通模型、`auto-model`、资源池与重试重选都受约束。配置与语义见[路由规则配置](../configuration/routing-rules.md)
+- 📋 **`vision` 自动推断不在 v3.11 范围**：图片模态隔离仍靠给实例打标签并在规则 `tags` 里圈选；多模态输入透传与 vision 推断列为后续独立方向
 
 **2026-12-12**：Cost-based 已实现（`CostAwareLoadBalancer`，v3.10.0+）。成本取 `jairouter.cost.pricing`
 价格表，实例需在 `tags` 里声明 `provider`/`model`；成本未知的实例不参与最低价比较，也不会被剔除。
@@ -300,9 +300,9 @@ JAiRouter 项目将继续秉承开源精神，致力于为用户提供最优秀�
 18. ✅ v3.5.4 补丁（2026-10-27 发布）：路由与熔断记账（4xx 不计熔断 #647、限流后继续尝试 #654、随机负载均衡器去自有熔断器 #648、按策略名缓存 #649、自适应阈值真正生效 #653、失败释放在途计数 #655）、健康检查加固（#650–#652）、随包凭据收口（内置测试 API Key 移入 dev #663、密钥与口令改随机兜底 #664、删隐式 dev 默认 #666）、logback 兜底（#669）、staging 必填项文档（#670）；无 API 破坏性变更
 19. ✅ 语义缓存（默认关闭；`jairouter.semantic-cache.enabled=true` 显式启用，SimHash 相似度复用；v3.7.2 引入，v3.8.0 增加 Redis 共享后端）
 
-### 下一步（v3.11 规划，尚未实现）
-- 📋 **能力感知路由（#2042）**：从请求内容推断 `vision` / `tools` 能力并按实例声明过滤候选，与显式标签叠加；当前尚未实现
-- 📋 **成本治理（#2043）**：成本预算与按币种成本报表（不跨币种相加）
+### v3.11（开发中）
+- ✅ **能力感知路由（#2042，主题 A）**：chat 请求的 `tools` 自动推断与实例 `capability.tools` 声明过滤已实现；`vision` 自动推断不在 v3.11 范围（后续独立设计）
+- 📋 **成本治理（#2043，主题 B）**：成本预算与按币种成本报表（不跨币种相加）
 - 4.0 的破坏性变更只在 [#2044](https://github.com/Lincoln-cn/JAiRouter/issues/2044) 候选清单中收集，3.11 不实施
 
 ### 长期愿景

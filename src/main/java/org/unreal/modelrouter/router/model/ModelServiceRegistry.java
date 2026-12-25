@@ -796,7 +796,8 @@ public class ModelServiceRegistry {
 
         // v2.9.7: 标签过滤 — 规则 TARGET_TAGS 优先,否则解析请求 header X-JAiRouter-Tags;
         // issue #1734: header 侧受 jairouter.routing.tags-header 准入控制(总闸 + x- 前缀)，规则侧不受限;
-        // 过滤后空候选与 TARGET_INSTANCE 一致抛 404;池路由(池名显式圈选)不受 tags 影响
+        // 过滤后空候选与 TARGET_INSTANCE 一致抛 404;池路由(池名显式圈选)不受标签圈选影响
+        // (能力感知路由是另一层约束:在池/auto 候选汇总后统一过滤,不受此豁免,见下方 3.11-A2 注释)
         Map<String, String> requiredTags = ruleDecision != null ? ruleDecision.getTargetTags() : null;
         if (requiredTags == null) {
             requiredTags = parseTagsHeader(headers);

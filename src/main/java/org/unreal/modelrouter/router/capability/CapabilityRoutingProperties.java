@@ -10,13 +10,16 @@ import org.springframework.stereotype.Component;
  * 行为与未启用时完全一致；只有运维显式声明 {@code false} 或把未知策略设为 DENY
  * 才会排除候选。</p>
  *
+ * <p>v3.11 内置推断的能力只有 {@link Capability#TOOLS}；{@code vision} 不在本版范围，
+ * 图片模态仍靠显式标签圈选。</p>
+ *
  * @since 3.11.0
  */
 @Component
 @ConfigurationProperties(prefix = "jairouter.routing.capability")
 public class CapabilityRoutingProperties {
 
-    /** 总开关；false 时不推断、不过滤，完全回到旧行为。 */
+    /** 总开关；false 时不推断、不按能力过滤（回到旧行为）。 */
     private boolean enabled = true;
 
     /** 实例缺少 / 非法能力标签时的处理策略。 */
