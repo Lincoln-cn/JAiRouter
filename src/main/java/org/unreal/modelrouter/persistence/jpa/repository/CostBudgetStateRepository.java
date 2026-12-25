@@ -1,8 +1,14 @@
 package org.unreal.modelrouter.persistence.jpa.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import org.unreal.modelrouter.persistence.jpa.entity.CostBudgetStateEntity;
+
+import java.time.LocalDateTime;
 
 /**
  * 成本预算越线提醒状态仓库（v3.11 主题 B）。
@@ -12,4 +18,27 @@ import org.unreal.modelrouter.persistence.jpa.entity.CostBudgetStateEntity;
  */
 @Repository
 public interface CostBudgetStateRepository extends JpaRepository<CostBudgetStateEntity, Long> {
+
+    /**
+     * 条件推进已提醒级别：仅当窗口相同且当前级别低于目标级别时更新（影响行数 = 1 才发布提醒事件）。
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Transactional
+    @Query("update CostBudgetStateEntity s set s.alertedLevel = :level, s.updatedAt = :now "
+            + "where s.budgetId = :budgetId and s.windowStart = :windowStart and s.alertedLevel < :level")
+    int advanceAlertedLevel(@Param("budgetId") Long budgetId,
+                            @Param("windowStart") LocalDateTime windowStart,
+                            @Param("level") short level,
+                            @Param("now") LocalDateTime now);
+
+    /**
+     * 窗口切换时重置提醒级别（仅当库中窗口与目标窗口不同才更新），保证新窗口可以重新提醒。
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Transactional
+    @Query("update CostBudgetStateEntity s set s.windowStart = :windowStart, s.alertedLevel = 0, "
+            + "s.updatedAt = :now where s.budgetId = :budgetId and s.windowStart <> :windowStart")
+    int resetWindow(@Param("budgetId") Long budgetId,
+                    @Param("windowStart") LocalDateTime windowStart,
+                    @Param("now") LocalDateTime now);
 }

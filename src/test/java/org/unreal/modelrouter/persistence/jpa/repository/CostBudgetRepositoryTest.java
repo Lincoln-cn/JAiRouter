@@ -44,8 +44,8 @@ class CostBudgetRepositoryTest {
 
     @BeforeEach
     void setUp() {
-        stateRepository.deleteAll();
-        budgetRepository.deleteAll();
+        stateRepository.deleteAllInBatch();
+        budgetRepository.deleteAllInBatch();
     }
 
     private static CostBudgetEntity.CostBudgetEntityBuilder globalDailyUsd() {

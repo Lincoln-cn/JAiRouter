@@ -73,7 +73,7 @@ public class CostBudgetEntity {
     private BigDecimal limitAmount;
 
     /**
-     * 是否启用；停用的预算不参与状态计算与越线提醒。
+     * 是否启用；停用的预算不参与越线提醒，状态查询与展示仍返回。
      */
     @Column(name = "enabled", nullable = false)
     @Builder.Default
