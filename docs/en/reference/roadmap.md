@@ -75,11 +75,11 @@ changelog; one source of truth is the only version that stays true.
 - ✅ Sticky (`StickyLoadBalancer`)
 - ✅ Cost-based (`CostAwareLoadBalancer`)
 
-#### Capability Matching (current shape) ℹ️
+#### Capability Matching (since v3.11) ℹ️
 - ✅ Service-type routing: chat / embedding / rerank / stt / tts / images each have their own `ServiceCapability` and instance pool
 - ✅ Tag-based selection: routing-rule `action.tags` (AND semantics) and `X-JAiRouter-Tags` (admission controlled by `jairouter.routing.tags-header`) restrict a request to instances carrying the given tags
-- 📋 **Request-content inference is not implemented**: the gateway does not read the request body to derive capabilities (e.g. an image block ⇒ vision, `tools` ⇒ function calling). Operators isolate by capability by tagging instances and selecting them in rules; there is no automatic fallback (issue #1739)
-- 📋 **Planned for v3.11 theme A (#2042, not implemented yet)**: infer the required capabilities from request content (initial scope: vision, tools / function calling) and filter candidate instances by them, combined with explicit tags and without falsely excluding instances when metadata is missing. Current behaviour remains as described above
+- ✅ **Built-in capability-aware routing for `tools` (v3.11 theme A, #2042)**: chat requests declaring tools require the instance to declare support; instances use the reserved tag `capability.tools` in `tags` (`true` supported / `false` unsupported / missing or invalid = UNKNOWN). It composes with explicit tags by AND, keeps undeclared instances eligible by default (`unknown-policy: allow`), and applies to normal routing, `auto-model`, resource pools, and retries/re-selection. See [Routing Rules Configuration](../configuration/routing-rules.md)
+- 📋 **Automatic `vision` inference is not part of v3.11**: image-modality isolation remains tag-based (tag instances and select them in rule `tags`); multi-modal input passthrough and vision inference are tracked as separate follow-up work
 
 **2026-12-12**: Cost-based is implemented (`CostAwareLoadBalancer`, v3.10.0+). Cost comes from the
 `jairouter.cost.pricing` price table and an instance must declare `provider`/`model` in its `tags`;
@@ -305,9 +305,9 @@ JAiRouter will continue to uphold the open-source spirit and is committed to pro
 18. ✅ v3.5.4 patch (released 2026-10-27): routing and circuit accounting (4xx no longer trips breakers #647, keep trying after rate limiting #654, random balancer lost its private breakers #648, balancers cached per strategy #649, adaptive thresholds actually applied #653, failures release in-flight counts #655), health checks hardened (#650–#652), shipped credentials closed out (built-in test API key moved to dev #663, random fallbacks for secret and password #664, implicit dev default removed #666), logback fallback (#669), staging requirements documented (#670); no API breaking changes
 19. ✅ Semantic cache (off by default; enabled explicitly with `jairouter.semantic-cache.enabled=true`, SimHash similarity reuse; introduced in v3.7.2, Redis shared backend added in v3.8.0)
 
-### Next Up (v3.11 planned, not yet implemented)
-- 📋 **Capability-aware routing (#2042)**: infer `vision` / `tools` requirements from request content and filter candidates by instance declarations, combined with explicit tags; not implemented yet
-- 📋 **Cost governance (#2043)**: cost budgets and per-currency cost reports (no cross-currency addition)
+### v3.11 (in progress)
+- ✅ **Capability-aware routing (#2042, theme A)**: automatic `tools` inference for chat requests and filtering by instance `capability.tools` declarations are implemented; automatic `vision` inference is not part of v3.11 (separate follow-up design)
+- 📋 **Cost governance (#2043, theme B)**: cost budgets and per-currency cost reports (no cross-currency addition)
 - 4.0 breaking changes are only collected in candidate list [#2044](https://github.com/Lincoln-cn/JAiRouter/issues/2044) and are not implemented in 3.11
 
 ### Long-term Vision

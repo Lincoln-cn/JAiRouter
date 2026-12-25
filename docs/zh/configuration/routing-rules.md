@@ -388,7 +388,7 @@ jairouter:
 
 `GET /api/config/routing/tags-header` 返回的 `source` 字段标明当前值来源：`persisted`（控制台改过并已落库）、`default`（没有持久化记录，仍是 yml 默认值）或 `unreadable`（持久化记录存在但读取/解析失败，此时返回的是本副本内存值，后端会打 warn —— 请检查存储与日志）。`sync-interval-ms` 小于 `1000` 会被钳到 `1000`。
 
-> 能力隔离（如 vision、function calling）同样靠标签实现：网关**不解析请求体推断能力**，需要按模态/能力选实例时，给实例打标签并在规则的 `tags` 里圈选；见[路线图](../reference/roadmap.md#能力匹配当前形态)。
+> 能力隔离：v3.11 起网关内置 `tools` 能力感知路由（自动识别请求中的工具声明并按实例标签过滤，见下节），`vision` 自动推断不在 v3.11 范围。图片模态等其它能力仍靠给实例打标签并在规则的 `tags` 里圈选。
 
 ### 优先级与空候选语义
 
@@ -400,3 +400,80 @@ jairouter:
 ### 与资源池的关系
 
 资源池路由（请求 model 为池名）**不受标签圈选影响**：池内实例按池配置解析，不经过标签过滤。
+
+---
+
+## 能力感知路由（v3.11+，仅 `tools`）
+
+v3.11 起，网关会在 **chat** 请求上自动识别是否声明了工具调用（tools），并要求被选中的实例声明支持该能力。首个内置能力只有 `tools`；`vision` 的自动推断不在 3.11 范围，图片模态隔离仍靠标签实现（见上节）。
+
+### 实例声明：保留标签 `capability.tools`
+
+能力声明写在实例的 `tags` 中，键名固定为 `capability.tools`，值只接受 `"true"` / `"false"`（去首尾空白、忽略大小写）：
+
+```yaml
+model:
+  services:
+    chat:
+      instances:
+        - name: "qwen2.5-72b-tools"
+          instance-id: "inst-tools-1"
+          base-url: "http://10.0.0.1:8000"
+          tags:
+            gpu_type: a100
+            capability.tools: "true"   # 显式支持 tools
+        - name: "qwen2.5-72b-plain"
+          instance-id: "inst-plain-1"
+          base-url: "http://10.0.0.2:8000"
+          tags:
+            capability.tools: "false"  # 显式不支持：带 tools 的请求不会选中它
+```
+
+| `capability.tools` 的值 | 判定 | 带 `tools` 请求时（默认 `unknown-policy: allow`） |
+|---|---|---|
+| `"true"` | 支持 | 保留 |
+| `"false"` | 不支持 | 排除 |
+| 未声明、空串或其它值 | 未知（UNKNOWN） | 保留 |
+
+> ⚠️ **要排除一个不支持 tools 的实例，必须显式写 `capability.tools: "false"`**。缺少该标签的实例按 UNKNOWN 处理，默认 `allow` 策略下仍可能被选中。非 `true` / `false` 的值也按 UNKNOWN 处理，并对同一实例同一键只告警一次。只有 `capability.tools` 参与判断；`gpu_type` 等普通业务标签不参与能力判断。
+
+### 请求内容如何推断
+
+- 仅对服务类型为 `chat` 的请求推断；embedding / rerank / tts 等服务不受影响。
+- OpenAI 兼容的 chat 请求顶层 `tools` 数组非空 ⇒ 需要 `tools`。
+- Anthropic 原始请求携带 `tools`、`tool_use` 或 `tool_result` 块（翻译后仍保留工具声明）⇒ 需要 `tools`。
+- 旧式 `functions` 参数不参与推断；没有上述工具声明 ⇒ 不施加能力约束，行为与旧版一致。
+
+### 配置
+
+```yaml
+jairouter:
+  routing:
+    capability:
+      enabled: true          # 总开关（默认 true）；false 时不推断、不按能力过滤
+      unknown-policy: allow  # allow（默认）保留 UNKNOWN；deny 只保留显式声明为 true 的实例
+```
+
+- `enabled: true`（默认）+ `unknown-policy: allow`（默认）下，**未配置任何 `capability.tools` 标签的存量实例全部按 UNKNOWN 保留**，所以升级到 v3.11 后默认行为不变；只有运维开始声明标签（或把 `unknown-policy` 设为 `deny`）才会排除实例。
+- `unknown-policy: deny` 时，对于带工具声明的请求，实例必须显式声明 `capability.tools: "true"` 才会保留；缺声明或值非法都被排除。
+
+### 过滤语义与优先级
+
+- 推断出的能力需求是**硬性约束**，与显式标签圈选（`TARGET_TAGS` 规则或 `X-JAiRouter-Tags`）**AND 叠加**：实例必须同时满足显式标签条件和能力条件。
+- 能力过滤在普通候选、`auto-model` 候选以及**资源池**候选汇总后执行；因此与纯标签圈选不同，**资源池与 `auto-model` 路由同样受能力约束**。
+- 被 `TARGET_INSTANCE` 锁定的实例也要经过能力过滤；若它显式不支持所需能力，会被排除并进入下面的无候选语义。
+- 能力过滤在候选汇总之后、负载均衡选择之前执行，健康/可用性沿用原有过滤逻辑；失败重试与实例重选会**保持同一份能力需求**，不会重选到一个显式不支持该能力的实例。
+- 过滤后无可用候选返回 `503 Service Unavailable`，错误消息形如：
+  `No available instances supporting required capabilities [tools] for model '<model>' (excluded by capability metadata: <n> [declared_false=<f>, unknown=<u>])`
+
+### 可观测性
+
+能力路由指标前缀沿用 `monitoring.prefix`（默认 `jairouter`，指标名 `<prefix>_routing_capability_*`）：
+
+| 指标 | 标签 | 含义 |
+|---|---|---|
+| `<prefix>_routing_capability_requests_total` | `capability`, `outcome`（`applied` / `none`） | 进入选路且命中能力约束（`applied`）或未产生能力需求（`none`）的请求 |
+| `<prefix>_routing_capability_excluded_total` | `capability`, `reason`（`declared_false` / `unknown`） | 被能力过滤排除的实例数 |
+| `<prefix>_routing_capability_no_candidate_total` | `capability` | 因能力过滤后无候选而返回 503 的次数 |
+
+> 默认前缀下指标名形如 `jairouter_routing_capability_requests_total`。其它路由错误保持原有语义；能力过滤独有的空候选响应是上面的 `503`。
