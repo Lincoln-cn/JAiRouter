@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.unreal.modelrouter.persistence.jpa.entity.TokenUsageEntity;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -326,6 +327,68 @@ public interface TokenUsageRepository extends JpaRepository<TokenUsageEntity, Lo
            + "AND t.costAmount IS NOT NULL AND t.costCurrency IS NOT NULL "
            + "GROUP BY t.costCurrency ORDER BY t.costCurrency")
     List<Object[]> sumCostByCurrencyByTimeRange(
+            @Param("startTime") LocalDateTime startTime,
+            @Param("endTime") LocalDateTime endTime);
+
+    // ========== 成本预算 / 成本报表聚合（v3.11 B1，左闭右开 [start, end)） ==========
+
+    /**
+     * GLOBAL 预算：某币种在 {@code [startTime, endTime)} 内已定价用量的成本合计。
+     *
+     * <p>不按 api_key_id 过滤，无 apiKey 的历史行也计入；没有用量时返回 0。
+     * 币种不一致的成本不参与（不做汇率折算），未定价行 {@code cost_amount IS NULL} 不计入。</p>
+     */
+    @Query("SELECT COALESCE(SUM(t.costAmount), 0) FROM TokenUsageEntity t "
+            + "WHERE t.occurredAt >= :startTime AND t.occurredAt < :endTime "
+            + "AND t.costCurrency = :currency AND t.costAmount IS NOT NULL")
+    BigDecimal sumCostByCurrencyAndTimeRange(
+            @Param("currency") String currency,
+            @Param("startTime") LocalDateTime startTime,
+            @Param("endTime") LocalDateTime endTime);
+
+    /**
+     * API_KEY 预算：单个 API Key 某币种在 {@code [startTime, endTime)} 内已定价用量的成本合计。
+     */
+    @Query("SELECT COALESCE(SUM(t.costAmount), 0) FROM TokenUsageEntity t "
+            + "WHERE t.occurredAt >= :startTime AND t.occurredAt < :endTime "
+            + "AND t.apiKeyId = :apiKeyId AND t.costCurrency = :currency "
+            + "AND t.costAmount IS NOT NULL")
+    BigDecimal sumCostByApiKeyIdAndCurrencyAndTimeRange(
+            @Param("apiKeyId") String apiKeyId,
+            @Param("currency") String currency,
+            @Param("startTime") LocalDateTime startTime,
+            @Param("endTime") LocalDateTime endTime);
+
+    /**
+     * 成本报表（v3.11 B3）：按币种分组的已定价用量行数、成本合计与 token 合计。
+     *
+     * <p>只统计已算出金额的行（{@code cost_amount} 与 {@code cost_currency} 均非空）：
+     * 未定价行单独由 {@link #unpricedUsageByTimeRange} 计数，不把「不知道多少钱」混成 0 或一个币种。
+     * 币种之间不汇总、不折算汇率，保留原始币种桶。</p>
+     *
+     * @return 每行 {@code [currency, totalCost, requestCount, totalTokens]}，按币种升序
+     */
+    @Query("SELECT t.costCurrency, SUM(t.costAmount), COUNT(t), COALESCE(SUM(t.totalTokens), 0) "
+            + "FROM TokenUsageEntity t "
+            + "WHERE t.occurredAt >= :startTime AND t.occurredAt < :endTime "
+            + "AND t.costAmount IS NOT NULL AND t.costCurrency IS NOT NULL "
+            + "GROUP BY t.costCurrency ORDER BY t.costCurrency")
+    List<Object[]> costReportByTimeRange(
+            @Param("startTime") LocalDateTime startTime,
+            @Param("endTime") LocalDateTime endTime);
+
+    /**
+     * 未定价用量（v3.11 B3）：{@code cost_amount IS NULL OR cost_currency IS NULL} 的行数与 token 合计。
+     *
+     * <p>币种为空但金额非空、金额为空但币种非空都算「未定价」——报表既不能把它们计入某个币种桶，
+     * 也不能让它们静默消失，必须可见地告诉读者「有多少用量没算出成本」。</p>
+     *
+     * @return 单行 {@code [unpricedRequestCount, unpricedTotalTokens]}
+     */
+    @Query("SELECT COUNT(t), COALESCE(SUM(t.totalTokens), 0) FROM TokenUsageEntity t "
+            + "WHERE t.occurredAt >= :startTime AND t.occurredAt < :endTime "
+            + "AND (t.costAmount IS NULL OR t.costCurrency IS NULL)")
+    List<Object[]> unpricedUsageByTimeRange(
             @Param("startTime") LocalDateTime startTime,
             @Param("endTime") LocalDateTime endTime);
 }

@@ -36,7 +36,10 @@ import java.time.LocalDateTime;
     @Index(name = "idx_token_usage_api_key", columnList = "api_key_id"),
     @Index(name = "idx_token_usage_trace_id", columnList = "trace_id"),
     // 与 h2/V27 的用户维度聚合索引保持一致（#1535）；实体与基线脚本必须逐项相等，见 H2BaselineMatchesEntityModelTest
-    @Index(name = "idx_token_usage_user_time", columnList = "user_id, occurred_at")
+    @Index(name = "idx_token_usage_user_time", columnList = "user_id, occurred_at"),
+    // v3.11 B1：成本预算按「GLOBAL=币种+窗口」「API_KEY=Key+币种+窗口」聚合（V32）
+    @Index(name = "idx_token_usage_api_key_occurred", columnList = "api_key_id, occurred_at"),
+    @Index(name = "idx_token_usage_currency_occurred", columnList = "cost_currency, occurred_at")
 })
 public class TokenUsageEntity {
 
