@@ -301,10 +301,10 @@
     },
     "docs/en/configuration/routing-rules.md": {
       "FilePath": "docs/en/configuration/routing-rules.md",
-      "Version": "1.0.6",
-      "LastModified": "2026-12-14T10:55:44.298189",
-      "ContentHash": "5a464a86e37defbf",
-      "GitCommit": "263b30ab",
+      "Version": "1.0.7",
+      "LastModified": "2026-12-25T15:30:45.955385",
+      "ContentHash": "bf3f9410343261e0",
+      "GitCommit": "62109cf5",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -916,13 +916,14 @@
     },
     "docs/en/reference/roadmap.md": {
       "FilePath": "docs/en/reference/roadmap.md",
-      "Version": "1.0.45",
-      "LastModified": "2026-12-25T13:32:19.850857",
-      "ContentHash": "241c541180fb4a97",
-      "GitCommit": "9776fe08",
+      "Version": "1.0.46",
+      "LastModified": "2026-12-25T15:30:46.597794",
+      "ContentHash": "a9ca3e1f78eb8755",
+      "GitCommit": "62109cf5",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
+        "docs/en/configuration/routing-rules.md",
         "docs/en/deployment/multi-replica.md",
         "docs/en/reference/changelog.md"
       ]
@@ -1481,10 +1482,10 @@
     },
     "docs/zh/configuration/routing-rules.md": {
       "FilePath": "docs/zh/configuration/routing-rules.md",
-      "Version": "1.0.6",
-      "LastModified": "2026-12-14T10:55:45.359169",
-      "ContentHash": "81526e9b60a1e790",
-      "GitCommit": "263b30ab",
+      "Version": "1.0.7",
+      "LastModified": "2026-12-25T15:30:46.995019",
+      "ContentHash": "2a53b7ab1203112b",
+      "GitCommit": "62109cf5",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -2102,13 +2103,14 @@
     },
     "docs/zh/reference/roadmap.md": {
       "FilePath": "docs/zh/reference/roadmap.md",
-      "Version": "1.0.45",
-      "LastModified": "2026-12-25T13:32:20.848028",
-      "ContentHash": "09860d083fb534f5",
-      "GitCommit": "9776fe08",
+      "Version": "1.0.46",
+      "LastModified": "2026-12-25T15:30:47.632684",
+      "ContentHash": "b5f5ece066859ce6",
+      "GitCommit": "62109cf5",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
+        "docs/zh/configuration/routing-rules.md",
         "docs/zh/deployment/multi-replica.md",
         "docs/zh/reference/changelog.md"
       ]
@@ -11852,7 +11854,39 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-25T13:32:20.848038",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/routing-rules.md",
+      "OldVersion": "1.0.6",
+      "NewVersion": "1.0.7",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-25T15:30:45.955395",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/roadmap.md",
+      "OldVersion": "1.0.45",
+      "NewVersion": "1.0.46",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-25T15:30:46.597803",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/routing-rules.md",
+      "OldVersion": "1.0.6",
+      "NewVersion": "1.0.7",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-25T15:30:46.995027",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/roadmap.md",
+      "OldVersion": "1.0.45",
+      "NewVersion": "1.0.46",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-25T15:30:47.632693",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-25T13:32:21.080484"
+  "last_updated": "2026-12-25T15:30:47.869654"
 }
