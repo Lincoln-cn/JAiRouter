@@ -21,6 +21,12 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 
 ## Version History
 
+### [Unreleased]
+
+#### Fixes
+
+- Cost budget and cost report amounts are now decimal JSON strings, and the console handles them as strings from pre-filling through validation, submission and display. This prevents large or tiny amounts from being rounded, shown in scientific notation or silently rewritten through JavaScript `number` (#2074)
+
 ### [3.11.0] - 2026-12-26 - Capability-aware routing and cost governance: v3.11 themes A/B
 
 > This is a MINOR release after v3.10.3 that delivers the two v3.11 themes — capability-aware routing (theme A) and cost governance (theme B) — together with fixes, documentation and dependency maintenance in the interval (parenthesized references in this section are merged PR numbers). It adds a V32 database migration; both themes are backward compatible by default, and upgrade notes are at the end of this section.

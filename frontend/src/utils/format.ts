@@ -1,5 +1,6 @@
 import { i18n } from '@/i18n'
 import type { AppLocale } from '@/utils/locale'
+import { formatDecimalString } from './decimal'
 
 /**
  * 日期 / 数字格式化工具（v2.10.3 双语版）
@@ -59,10 +60,14 @@ export function formatTime(value: number | string | Date | null | undefined): st
 
 /**
  * 千分位数字（locale 感知，最多保留 digits 位小数，默认 2）
- * 仅对有限数值生效；其它输入原样返回。
+ * 普通十进制字符串按字符串精确格式化（不经过 Number，避免大数/小数位丢失）；
+ * 数字仍按原 Intl 路径。其它输入原样返回。
  */
 export function formatNumber(value: number | string | null | undefined, digits = 2): string {
   if (value === null || value === undefined || value === '') return ''
+  if (typeof value === 'string' && /^[+-]?\d+(?:\.\d+)?$/.test(value.trim())) {
+    return formatDecimalString(value.trim(), digits, 0)
+  }
   const num = typeof value === 'number' ? value : Number(value)
   if (!Number.isFinite(num)) return String(value)
   return new Intl.NumberFormat(currentLocale() === 'zh-CN' ? 'zh-CN' : 'en-US', {
@@ -86,18 +91,21 @@ export function formatDuration(seconds: number | null | undefined): string {
 }
 
 /**
- * 金额（locale 感知，最少 2 位、最多 6 位小数）。
+ * 金额（locale 感知，最少 2 位、最多 8 位小数；与后端 DECIMAL(18,8) 精度一致）。
  *
  * 单价口径是「每百万 token」，因此单条成本常小到 `0.000125`：固定 2 位会显示成 `0.00`，
- * 故下限 2 位、上限 6 位。币种不进本函数，由调用方按列展示。
- * 仅对有限数值生效；其它输入原样返回（与 formatNumber 的降级口径一致）。
+ * 故下限 2 位、上限 8 位；后端返回的字符串按精确十进制格式化，不经过 Number。
+ * 币种不进本函数，由调用方按列展示。非法/非有限输入原样返回。
  */
 export function formatCost(value: number | string | null | undefined): string {
   if (value === null || value === undefined || value === '') return ''
+  if (typeof value === 'string' && /^[+-]?\d+(?:\.\d+)?$/.test(value.trim())) {
+    return formatDecimalString(value.trim(), 8, 2)
+  }
   const num = typeof value === 'number' ? value : Number(value)
   if (!Number.isFinite(num)) return String(value)
   return new Intl.NumberFormat(currentLocale() === 'zh-CN' ? 'zh-CN' : 'en-US', {
     minimumFractionDigits: 2,
-    maximumFractionDigits: 6
+    maximumFractionDigits: 8
   }).format(num)
 }

@@ -160,8 +160,8 @@ export interface CostReport {
 export interface CostReportCurrency {
   /** 币种（ISO 4217，如 USD、CNY） */
   currency: string
-  /** 该币种已定价用量的金额合计 */
-  totalCost: number
+  /** 该币种已定价用量的金额合计（普通十进制字符串，DECIMAL(18,8)，不经过 JS Number） */
+  totalCost: string
   /** 该币种已定价用量的记录条数 */
   requestCount: number
   /** 该币种已定价用量的 token 总数 */

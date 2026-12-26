@@ -122,6 +122,7 @@ import { useI18n } from 'vue-i18n'
 import EmptyState from '@/components/EmptyState.vue'
 import TimeText from '@/components/TimeText.vue'
 import { formatNumber } from '@/utils/format'
+import { compareDecimalStrings, shiftDecimalPointRight } from '@/utils/decimal'
 import {
   getCostBudgetStatuses,
   type CostBudgetLevel,
@@ -182,16 +183,24 @@ const progressStatus = (level: CostBudgetLevel): 'success' | 'warning' | 'except
   return 'success'
 }
 
-/** Element Plus 进度条只接受 0–100；超预算时以 100% 满格 + EXCEEDED 样式呈现 */
-const progressPercent = (ratio: number): number => {
-  if (!Number.isFinite(ratio) || ratio <= 0) return 0
-  return Math.min(100, Math.round(ratio * 100))
+/**
+ * Element Plus 进度条只接受 0–100；超预算时以 100% 满格 + EXCEEDED 样式呈现。
+ * 先把 ratio 字符串精确乘 100；只有小于 100 的部分才转 Number 做整数取整（不会丢金额有效位）。
+ */
+const progressPercent = (ratio: string): number => {
+  const percentText = shiftDecimalPointRight(ratio, 2)
+  if (!percentText) return 0
+  if (compareDecimalStrings(percentText, '100') >= 0) return 100
+  const percent = Number(percentText)
+  if (!Number.isFinite(percent) || percent <= 0) return 0
+  return Math.min(100, Math.round(percent))
 }
 
 /** 百分比按实际利用率展示（可超过 100%） */
-const formatPercent = (ratio: number): string => {
-  if (!Number.isFinite(ratio)) return '—'
-  return `${formatNumber(ratio * 100, 2)}%`
+const formatPercent = (ratio: string): string => {
+  const percentText = shiftDecimalPointRight(ratio, 2)
+  if (!percentText) return '—'
+  return `${formatNumber(percentText, 2)}%`
 }
 
 const loadStatuses = async (): Promise<void> => {
