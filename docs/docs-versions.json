@@ -130,7 +130,8 @@
       "GitCommit": "6244caed",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": []
+      "Dependencies": [],
+      "ReviewedAt": "2026-12-26T20:49:00.124702"
     },
     "docs/en/configuration/circuit-breaker.md": {
       "FilePath": "docs/en/configuration/circuit-breaker.md",
@@ -249,7 +250,8 @@
       "GitCommit": "e3bfc0cf",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": []
+      "Dependencies": [],
+      "ReviewedAt": "2026-12-26T20:49:00.124702"
     },
     "docs/en/configuration/quota.md": {
       "FilePath": "docs/en/configuration/quota.md",
@@ -321,7 +323,8 @@
         "docs/en/configuration/circuit-breaker.md",
         "docs/en/configuration/rate-limiting.md",
         "docs/en/configuration/store-config.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-26T20:49:00.124702"
     },
     "docs/en/configuration/store-config.md": {
       "FilePath": "docs/en/configuration/store-config.md",
@@ -869,7 +872,8 @@
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/configuration/routing-rules.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-26T20:49:00.124702"
     },
     "docs/en/reference/faq.md": {
       "FilePath": "docs/en/reference/faq.md",
@@ -1316,7 +1320,8 @@
       "GitCommit": "6244caed",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": []
+      "Dependencies": [],
+      "ReviewedAt": "2026-12-26T20:49:00.124702"
     },
     "docs/zh/configuration/circuit-breaker.md": {
       "FilePath": "docs/zh/configuration/circuit-breaker.md",
@@ -1434,7 +1439,8 @@
       "GitCommit": "e3bfc0cf",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": []
+      "Dependencies": [],
+      "ReviewedAt": "2026-12-26T20:49:00.124702"
     },
     "docs/zh/configuration/quota.md": {
       "FilePath": "docs/zh/configuration/quota.md",
@@ -1506,7 +1512,8 @@
         "docs/zh/configuration/circuit-breaker.md",
         "docs/zh/configuration/rate-limiting.md",
         "docs/zh/configuration/store-config.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-26T20:49:00.124702"
     },
     "docs/zh/configuration/store-config.md": {
       "FilePath": "docs/zh/configuration/store-config.md",
@@ -2059,7 +2066,8 @@
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/configuration/routing-rules.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-26T20:49:00.124702"
     },
     "docs/zh/reference/faq.md": {
       "FilePath": "docs/zh/reference/faq.md",
@@ -12166,5 +12174,5 @@
       "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-26T11:46:14.362323"
+  "last_updated": "2026-12-26T20:49:00.125741"
 }

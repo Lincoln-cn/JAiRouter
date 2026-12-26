@@ -1,8 +1,20 @@
 # ========================================
-# 状态持久化配置（v2.4.4 三层退坡策略）
+# 状态持久化配置
 # ========================================
-# 实现 Redis → H2 → File 三层退坡策略
-# 用于熔断器和负载均衡器状态的持久化存储
+# 实现 Redis → H2 → File 三层退坡策略，用于熔断器和负载均衡器状态的持久化存储。
+# 运行时只读取本文件中的四个配置键：
+#   jairouter.persistence.redis.enabled
+#   jairouter.persistence.file.enabled
+#   jairouter.persistence.file.path
+#   jairouter.persistence.recovery.enabled
+#
+# 说明:
+# - Redis 连接使用 Spring Boot 标准的 spring.data.redis.* 配置（必要时由环境变量提供）；
+#   启用 Redis 状态层后，状态 TTL 固定为 7 天。
+# - H2 层通过 StoreManager 始终启用，本配置树不提供 H2 开关、目录或库名。
+# - File 层以未压缩 JSON 写入 path 指定目录。
+# - recovery.enabled 控制启动时自动恢复与管理 API 的恢复能力；恢复过程按存储层固定超时顺序执行。
+# - 健康检查只在启动选层、手动刷新及读取缓存时触发；退坡不会定期回重试或自动回同步到高层。
 
 jairouter:
   persistence:
@@ -10,67 +22,51 @@ jairouter:
     # 最高优先级，用于分布式共享状态
     redis:
       enabled: false                    # 默认不启用，集群部署时开启
-      host: localhost
-      port: 6379
-      database: 0
-      password: ""                      # 如有密码则填写
-      timeout: 3000                     # 连接超时 (ms)
-      ttl-days: 7                       # 状态数据 TTL (天)
-
-    # ====== Tier 2: H2 数据库（默认） ======
-    # 默认退坡层，复用现有 StoreManager 框架
-    h2:
-      enabled: true                     # 默认启用
-      data-dir: ./data                  # 数据目录
-      database: jairouter_state         # 数据库名称
 
     # ====== Tier 3: 文件存储（兜底） ======
-    # 极端情况下使用文件存储
+    # Tier 2 的 H2 层始终通过 StoreManager 启用；极少数情况下使用文件存储兜底
     file:
       enabled: true                     # 默认启用作为兜底
       path: ./data/state                # 文件存储路径
-      compress: false                   # 是否压缩存储
 
     # ====== 状态恢复配置 ======
     recovery:
-      enabled: true                     # 是否启用状态恢复
-      auto-on-startup: true             # 启动时自动恢复
-      timeout: 10000                    # 恢复超时 (ms)
-      parallel: false                   # 是否并行恢复
-
-    # ====== 退坡策略配置 ======
-    fallback:
-      auto-detect: true                 # 自动检测存储层可用性
-      health-check-interval: 30         # 健康检查间隔 (秒)
-      retry-interval: 10                # 重试间隔 (秒)
-      max-retries: 3                    # 最大重试次数
-      sync-on-recovery: true            # Redis 恢复后同步数据
+      enabled: true                     # 是否启用启动时自动恢复与恢复 API
 
 # ========================================
 # 配置说明
 # ========================================
 #
 # 三层退坡架构:
-# 1. Redis (Tier 1): 分布式共享状态，集群部署时使用
-# 2. H2 (Tier 2): 默认退坡层，单机部署时使用
-# 3. File (Tier 3): 极端情况兜底，确保数据不丢失
+# 1. Redis (Tier 1): 分布式共享状态，集群部署时使用（可选）
+# 2. H2 (Tier 2): 通过 StoreManager 始终启用的默认退坡层
+# 3. File (Tier 3): 极端情况兜底（可选）
+#
+# 选层与退坡:
+# - 启动时按 Tier 1 → H2 → File 的顺序探测健康并选择首个可用层；
+#   Redis/File 未启用或探测失败时落到 H2。
+# - 运行中写/读等操作失败时即时切到更低优先级的已启用存储层；
+#   不提供后台定期重试、自动切回高层或恢复后同步；需要时通过管理 API 手动刷新和切换。
 #
 # 持久化内容:
 # - 熔断器状态: CLOSED/OPEN/HALF_OPEN、失败计数、时间戳
 # - 负载均衡器状态: 连接计数、策略配置
 #
 # 恢复机制:
-# - 启动时自动恢复: 应用启动时自动从持久化存储恢复状态
-# - 手动 API: 提供 REST API 手动触发恢复
+# - recovery.enabled=true 时，应用启动后自动从当前持久化存储恢复状态
+# - 可通过管理 API 手动刷新健康状态、切换存储层或触发恢复
 #
 # 使用场景:
 # 1. 单机部署: 使用默认 H2 配置即可
 # 2. 集群部署: 启用 Redis，实现跨节点状态共享
-# 3. 高可用部署: 启用全部三层，确保极端情况数据安全
+# 3. 高可用部署: 可启用全部三层作为兜底；退坡为即时的单向切层，不保证自动回到高层
 #
 # 管理 API:
-# - GET  /api/state-persistence/status       # 查看持久化状态
-# - GET  /api/state-persistence/tiers        # 查看各层健康状态
-# - POST /api/state-persistence/tiers/refresh # 刷新健康状态
+# - GET  /api/state-persistence/status             # 查看持久化状态
+# - GET  /api/state-persistence/details            # 查看状态详情
+# - GET  /api/state-persistence/tiers              # 查看各层健康状态
+# - POST /api/state-persistence/tiers/refresh      # 刷新健康状态
 # - POST /api/state-persistence/tiers/switch/{tier} # 手动切换存储层
-# - POST /api/state-persistence/recovery/all # 手动触发全部恢复
+# - POST /api/state-persistence/recovery/all       # 手动触发全部恢复
+# - POST /api/state-persistence/recovery/circuit-breaker/{instanceId}
+# - POST /api/state-persistence/recovery/load-balancer/{serviceType}

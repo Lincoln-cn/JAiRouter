@@ -371,16 +371,15 @@ jairouter:
   persistence:
     redis:
       enabled: false                  # Tier 1: enable for shared state across replicas
-    h2:
-      enabled: true                   # Tier 2: default fallback
     file:
       enabled: true                   # Tier 3: last-resort file storage
+      path: ./data/state              # File storage path
     recovery:
-      enabled: true
-      auto-on-startup: true
-    fallback:
-      auto-detect: true
+      enabled: true                   # Startup recovery and recovery APIs
 ```
+
+The Tier 2 H2 layer is always enabled through `StoreManager`. See
+[State Persistence Configuration](state-persistence.md) for the effective keys and runtime semantics.
 
 ---
 

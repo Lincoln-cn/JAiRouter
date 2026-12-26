@@ -350,16 +350,14 @@ jairouter:
   persistence:
     redis:
       enabled: false                  # Tier 1：多副本共享状态时开启
-    h2:
-      enabled: true                   # Tier 2：默认退坡层
     file:
       enabled: true                   # Tier 3：兜底文件存储
+      path: ./data/state              # 文件存储路径
     recovery:
-      enabled: true
-      auto-on-startup: true
-    fallback:
-      auto-detect: true
+      enabled: true                   # 启动恢复与恢复 API
 ```
+
+Tier 2 的 H2 通过 `StoreManager` 始终启用；完整的生效配置键与运行语义见[状态持久化配置](state-persistence.md)。
 
 ---
 

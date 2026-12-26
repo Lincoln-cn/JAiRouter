@@ -21,6 +21,12 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 
 ## Version History
 
+### [Unreleased]
+
+#### Fixes
+
+- State persistence configuration now keeps only the four keys read at runtime (`redis.enabled`, `file.enabled`, `file.path`, `recovery.enabled`): removed the unused `StatePersistenceProperties` binding class and no-op Redis connection/TTL, H2, file-compression, recovery and fallback keys, with the Chinese and English configuration documentation updated accordingly (#2080)
+
 ### [3.11.1] - 2026-12-26 - Cost budget precision, transaction boundaries and rate-limit configuration preservation
 
 > This is a PATCH release after v3.11.0 containing bug fixes only. It adds no database migrations or configuration items.
