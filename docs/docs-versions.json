@@ -861,10 +861,10 @@
     },
     "docs/en/reference/changelog.md": {
       "FilePath": "docs/en/reference/changelog.md",
-      "Version": "1.0.48",
-      "LastModified": "2026-12-26T10:56:27.769023",
-      "ContentHash": "edd0436926551a24",
-      "GitCommit": "26c0f17c",
+      "Version": "1.0.49",
+      "LastModified": "2026-12-26T11:20:23.316960",
+      "ContentHash": "b68e97937180a12d",
+      "GitCommit": "376890be",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2051,10 +2051,10 @@
     },
     "docs/zh/reference/changelog.md": {
       "FilePath": "docs/zh/reference/changelog.md",
-      "Version": "1.0.48",
-      "LastModified": "2026-12-26T10:56:28.740774",
-      "ContentHash": "85fd0f702ce9fd41",
-      "GitCommit": "26c0f17c",
+      "Version": "1.0.49",
+      "LastModified": "2026-12-26T11:20:24.149280",
+      "ContentHash": "3db1a39cb9305bb1",
+      "GitCommit": "376890be",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -12100,7 +12100,23 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-26T10:56:28.740788",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/changelog.md",
+      "OldVersion": "1.0.48",
+      "NewVersion": "1.0.49",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T11:20:23.316973",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/changelog.md",
+      "OldVersion": "1.0.48",
+      "NewVersion": "1.0.49",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T11:20:24.149292",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-26T10:56:29.035787"
+  "last_updated": "2026-12-26T11:20:24.402095"
 }
