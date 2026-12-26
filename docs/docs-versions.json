@@ -56,7 +56,8 @@
         "docs/en/api-reference/monitoring-api.md",
         "docs/en/api-reference/openapi-spec.md",
         "docs/en/api-reference/universal-api.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-26T00:00:00"
     },
     "docs/en/api-reference/management-api.md": {
       "FilePath": "docs/en/api-reference/management-api.md",
@@ -111,16 +112,17 @@
     },
     "docs/en/configuration/adapter-config.md": {
       "FilePath": "docs/en/configuration/adapter-config.md",
-      "Version": "1.0.6",
-      "LastModified": "2026-12-04T17:29:23.537412",
-      "ContentHash": "6aeaa632075f1c99",
+      "Version": "1.0.7",
+      "LastModified": "2026-12-26T21:30:30.554726",
+      "ContentHash": "7b2855105303a5ce",
       "GitCommit": "6aeecc8f",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/configuration/validation-rules.md",
         "docs/en/troubleshooting/common-issues.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-26T00:00:00"
     },
     "docs/en/configuration/application-config.md": {
       "FilePath": "docs/en/configuration/application-config.md",
@@ -150,9 +152,9 @@
     },
     "docs/en/configuration/dynamic-config.md": {
       "FilePath": "docs/en/configuration/dynamic-config.md",
-      "Version": "1.0.5",
-      "LastModified": "2026-12-04T12:12:43.476910",
-      "ContentHash": "aedbbb432c5875ba",
+      "Version": "1.0.7",
+      "LastModified": "2026-12-26T21:33:11.338637",
+      "ContentHash": "04f1121997063390",
       "GitCommit": "e8737348",
       "Author": "Leo Lin",
       "ChangeSummary": "",
@@ -161,13 +163,14 @@
         "docs/en/configuration/load-balancing.md",
         "docs/en/configuration/rate-limiting.md",
         "docs/en/monitoring/index.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-26T00:00:00"
     },
     "docs/en/configuration/index.md": {
       "FilePath": "docs/en/configuration/index.md",
-      "Version": "1.0.10",
-      "LastModified": "2026-12-02T11:59:46.252401",
-      "ContentHash": "453dc3fb6ddae781",
+      "Version": "1.0.11",
+      "LastModified": "2026-12-26T21:28:55.679451",
+      "ContentHash": "478a52ed2341124d",
       "GitCommit": "5a7ba9d3",
       "Author": "Leo Lin",
       "ChangeSummary": "",
@@ -184,7 +187,8 @@
         "docs/en/configuration/version-management.md",
         "docs/en/deployment/database.md",
         "docs/en/deployment/environment-variables.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-26T00:00:00"
     },
     "docs/en/configuration/instance-examples.md": {
       "FilePath": "docs/en/configuration/instance-examples.md",
@@ -213,9 +217,9 @@
     },
     "docs/en/configuration/kv-cache.md": {
       "FilePath": "docs/en/configuration/kv-cache.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-11-12T02:15:03.882945",
-      "ContentHash": "adc851f6f65ff0c6",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-26T21:28:56.205150",
+      "ContentHash": "7b935ffd0faf69f8",
       "GitCommit": "0b4a2e73",
       "Author": "Leo Lin",
       "ChangeSummary": "",
@@ -224,7 +228,7 @@
         "docs/en/configuration/routing-rules.md",
         "docs/en/reference/changelog.md"
       ],
-      "ReviewedAt": "2026-12-04T20:04:03.932467"
+      "ReviewedAt": "2026-12-26T00:00:00"
     },
     "docs/en/configuration/load-balancing.md": {
       "FilePath": "docs/en/configuration/load-balancing.md",
@@ -1246,7 +1250,8 @@
         "docs/zh/api-reference/monitoring-api.md",
         "docs/zh/api-reference/openapi-spec.md",
         "docs/zh/api-reference/universal-api.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-26T00:00:00"
     },
     "docs/zh/api-reference/management-api.md": {
       "FilePath": "docs/zh/api-reference/management-api.md",
@@ -1301,16 +1306,17 @@
     },
     "docs/zh/configuration/adapter-config.md": {
       "FilePath": "docs/zh/configuration/adapter-config.md",
-      "Version": "1.0.6",
-      "LastModified": "2026-12-04T17:29:24.448972",
-      "ContentHash": "3540205726b2ebbf",
+      "Version": "1.0.7",
+      "LastModified": "2026-12-26T21:30:42.999381",
+      "ContentHash": "9905980a28e9a417",
       "GitCommit": "6aeecc8f",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/configuration/validation-rules.md",
         "docs/zh/troubleshooting/common-issues.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-26T00:00:00"
     },
     "docs/zh/configuration/application-config.md": {
       "FilePath": "docs/zh/configuration/application-config.md",
@@ -1340,9 +1346,9 @@
     },
     "docs/zh/configuration/dynamic-config.md": {
       "FilePath": "docs/zh/configuration/dynamic-config.md",
-      "Version": "1.0.6",
-      "LastModified": "2026-12-04T12:12:44.229350",
-      "ContentHash": "33c6676462b35d12",
+      "Version": "1.0.8",
+      "LastModified": "2026-12-26T21:33:24.468290",
+      "ContentHash": "a40222010abcab2e",
       "GitCommit": "e8737348",
       "Author": "Leo Lin",
       "ChangeSummary": "",
@@ -1351,13 +1357,14 @@
         "docs/zh/configuration/load-balancing.md",
         "docs/zh/configuration/rate-limiting.md",
         "docs/zh/monitoring/index.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-26T00:00:00"
     },
     "docs/zh/configuration/index.md": {
       "FilePath": "docs/zh/configuration/index.md",
-      "Version": "1.0.10",
-      "LastModified": "2026-12-02T11:59:47.136030",
-      "ContentHash": "30e02fc7f40e1e3e",
+      "Version": "1.0.11",
+      "LastModified": "2026-12-26T21:29:18.535059",
+      "ContentHash": "c39d0668b342f82c",
       "GitCommit": "5a7ba9d3",
       "Author": "Leo Lin",
       "ChangeSummary": "",
@@ -1373,7 +1380,8 @@
         "docs/zh/configuration/version-management.md",
         "docs/zh/deployment/database.md",
         "docs/zh/deployment/environment-variables.md"
-      ]
+      ],
+      "ReviewedAt": "2026-12-26T00:00:00"
     },
     "docs/zh/configuration/instance-examples.md": {
       "FilePath": "docs/zh/configuration/instance-examples.md",
@@ -1402,9 +1410,9 @@
     },
     "docs/zh/configuration/kv-cache.md": {
       "FilePath": "docs/zh/configuration/kv-cache.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-11-12T02:15:04.664152",
-      "ContentHash": "bbabc26d38316d71",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-26T21:29:19.488160",
+      "ContentHash": "2143e4316f7cd198",
       "GitCommit": "0b4a2e73",
       "Author": "Leo Lin",
       "ChangeSummary": "",
@@ -1413,7 +1421,7 @@
         "docs/zh/configuration/routing-rules.md",
         "docs/zh/reference/changelog.md"
       ],
-      "ReviewedAt": "2026-12-04T20:04:03.932467"
+      "ReviewedAt": "2026-12-26T00:00:00"
     },
     "docs/zh/configuration/load-balancing.md": {
       "FilePath": "docs/zh/configuration/load-balancing.md",
@@ -2586,6 +2594,16 @@
         "docs/zh/configuration/quota.md",
         "docs/zh/monitoring/cost-accounting.md"
       ]
+    },
+    "AGENTS.md": {
+      "FilePath": "AGENTS.md",
+      "Version": "1.0.0",
+      "LastModified": "2026-12-26T21:28:53.513637",
+      "ContentHash": "f675fd9cc34d8da8",
+      "GitCommit": "",
+      "Author": "",
+      "ChangeSummary": "",
+      "Dependencies": []
     }
   },
   "changes": [
@@ -12252,7 +12270,95 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-26T13:20:03.630633",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "AGENTS.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2026-12-26T21:28:53.513637",
+      "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/en/configuration/dynamic-config.md",
+      "OldVersion": "1.0.5",
+      "NewVersion": "1.0.6",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T21:28:55.504962",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/index.md",
+      "OldVersion": "1.0.10",
+      "NewVersion": "1.0.11",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T21:28:55.679451",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/kv-cache.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T21:28:56.205150",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/dynamic-config.md",
+      "OldVersion": "1.0.6",
+      "NewVersion": "1.0.7",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T21:29:18.345688",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/index.md",
+      "OldVersion": "1.0.10",
+      "NewVersion": "1.0.11",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T21:29:18.535059",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/kv-cache.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T21:29:19.488160",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/adapter-config.md",
+      "OldVersion": "1.0.6",
+      "NewVersion": "1.0.7",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T21:30:30.554726",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/adapter-config.md",
+      "OldVersion": "1.0.6",
+      "NewVersion": "1.0.7",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T21:30:42.999381",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/dynamic-config.md",
+      "OldVersion": "1.0.6",
+      "NewVersion": "1.0.7",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T21:33:11.338637",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/dynamic-config.md",
+      "OldVersion": "1.0.7",
+      "NewVersion": "1.0.8",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T21:33:24.468290",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-26T13:20:03.890739"
+  "last_updated": "2026-12-26T21:33:38.509074"
 }

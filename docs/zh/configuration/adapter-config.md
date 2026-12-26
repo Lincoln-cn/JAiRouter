@@ -367,4 +367,4 @@ jairouter:
 1. **adapter名称**：只能包含字母、数字、下划线和横线
 2. **内置adapter不可删除**：`normal`、`claude`、`gemini`、`ollama` 等是内置的
 3. **配置驱动adapter可随时修改**：通过Web页面或API修改后立即生效
-4. **认证方式**：大多数云端API使用 `X-Jairouter-Token: {key}`，无需修改默认配置
+4. **认证方式**：内置适配器按各提供商约定发送上游凭据（例如 OpenAI 兼容适配器使用 `Authorization: Bearer {key}`）；自定义适配器可在 `auth.header-name` / `auth.header-prefix` 中覆盖。不要与网关入站的 `X-Jairouter-Token` 混淆

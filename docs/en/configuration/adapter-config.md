@@ -369,4 +369,4 @@ jairouter:
 1. **Adapter name**: Only letters, numbers, underscores and hyphens allowed
 2. **Built-in adapters cannot be deleted**: `normal`, `claude`, `gemini`, `ollama`, etc.
 3. **Configurable adapters can be modified anytime**: Changes take effect immediately
-4. **Authentication**: Most cloud APIs use `X-Jairouter-Token: {key}`, no need to change defaults
+4. **Authentication**: Built-in adapters send upstream credentials according to each provider's convention (for example, OpenAI-compatible adapters use `Authorization: Bearer {key}`); custom adapters can override this with `auth.header-name` / `auth.header-prefix`. Do not confuse this with the inbound gateway `X-Jairouter-Token` header

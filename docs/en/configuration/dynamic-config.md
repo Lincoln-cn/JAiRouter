@@ -54,8 +54,6 @@ config/
           "baseUrl": "http://localhost:11434",
           "path": "/v1/chat/completions",
           "weight": 1,
-          "timeout": 30000,
-          "maxRetries": 3,
           "headers": {
             "Authorization": "Bearer token"
           }
@@ -116,9 +114,16 @@ call answers `401 {"error":{"code":"AUTH_MISSING"}}`. Get a token once per shell
 
 ```bash
 TOKEN=$(curl -s -X POST -H "Content-Type: application/json" \
-  -d '{"username":"admin","password":"ChangeMeOnFirstStartup123456"}' \
+  -d "{\"username\":\"admin\",\"password\":\"${ADMIN_PASSWORD}\"}" \
   http://localhost:8080/api/auth/jwt/login | jq -r .data.token)
 ```
+
+> Set `ADMIN_PASSWORD` to the actual admin password: `dev` profile defaults to
+> `ChangeMeOnFirstStartup123456`; other environments use the configured `INITIAL_ADMIN_PASSWORD`
+> (or the generated password printed once in the startup log). Production requires an explicit
+> `INITIAL_ADMIN_PASSWORD`, otherwise the startup gate refuses to start.
+
+<!-- -->
 
 > ⚠️ Earlier revisions of this page documented `/api/config/instance/{type,add,update,del,info}/…`, plus
 > `timeout` / `maxRetries` in the body and an `instanceId` shaped like `"model@baseUrl"`. None of those
