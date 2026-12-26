@@ -861,10 +861,10 @@
     },
     "docs/en/reference/changelog.md": {
       "FilePath": "docs/en/reference/changelog.md",
-      "Version": "1.0.46",
-      "LastModified": "2026-12-25T21:22:48.655291",
-      "ContentHash": "370166004cddf3c7",
-      "GitCommit": "a83c8d31",
+      "Version": "1.0.47",
+      "LastModified": "2026-12-26T10:01:22.298644",
+      "ContentHash": "1ce31dd218cd0520",
+      "GitCommit": "922d329e",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2051,10 +2051,10 @@
     },
     "docs/zh/reference/changelog.md": {
       "FilePath": "docs/zh/reference/changelog.md",
-      "Version": "1.0.46",
-      "LastModified": "2026-12-25T21:22:49.541645",
-      "ContentHash": "215ac76251a5a24a",
-      "GitCommit": "a83c8d31",
+      "Version": "1.0.47",
+      "LastModified": "2026-12-26T10:01:23.319069",
+      "ContentHash": "63b5e72177175526",
+      "GitCommit": "922d329e",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2531,10 +2531,10 @@
     },
     "docs/en/monitoring/cost-accounting.md": {
       "FilePath": "docs/en/monitoring/cost-accounting.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-12-25T20:10:24.409449",
-      "ContentHash": "9fad8a5f67197159",
-      "GitCommit": "c700808b",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-26T10:01:22.162729",
+      "ContentHash": "5c7c31f52276da49",
+      "GitCommit": "922d329e",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2543,10 +2543,10 @@
     },
     "docs/zh/monitoring/cost-accounting.md": {
       "FilePath": "docs/zh/monitoring/cost-accounting.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-12-25T20:10:25.438847",
-      "ContentHash": "5c9e68493e1c9bcb",
-      "GitCommit": "c700808b",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-26T10:01:23.186729",
+      "ContentHash": "045d19a805cfdd52",
+      "GitCommit": "922d329e",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2555,10 +2555,10 @@
     },
     "docs/en/monitoring/cost-budget.md": {
       "FilePath": "docs/en/monitoring/cost-budget.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-12-25T20:10:24.411358",
-      "ContentHash": "d92607389e100df2",
-      "GitCommit": "c700808b",
+      "Version": "1.0.1",
+      "LastModified": "2026-12-26T10:01:22.165347",
+      "ContentHash": "0b2fd99d769ef87f",
+      "GitCommit": "922d329e",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2568,10 +2568,10 @@
     },
     "docs/zh/monitoring/cost-budget.md": {
       "FilePath": "docs/zh/monitoring/cost-budget.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-12-25T20:10:25.441080",
-      "ContentHash": "b39241efe8cd1095",
-      "GitCommit": "c700808b",
+      "Version": "1.0.1",
+      "LastModified": "2026-12-26T10:01:23.189310",
+      "ContentHash": "711f3ad12af4d34d",
+      "GitCommit": "922d329e",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -12036,7 +12036,55 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-25T21:22:49.604868",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/cost-accounting.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T10:01:22.162745",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/cost-budget.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T10:01:22.165355",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/changelog.md",
+      "OldVersion": "1.0.46",
+      "NewVersion": "1.0.47",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T10:01:22.298661",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/cost-accounting.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T10:01:23.186744",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/cost-budget.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T10:01:23.189317",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/changelog.md",
+      "OldVersion": "1.0.46",
+      "NewVersion": "1.0.47",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T10:01:23.319085",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-26T08:09:53.410042"
+  "last_updated": "2026-12-26T10:01:23.621872"
 }
