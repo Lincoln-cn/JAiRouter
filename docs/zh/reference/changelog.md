@@ -2,7 +2,7 @@
 
 <!-- 版本信息 -->
 
-> **文档版本**: 3.11.1
+> **文档版本**: 3.11.2
 > **最后更新**: 2026-12-26
 > **作者**: JAiRouter Team
 
@@ -22,13 +22,24 @@ JAiRouter 遵循 [语义化版本](https://semver.org/lang/zh-CN/) 规范：
 
 ## 版本历史
 
-### [Unreleased]
+### [3.11.2] - 2026-12-26 - 未接线配置清理与过期配置文档校准
+
+> 本版为 v3.11.1 之后的 PATCH 发布，仅包含未接线配置清理、相关注释与文档修正，以及过期配置文档的复核；无新增功能、数据库迁移或配置项，运行时行为不变。
 
 #### 修复
 
-- 状态持久化配置只保留运行时实际读取的四个键（`redis.enabled`、`file.enabled`、`file.path`、`recovery.enabled`）：删除未接线的 `StatePersistenceProperties` 绑定类及 Redis 连接/TTL、H2、文件压缩、恢复策略和退坡策略影子键，并同步修正中英文配置文档与说明（#2080）
-- 删除未接线的 `PerformanceThresholdConfig` 绑定类：`monitoring.performance.thresholds.*` 没有任何读取方，实际生效的性能阈值仍由 `MonitoringProperties` 的 `monitoring.thresholds.*` 提供（#2082）
-- 路由监控删除从未被读取的 `jairouter.loadbalancer.routing-monitor.stats-refresh-interval-ms` 配置及 `RoutingMonitorConfig.statsRefreshIntervalMs` 绑定字段；WebSocket 保持连接时初始快照、路由事件实时推送与 30 秒心跳，不新增周期统计推送（#2081）
+- 状态持久化配置只保留运行时实际读取的四个键（`redis.enabled`、`file.enabled`、`file.path`、`recovery.enabled`）：删除未接线的 `StatePersistenceProperties` 绑定类及 Redis 连接/TTL、H2、文件压缩、恢复策略和退坡策略影子键，并同步修正中英文配置文档与说明（#2084）
+- 路由监控删除从未被读取的 `jairouter.loadbalancer.routing-monitor.stats-refresh-interval-ms` 配置及 `RoutingMonitorConfig.statsRefreshIntervalMs` 绑定字段；WebSocket 保持连接时初始快照、路由事件实时推送与 30 秒心跳，不新增周期统计推送（#2085）
+- 删除未接线的 `PerformanceThresholdConfig` 绑定类：`monitoring.performance.thresholds.*` 没有任何读取方，实际生效的性能阈值仍由 `MonitoringProperties` 的 `monitoring.thresholds.*` 提供（#2086）
+
+#### 文档
+
+- 复核并修正过期的配置文档（#2087）：配置导入清单补全 `pricing.yml`、`tags-header.yml`（32→34 项）；KV 缓存文档改为默认关闭、需显式开启；修正动态配置文档的认证头、登录示例和多余实例字段；修正适配器文档的上游凭据说明。
+
+#### 升级前请留意
+
+- 本次删除的绑定类与配置键都没有运行时读取方，服务行为不变，也不需要数据库迁移。若自定义 YAML 仍保留已删除的持久化键（如 `redis.host`、`h2.enabled`、`file.compress`、`recovery.timeout`、`fallback.*`）、`monitoring.performance.thresholds.*` 或路由监控的 `stats-refresh-interval-ms`，建议一并清理；性能阈值应继续使用实际生效的 `monitoring.thresholds.*`。
+- 无需修改调用方 API、权限码或环境变量。升级后可正常使用配置管理、健康检查与成本预算功能。
 
 ### [3.11.1] - 2026-12-26 - 成本预算金额精度、事务边界与限流配置保留
 
