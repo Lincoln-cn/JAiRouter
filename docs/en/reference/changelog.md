@@ -21,10 +21,11 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 
 ## Version History
 
-### [Unreleased] - Remove unused routing monitor refresh interval setting
+### [Unreleased]
 
 #### Fixes
 
+- State persistence configuration now keeps only the four keys read at runtime (`redis.enabled`, `file.enabled`, `file.path`, `recovery.enabled`): removed the unused `StatePersistenceProperties` binding class and no-op Redis connection/TTL, H2, file-compression, recovery and fallback keys, with the Chinese and English configuration documentation updated accordingly (#2080)
 - Routing monitor removed the never-read `jairouter.loadbalancer.routing-monitor.stats-refresh-interval-ms` setting and the `RoutingMonitorConfig.statsRefreshIntervalMs` binding field. The WebSocket keeps the initial snapshot on connect, real-time routing events and the 30-second heartbeat, with no periodic stats push added (#2081)
 
 ### [3.11.1] - 2026-12-26 - Cost budget precision, transaction boundaries and rate-limit configuration preservation
