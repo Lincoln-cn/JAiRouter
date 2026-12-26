@@ -1,206 +1,142 @@
 # 状态持久化配置
 
 <!-- 版本信息 -->
-> **文档版本**: 1.0.0
-> **最后更新**: 2026-06-09
-> **Git 提交**: ba6d6ddf
+> **文档版本**: 2.0.0
+> **最后更新**: 2026-12-26
+> **Git 提交**: -
 > **作者**: Lincoln
 <!-- /版本信息 -->
 
-> 文档版本：2.9.5
-> 适用版本：v2.6.x
-> 最后更新：2026-06-09
+> 适用版本：v3.11.x
 
 ---
 
 ## 概述
 
-JAiRouter 从 v2.4.4 开始支持状态持久化功能，采用 **三层退坡策略** 实现：
+JAiRouter 的状态持久化采用 **三层退坡策略**，用于熔断器和负载均衡器状态的持久化存储：
 
 ```
 Redis (Tier 1) → H2 (Tier 2) → File (Tier 3)
 ```
 
-- **Tier 1 (Redis)**: 最高优先级，用于分布式共享状态
-- **Tier 2 (H2)**: 默认退坡层，复用现有 StoreManager 框架
-- **Tier 3 (File)**: 兜底方案，极端情况下使用文件存储
+- **Tier 1 (Redis)**：可选的分布式共享状态层，需要多副本共享状态时启用。
+- **Tier 2 (H2)**：通过 `StoreManager` 始终启用的默认退坡层。
+- **Tier 3 (File)**：可选的最后兜底层，将状态写入未压缩的 JSON 文件。
 
 ---
 
-## 配置文件
+## 配置项
 
-### 基础配置
+配置文件位置：`src/main/resources/config/persistence/state-persistence-base.yml`。
 
-配置文件位置：`src/main/resources/config/persistence/state-persistence-base.yml`
+本配置树中**只有以下四个键会被运行时读取**：
+
+| 键 | 默认值 | 说明 |
+|----|--------|------|
+| `jairouter.persistence.redis.enabled` | `false` | 是否注册 Redis 状态层（Tier 1）；还需要可用的 Redis 连接 |
+| `jairouter.persistence.file.enabled` | `true` | 是否注册文件存储层（Tier 3） |
+| `jairouter.persistence.file.path` | `./data/state` | 文件存储目录 |
+| `jairouter.persistence.recovery.enabled` | `true` | 是否启用状态恢复服务：应用就绪后自动恢复，并提供手动恢复能力 |
 
 ```yaml
 jairouter:
   persistence:
-    # 启用状态持久化
-    enabled: true
-
-    # Redis 配置 (Tier 1，可选：需要多副本共享状态时才启用)
     redis:
-      enabled: false
-      host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
-      password: ${REDIS_PASSWORD:}
-      database: 0
-      timeout: 3000        # 连接超时（毫秒）
-      ttl-days: 7          # 状态数据 TTL（天）
-
-    # H2 配置 (Tier 2) - 默认退坡层
-    h2:
-      enabled: true
-      data-dir: ./data
-      database: jairouter_state
-
-    # File 配置 (Tier 3) - 最后兜底层
+      enabled: false      # Tier 1：多副本共享状态时开启
     file:
-      enabled: true
-      path: ./data/state
-      compress: false
-
-    # 状态恢复（启动时自动 / 也可通过恢复 API 手动触发）
+      enabled: true       # Tier 3：文件兜底
+      path: ./data/state  # 文件存储路径
     recovery:
-      enabled: true
-      auto-on-startup: true
-      timeout: 10000       # 恢复超时（毫秒）
-      parallel: false
-
-    # 退坡策略
-    fallback:
-      auto-detect: true
-      health-check-interval: 30   # 健康检查间隔（秒）
-      retry-interval: 10          # 重试间隔（秒）
-      max-retries: 3
-      sync-on-recovery: true
+      enabled: true       # 启用启动恢复与恢复 API
 ```
+
+> H2 层始终启用，不提供本配置树下的独立开关、路径或库名。旧版示例中的
+> `jairouter.persistence.enabled`、`h2.*`、`redis.{host,port,database,password,timeout,ttl-days}`、
+> `file.compress`、`recovery.{auto-on-startup,timeout,parallel}`、`fallback.*`
+> 均不存在于当前实现中，设置后不会生效。
+
+### Redis 连接与 TTL
+
+`jairouter.persistence.redis.enabled` 只控制是否注册 Redis 状态层；连接地址、认证和连接池配置来自共享的
+Spring Boot Redis 配置 `spring.data.redis.*`（见 `config/security/persistence-base.yml`，支持
+`REDIS_HOST`、`REDIS_PORT`、`REDIS_PASSWORD`、`REDIS_DATABASE` 环境变量）。
+
+状态层写入 Redis 时 TTL 固定为 **7 天**，没有单独的状态 TTL 配置键；连接超时也不是状态持久化的独立配置项。
+
+### 文件层
+
+文件层以未压缩 JSON 写入 `jairouter.persistence.file.path` 指定的目录；没有压缩开关。
 
 ---
 
-## 状态类型
+## 运行语义
 
-支持以下状态类型持久化：
+### 选层
 
-| 状态类型 | 说明 | 状态数据 |
-|----------|------|----------|
-| `CIRCUIT_BREAKER` | 熔断器状态 | 状态、失败计数、成功计数、最后失败时间 |
-| `LOAD_BALANCER` | 负载均衡器状态 | 实例权重、活跃连接数 |
-| `MODEL_STATS` | 模型统计 | 请求计数、成功计数、延迟统计 |
-| `CUSTOM` | 自定义状态 | 用户定义的任意状态 |
+- 启动完成后，在已启用的存储层中按 Redis → H2 → File 的优先级探测健康状态，并选用首个可用层。
+- Redis 或文件层未启用/不健康时回退到始终存在的 H2；选层在后台执行，不阻塞应用启动。
+- 可通过管理 API 手动刷新健康缓存或把当前层切换到健康的目标层。
+
+### 退坡
+
+- 运行中写、读等操作失败时，按优先级即时切到更低层的已启用存储层。
+- 退坡后不会在后台定期重试高层、自动切回 Redis，也不会在 Redis 恢复后自动回同步。
+  需要时使用管理 API 手动刷新/切换；如需后台回切或同步，需要先设计并实现相应能力。
+
+### 状态恢复
+
+- `jairouter.persistence.recovery.enabled=true` 时，应用就绪后自动从当前持久化层恢复状态。
+- 恢复过程按存储层逐项执行，使用固定的阻塞超时与执行方式，不提供启动开关、超时或并行度配置。
+- 关闭该开关会移除恢复服务；手动恢复 API 返回恢复服务已禁用。
 
 ---
 
 ## API 端点
 
-### 状态持久化管理 API
-
 | 端点 | 方法 | 说明 |
 |------|------|------|
-| `/api/state-persistence/status` | GET | 获取存储层状态 |
-| `/api/state-persistence/details` | GET | 获取所有状态详情 |
-| `/api/state-persistence/recovery/all` | POST | 恢复所有状态 |
-| `/api/state-persistence/recovery/{type}/{id}` | POST | 恢复单个状态（`{type}` 取值：`circuit-breaker` / `load-balancer`，对应 `{id}` 依次为实例 ID / 服务类型） |
+| `/api/state-persistence/status` | GET | 获取当前存储层与持久化状态 |
+| `/api/state-persistence/details` | GET | 获取状态详情列表 |
+| `/api/state-persistence/tiers` | GET | 获取各层健康状态 |
+| `/api/state-persistence/tiers/refresh` | POST | 刷新各层健康缓存 |
+| `/api/state-persistence/tiers/switch/{tier}` | POST | 切换到指定存储层（`redis` / `h2` / `file`） |
+| `/api/state-persistence/recovery/all` | POST | 手动触发全部恢复 |
+| `/api/state-persistence/recovery/circuit-breaker/{instanceId}` | POST | 恢复单个熔断器状态 |
+| `/api/state-persistence/recovery/load-balancer/{serviceType}` | POST | 恢复单个负载均衡器状态 |
 
 ### 示例请求
 
-**获取存储层状态**:
 ```bash
 curl -X GET http://localhost:8080/api/state-persistence/status \
   -H "X-Jairouter-Token: {token}"
+
+curl -X POST http://localhost:8080/api/state-persistence/recovery/circuit-breaker/ollama-1
 ```
-
-**响应示例**:
-```json
-{
-  "success": true,
-  "data": {
-    "activeTier": "h2",
-    "tiers": {
-      "redis": false,
-      "h2": true,
-      "file": true
-    },
-    "stats": {
-      "circuitBreakerCount": 5,
-      "loadBalancerCount": 6
-    }
-  }
-}
-```
-
----
-
-## 性能指标
-
-| 指标 | 目标 | 说明 |
-|------|------|------|
-| 单次状态保存 | < 100ms | H2 层延迟 |
-| Redis 状态保存 | < 50ms | Redis 层延迟 |
-| 批量保存吞吐量 | > 100 ops/s | 100 个状态 |
-| 恢复时间 | < 10s | 启动恢复 |
-| 降级切换 | < 1s | 层切换延迟 |
 
 ---
 
 ## 最佳实践
 
-### 1. 生产环境推荐配置
+### 生产环境
+
+- 需要多副本共享状态时：将 `jairouter.persistence.redis.enabled` 设为 `true`，并把 `spring.data.redis.*` 指向可用实例。
+- 可按需保留 `file.enabled=true` 作为最低层兜底，或设为 `false` 关闭文件层；H2 始终存在。
+- 变更 Redis 连接、把层切回高层属于运维动作，需通过 `spring.data.redis.*` 与 `/tiers/refresh`、`/tiers/switch/{tier}` 完成。
+
+### 开发环境
 
 ```yaml
 jairouter:
   persistence:
-    enabled: true
     redis:
-      enabled: true  # 生产环境推荐启用 Redis
-    h2:
-      enabled: true  # 作为退坡层
+      enabled: false
     file:
-      enabled: true  # 作为兜底层
-```
-
-### 2. 开发环境配置
-
-```yaml
-jairouter:
-  persistence:
-    enabled: true
-    redis:
-      enabled: false  # 开发环境可以不启用 Redis
-    h2:
+      enabled: false
+    recovery:
       enabled: true
-    file:
-      enabled: false  # 开发环境可以不启用文件存储
 ```
 
-### 3. 监控建议
-
-- 监控 `activeTier` 变化，及时发现退坡切换
-- 监控 `pendingSyncCount`，确保状态同步正常
-- 定期检查健康状态，确保存储层可用
-
----
-
-## 故障恢复
-
-### 自动退坡
-
-当某一层不可用时，系统自动切换到下一层：
-
-1. Redis 不可用 → 自动切换到 H2
-2. H2 不可用 → 自动切换到 File
-3. 所有层不可用 → 返回错误
-
-### 手动恢复
-
-```bash
-# 恢复所有状态
-curl -X POST http://localhost:8080/api/state-persistence/recovery/all
-
-# 恢复单个熔断器状态
-curl -X POST http://localhost:8080/api/state-persistence/recovery/circuit-breaker/ollama-1
-```
+只使用内置 H2 与启动恢复时即可这样配置，不需要设置其他旧字段。
 
 ---
 
@@ -216,4 +152,5 @@ curl -X POST http://localhost:8080/api/state-persistence/recovery/circuit-breake
 
 | 版本 | 日期 | 变更内容 |
 |------|------|----------|
-| 1.0 | 2026-04-26 | 状态持久化配置文档初始版本 |
+| 2.0.0 | 2026-12-26 | 按运行时实际读取的键重写配置说明，移除未生效的 Redis/H2/文件/恢复/退坡字段；说明选层、退坡与恢复的真实行为（#2080） |
+| 1.0.0 | 2026-04-26 | 状态持久化配置文档初始版本 |

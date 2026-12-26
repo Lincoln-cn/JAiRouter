@@ -1,206 +1,149 @@
 # State Persistence Configuration
 
 <!-- 版本信息 -->
-> **Doc Version**: 1.0.0
-> **Last Updated**: 2026-06-09
-> **Git Commit**: ba6d6ddf
+> **Doc Version**: 2.0.0
+> **Last Updated**: 2026-12-26
+> **Git Commit**: -
 > **Author**: Lincoln
 <!-- /版本信息 -->
 
-> Document Version: 2.9.5
-> Applicable Version: v2.6.x
-> Last Updated: 2026-06-09
+> Applicable version: v3.11.x
 
 ---
 
 ## Overview
 
-JAiRouter supports state persistence functionality since v2.4.4, implementing a **three-tier fallback strategy**:
+JAiRouter state persistence uses a **three-tier fallback strategy** for circuit-breaker and load-balancer state:
 
 ```
 Redis (Tier 1) → H2 (Tier 2) → File (Tier 3)
 ```
 
-- **Tier 1 (Redis)**: Highest priority, for distributed shared state
-- **Tier 2 (H2)**: Default fallback layer, using existing StoreManager framework
-- **Tier 3 (File)**: Ultimate fallback, for extreme scenarios
+- **Tier 1 (Redis)**: Optional distributed shared state tier, enabled when multiple replicas need shared state.
+- **Tier 2 (H2)**: Always enabled through `StoreManager` and the default fallback tier.
+- **Tier 3 (File)**: Optional last-resort tier that writes state as uncompressed JSON files.
 
 ---
 
-## Configuration File
+## Configuration Keys
 
-### Basic Configuration
+Configuration file: `src/main/resources/config/persistence/state-persistence-base.yml`.
 
-Configuration file location: `src/main/resources/config/persistence/state-persistence-base.yml`
+**Only the following four keys in this configuration tree are read at runtime**:
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `jairouter.persistence.redis.enabled` | `false` | Whether to register the Redis state tier (Tier 1); also requires a working Redis connection |
+| `jairouter.persistence.file.enabled` | `true` | Whether to register the file tier (Tier 3) |
+| `jairouter.persistence.file.path` | `./data/state` | File storage directory |
+| `jairouter.persistence.recovery.enabled` | `true` | Whether to enable the recovery service: automatic recovery after the application is ready, plus manual recovery APIs |
 
 ```yaml
 jairouter:
   persistence:
-    # Enable state persistence
-    enabled: true
-
-    # Redis configuration (Tier 1, optional: required only when replicas must share state)
     redis:
-      enabled: false
-      host: ${REDIS_HOST:localhost}
-      port: ${REDIS_PORT:6379}
-      password: ${REDIS_PASSWORD:}
-      database: 0
-      timeout: 3000        # Connect timeout (ms)
-      ttl-days: 7          # State TTL (days)
-
-    # H2 configuration (Tier 2) - default fallback layer
-    h2:
-      enabled: true
-      data-dir: ./data
-      database: jairouter_state
-
-    # File configuration (Tier 3) - last-resort fallback layer
+      enabled: false      # Tier 1: enable for shared state across replicas
     file:
-      enabled: true
-      path: ./data/state
-      compress: false
-
-    # State recovery (on startup or via the recovery API)
+      enabled: true       # Tier 3: file fallback
+      path: ./data/state  # File storage path
     recovery:
-      enabled: true
-      auto-on-startup: true
-      timeout: 10000       # Recovery timeout (ms)
-      parallel: false
-
-    # Tier fallback policy
-    fallback:
-      auto-detect: true
-      health-check-interval: 30   # seconds
-      retry-interval: 10          # seconds
-      max-retries: 3
-      sync-on-recovery: true
+      enabled: true       # Enable startup recovery and recovery APIs
 ```
+
+> The H2 tier is always enabled. This configuration tree has no separate H2 switch, path or database name. The
+> legacy keys `jairouter.persistence.enabled`, `h2.*`, `redis.{host,port,database,password,timeout,ttl-days}`,
+> `file.compress`, `recovery.{auto-on-startup,timeout,parallel}` and `fallback.*` do not exist in the current
+> implementation and have no effect.
+
+### Redis Connection and TTL
+
+`jairouter.persistence.redis.enabled` only controls whether the Redis state tier is registered. The address,
+credentials and connection pool come from the shared Spring Boot Redis configuration `spring.data.redis.*`
+(see `config/security/persistence-base.yml`, which supports the `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`
+and `REDIS_DATABASE` environment variables).
+
+The state tier writes to Redis with a fixed TTL of **7 days**. There is no separate state TTL key, and the
+connection timeout is not specific to state persistence.
+
+### File Tier
+
+The file tier writes uncompressed JSON into the directory configured by `jairouter.persistence.file.path`.
+There is no compression switch.
 
 ---
 
-## State Types
+## Runtime Semantics
 
-Supported state types for persistence:
+### Tier Selection
 
-| State Type | Description | State Data |
-|------------|-------------|------------|
-| `CIRCUIT_BREAKER` | Circuit breaker state | State, failure count, success count, last failure time |
-| `LOAD_BALANCER` | Load balancer state | Instance weights, active connections |
-| `MODEL_STATS` | Model statistics | Request count, success count, latency stats |
-| `CUSTOM` | Custom state | User-defined arbitrary state |
+- After startup, enabled tiers are probed in Redis → H2 → File priority order and the first healthy tier is selected.
+- If Redis or the file tier is disabled or unhealthy, selection falls back to H2, which is always present. Tier
+  selection runs in the background and does not block startup.
+- Operators can manually refresh the health cache or switch the active tier through the management API.
+
+### Fallback
+
+- When a read, write or similar operation fails at runtime, the service immediately moves to a lower enabled tier.
+- After falling back, it does not retry higher tiers in the background, switch back to Redis automatically, or
+  resynchronize data after Redis recovers. Use the management API to refresh or switch manually; background
+  switch-back and synchronization would first require a separate design and implementation.
+
+### State Recovery
+
+- With `jairouter.persistence.recovery.enabled=true`, state is recovered from the active persistence tier after
+  the application becomes ready.
+- Recovery processes tiers sequentially with fixed blocking timeouts and execution settings. There are no keys
+  for a startup switch, timeout or parallelism.
+- Disabling the key removes the recovery service; manual recovery APIs report that the service is disabled.
 
 ---
 
 ## API Endpoints
 
-### State Persistence Management API
-
 | Endpoint | Method | Description |
 |----------|--------|-------------|
-| `/api/state-persistence/status` | GET | Get storage tier status |
-| `/api/state-persistence/details` | GET | Get all state details |
-| `/api/state-persistence/recovery/all` | POST | Recover all states |
-| `/api/state-persistence/recovery/{type}/{id}` | POST | Recover a single state (`{type}` is one of `circuit-breaker` / `load-balancer`; `{id}` is the instance ID or service type respectively) |
+| `/api/state-persistence/status` | GET | Get the active tier and persistence status |
+| `/api/state-persistence/details` | GET | Get the state details list |
+| `/api/state-persistence/tiers` | GET | Get tier health status |
+| `/api/state-persistence/tiers/refresh` | POST | Refresh the tier health cache |
+| `/api/state-persistence/tiers/switch/{tier}` | POST | Switch to a tier (`redis` / `h2` / `file`) |
+| `/api/state-persistence/recovery/all` | POST | Recover all state |
+| `/api/state-persistence/recovery/circuit-breaker/{instanceId}` | POST | Recover one circuit breaker |
+| `/api/state-persistence/recovery/load-balancer/{serviceType}` | POST | Recover one load balancer |
 
 ### Example Requests
 
-**Get storage tier status**:
 ```bash
 curl -X GET http://localhost:8080/api/state-persistence/status \
   -H "X-Jairouter-Token: {token}"
+
+curl -X POST http://localhost:8080/api/state-persistence/recovery/circuit-breaker/ollama-1
 ```
-
-**Response example**:
-```json
-{
-  "success": true,
-  "data": {
-    "activeTier": "h2",
-    "tiers": {
-      "redis": false,
-      "h2": true,
-      "file": true
-    },
-    "stats": {
-      "circuitBreakerCount": 5,
-      "loadBalancerCount": 6
-    }
-  }
-}
-```
-
----
-
-## Performance Metrics
-
-| Metric | Target | Description |
-|--------|--------|-------------|
-| Single state save | < 100ms | H2 layer latency |
-| Redis state save | < 50ms | Redis layer latency |
-| Batch save throughput | > 100 ops/s | 100 states |
-| Recovery time | < 10s | Startup recovery |
-| Fallback switch | < 1s | Tier switch latency |
 
 ---
 
 ## Best Practices
 
-### 1. Production Environment Recommended Configuration
+### Production
+
+- To share state across replicas, set `jairouter.persistence.redis.enabled` to `true` and point `spring.data.redis.*` at a working Redis instance.
+- Keep `file.enabled=true` as the last-resort tier or set it to `false` to disable file storage. H2 is always present.
+- Changing the Redis connection or switching back to a higher tier is an operational action: use `spring.data.redis.*`, `/tiers/refresh` and `/tiers/switch/{tier}`.
+
+### Development
 
 ```yaml
 jairouter:
   persistence:
-    enabled: true
     redis:
-      enabled: true  # Recommended for production
-    h2:
-      enabled: true  # As fallback layer
+      enabled: false
     file:
-      enabled: true  # As ultimate fallback
-```
-
-### 2. Development Environment Configuration
-
-```yaml
-jairouter:
-  persistence:
-    enabled: true
-    redis:
-      enabled: false  # Optional for development
-    h2:
+      enabled: false
+    recovery:
       enabled: true
-    file:
-      enabled: false  # Optional for development
 ```
 
-### 3. Monitoring Recommendations
-
-- Monitor `activeTier` changes to detect fallback switches
-- Monitor `pendingSyncCount` to ensure normal state sync
-- Regularly check health status to ensure storage tier availability
-
----
-
-## Failure Recovery
-
-### Automatic Fallback
-
-When a tier is unavailable, the system automatically switches to the next tier:
-
-1. Redis unavailable → Automatic switch to H2
-2. H2 unavailable → Automatic switch to File
-3. All tiers unavailable → Return error
-
-### Manual Recovery
-
-```bash
-# Recover all states
-curl -X POST http://localhost:8080/api/state-persistence/recovery/all
-
-# Recover single circuit breaker state
-curl -X POST http://localhost:8080/api/state-persistence/recovery/circuit-breaker/ollama-1
-```
+This uses only the built-in H2 tier with startup recovery enabled. No legacy fields are needed.
 
 ---
 
@@ -216,4 +159,5 @@ curl -X POST http://localhost:8080/api/state-persistence/recovery/circuit-breake
 
 | Version | Date | Changes |
 |---------|------|---------|
-| 1.0 | 2026-04-26 | Initial state persistence configuration document |
+| 2.0.0 | 2026-12-26 | Rewrote the configuration reference around keys actually read at runtime; removed no-op Redis/H2/file/recovery/fallback fields; described real tier selection, fallback and recovery behavior (#2080) |
+| 1.0.0 | 2026-04-26 | Initial state persistence configuration document |
