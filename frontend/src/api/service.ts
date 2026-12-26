@@ -18,7 +18,8 @@ export interface ServiceType {
 /**
  * 服务级限流配置（canonical 格式，持久化 + 热生效）。
  * 形状取自 `ServiceManagement.vue` 组装 `rateLimitPayload` 的方式：
- * 关闭时只下发 `{ enabled: false }`，故除 `enabled` 外均为可选（#520）。
+ * 除 `enabled` 外其余字段可选（兼容外部调用方）；控制台保存时即使关闭总开关
+ * 也携带完整字段，仅把 `enabled` 置为 false，避免重新启用时丢配置（#520、#2075）。
  */
 export interface ServiceRateLimitConfig {
   enabled: boolean

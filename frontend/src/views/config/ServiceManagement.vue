@@ -476,6 +476,7 @@ import {
   getAdapters,
   getServiceRateLimit,
   updateServiceRateLimit,
+  type ServiceRateLimitConfig,
 } from '@/api/service'
 import PageSkeleton from '@/components/PageSkeleton.vue'
 import ConfirmAction from '@/components/ConfirmAction.vue'
@@ -1003,6 +1004,18 @@ const handleSave = async () => {
   }
   submitting.value = true
   try {
+    // #2075：关闭总开关只表示停用，不能清掉已配置的参数或界面未展示的字段。
+    // 通用配置首次 PUT 与 canonical 限流 PUT 共用同一份完整载荷，保持停用前后的配置一致。
+    const rateLimitPayload: ServiceRateLimitConfig & Record<string, unknown> = {
+      ...rateLimitExtraFields.value,
+      enabled: form.rateLimit.enabled,
+      algorithm: form.rateLimit.algorithm,
+      capacity: form.rateLimit.capacity,
+      rate: form.rateLimit.rate,
+      scope: form.rateLimit.scope,
+      key: form.rateLimit.key,
+      clientIpEnable: form.rateLimit.clientIpEnable
+    }
     const serviceConfig: ServiceConfigEntry = {
       adapter: form.adapter || undefined,
       loadBalance: form.loadBalance,
@@ -1013,7 +1026,7 @@ const handleSave = async () => {
         affinityKeyScope: form.sticky.affinityKeyScope
       },
       // 添加服务级别的限流和熔断配置
-      rateLimit: form.rateLimit.enabled ? form.rateLimit : { enabled: false },
+      rateLimit: rateLimitPayload,
       circuitBreaker: form.circuitBreaker.enabled ? form.circuitBreaker : { enabled: false }
     }
     let response
@@ -1023,18 +1036,6 @@ const handleSave = async () => {
     if (response.data?.success) {
       // v2.8.8: 服务级限流配置持久化 + 热生效(独立端点,canonical 格式)
       try {
-        const rateLimitPayload = form.rateLimit.enabled
-          ? {
-              ...rateLimitExtraFields.value,
-              enabled: true,
-              algorithm: form.rateLimit.algorithm,
-              capacity: form.rateLimit.capacity,
-              rate: form.rateLimit.rate,
-              scope: form.rateLimit.scope,
-              key: form.rateLimit.key,
-              clientIpEnable: form.rateLimit.clientIpEnable
-            }
-          : { enabled: false }
         await updateServiceRateLimit(form.type, rateLimitPayload)
       } catch (rateLimitError) {
         console.error('保存服务限流配置失败:', rateLimitError)
