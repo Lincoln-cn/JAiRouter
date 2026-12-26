@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.unreal.modelrouter.auth.security.service.ApiKeyService;
 import org.unreal.modelrouter.persistence.jpa.entity.CostBudgetEntity;
@@ -23,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -51,7 +53,7 @@ class CostBudgetServiceTest {
     @BeforeEach
     void setUp() {
         metrics = mock(CostBudgetMetrics.class);
-        lenient().when(budgetRepository.save(any(CostBudgetEntity.class))).thenAnswer(invocation -> {
+        lenient().when(budgetRepository.saveAndFlush(any(CostBudgetEntity.class))).thenAnswer(invocation -> {
             final CostBudgetEntity entity = invocation.getArgument(0);
             if (entity.getId() == null) {
                 entity.setId(1L);
@@ -84,7 +86,7 @@ class CostBudgetServiceTest {
         assertTrue(view.enabled());
         verify(budgetRepository).existsByScopeTypeAndScopeIdAndPeriodAndCurrency(
                 "GLOBAL", "*", "MONTHLY", "USD");
-        verify(budgetRepository).save(any(CostBudgetEntity.class));
+        verify(budgetRepository).saveAndFlush(any(CostBudgetEntity.class));
     }
 
     @Test
@@ -111,7 +113,7 @@ class CostBudgetServiceTest {
                 service.create(new CostBudgetRequest(CostBudgetScopeType.GLOBAL, null, CostBudgetPeriod.DAILY,
                         "  ", BigDecimal.TEN, null)));
         assertEquals(CostBudgetException.Kind.VALIDATION, blank.getKind());
-        verify(budgetRepository, never()).save(any());
+        verify(budgetRepository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -149,7 +151,7 @@ class CostBudgetServiceTest {
                 service.create(new CostBudgetRequest(CostBudgetScopeType.API_KEY, "kid-unknown", CostBudgetPeriod.DAILY,
                         "USD", BigDecimal.ONE, null)));
         assertEquals(CostBudgetException.Kind.VALIDATION, unknownApiKey.getKind());
-        verify(budgetRepository, never()).save(any());
+        verify(budgetRepository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -162,19 +164,66 @@ class CostBudgetServiceTest {
 
         final CostBudgetException duplicate = assertThrows(CostBudgetException.class, () -> service.create(request));
         assertEquals(CostBudgetException.Kind.CONFLICT, duplicate.getKind());
-        verify(budgetRepository, never()).save(any());
+        verify(budgetRepository, never()).saveAndFlush(any());
     }
 
     @Test
     @DisplayName("并发唯一约束异常（save 抛 DataIntegrityViolationException）→ 冲突 409 语义")
     void createTranslatesUniqueConstraintViolation() {
-        when(budgetRepository.save(any(CostBudgetEntity.class)))
+        when(budgetRepository.saveAndFlush(any(CostBudgetEntity.class)))
                 .thenThrow(new DataIntegrityViolationException("uk_cost_budget_scope"));
 
         final CostBudgetException ex = assertThrows(CostBudgetException.class, () ->
                 service.create(new CostBudgetRequest(CostBudgetScopeType.GLOBAL, null, CostBudgetPeriod.DAILY,
                         "USD", BigDecimal.TEN, null)));
         assertEquals(CostBudgetException.Kind.CONFLICT, ex.getKind());
+    }
+
+    @Test
+    @DisplayName("更新保存时唯一约束异常 → 冲突 409，且不清提醒状态、不提前移除 Gauge")
+    void updateTranslatesUniqueViolationFromSaveOnly() {
+        final CostBudgetEntity existing = entity(5L, "GLOBAL", "*", "DAILY", "USD", "100", true);
+        when(budgetRepository.findById(5L)).thenReturn(Optional.of(existing));
+        when(budgetRepository.findByScopeTypeAndScopeIdAndPeriodAndCurrency("GLOBAL", "*", "MONTHLY", "USD"))
+                .thenReturn(Optional.empty());
+        when(budgetRepository.saveAndFlush(existing))
+                .thenThrow(new DataIntegrityViolationException("uk_cost_budget_scope"));
+
+        final CostBudgetException ex = assertThrows(CostBudgetException.class, () ->
+                service.update(5L, new CostBudgetRequest(null, null, CostBudgetPeriod.MONTHLY, null, null, null)));
+
+        assertEquals(CostBudgetException.Kind.CONFLICT, ex.getKind());
+        verify(stateRepository, never()).deleteById(5L);
+        verify(metrics, never()).removeBudget(5L);
+    }
+
+    @Test
+    @DisplayName("更新清理提醒状态失败 → 原始数据访问异常透传，不误报 409，也不移除 Gauge")
+    void updateDoesNotTranslateStateCleanupFailureToConflict() {
+        final CostBudgetEntity existing = entity(5L, "GLOBAL", "*", "DAILY", "USD", "100", true);
+        when(budgetRepository.findById(5L)).thenReturn(Optional.of(existing));
+        doThrow(new DataAccessResourceFailureException("simulated state delete failure"))
+                .when(stateRepository).deleteById(5L);
+
+        final DataAccessResourceFailureException ex = assertThrows(DataAccessResourceFailureException.class, () ->
+                service.update(5L, new CostBudgetRequest(null, null, null, "CNY", null, null)));
+
+        assertEquals("simulated state delete failure", ex.getMessage());
+        verify(metrics, never()).removeBudget(5L);
+    }
+
+    @Test
+    @DisplayName("删除预算失败 → Gauge 不在事务提交前移除")
+    void deleteDoesNotRemoveMetricsWhenBudgetDeleteFails() {
+        final CostBudgetEntity existing = entity(5L, "GLOBAL", "*", "DAILY", "USD", "100", true);
+        when(budgetRepository.findById(5L)).thenReturn(Optional.of(existing));
+        doThrow(new DataAccessResourceFailureException("simulated budget delete failure"))
+                .when(budgetRepository).delete(existing);
+
+        assertThrows(DataAccessResourceFailureException.class, () -> service.delete(5L));
+
+        verify(stateRepository).deleteById(5L);
+        verify(metrics, never()).removeBudget(5L);
     }
 
     @Test
@@ -205,7 +254,7 @@ class CostBudgetServiceTest {
         assertEquals(CostBudgetScopeType.GLOBAL, view.scopeType());
         assertEquals(CostBudgetPeriod.DAILY, view.period());
         assertEquals("USD", view.currency());
-        verify(budgetRepository).save(existing);
+        verify(budgetRepository).saveAndFlush(existing);
         verify(metrics).removeBudget(5L);
         verify(stateRepository, never()).deleteById(5L);
     }
@@ -256,7 +305,7 @@ class CostBudgetServiceTest {
         assertEquals("kid-deleted", view.scopeId());
         assertEquals(new BigDecimal("50"), view.limitAmount());
         assertFalse(view.enabled());
-        verify(budgetRepository).save(existing);
+        verify(budgetRepository).saveAndFlush(existing);
         verify(apiKeyService, never()).getKeyIdIndex();
     }
 
@@ -270,7 +319,7 @@ class CostBudgetServiceTest {
                 service.update(5L, new CostBudgetRequest(
                         null, "kid-unknown", null, null, null, null)));
         assertEquals(CostBudgetException.Kind.VALIDATION, ex.getKind());
-        verify(budgetRepository, never()).save(any());
+        verify(budgetRepository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -285,7 +334,7 @@ class CostBudgetServiceTest {
         final CostBudgetException ex = assertThrows(CostBudgetException.class, () ->
                 service.update(5L, new CostBudgetRequest(null, null, CostBudgetPeriod.MONTHLY, null, null, null)));
         assertEquals(CostBudgetException.Kind.CONFLICT, ex.getKind());
-        verify(budgetRepository, never()).save(existing);
+        verify(budgetRepository, never()).saveAndFlush(existing);
     }
 
     @Test
