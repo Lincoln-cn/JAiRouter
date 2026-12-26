@@ -36,12 +36,6 @@ public class RoutingMonitorConfig {
      */
     private boolean websocketEnabled = true;
 
-    /**
-     * 统计数据刷新间隔(毫秒)
-     * WebSocket 推送统计数据的频率
-     */
-    private long statsRefreshIntervalMs = 1000;
-
     // Getters and Setters
 
     public boolean isEnabled() {
@@ -90,14 +84,6 @@ public class RoutingMonitorConfig {
 
     public void setWebsocketEnabled(boolean websocketEnabled) {
         this.websocketEnabled = websocketEnabled;
-    }
-
-    public long getStatsRefreshIntervalMs() {
-        return statsRefreshIntervalMs;
-    }
-
-    public void setStatsRefreshIntervalMs(long statsRefreshIntervalMs) {
-        this.statsRefreshIntervalMs = statsRefreshIntervalMs;
     }
 
     /**
