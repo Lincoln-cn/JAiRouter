@@ -17,7 +17,7 @@ describe('getCostReport', () => {
     const report = {
       startTime: '2026-12-25T00:00:00',
       endTime: '2026-12-26T00:00:00',
-      byCurrency: [{ currency: 'USD', totalCost: 1.5, requestCount: 2, totalTokens: 120 }],
+      byCurrency: [{ currency: 'USD', totalCost: '1.5', requestCount: 2, totalTokens: 120 }],
       unpricedRequestCount: 1,
       unpricedTotalTokens: 30,
       truncated: false

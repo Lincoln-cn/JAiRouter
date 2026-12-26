@@ -36,7 +36,7 @@ const sampleBudget: CostBudget = {
   scopeId: '*',
   period: 'DAILY',
   currency: 'USD',
-  limitAmount: 100,
+  limitAmount: '100',
   enabled: true,
   createdAt: '2026-12-26T00:00:00',
   updatedAt: '2026-12-26T00:00:00'
@@ -89,7 +89,7 @@ describe('成本预算配置 API', () => {
       scopeId: '*',
       period: 'MONTHLY',
       currency: 'EUR',
-      limitAmount: 12.34567891,
+      limitAmount: '12.34567891',
       enabled: true
     }
     requestMock.post.mockResolvedValue({ data: { data: { ...sampleBudget, ...payload, id: 7 } } })
@@ -125,10 +125,10 @@ describe('成本预算状态 API', () => {
     scopeId: '*',
     period: 'DAILY',
     currency: 'USD',
-    limitAmount: 100,
-    spentAmount: 80,
-    remainingAmount: 20,
-    utilizationRatio: 0.8,
+    limitAmount: '100',
+    spentAmount: '80',
+    remainingAmount: '20',
+    utilizationRatio: '0.8',
     level: 'WARNING',
     enabled: true,
     windowStart: '2026-12-26T00:00:00',

@@ -165,7 +165,8 @@ export interface CostBudget {
   scopeId: string
   period: CostBudgetPeriod
   currency: string
-  limitAmount: number
+  /** 限额（普通十进制字符串；后端 DECIMAL(18,8)，不经过 JS Number） */
+  limitAmount: string
   enabled: boolean
   createdAt: string
   updatedAt: string
@@ -177,7 +178,8 @@ export interface CostBudgetPayload {
   scopeId?: string
   period?: CostBudgetPeriod
   currency?: string
-  limitAmount?: number
+  /** 限额（普通十进制字符串，最多 10 位整数 + 8 位小数） */
+  limitAmount?: string
   enabled?: boolean
 }
 
@@ -197,10 +199,14 @@ export interface CostBudgetStatus {
   scopeId: string
   period: CostBudgetPeriod
   currency: string
-  limitAmount: number
-  spentAmount: number
-  remainingAmount: number
-  utilizationRatio: number
+  /** 限额（十进制字符串） */
+  limitAmount: string
+  /** 已用金额（十进制字符串，可能超过限额） */
+  spentAmount: string
+  /** 剩余金额（十进制字符串，最小为 0） */
+  remainingAmount: string
+  /** 利用率（十进制字符串小数，例如 "0.255000"；可大于 1） */
+  utilizationRatio: string
   level: CostBudgetLevel
   enabled: boolean
   windowStart: string

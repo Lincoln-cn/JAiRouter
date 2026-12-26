@@ -49,6 +49,8 @@ cost_amount = round(prompt_tokens × input_per_million / 1_000_000, 8)
 | `unpricedTotalTokens` | 上述未定价记录的 `total_tokens` 之和 |
 | `truncated` | 本次受限读取是否只用了最近 20000 行（见下） |
 
+`byCurrency[].totalCost` 和其他对外金额字段一样以**十进制 JSON 字符串**返回（例如 `"12.50000000"`）；客户端应按字符串展示或计算，不要先转成 JavaScript `number`，否则大额或小数位较多的成本会被舍入。
+
 四个口径要点：
 
 - **只把同时有金额和币种的记录放进币种桶**。`byCurrency` 为空数组表示窗口内没有已定价用量，不代表成本一定是 0（也可能全部是未定价）。

@@ -275,7 +275,7 @@ const openEdit = (row: CostBudget): void => {
     scopeId: row.scopeId,
     period: row.period,
     currency: row.currency,
-    limitAmount: String(row.limitAmount),
+    limitAmount: row.limitAmount,
     enabled: row.enabled,
   } satisfies BudgetForm)
   formError.value = ''
@@ -322,7 +322,7 @@ const buildPayload = (): CostBudgetPayload => ({
   scopeId: normalizeScopeId(form.scopeType, form.scopeId),
   period: form.period,
   currency: form.currency,
-  limitAmount: Number(form.limitAmount.trim()),
+  limitAmount: form.limitAmount.trim(),
   enabled: form.enabled,
 })
 

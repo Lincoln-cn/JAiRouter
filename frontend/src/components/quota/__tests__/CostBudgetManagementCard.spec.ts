@@ -205,7 +205,7 @@ const sampleBudgets: CostBudget[] = [
     scopeId: '*',
     period: 'DAILY',
     currency: 'USD',
-    limitAmount: 100,
+    limitAmount: '100',
     enabled: true,
     createdAt: '2026-12-26T00:00:00',
     updatedAt: '2026-12-26T00:00:00'
@@ -216,7 +216,7 @@ const sampleBudgets: CostBudget[] = [
     scopeId: 'key-1',
     period: 'MONTHLY',
     currency: 'CNY',
-    limitAmount: 1234.5,
+    limitAmount: '1234.5',
     enabled: false,
     createdAt: '2026-12-26T00:00:00',
     updatedAt: '2026-12-26T00:00:00'
@@ -328,7 +328,7 @@ describe('CostBudgetManagementCard 权限与列表', () => {
 })
 
 describe('CostBudgetManagementCard 新建与编辑', () => {
-  it('新建默认 GLOBAL：提交 scopeId="*"、数值限额与周期/币种，成功后关闭抽屉并刷新列表', async () => {
+  it('新建默认 GLOBAL：提交 scopeId="*"、字符串限额与周期/币种，成功后关闭抽屉并刷新列表', async () => {
     const wrapper = await mountCard()
     await wrapper.find('[data-testid="budget-create"]').trigger('click')
     await nextTick()
@@ -353,7 +353,7 @@ describe('CostBudgetManagementCard 新建与编辑', () => {
       scopeId: '*',
       period: 'MONTHLY',
       currency: 'EUR',
-      limitAmount: 12.34567891,
+      limitAmount: '12.34567891',
       enabled: true
     })
     expect(quotaApi.getCostBudgets).toHaveBeenCalledTimes(1)
@@ -384,7 +384,7 @@ describe('CostBudgetManagementCard 新建与编辑', () => {
       scopeId: 'key-abc',
       period: 'DAILY',
       currency: 'USD',
-      limitAmount: 5,
+      limitAmount: '5',
       enabled: false
     })
   })
@@ -452,12 +452,39 @@ describe('CostBudgetManagementCard 新建与编辑', () => {
       scopeId: 'key-1',
       period: 'DAILY',
       currency: 'CNY',
-      limitAmount: 2000.00000001,
+      limitAmount: '2000.00000001',
       enabled: false
     })
     expect(quotaApi.getCostBudgets).toHaveBeenCalledTimes(1)
     expect(messages.success).toHaveBeenCalledWith('成本预算已更新')
     expect(vm.editorVisible).toBe(false)
+  })
+
+  it('大额与极小限额以十进制字符串原样提交，不经 Number 舍入', async () => {
+    const wrapper = await mountCard()
+    const vm = wrapper.vm as unknown as ComponentVm
+    await wrapper.find('[data-testid="budget-create"]').trigger('click')
+    await nextTick()
+
+    vm.form.limitAmount = '9999999999.99999999'
+    await vm.saveBudget()
+    await flushPromises()
+    expect(quotaApi.createCostBudget).toHaveBeenLastCalledWith(expect.objectContaining({
+      limitAmount: '9999999999.99999999'
+    }))
+
+    await wrapper.find('[data-testid="budget-create"]').trigger('click')
+    await nextTick()
+    vm.form.limitAmount = '0.00000001'
+    await vm.saveBudget()
+    await flushPromises()
+    expect(quotaApi.createCostBudget).toHaveBeenLastCalledWith(expect.objectContaining({
+      limitAmount: '0.00000001'
+    }))
+
+    vm.openEdit({ ...sampleBudgets[0], limitAmount: '0.00000001' })
+    await nextTick()
+    expect(vm.form.limitAmount).toBe('0.00000001')
   })
 })
 
