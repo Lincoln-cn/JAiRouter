@@ -1,7 +1,7 @@
 # Changelog
 
 <!-- 版本信息 -->
-> **Document Version**: 3.11.0
+> **Document Version**: 3.11.1
 > **Last Updated**: 2026-12-26
 > **Git Commit**: -
 > **Author**: Lincoln
@@ -21,13 +21,20 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 
 ## Version History
 
-### [Unreleased]
+### [3.11.1] - 2026-12-26 - Cost budget precision, transaction boundaries and rate-limit configuration preservation
+
+> This is a PATCH release after v3.11.0 containing bug fixes only. It adds no database migrations or configuration items.
 
 #### Fixes
 
 - Cost budget and cost report amounts are now decimal JSON strings, and the console handles them as strings from pre-filling through validation, submission and display. This prevents large or tiny amounts from being rounded, shown in scientific notation or silently rewritten through JavaScript `number` (#2074)
 - When saving rate-limit settings from service management, turning the master switch off no longer submits only `{ enabled: false }`. Both PUT requests keep the full parameters and fields not shown in the UI, with only `enabled` set to `false`, so re-enabling the limiter no longer falls back to default settings (#2075)
 - Cost budget creation, updates and deletion now write the budget and alert state in a single transaction; uniqueness conflicts are translated to 409 only when saving the budget, and patrol gauges are removed only after commit so failed or rolled-back writes cannot leave stale alert state or drop metrics prematurely (#2076)
+
+#### Before upgrading
+
+- Amount fields in the cost-budget configuration, budget-status and cost-report APIs are now decimal JSON strings: `byCurrency[].totalCost` in cost reports; `limitAmount` in budget configuration; and `limitAmount`, `spentAmount`, `remainingAmount` and `utilizationRatio` in budget status. Custom clients and scripts that read these responses should parse decimal strings rather than converting them to floating-point numbers. Requests still accept strings or numbers, but new clients should send strings. The built-in console has been updated accordingly.
+- Disabling and re-enabling a service-level rate limit now preserves the full original configuration; failed cost-budget writes roll back atomically. No database migration or configuration change is required.
 
 ### [3.11.0] - 2026-12-26 - Capability-aware routing and cost governance: v3.11 themes A/B
 
