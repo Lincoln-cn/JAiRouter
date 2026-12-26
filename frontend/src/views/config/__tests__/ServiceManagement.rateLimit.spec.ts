@@ -1,11 +1,12 @@
 /**
- * 服务级限流配置保存回归测试（#2041）。
+ * 服务级限流配置保存回归测试（#2041、#2075）。
  *
  * 页面先 PUT 通用服务配置，再 PUT 独立的 canonical 限流端点；第二次 PUT 会整体替换
  * 服务端的 rateLimit 块。本文件锁定：
  * ① 开启限流后把「客户端 IP 开关」打开/关闭，第二次 PUT 仍显式下发对应的布尔值；
- * ② 关闭总开关时仍只下发 `{ enabled: false }`；
- * ③ 界面未展示但服务端原始 map 中已有的字段（如 warmUpPeriod、keyDimension）不会被第二次 PUT 抹掉。
+ * ② 界面未展示但服务端原始 map 中已有的字段（如 warmUpPeriod、keyDimension）不会被第二次 PUT 抹掉；
+ * ③ 关闭总开关时两次 PUT 仍携带完整参数与额外字段，仅把 enabled 置为 false，
+ *    确保之后重新启用不会回到缺省限流参数（#2075）。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -193,14 +194,39 @@ describe('ServiceManagement 服务级限流保存（#2041）', () => {
     wrapper.unmount()
   })
 
-  it('关闭限流总开关时，第二次 PUT 仍只发送 { enabled: false }', async () => {
-    const { wrapper, vm } = await mountAndEdit({ enabled: false, clientIpEnable: true })
+  it('关闭限流总开关时，两次 PUT 仍保留全部参数与界面未展示字段，只把 enabled 置为 false', async () => {
+    const { wrapper, vm } = await mountAndEdit({
+      ...rateLimit,
+      capacity: 321,
+      rate: 45,
+      scope: 'key',
+      key: 'team-a',
+      clientIpEnable: true,
+      warmUpPeriod: 30,
+      keyDimension: 'user'
+    })
+    vm.form.rateLimit.enabled = false
 
     await vm.handleSave()
     await flushPromises()
 
     expect(apiMock.updateServiceRateLimit).toHaveBeenCalledTimes(1)
-    expect(lastCanonicalPayload()).toEqual({ enabled: false })
+    const expected = {
+      enabled: false,
+      algorithm: 'token-bucket',
+      capacity: 321,
+      rate: 45,
+      scope: 'key',
+      key: 'team-a',
+      clientIpEnable: true,
+      warmUpPeriod: 30,
+      keyDimension: 'user'
+    }
+    expect(lastCanonicalPayload()).toEqual(expected)
+    const genericPayload = apiMock.updateServiceConfig.mock.calls[0][1] as {
+      rateLimit: Record<string, unknown>
+    }
+    expect(genericPayload.rateLimit).toEqual(expected)
     wrapper.unmount()
   })
 

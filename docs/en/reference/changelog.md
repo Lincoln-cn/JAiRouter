@@ -21,6 +21,12 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 
 ## Version History
 
+### [Unreleased]
+
+#### Fixes
+
+- When saving rate-limit settings from service management, turning the master switch off no longer submits only `{ enabled: false }`. Both PUT requests keep the full parameters and fields not shown in the UI, with only `enabled` set to `false`, so re-enabling the limiter no longer falls back to default settings (#2075)
+
 ### [3.11.0] - 2026-12-26 - Capability-aware routing and cost governance: v3.11 themes A/B
 
 > This is a MINOR release after v3.10.3 that delivers the two v3.11 themes — capability-aware routing (theme A) and cost governance (theme B) — together with fixes, documentation and dependency maintenance in the interval (parenthesized references in this section are merged PR numbers). It adds a V32 database migration; both themes are backward compatible by default, and upgrade notes are at the end of this section.

@@ -153,6 +153,34 @@ class ServiceRateLimitControllerTest {
         }
 
         @Test
+        @DisplayName("RL-005b: 停用的完整限流配置整块保留，参数不丢失")
+        void testUpdateRateLimitConfig_disabledWithFullFields_preservesAllFields() {
+            when(serviceTypeResolver.parseServiceType("chat")).thenReturn(ModelServiceRegistry.ServiceType.chat);
+            Map<String, Object> disabledConfig = Map.of(
+                    "enabled", false,
+                    "algorithm", "token-bucket",
+                    "capacity", 321L,
+                    "rate", 45L,
+                    "scope", "key",
+                    "key", "team-a",
+                    "clientIpEnable", true,
+                    "warmUpPeriod", 30,
+                    "keyDimension", "user");
+
+            ResponseEntity<Map<String, Object>> result = controller.updateRateLimitConfig("chat", disabledConfig);
+
+            assertEquals(HttpStatus.OK, result.getStatusCode());
+            assertEquals(disabledConfig, result.getBody());
+            final ArgumentCaptor<UnaryOperator> updaterCaptor = ArgumentCaptor.forClass(UnaryOperator.class);
+            verify(serviceConfigManager).saveServiceConfigRaw(eq("chat"), updaterCaptor.capture());
+            @SuppressWarnings("unchecked")
+            final Map<String, Object> updatedServiceConfig =
+                    ((UnaryOperator<Map<String, Object>>) updaterCaptor.getValue()).apply(new HashMap<>());
+            assertEquals(disabledConfig, updatedServiceConfig.get("rateLimit"));
+            verify(rateLimitManager).setRateLimiter(eq(ModelServiceRegistry.ServiceType.chat), argThat(cfg -> !cfg.isEnabled()));
+        }
+
+        @Test
         @DisplayName("RL-006: 未知服务类型返回 404")
         void testUpdateRateLimitConfig_unknownServiceType() {
             when(serviceTypeResolver.parseServiceType("unknown")).thenReturn(null);
