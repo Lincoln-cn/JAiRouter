@@ -305,6 +305,7 @@ import type {
   TokenUsageRecord
 } from '@/types/tokenUsage'
 import { formatCost, formatNumber as formatNumberBase } from '@/utils/format'
+import { compareDecimalStrings } from '@/utils/decimal'
 import { withShare } from '@/utils/dimensionShare'
 import { useChartAutoRefresh } from '@/composables/useChartAutoRefresh'
 import { useChartSkin } from '@/composables/useChartSkin'
@@ -379,8 +380,8 @@ const formatNumber = (num?: number): string => {
   return formatNumberBase(num)
 }
 
-/** 金额（委托共享 format.ts；2~6 位小数，避免小额成本被显示成 0.00）。缺值显示为 `-`。 */
-const formatCostText = (amount?: number): string =>
+/** 金额（委托共享 format.ts；2~8 位小数，字符串精确格式化，避免大数/小额成本丢位）。缺值显示为 `-`。 */
+const formatCostText = (amount?: string | number): string =>
   amount === null || amount === undefined ? '-' : formatCost(amount)
 
 /**
@@ -436,7 +437,7 @@ const dimensionTabs = computed(() => [
 const costRows = computed(() =>
   [...(costReport.value?.byCurrency || [])]
     .filter((row) => !!row.currency)
-    .sort((a, b) => (b.totalCost || 0) - (a.totalCost || 0))
+    .sort((a, b) => compareDecimalStrings(b.totalCost, a.totalCost))
 )
 
 const unpricedRequestCount = computed(() => costReport.value?.unpricedRequestCount || 0)

@@ -14,8 +14,10 @@
 | `scopeId` | `GLOBAL` 固定为 `*`；`API_KEY` 填 API Key 的 ID | API Key 的 ID 与 `token_usage.api_key_id` 一致，**不是密钥明文，也不是 Key 名称** |
 | `period` | `DAILY`、`MONTHLY` | 按服务器本地时区的自然日或自然月滚动统计 |
 | `currency` | `USD`、`CNY`、`EUR`、`JPY`、`GBP` | 写入时会去掉首尾空白并转为大写；不支持其他币种，也没有默认币种 |
-| `limitAmount` | 大于 0 的十进制数 | 最多 8 位小数、10 位整数 |
+| `limitAmount` | 大于 0 的十进制数 | 最多 8 位小数、10 位整数；API 响应为十进制 JSON 字符串，请求可传字符串或数字，推荐字符串 |
 | `enabled` | 布尔值，默认 `true` | 停用后保留配置与状态查询，但不再参与巡检告警，其指标 Gauge 也会被移除 |
+
+**金额的 JSON 表示**：预算响应里的 `limitAmount`、`spentAmount`、`remainingAmount`、`utilizationRatio` 一律是十进制 JSON 字符串，不是 JSON number。这样 `DECIMAL(18,8)` 的合法值在浏览器中解析时不会被 `Number` 舍入，也不会把极小值变成科学计数法。控制台从表单预填、校验到提交全程保持字符串。请求体仍兼容 JSON 字符串或数字（既有客户端不必立即迁移），但超出 JavaScript 安全整数或精度范围的数字可能在浏览器序列化前已经被舍入，因此新客户端应发送字符串。成本报表的 `byCurrency[].totalCost` 使用同一约定。
 
 约定：
 
@@ -137,7 +139,7 @@ Content-Type: application/json
   "scopeId": "*",
   "period": "MONTHLY",
   "currency": "USD",
-  "limitAmount": 100.00,
+  "limitAmount": "100.00",
   "enabled": true
 }
 ```
@@ -151,7 +153,7 @@ Content-Type: application/json
   "scopeId": "*",
   "period": "MONTHLY",
   "currency": "USD",
-  "limitAmount": 100.00,
+  "limitAmount": "100.00",
   "enabled": true,
   "createdAt": "2026-12-26T03:00:00",
   "updatedAt": "2026-12-26T03:00:00"
@@ -166,7 +168,7 @@ Content-Type: application/json
   "scopeId": "key_abc123",
   "period": "DAILY",
   "currency": "CNY",
-  "limitAmount": 20.00
+  "limitAmount": "20.00"
 }
 ```
 
@@ -176,7 +178,7 @@ Content-Type: application/json
 PUT /api/config/quota/budgets/1
 Content-Type: application/json
 
-{ "limitAmount": 150.00, "enabled": false }
+{ "limitAmount": "150.00", "enabled": false }
 ```
 
 ### 状态响应示例
@@ -188,10 +190,10 @@ Content-Type: application/json
   "scopeId": "*",
   "period": "MONTHLY",
   "currency": "USD",
-  "limitAmount": 100.00,
-  "spentAmount": 83.20,
-  "remainingAmount": 16.80,
-  "utilizationRatio": 0.832000,
+  "limitAmount": "100.00",
+  "spentAmount": "83.20",
+  "remainingAmount": "16.80",
+  "utilizationRatio": "0.832000",
   "level": "WARNING",
   "enabled": true,
   "windowStart": "2026-12-01T00:00:00",

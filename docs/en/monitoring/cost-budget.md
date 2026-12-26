@@ -21,8 +21,10 @@ A budget is uniquely identified by four dimensions: `scopeType`, `scopeId`, `per
 | `scopeId` | `*` for `GLOBAL`; the API key ID for `API_KEY` | The API key ID matches `token_usage.api_key_id`; it is **not** the key secret and not the display name |
 | `period` | `DAILY`, `MONTHLY` | Rolls over on a local calendar day or month in the server time zone |
 | `currency` | `USD`, `CNY`, `EUR`, `JPY`, `GBP` | Trimmed and upper-cased on write; other currencies are rejected and there is no default currency |
-| `limitAmount` | Decimal number greater than 0 | At most 8 fractional digits and 10 integer digits |
+| `limitAmount` | Decimal number greater than 0 | At most 8 fractional digits and 10 integer digits; responses use a decimal JSON string, requests accept a string or a number (strings recommended) |
 | `enabled` | Boolean, defaults to `true` | When disabled, configuration and status queries remain available, but patrol alerts stop and the Gauge is removed |
+
+**JSON representation of amounts.** Budget responses serialize `limitAmount`, `spentAmount`, `remainingAmount` and `utilizationRatio` as decimal JSON strings, not JSON numbers. This keeps every valid `DECIMAL(18,8)` value exact in browsers instead of rounding it through `Number` or turning tiny amounts into scientific notation. The console keeps the value as a string from pre-filling the form through validation and submission. Requests still accept either JSON strings or JSON numbers so existing clients do not have to migrate immediately, but a number beyond JavaScript's safe integer or precision range may already be rounded before serialization; new clients should send strings. The cost report's `byCurrency[].totalCost` follows the same convention.
 
 Rules:
 
@@ -210,7 +212,7 @@ Content-Type: application/json
   "scopeId": "*",
   "period": "MONTHLY",
   "currency": "USD",
-  "limitAmount": 100.00,
+  "limitAmount": "100.00",
   "enabled": true
 }
 ```
@@ -224,7 +226,7 @@ Content-Type: application/json
   "scopeId": "*",
   "period": "MONTHLY",
   "currency": "USD",
-  "limitAmount": 100.00,
+  "limitAmount": "100.00",
   "enabled": true,
   "createdAt": "2026-12-26T03:00:00",
   "updatedAt": "2026-12-26T03:00:00"
@@ -239,7 +241,7 @@ For a budget on one API key, use `scopeType: "API_KEY"` and the key's ID, for ex
   "scopeId": "key_abc123",
   "period": "DAILY",
   "currency": "CNY",
-  "limitAmount": 20.00
+  "limitAmount": "20.00"
 }
 ```
 
@@ -249,7 +251,7 @@ A partial update that disables the budget and raises the limit to `150.00`:
 PUT /api/config/quota/budgets/1
 Content-Type: application/json
 
-{ "limitAmount": 150.00, "enabled": false }
+{ "limitAmount": "150.00", "enabled": false }
 ```
 
 ### Status response example
@@ -261,10 +263,10 @@ Content-Type: application/json
   "scopeId": "*",
   "period": "MONTHLY",
   "currency": "USD",
-  "limitAmount": 100.00,
-  "spentAmount": 83.20,
-  "remainingAmount": 16.80,
-  "utilizationRatio": 0.832000,
+  "limitAmount": "100.00",
+  "spentAmount": "83.20",
+  "remainingAmount": "16.80",
+  "utilizationRatio": "0.832000",
   "level": "WARNING",
   "enabled": true,
   "windowStart": "2026-12-01T00:00:00",

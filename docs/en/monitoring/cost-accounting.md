@@ -65,6 +65,10 @@ Fields of the response `data`:
 | `unpricedTotalTokens` | Sum of `total_tokens` of those unpriced rows |
 | `truncated` | Whether this restricted read used only the most recent 20000 rows (see below) |
 
+`byCurrency[].totalCost`, like the other public amount fields, is returned as a **decimal JSON string**
+(for example `"12.50000000"`). Clients should display and calculate it as a string rather than converting it to a
+JavaScript `number`, which would round large costs or costs with many fractional digits.
+
 Four rules:
 
 - **Only rows with both an amount and a currency enter a currency bucket.** An empty `byCurrency` array
