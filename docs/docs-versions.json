@@ -124,14 +124,15 @@
     },
     "docs/en/configuration/application-config.md": {
       "FilePath": "docs/en/configuration/application-config.md",
-      "Version": "1.0.11",
-      "LastModified": "2026-12-13T11:22:26.246578",
-      "ContentHash": "d8a2acec95fe2056",
-      "GitCommit": "6244caed",
+      "Version": "1.0.12",
+      "LastModified": "2026-12-26T13:03:56.837149",
+      "ContentHash": "8efd0b3bc96f9b0d",
+      "GitCommit": "e86dda1b",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-12-26T20:49:00.124702"
+      "Dependencies": [
+        "docs/en/configuration/state-persistence.md"
+      ]
     },
     "docs/en/configuration/circuit-breaker.md": {
       "FilePath": "docs/en/configuration/circuit-breaker.md",
@@ -244,14 +245,15 @@
     },
     "docs/en/configuration/modular-config.md": {
       "FilePath": "docs/en/configuration/modular-config.md",
-      "Version": "1.0.12",
-      "LastModified": "2026-12-14T17:41:06.641303",
-      "ContentHash": "1190a2326e80ef77",
-      "GitCommit": "e3bfc0cf",
+      "Version": "1.0.13",
+      "LastModified": "2026-12-26T13:03:56.894268",
+      "ContentHash": "7bb80467fa3174b7",
+      "GitCommit": "e86dda1b",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-12-26T20:49:00.124702"
+      "Dependencies": [
+        "docs/en/configuration/state-persistence.md"
+      ]
     },
     "docs/en/configuration/quota.md": {
       "FilePath": "docs/en/configuration/quota.md",
@@ -313,18 +315,17 @@
     },
     "docs/en/configuration/state-persistence.md": {
       "FilePath": "docs/en/configuration/state-persistence.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-12-14T17:41:06.661574",
-      "ContentHash": "2a6010bcb9968a22",
-      "GitCommit": "e3bfc0cf",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-26T13:03:56.905496",
+      "ContentHash": "0b637f86aa602c2d",
+      "GitCommit": "e86dda1b",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/configuration/circuit-breaker.md",
         "docs/en/configuration/rate-limiting.md",
         "docs/en/configuration/store-config.md"
-      ],
-      "ReviewedAt": "2026-12-26T20:49:00.124702"
+      ]
     },
     "docs/en/configuration/store-config.md": {
       "FilePath": "docs/en/configuration/store-config.md",
@@ -864,16 +865,15 @@
     },
     "docs/en/reference/changelog.md": {
       "FilePath": "docs/en/reference/changelog.md",
-      "Version": "1.0.50",
-      "LastModified": "2026-12-26T11:46:13.230482",
-      "ContentHash": "2f9bc3a767a8f668",
-      "GitCommit": "b55cce25",
+      "Version": "1.0.51",
+      "LastModified": "2026-12-26T13:03:57.335768",
+      "ContentHash": "d14650a1f967c842",
+      "GitCommit": "e86dda1b",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/configuration/routing-rules.md"
-      ],
-      "ReviewedAt": "2026-12-26T20:49:00.124702"
+      ]
     },
     "docs/en/reference/faq.md": {
       "FilePath": "docs/en/reference/faq.md",
@@ -1314,14 +1314,15 @@
     },
     "docs/zh/configuration/application-config.md": {
       "FilePath": "docs/zh/configuration/application-config.md",
-      "Version": "1.0.11",
-      "LastModified": "2026-12-13T11:22:27.271959",
-      "ContentHash": "6bab4884d13989aa",
-      "GitCommit": "6244caed",
+      "Version": "1.0.12",
+      "LastModified": "2026-12-26T13:03:57.595932",
+      "ContentHash": "ed13422a904d51c4",
+      "GitCommit": "e86dda1b",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-12-26T20:49:00.124702"
+      "Dependencies": [
+        "docs/zh/configuration/state-persistence.md"
+      ]
     },
     "docs/zh/configuration/circuit-breaker.md": {
       "FilePath": "docs/zh/configuration/circuit-breaker.md",
@@ -1433,14 +1434,15 @@
     },
     "docs/zh/configuration/modular-config.md": {
       "FilePath": "docs/zh/configuration/modular-config.md",
-      "Version": "1.0.12",
-      "LastModified": "2026-12-14T17:41:07.559907",
-      "ContentHash": "ef1f299b8b1ea419",
-      "GitCommit": "e3bfc0cf",
+      "Version": "1.0.13",
+      "LastModified": "2026-12-26T13:03:57.653699",
+      "ContentHash": "ff16698efd086396",
+      "GitCommit": "e86dda1b",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-12-26T20:49:00.124702"
+      "Dependencies": [
+        "docs/zh/configuration/state-persistence.md"
+      ]
     },
     "docs/zh/configuration/quota.md": {
       "FilePath": "docs/zh/configuration/quota.md",
@@ -1502,18 +1504,17 @@
     },
     "docs/zh/configuration/state-persistence.md": {
       "FilePath": "docs/zh/configuration/state-persistence.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-12-14T17:41:07.580623",
-      "ContentHash": "23c3b39e7c6453a8",
-      "GitCommit": "e3bfc0cf",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-26T13:03:57.664900",
+      "ContentHash": "ab15def3d440ff6c",
+      "GitCommit": "e86dda1b",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/configuration/circuit-breaker.md",
         "docs/zh/configuration/rate-limiting.md",
         "docs/zh/configuration/store-config.md"
-      ],
-      "ReviewedAt": "2026-12-26T20:49:00.124702"
+      ]
     },
     "docs/zh/configuration/store-config.md": {
       "FilePath": "docs/zh/configuration/store-config.md",
@@ -2058,16 +2059,15 @@
     },
     "docs/zh/reference/changelog.md": {
       "FilePath": "docs/zh/reference/changelog.md",
-      "Version": "1.0.50",
-      "LastModified": "2026-12-26T11:46:14.097753",
-      "ContentHash": "e3bd834cae5354b1",
-      "GitCommit": "b55cce25",
+      "Version": "1.0.51",
+      "LastModified": "2026-12-26T13:03:58.064934",
+      "ContentHash": "33c3ab7dade0a1e2",
+      "GitCommit": "e86dda1b",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/configuration/routing-rules.md"
-      ],
-      "ReviewedAt": "2026-12-26T20:49:00.124702"
+      ]
     },
     "docs/zh/reference/faq.md": {
       "FilePath": "docs/zh/reference/faq.md",
@@ -12172,7 +12172,71 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-26T11:46:14.160173",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/application-config.md",
+      "OldVersion": "1.0.11",
+      "NewVersion": "1.0.12",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T13:03:56.837161",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/modular-config.md",
+      "OldVersion": "1.0.12",
+      "NewVersion": "1.0.13",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T13:03:56.894277",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/state-persistence.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T13:03:56.905501",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/changelog.md",
+      "OldVersion": "1.0.50",
+      "NewVersion": "1.0.51",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T13:03:57.335780",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/application-config.md",
+      "OldVersion": "1.0.11",
+      "NewVersion": "1.0.12",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T13:03:57.595945",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/modular-config.md",
+      "OldVersion": "1.0.12",
+      "NewVersion": "1.0.13",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T13:03:57.653709",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/state-persistence.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T13:03:57.664906",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/changelog.md",
+      "OldVersion": "1.0.50",
+      "NewVersion": "1.0.51",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-26T13:03:58.064946",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-26T20:49:00.125741"
+  "last_updated": "2026-12-26T13:03:58.298662"
 }
