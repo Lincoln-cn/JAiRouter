@@ -3,7 +3,7 @@
 <!-- 版本信息 -->
 > **Doc Version**: 2.6.0
 > **Last Updated**: 2026-12-26
-> **Git Tag**: v3.11.1
+> **Git Tag**: v3.11.2
 > **Author**: Lincoln
 <!-- /版本信息 -->
 
@@ -24,7 +24,7 @@ JAiRouter aims to become the best open-source AI model service routing gateway, 
 
 ## Current Version Status
 
-**Latest release: v3.11.1 (2026-12-26).** Per-release notes, upgrade notes and known limits live in the
+**Latest release: v3.11.2 (2026-12-26).** Per-release notes, upgrade notes and known limits live in the
 [changelog](changelog.md); downloads and container tags are on
 [Releases](https://github.com/Lincoln-cn/JAiRouter/releases).
 

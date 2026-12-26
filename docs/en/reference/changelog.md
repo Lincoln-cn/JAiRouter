@@ -1,7 +1,7 @@
 # Changelog
 
 <!-- 版本信息 -->
-> **Document Version**: 3.11.1
+> **Document Version**: 3.11.2
 > **Last Updated**: 2026-12-26
 > **Git Commit**: -
 > **Author**: Lincoln
@@ -21,13 +21,24 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 
 ## Version History
 
-### [Unreleased]
+### [3.11.2] - 2026-12-26 - Unused configuration cleanup and stale configuration docs review
+
+> This is a PATCH release after v3.11.1 containing only unused configuration cleanup, related comment and documentation fixes, and a review of outdated configuration docs. It adds no features, database migrations or configuration items, and runtime behavior is unchanged.
 
 #### Fixes
 
-- State persistence configuration now keeps only the four keys read at runtime (`redis.enabled`, `file.enabled`, `file.path`, `recovery.enabled`): removed the unused `StatePersistenceProperties` binding class and no-op Redis connection/TTL, H2, file-compression, recovery and fallback keys, with the Chinese and English configuration documentation updated accordingly (#2080)
-- Removed the unused `PerformanceThresholdConfig` binding class. Nothing reads `monitoring.performance.thresholds.*`; the thresholds that actually take effect remain provided by `MonitoringProperties` through `monitoring.thresholds.*` (#2082)
-- Routing monitor removed the never-read `jairouter.loadbalancer.routing-monitor.stats-refresh-interval-ms` setting and the `RoutingMonitorConfig.statsRefreshIntervalMs` binding field. The WebSocket keeps the initial snapshot on connect, real-time routing events and the 30-second heartbeat, with no periodic stats push added (#2081)
+- State persistence configuration now keeps only the four keys read at runtime (`redis.enabled`, `file.enabled`, `file.path`, `recovery.enabled`): removed the unused `StatePersistenceProperties` binding class and no-op Redis connection/TTL, H2, file-compression, recovery and fallback keys, with the Chinese and English configuration documentation updated accordingly (#2084)
+- Routing monitor removed the never-read `jairouter.loadbalancer.routing-monitor.stats-refresh-interval-ms` setting and the `RoutingMonitorConfig.statsRefreshIntervalMs` binding field. The WebSocket keeps the initial snapshot on connect, real-time routing events and the 30-second heartbeat, with no periodic stats push added (#2085)
+- Removed the unused `PerformanceThresholdConfig` binding class. Nothing reads `monitoring.performance.thresholds.*`; the thresholds that actually take effect remain provided by `MonitoringProperties` through `monitoring.thresholds.*` (#2086)
+
+#### Documentation
+
+- Reviewed and corrected outdated configuration documentation (#2087): the application import list now includes `pricing.yml` and `tags-header.yml` (32 to 34 entries); the KV cache page now states that it is off by default and must be enabled explicitly; the dynamic configuration page fixes the authentication header, login example and extra instance fields; and the adapter page corrects the upstream credential description.
+
+#### Before upgrading
+
+- Every removed binding class and configuration key had no runtime reader. Service behavior is unchanged and no database migration is required. If custom YAML still contains removed persistence keys (such as `redis.host`, `h2.enabled`, `file.compress`, `recovery.timeout`, `fallback.*`), `monitoring.performance.thresholds.*`, or the routing monitor's `stats-refresh-interval-ms`, remove them as well; performance thresholds continue to use the effective `monitoring.thresholds.*` keys.
+- No caller API, permission code or environment variable changes are required. Configuration management, health checks and cost budgets work as before after upgrading.
 
 ### [3.11.1] - 2026-12-26 - Cost budget precision, transaction boundaries and rate-limit configuration preservation
 
