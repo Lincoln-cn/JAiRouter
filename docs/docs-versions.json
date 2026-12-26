@@ -115,8 +115,8 @@
       "Version": "1.0.7",
       "LastModified": "2026-12-26T21:30:30.554726",
       "ContentHash": "7b2855105303a5ce",
-      "GitCommit": "26ad3c1d",
-      "Author": "Lincoln",
+      "GitCommit": "5776bf76",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/configuration/validation-rules.md",
@@ -155,8 +155,8 @@
       "Version": "1.0.7",
       "LastModified": "2026-12-26T21:33:11.338637",
       "ContentHash": "04f1121997063390",
-      "GitCommit": "26ad3c1d",
-      "Author": "Lincoln",
+      "GitCommit": "5776bf76",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/configuration/circuit-breaker.md",
@@ -171,8 +171,8 @@
       "Version": "1.0.11",
       "LastModified": "2026-12-26T21:28:55.679451",
       "ContentHash": "478a52ed2341124d",
-      "GitCommit": "26ad3c1d",
-      "Author": "Lincoln",
+      "GitCommit": "5776bf76",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/configuration/application-config.md",
@@ -220,8 +220,8 @@
       "Version": "1.0.2",
       "LastModified": "2026-12-26T21:28:56.205150",
       "ContentHash": "7b935ffd0faf69f8",
-      "GitCommit": "26ad3c1d",
-      "Author": "Lincoln",
+      "GitCommit": "5776bf76",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/configuration/load-balancing.md",
@@ -1309,8 +1309,8 @@
       "Version": "1.0.7",
       "LastModified": "2026-12-26T21:30:42.999381",
       "ContentHash": "9905980a28e9a417",
-      "GitCommit": "26ad3c1d",
-      "Author": "Lincoln",
+      "GitCommit": "5776bf76",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/configuration/validation-rules.md",
@@ -1349,8 +1349,8 @@
       "Version": "1.0.8",
       "LastModified": "2026-12-26T21:33:24.468290",
       "ContentHash": "a40222010abcab2e",
-      "GitCommit": "26ad3c1d",
-      "Author": "Lincoln",
+      "GitCommit": "5776bf76",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/configuration/circuit-breaker.md",
@@ -1365,8 +1365,8 @@
       "Version": "1.0.11",
       "LastModified": "2026-12-26T21:29:18.535059",
       "ContentHash": "c39d0668b342f82c",
-      "GitCommit": "26ad3c1d",
-      "Author": "Lincoln",
+      "GitCommit": "5776bf76",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/configuration/application-config.md",
@@ -1413,8 +1413,8 @@
       "Version": "1.0.2",
       "LastModified": "2026-12-26T21:29:19.488160",
       "ContentHash": "2143e4316f7cd198",
-      "GitCommit": "26ad3c1d",
-      "Author": "Lincoln",
+      "GitCommit": "5776bf76",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/configuration/load-balancing.md",
@@ -2594,16 +2594,6 @@
         "docs/zh/configuration/quota.md",
         "docs/zh/monitoring/cost-accounting.md"
       ]
-    },
-    "AGENTS.md": {
-      "FilePath": "AGENTS.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-12-26T21:28:53.513637",
-      "ContentHash": "f675fd9cc34d8da8",
-      "GitCommit": "",
-      "Author": "",
-      "ChangeSummary": "",
-      "Dependencies": []
     }
   },
   "changes": [
@@ -12374,7 +12364,15 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-26T21:40:53.287205",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "AGENTS.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "",
+      "ChangeType": "DELETED",
+      "Timestamp": "2026-12-26T13:55:21.315569",
+      "Description": "文档已删除"
     }
   ],
-  "last_updated": "2026-12-26T21:40:56.505359"
+  "last_updated": "2026-12-26T13:55:21.316035"
 }
