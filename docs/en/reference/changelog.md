@@ -26,6 +26,7 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 #### Fixes
 
 - Cost budget and cost report amounts are now decimal JSON strings, and the console handles them as strings from pre-filling through validation, submission and display. This prevents large or tiny amounts from being rounded, shown in scientific notation or silently rewritten through JavaScript `number` (#2074)
+- Cost budget creation, updates and deletion now write the budget and alert state in a single transaction; uniqueness conflicts are translated to 409 only when saving the budget, and patrol gauges are removed only after commit so failed or rolled-back writes cannot leave stale alert state or drop metrics prematurely (#2076)
 
 ### [3.11.0] - 2026-12-26 - Capability-aware routing and cost governance: v3.11 themes A/B
 
