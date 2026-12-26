@@ -22,6 +22,12 @@ JAiRouter 遵循 [语义化版本](https://semver.org/lang/zh-CN/) 规范：
 
 ## 版本历史
 
+### [Unreleased] - 路由监控清理无效刷新间隔配置
+
+#### 修复
+
+- 路由监控删除从未被读取的 `jairouter.loadbalancer.routing-monitor.stats-refresh-interval-ms` 配置及 `RoutingMonitorConfig.statsRefreshIntervalMs` 绑定字段；WebSocket 保持连接时初始快照、路由事件实时推送与 30 秒心跳，不新增周期统计推送（#2081）
+
 ### [3.11.1] - 2026-12-26 - 成本预算金额精度、事务边界与限流配置保留
 
 > 本版为 v3.11.0 之后的 PATCH 发布，仅包含缺陷修复，无新增数据库迁移或配置项。

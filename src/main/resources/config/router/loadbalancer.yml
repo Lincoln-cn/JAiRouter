@@ -39,6 +39,3 @@ jairouter:
 
       # 是否启用 WebSocket 实时推送
       websocket-enabled: true
-
-      # 统计刷新间隔 (毫秒)
-      stats-refresh-interval-ms: 1000
