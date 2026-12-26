@@ -132,8 +132,8 @@ describe('TokenUsageStatistics 成本（按币种）区块 #2058', () => {
     const wrapper = await mountPage(
       {
         byCurrency: [
-          { currency: 'CNY', totalCost: 20, requestCount: 3, totalTokens: 300 },
-          { currency: 'USD', totalCost: 25, requestCount: 1, totalTokens: 50 }
+          { currency: 'CNY', totalCost: '20', requestCount: 3, totalTokens: 300 },
+          { currency: 'USD', totalCost: '25', requestCount: 1, totalTokens: 50 }
         ]
       },
       // 旧统计响应里即便带了 byCostCurrency，也不应再是成本区块的数据源
@@ -158,7 +158,7 @@ describe('TokenUsageStatistics 成本（按币种）区块 #2058', () => {
 
   it('未定价用量单独提示，不并入任何币种行', async () => {
     const wrapper = await mountPage({
-      byCurrency: [{ currency: 'USD', totalCost: 1.5, requestCount: 1, totalTokens: 100 }],
+      byCurrency: [{ currency: 'USD', totalCost: '1.5', requestCount: 1, totalTokens: 100 }],
       unpricedRequestCount: 3,
       unpricedTotalTokens: 75
     })
@@ -177,7 +177,7 @@ describe('TokenUsageStatistics 成本（按币种）区块 #2058', () => {
 
   it('本人视图截断显示提示；只有未定价用量时仍显示未定价提示与空态', async () => {
     const truncated = await mountPage({
-      byCurrency: [{ currency: 'USD', totalCost: 2, requestCount: 2, totalTokens: 20 }],
+      byCurrency: [{ currency: 'USD', totalCost: '2', requestCount: 2, totalTokens: 20 }],
       truncated: true
     })
     const truncatedHint = truncated.find('[data-testid="cost-truncated-hint"]')
@@ -220,6 +220,21 @@ describe('TokenUsageStatistics 成本（按币种）区块 #2058', () => {
     expect(tokenUsageApi.getTokenUsageStatistics).toHaveBeenLastCalledWith(
       '2026-12-01T00:00:00', '2026-12-02T00:00:00')
     expect(tokenUsageApi.getRecentUsage).toHaveBeenLastCalledWith(50)
+  })
+
+  it('金额排序按十进制字符串精确比较：超出 Number 安全精度时仍能区分大小', async () => {
+    const wrapper = await mountPage({
+      byCurrency: [
+        { currency: 'EUR', totalCost: '9999999999.99999998', requestCount: 1, totalTokens: 1 },
+        { currency: 'USD', totalCost: '9999999999.99999999', requestCount: 1, totalTokens: 1 }
+      ]
+    })
+    const rows = wrapper.findAll('.table-stub .table-row')
+    expect(rows).toHaveLength(2)
+    expect(rows[0].text()).toContain('USD')
+    expect(rows[0].text()).toContain('9999999999.99999999')
+    expect(rows[1].text()).toContain('EUR')
+    expect(rows[1].text()).toContain('9999999999.99999998')
   })
 
   it('成本报表接口失败时给出错误提示，不抛出未处理异常', async () => {

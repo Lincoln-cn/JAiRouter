@@ -5,6 +5,8 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.unreal.modelrouter.common.serializer.BigDecimalPlainStringSerializer;
+import tools.jackson.databind.annotation.JsonSerialize;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -60,6 +62,7 @@ public final class CostReportDTO {
 
         /** 该币种已定价用量的金额合计。 */
         @JsonProperty("totalCost")
+        @JsonSerialize(using = BigDecimalPlainStringSerializer.class)
         private BigDecimal totalCost;
 
         /** 该币种已定价用量记录条数。 */

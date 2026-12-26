@@ -86,7 +86,7 @@ const stubs = {
 }
 
 const baseStatus: Omit<CostBudgetStatus, 'budgetId' | 'currency' | 'spentAmount' | 'remainingAmount' | 'utilizationRatio' | 'level' | 'scopeType' | 'scopeId' | 'period' | 'enabled'> = {
-  limitAmount: 100,
+  limitAmount: '100',
   windowStart: '2026-12-26T00:00:00',
   windowEnd: '2026-12-27T00:00:00',
   evaluatedAt: '2026-12-26T01:00:00'
@@ -100,10 +100,10 @@ const statuses: CostBudgetStatus[] = [
     scopeId: '*',
     period: 'DAILY',
     currency: 'USD',
-    limitAmount: 100,
-    spentAmount: 25.5,
-    remainingAmount: 74.5,
-    utilizationRatio: 0.255,
+    limitAmount: '100',
+    spentAmount: '25.5',
+    remainingAmount: '74.5',
+    utilizationRatio: '0.255',
     level: 'OK',
     enabled: true
   },
@@ -114,10 +114,10 @@ const statuses: CostBudgetStatus[] = [
     scopeId: 'key-1',
     period: 'MONTHLY',
     currency: 'CNY',
-    limitAmount: 100,
-    spentAmount: 80,
-    remainingAmount: 20,
-    utilizationRatio: 0.8,
+    limitAmount: '100',
+    spentAmount: '80',
+    remainingAmount: '20',
+    utilizationRatio: '0.8',
     level: 'WARNING',
     enabled: true
   },
@@ -128,10 +128,10 @@ const statuses: CostBudgetStatus[] = [
     scopeId: '*',
     period: 'DAILY',
     currency: 'EUR',
-    limitAmount: 10,
-    spentAmount: 12.5,
-    remainingAmount: 0,
-    utilizationRatio: 1.25,
+    limitAmount: '10',
+    spentAmount: '12.5',
+    remainingAmount: '0',
+    utilizationRatio: '1.25',
     level: 'EXCEEDED',
     enabled: false
   }
@@ -232,6 +232,24 @@ describe('CostBudgetStatusCard 状态展示', () => {
     const progresses = wrapper.findAll('.progress-stub')
     expect(progresses.map(node => node.attributes('data-percentage'))).toEqual(['26', '80', '100'])
     expect(wrapper.find('[data-testid="budget-status-item-3"] [data-testid="budget-utilization"]').text()).toBe('125%')
+  })
+
+  it('金额按接口十进制字符串精确展示，8 位小数不被舍入', async () => {
+    const wrapper = await mountCard([{
+      ...statuses[0],
+      budgetId: 9,
+      limitAmount: '9999999999.99999999',
+      spentAmount: '0.00000001',
+      remainingAmount: '9999999999.99999998',
+      utilizationRatio: '0.000000000000000001'
+    }])
+    const item = wrapper.find('[data-testid="budget-status-item-9"]')
+
+    expect(item.find('[data-testid="budget-limit"]').text())
+      .toBe('USD 9,999,999,999.99999999')
+    expect(item.find('[data-testid="budget-spent"]').text()).toBe('USD 0.00000001')
+    expect(item.find('[data-testid="budget-remaining"]').text())
+      .toBe('USD 9,999,999,999.99999998')
   })
 
   it('空列表展示空态', async () => {

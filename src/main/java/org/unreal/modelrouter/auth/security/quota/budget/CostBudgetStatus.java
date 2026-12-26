@@ -1,5 +1,8 @@
 package org.unreal.modelrouter.auth.security.quota.budget;
 
+import org.unreal.modelrouter.common.serializer.BigDecimalPlainStringSerializer;
+import tools.jackson.databind.annotation.JsonSerialize;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
@@ -12,9 +15,13 @@ public record CostBudgetStatus(
         String scopeId,
         CostBudgetPeriod period,
         String currency,
+        @JsonSerialize(using = BigDecimalPlainStringSerializer.class)
         BigDecimal limitAmount,
+        @JsonSerialize(using = BigDecimalPlainStringSerializer.class)
         BigDecimal spentAmount,
+        @JsonSerialize(using = BigDecimalPlainStringSerializer.class)
         BigDecimal remainingAmount,
+        @JsonSerialize(using = BigDecimalPlainStringSerializer.class)
         BigDecimal utilizationRatio,
         CostBudgetLevel level,
         boolean enabled,
