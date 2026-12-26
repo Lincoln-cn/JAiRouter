@@ -22,7 +22,8 @@ src/main/resources/
 │   ├── common/                        # server / webclient / logging / scheduling / cluster
 │   ├── config-service/core.yml        # 配置服务（动态配置后端）
 │   ├── router/                        # adapter / loadbalancer / ratelimit / health-check /
-│   │                                  # circuitbreaker / fallback / services / rules / pools / guard
+│   │                                  # circuitbreaker / fallback / services / rules / pools / guard /
+│   │                                  # pricing / tags-header
 │   ├── auth/                          # jwt / api-key / audit / sanitization / login-guard
 │   ├── monitor/                       # slow-query-alerts / error-tracking /
 │   │                                  # persistence-monitoring-base
@@ -42,7 +43,7 @@ src/main/resources/
 主配置文件 `application.yml` 通过 `spring.config.import` 机制导入各个模块配置：
 
 ```yaml
-# application.yml —— 以此为准（当前 32 项）
+# application.yml —— 以此为准（当前 34 项）
 spring:
   config:
     import:
@@ -62,6 +63,8 @@ spring:
       - classpath:config/router/rules.yml
       - classpath:config/router/pools.yml
       - classpath:config/router/guard.yml
+      - classpath:config/router/pricing.yml
+      - classpath:config/router/tags-header.yml
       - classpath:config/auth/jwt.yml
       - classpath:config/auth/api-key.yml
       - classpath:config/auth/audit.yml

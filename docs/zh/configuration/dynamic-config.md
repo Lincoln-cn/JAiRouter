@@ -54,8 +54,6 @@ config/
           "baseUrl": "http://localhost:11434",
           "path": "/v1/chat/completions",
           "weight": 1,
-          "timeout": 30000,
-          "maxRetries": 3,
           "headers": {
             "Authorization": "Bearer token"
           }
@@ -111,14 +109,20 @@ config/
 | 删除实例 | DELETE | `/api/config/instance/{serviceType}/{instanceId}` | 同一个标识（`instanceId` 或数据库 id） |
 
 **认证。** 这些是管理面端点：JWT 要放在 **`X-Jairouter-Token`** 头里（可用
-`jairouter.security.jwt.jwt-header` 配置），**不是** `X-Jairouter-Token`。不带它每个请求都会得到
+`jairouter.security.jwt.jwt-header` 配置），**不是** `Authorization: Bearer`。不带它每个请求都会得到
 `401 {"error":{"code":"AUTH_MISSING"}}`。每个 shell 先取一次 token：
 
 ```bash
 TOKEN=$(curl -s -X POST -H "Content-Type: application/json" \
-  -d '{"username":"admin","password":"ChangeMeOnFirstStartup123456"}' \
+  -d "{\"username\":\"admin\",\"password\":\"${ADMIN_PASSWORD}\"}" \
   http://localhost:8080/api/auth/jwt/login | jq -r .data.token)
 ```
+
+> `ADMIN_PASSWORD` 填实际管理员口令：`dev` profile 的默认值为 `ChangeMeOnFirstStartup123456`；
+> 其他环境使用设置过的 `INITIAL_ADMIN_PASSWORD`（首次启动时也可从启动日志读取随机生成的口令）。
+> 生产环境必须显式设置 `INITIAL_ADMIN_PASSWORD`，否则启动门闩会拒绝启动。
+
+<!-- -->
 
 > ⚠️ 本页此前的版本教的是 `/api/config/instance/{type,add,update,del,info}/…`，请求体里还有
 > `timeout` / `maxRetries`、`instanceId` 写成 `"model@baseUrl"`。**这些都不存在**：

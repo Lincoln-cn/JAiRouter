@@ -19,7 +19,7 @@ On each request, the gateway hashes the affinity key to instances (**consistent 
 
 - **Affinity key** = `apiKeyId | serviceType | modelName` (falls back to `clientIp` when there is no API key)
 - When the pinned instance is unhealthy / circuit-open, routing **automatically falls back** to the normal load-balancing strategy — requests are never blocked
-- **On by default**: effective automatically when there are > 1 healthy instances, zero configuration
+- **Off by default**: multiple instances share traffic through the configured load-balancing strategy; set `sticky.enabled: true` explicitly when upstream prefix-cache affinity is needed (effective only when there are > 1 healthy instances)
 
 ### Configuration
 

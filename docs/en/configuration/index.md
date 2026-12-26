@@ -22,7 +22,8 @@ src/main/resources/
 │   ├── common/                        # server / webclient / logging / scheduling / cluster
 │   ├── config-service/core.yml        # Config service (dynamic-config backend)
 │   ├── router/                        # adapter / loadbalancer / ratelimit / health-check /
-│   │                                  # circuitbreaker / fallback / services / rules / pools / guard
+│   │                                  # circuitbreaker / fallback / services / rules / pools / guard /
+│   │                                  # pricing / tags-header
 │   ├── auth/                          # jwt / api-key / audit / sanitization / login-guard
 │   ├── monitor/                       # slow-query-alerts / error-tracking /
 │   │                                  # persistence-monitoring-base
@@ -42,7 +43,7 @@ src/main/resources/
 The main configuration file `application.yml` imports various module configurations through the `spring.config.import` mechanism:
 
 ```yaml
-# application.yml — the authoritative list (32 entries)
+# application.yml — the authoritative list (34 entries)
 spring:
   config:
     import:
@@ -62,6 +63,8 @@ spring:
       - classpath:config/router/rules.yml
       - classpath:config/router/pools.yml
       - classpath:config/router/guard.yml
+      - classpath:config/router/pricing.yml
+      - classpath:config/router/tags-header.yml
       - classpath:config/auth/jwt.yml
       - classpath:config/auth/api-key.yml
       - classpath:config/auth/audit.yml
