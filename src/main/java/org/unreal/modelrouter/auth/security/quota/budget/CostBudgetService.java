@@ -3,6 +3,9 @@ package org.unreal.modelrouter.auth.security.quota.budget;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.unreal.modelrouter.auth.security.service.ApiKeyService;
 import org.unreal.modelrouter.persistence.jpa.entity.CostBudgetEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.CostBudgetRepository;
@@ -15,6 +18,11 @@ import java.util.Optional;
 
 /**
  * 成本预算配置管理：校验、归一、唯一键与提醒状态清理。
+ *
+ * <p>写方法（{@code create}/{@code update}/{@code delete}）各自在一个事务内完成对
+ * {@code cost_budget} 与 {@code cost_budget_state} 的修改；任一写入失败整体回滚。
+ * Gauge 属于进程内观察量、不参与数据库事务，统一延迟到事务成功提交后再清理
+ * （无事务代理的普通单元调用则立即清理）。</p>
  */
 @Slf4j
 @Service
@@ -62,6 +70,7 @@ public class CostBudgetService {
     /**
      * 新建预算。
      */
+    @Transactional(rollbackFor = Exception.class)
     public CostBudgetView create(final CostBudgetRequest request) {
         if (request == null) {
             throw CostBudgetException.validation("request must not be null");
@@ -91,7 +100,7 @@ public class CostBudgetService {
                 .enabled(enabled)
                 .build();
         try {
-            return CostBudgetView.from(budgetRepository.save(entity));
+            return CostBudgetView.from(budgetRepository.saveAndFlush(entity));
         } catch (final DataIntegrityViolationException ex) {
             throw CostBudgetException.conflict("budget already exists for the same scope, period and currency");
         }
@@ -100,6 +109,7 @@ public class CostBudgetService {
     /**
      * 更新（null 字段保持原值）；范围/周期/币种变化会清理旧窗口的提醒状态并移除旧 Gauge。
      */
+    @Transactional(rollbackFor = Exception.class)
     public CostBudgetView update(final Long id, final CostBudgetRequest request) {
         if (request == null) {
             throw CostBudgetException.validation("request must not be null");
@@ -140,26 +150,44 @@ public class CostBudgetService {
         existing.setLimitAmount(newLimitAmount);
         existing.setEnabled(newEnabled);
         try {
-            final CostBudgetEntity saved = budgetRepository.save(existing);
-            if (dimensionsChanged) {
-                stateRepository.deleteById(id);
-            }
-            metrics.removeBudget(id);
-            return CostBudgetView.from(saved);
+            budgetRepository.saveAndFlush(existing);
         } catch (final DataIntegrityViolationException ex) {
             throw CostBudgetException.conflict("budget already exists for the same scope, period and currency");
         }
+        if (dimensionsChanged) {
+            stateRepository.deleteById(id);
+        }
+        removeMetricsAfterCommit(id);
+        return CostBudgetView.from(existing);
     }
 
     /**
      * 删除预算及其提醒状态行、Gauge。
      */
+    @Transactional(rollbackFor = Exception.class)
     public void delete(final Long id) {
         final CostBudgetEntity existing = budgetRepository.findById(id)
                 .orElseThrow(() -> CostBudgetException.notFound(id));
         stateRepository.deleteById(id);
         budgetRepository.delete(existing);
-        metrics.removeBudget(id);
+        removeMetricsAfterCommit(id);
+    }
+
+    /**
+     * Gauge 清理是进程内状态，必须等数据库事务提交成功后再执行，避免回滚后指标提前消失。
+     * 没有事务同步（例如不经过 Spring 代理的直接单元测试调用）时立即清理。
+     */
+    private void removeMetricsAfterCommit(final Long id) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            metrics.removeBudget(id);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                metrics.removeBudget(id);
+            }
+        });
     }
 
     private String resolveScopeId(final CostBudgetScopeType scopeType, final String requestedScopeId,
