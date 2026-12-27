@@ -4,11 +4,14 @@ name: 控制台 E2E（smoke）
 # 只存在于开发机的 `npm run test:e2e`。选择器改名、路由变更、权限门控失效这类问题
 # 只有 E2E 能抓；脚本长期无人执行就会腐烂，而没有任何机制会告诉维护者「它坏了」。
 #
-# 本 workflow 先只接一个稳定子集（smoke + overview），跑通后再扩。慢或易 flaky 的组
-# 仍留在本地 / workflow_dispatch，不放进 PR 门闩。
+# 本 workflow 接入稳定子集（smoke + overview + v311）：v311 用真实 dev 后端与本地假
+# 上游覆盖成本预算控制台、成本报表与能力感知路由。慢或易 flaky 的组仍留在本地 /
+# workflow_dispatch，不放进 PR 门闩。
 #
 # 反空转：runner 的 E2E_MIN_CHECKS 要求实际执行的检查项不得低于下限 —— 后端没起来、
 # 登录失败、spec 全线中途退出时结果集为空，那种情况必须报红而不是绿。
+# 当前稳定子集实测 366 项（smoke + overview 254，v311 112）；下限设 350，若 v311 被
+# 静默漏跑只剩约 254 项就会立刻变红。
 
 permissions:
   contents: read
@@ -82,14 +85,14 @@ jobs:
           tail -80 "$RUNNER_TEMP/backend.log"
           exit 1
 
-      - name: 跑 E2E smoke 子集
+      - name: 跑 E2E 稳定子集（smoke + overview + v311）
         working-directory: frontend
         env:
           E2E_BASE_URL: http://127.0.0.1:8080/admin
           E2E_USER: admin
           E2E_PASS: ChangeMeOnFirstStartup123456
-          E2E_MIN_CHECKS: '200'
-        run: node e2e/runner.mjs --only smoke,overview
+          E2E_MIN_CHECKS: '350'
+        run: node e2e/runner.mjs --only smoke,overview,v311
 
       - name: 失败时导出后端日志
         if: failure()
