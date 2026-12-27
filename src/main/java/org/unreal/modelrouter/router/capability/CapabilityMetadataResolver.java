@@ -8,7 +8,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 实例能力标签解析器（v3.11 主题 A）.
+ * 实例能力标签解析器（v3.11 主题 A 引入，词表随主题扩展）.
  *
  * <p>只读取当前 {@link Capability} 对应的保留键；其它 {@code capability.*}
  * 与普通业务标签不参与判断。值去除首尾空白后忽略大小写匹配 true / false，
@@ -27,7 +27,7 @@ public class CapabilityMetadataResolver {
      * 解析实例对指定能力的声明状态.
      *
      * @param tags        实例原始 tags，可为 null
-     * @param capability  能力（v1 只认 {@link Capability#TOOLS}）
+     * @param capability  能力（{@link Capability#TOOLS} / {@link Capability#VISION}）
      * @param instanceRef 实例标识，仅用于告警去重与日志
      * @return SUPPORTED / UNSUPPORTED / UNKNOWN
      */

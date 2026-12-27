@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import org.unreal.modelrouter.config.core.MonitoringProperties;
+import org.unreal.modelrouter.router.adapter.AdapterCapabilities;
 import org.unreal.modelrouter.router.adapter.AdapterRegistry;
 import org.unreal.modelrouter.router.capability.Capability;
 import org.unreal.modelrouter.router.capability.CapabilityMetadataResolver;
@@ -842,7 +843,10 @@ public class ModelServiceRegistry {
 
         // 3.11-A2（#2053）：能力感知过滤 —— 必须在池/auto/普通候选都汇总之后，
         // 否则池与 auto-model 会绕过约束；放在 adapter 过滤之前且保持原有错误语义。
+        // 3.12-V4（#2094）：VISION 还要经过实际 adapter 传输能力门槛；开关关闭时不做声明过滤、
+        // 也不算能力指标，但含图请求仍必须通过传输门槛，不能让图片被发往不具备该能力的适配器。
         CapabilityFilterOutcome capabilityOutcome = null;
+        CapabilityFilterOutcome transportOnlyOutcome = null;
         List<Capability> appliedCapabilities = Collections.emptyList();
         if (capabilityRoutingProperties != null && capabilityRoutingProperties.isEnabled()) {
             appliedCapabilities = orderedCapabilities(requiredCapabilities);
@@ -852,22 +856,38 @@ public class ModelServiceRegistry {
                 for (final Capability capability : appliedCapabilities) {
                     recordCapabilityRequest(capability, "applied");
                 }
-                capabilityOutcome = filterByCapabilities(availableInstances, appliedCapabilities);
+                capabilityOutcome = filterByCapabilities(
+                        availableInstances, appliedCapabilities, serviceType, ruleDecision);
                 final List<String> capabilityNames = canonicalCapabilityNames(appliedCapabilities);
                 if (capabilityOutcome.kept().isEmpty()) {
                     for (final Capability capability : appliedCapabilities) {
                         recordCapabilityNoCandidate(capability);
                     }
                     LOGGER.warn("能力感知路由无可用候选: service={}, model={}, requiredCapabilities={}, "
-                                    + "candidatesBefore={}, excludedByCapability={}, declaredFalse={}, unknown={}",
+                                    + "candidatesBefore={}, excludedByCapability={}, declaredFalse={}, unknown={}, "
+                                    + "excludedByAdapterTransport={}",
                             serviceType, effectiveModelName, capabilityNames,
                             capabilityOutcome.candidatesBefore(), capabilityOutcome.excludedTotal(),
-                            capabilityOutcome.declaredFalseExcluded(), capabilityOutcome.unknownExcluded());
+                            capabilityOutcome.declaredFalseExcluded(), capabilityOutcome.unknownExcluded(),
+                            capabilityOutcome.adapterUnsupportedExcluded());
                     throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                             capabilityNoCandidateMessage(effectiveModelName, capabilityNames, capabilityOutcome));
                 }
                 availableInstances = capabilityOutcome.kept();
             }
+        } else if (requiredCapabilities != null && requiredCapabilities.contains(Capability.VISION)) {
+            transportOnlyOutcome =
+                    filterVisionTransportOnly(availableInstances, serviceType, ruleDecision);
+            if (transportOnlyOutcome.kept().isEmpty()) {
+                LOGGER.warn("能力感知路由无可用候选（声明过滤已关闭，仅校验图片传输）: service={}, model={}, "
+                                + "requiredCapabilities=[vision], candidatesBefore={}, excludedByCapability=0, "
+                                + "excludedByAdapterTransport={}",
+                        serviceType, effectiveModelName, transportOnlyOutcome.candidatesBefore(),
+                        transportOnlyOutcome.adapterUnsupportedExcluded());
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        capabilityNoCandidateMessage(effectiveModelName, List.of("vision"), transportOnlyOutcome));
+            }
+            availableInstances = transportOnlyOutcome.kept();
         }
 
         // #1238: 生效 adapter 未注册的实例不参与选路。否则错误要拖到转发阶段取适配器时才抛
@@ -930,10 +950,18 @@ public class ModelServiceRegistry {
 
         if (capabilityOutcome != null) {
             LOGGER.info("能力感知路由命中: service={}, model={}, requiredCapabilities={}, "
-                            + "candidatesBefore={}, excludedByCapability={}, unknownEligible={}, chosenInstance={}",
+                            + "candidatesBefore={}, excludedByCapability={}, excludedByAdapterTransport={}, "
+                            + "unknownEligible={}, chosenInstanceId={}",
                     serviceType, effectiveModelName, canonicalCapabilityNames(appliedCapabilities),
                     capabilityOutcome.candidatesBefore(), capabilityOutcome.excludedTotal(),
+                    capabilityOutcome.adapterUnsupportedExcluded(),
                     capabilityOutcome.unknownEligible(), instanceRef(selectedInstance));
+        } else if (transportOnlyOutcome != null) {
+            LOGGER.info("图片传输能力路由命中（声明过滤已关闭）: service={}, model={}, "
+                            + "requiredCapabilities=[vision], candidatesBefore={}, excludedByCapability=0, "
+                            + "excludedByAdapterTransport={}, chosenInstanceId={}",
+                    serviceType, effectiveModelName, transportOnlyOutcome.candidatesBefore(),
+                    transportOnlyOutcome.adapterUnsupportedExcluded(), instanceRef(selectedInstance));
         }
 
         // v2.7.0: 记录路由选择事件
@@ -1580,38 +1608,50 @@ public class ModelServiceRegistry {
      * 3.11-A2（#2053）：按能力标签过滤候选（保序）。
      *
      * <p>单实例多个能力时，只要任一能力 UNSUPPORTED（显式 false）或 UNKNOWN+DENY 即排除；
-     * 排除计数每个实例只算一次，原因优先级 declared_false &gt; unknown。
+     * 排除计数每个实例只算一次，原因优先级 declared_false &gt; unknown &gt; adapter_unsupported。
      * 每个导致排除的「能力+原因」都打一次 excluded 指标。</p>
+     *
+     * <p>3.12-V4（#2094）：VISION 即使声明允许（或 UNKNOWN+ALLOW），仍要求实际生效的 adapter
+     * 支持图片传输。规则指定了已注册的 TARGET_ADAPTER 时按规则目标判断，否则沿用实例级解析，
+     * 与转发阶段选择 adapter 的回退口径保持一致。</p>
      */
     private CapabilityFilterOutcome filterByCapabilities(final List<ModelRouterProperties.ModelInstance> candidates,
-                                                         final List<Capability> capabilities) {
+                                                         final List<Capability> capabilities,
+                                                         final ServiceType serviceType,
+                                                         final RuleDecision ruleDecision) {
         final boolean denyUnknown = capabilityRoutingProperties != null
                 && capabilityRoutingProperties.getUnknownPolicy() == CapabilityRoutingProperties.UnknownPolicy.DENY;
+        final boolean needsVisionTransport = capabilities.contains(Capability.VISION);
         final List<ModelRouterProperties.ModelInstance> kept = new ArrayList<>(candidates.size());
         int declaredFalseExcluded = 0;
         int unknownExcluded = 0;
+        int adapterUnsupportedExcluded = 0;
         int unknownEligible = 0;
         for (final ModelRouterProperties.ModelInstance instance : candidates) {
             final String instanceRef = instanceRef(instance);
             boolean declaredFalse = false;
             boolean unknownDenied = false;
             boolean unknownAllowed = false;
+            boolean adapterUnsupported = false;
             for (final Capability capability : capabilities) {
                 final CapabilitySupport support = capabilityMetadataResolver.resolve(
                         instance.getTags(), capability, instanceRef);
-                if (support == CapabilitySupport.SUPPORTED) {
-                    continue;
-                }
                 if (support == CapabilitySupport.UNKNOWN) {
                     if (denyUnknown) {
                         unknownDenied = true;
                         recordCapabilityExcluded(capability, "unknown");
-                    } else {
-                        unknownAllowed = true;
+                        continue;
                     }
-                } else {
+                    unknownAllowed = true;
+                } else if (support != CapabilitySupport.SUPPORTED) {
                     declaredFalse = true;
                     recordCapabilityExcluded(capability, "declared_false");
+                    continue;
+                }
+                if (needsVisionTransport && capability == Capability.VISION
+                        && !supportsVisionTransport(instance, serviceType, ruleDecision)) {
+                    adapterUnsupported = true;
+                    recordCapabilityExcluded(Capability.VISION, "adapter_unsupported");
                 }
             }
             if (declaredFalse) {
@@ -1622,13 +1662,63 @@ public class ModelServiceRegistry {
                 unknownExcluded++;
                 continue;
             }
+            if (adapterUnsupported) {
+                adapterUnsupportedExcluded++;
+                continue;
+            }
             if (unknownAllowed) {
                 unknownEligible++;
             }
             kept.add(instance);
         }
         return new CapabilityFilterOutcome(kept, candidates.size(), declaredFalseExcluded, unknownExcluded,
-                unknownEligible);
+                adapterUnsupportedExcluded, unknownEligible);
+    }
+
+    /**
+     * 3.12-V4（#2094）：能力感知路由开关关闭（或未注入配置）时的图片传输门槛。
+     *
+     * <p>不做声明层 TOOLS/VISION 过滤，不记录能力指标；只按实际 adapter 传输能力筛掉无法承接
+     * 图片请求的实例，保持「关闭声明路由也不能把图片发给不支持图片的适配器」的安全底线。</p>
+     */
+    private CapabilityFilterOutcome filterVisionTransportOnly(
+            final List<ModelRouterProperties.ModelInstance> candidates,
+            final ServiceType serviceType,
+            final RuleDecision ruleDecision) {
+        final List<ModelRouterProperties.ModelInstance> kept = new ArrayList<>(candidates.size());
+        int adapterUnsupportedExcluded = 0;
+        for (final ModelRouterProperties.ModelInstance instance : candidates) {
+            if (supportsVisionTransport(instance, serviceType, ruleDecision)) {
+                kept.add(instance);
+            } else {
+                adapterUnsupportedExcluded++;
+            }
+        }
+        return new CapabilityFilterOutcome(kept, candidates.size(), 0, 0, adapterUnsupportedExcluded, 0);
+    }
+
+    /**
+     * 判断单个实例转发图片时的实际 adapter 是否具备传输能力（#2094）。
+     *
+     * <p>规则指定且已注册的 TARGET_ADAPTER 优先；否则按实例解析。没有注册表或查不到能力
+     * 一律 fail-closed，不能把未知传输能力当作支持。</p>
+     */
+    private boolean supportsVisionTransport(final ModelRouterProperties.ModelInstance instance,
+                                            final ServiceType serviceType,
+                                            final RuleDecision ruleDecision) {
+        if (instance == null || adapterRegistryProvider == null) {
+            return false;
+        }
+        final AdapterRegistry adapterRegistry = adapterRegistryProvider.getIfAvailable();
+        if (adapterRegistry == null) {
+            return false;
+        }
+        String adapterName = ruleDecision != null ? ruleDecision.getTargetAdapterName() : null;
+        if (adapterName == null || adapterName.isBlank() || !adapterRegistry.isAdapterSupported(adapterName)) {
+            adapterName = adapterRegistry.resolveAdapterName(serviceType, instance);
+        }
+        final AdapterCapabilities capabilities = adapterRegistry.getAdapterCapabilities(adapterName);
+        return capabilities != null && capabilities.isSupportVisionInput();
     }
 
     /** 3.11-A2：去 null、去重并按枚举名排序，保证日志与指标顺序确定。 */
@@ -1671,10 +1761,24 @@ public class ModelServiceRegistry {
     private static String capabilityNoCandidateMessage(final String modelName,
                                                        final List<String> capabilityNames,
                                                        final CapabilityFilterOutcome outcome) {
-        return "No available instances supporting required capabilities " + capabilityNames
-                + " for model '" + modelName + "' (excluded by capability metadata: "
-                + outcome.excludedTotal() + " [declared_false=" + outcome.declaredFalseExcluded()
-                + ", unknown=" + outcome.unknownExcluded() + "])";
+        final int metadataExcluded = outcome.excludedTotal();
+        final int transportExcluded = outcome.adapterUnsupportedExcluded();
+        final StringBuilder message = new StringBuilder("No available instances supporting required capabilities ")
+                .append(capabilityNames).append(" for model '").append(modelName).append("' ");
+        if (metadataExcluded > 0 || transportExcluded == 0) {
+            message.append("(excluded by capability metadata: ").append(metadataExcluded)
+                    .append(" [declared_false=").append(outcome.declaredFalseExcluded())
+                    .append(", unknown=").append(outcome.unknownExcluded()).append("]");
+            if (transportExcluded > 0) {
+                message.append("; ");
+            }
+        } else {
+            message.append("(");
+        }
+        if (transportExcluded > 0) {
+            message.append("excluded by adapter transport: ").append(transportExcluded);
+        }
+        return message.append(")").toString();
     }
 
     private String capabilityMetricPrefix() {
@@ -1719,6 +1823,7 @@ public class ModelServiceRegistry {
                                            int candidatesBefore,
                                            int declaredFalseExcluded,
                                            int unknownExcluded,
+                                           int adapterUnsupportedExcluded,
                                            int unknownEligible) {
         int excludedTotal() {
             return declaredFalseExcluded + unknownExcluded;

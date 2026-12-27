@@ -319,6 +319,38 @@ public class AdapterRegistry {
     }
 
     /**
+     * 读取指定 adapter 的实际传输能力（#2094）。
+     *
+     * <p>只有实现 {@link BaseAdapter} 或 {@link ExtendedAdapter} 的适配器才携带传输能力；
+     * 其余实现或未注册名称返回 {@code null}，调用方应按「无法证明支持」处理。</p>
+     *
+     * @param adapterName adapter 名称，不区分大小写，可为 null
+     * @return 实际传输能力；未知或非标准适配器为 null
+     */
+    public AdapterCapabilities getAdapterCapabilities(final String adapterName) {
+        final ServiceCapability adapter = getAdapterByName(adapterName);
+        if (adapter instanceof BaseAdapter baseAdapter) {
+            return baseAdapter.supportCapability();
+        }
+        if (adapter instanceof ExtendedAdapter extendedAdapter) {
+            return extendedAdapter.supportCapability();
+        }
+        return null;
+    }
+
+    /**
+     * 读取某服务实例最终生效 adapter 的实际传输能力（#2094）。
+     *
+     * @param serviceType 服务类型
+     * @param instance    实例，可为 null
+     * @return 实际传输能力；未知或非标准适配器为 null
+     */
+    public AdapterCapabilities getAdapterCapabilities(final ModelServiceRegistry.ServiceType serviceType,
+                                                       final ModelRouterProperties.ModelInstance instance) {
+        return getAdapterCapabilities(resolveAdapterName(serviceType, instance));
+    }
+
+    /**
      * 动态移除一个adapter（仅限配置驱动的adapter）
      */
     public boolean removeAdapter(final String name) {

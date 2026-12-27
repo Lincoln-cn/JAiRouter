@@ -1,7 +1,11 @@
 package org.unreal.modelrouter.router.model;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,9 +17,11 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.server.ResponseStatusException;
+import org.slf4j.LoggerFactory;
 import org.unreal.modelrouter.config.core.ConfigMergeService;
 import org.unreal.modelrouter.config.core.helper.ConfigConverterHelper;
 import org.unreal.modelrouter.config.core.helper.ServiceTypeResolver;
+import org.unreal.modelrouter.router.adapter.AdapterCapabilities;
 import org.unreal.modelrouter.router.adapter.AdapterRegistry;
 import org.unreal.modelrouter.router.capability.Capability;
 import org.unreal.modelrouter.router.capability.CapabilityRoutingProperties;
@@ -40,6 +46,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -102,6 +109,8 @@ class ModelServiceRegistryCapabilityRoutingTest {
     private Map<String, Object> services;
     private CapabilityRoutingProperties capabilityProperties;
     private ModelServiceRegistry registry;
+    private Logger registryLogger;
+    private ListAppender<ILoggingEvent> logAppender;
 
     @BeforeEach
     void setUp() {
@@ -172,7 +181,12 @@ class ModelServiceRegistryCapabilityRoutingTest {
         });
         when(adapterRegistry.isAdapterSupported(anyString())).thenAnswer(inv -> {
             String name = inv.getArgument(0);
-            return "normal".equals(name) || "claude".equals(name);
+            return "normal".equals(name) || "claude".equals(name) || "ollama".equals(name);
+        });
+        when(adapterRegistry.getAdapterCapabilities(anyString())).thenAnswer(inv -> {
+            String name = inv.getArgument(0);
+            return AdapterCapabilities.builder().chat(true)
+                    .visionInput("normal".equals(name) || "claude".equals(name)).build();
         });
         when(adapterRegistryProvider.getIfAvailable()).thenReturn(adapterRegistry);
 
@@ -180,6 +194,16 @@ class ModelServiceRegistryCapabilityRoutingTest {
         registry.setAdapterRegistryProvider(adapterRegistryProvider);
         registry.setMeterRegistry(meterRegistry);
         registry.setCapabilityRoutingProperties(capabilityProperties);
+        registryLogger = (Logger) LoggerFactory.getLogger(ModelServiceRegistry.class);
+        logAppender = new ListAppender<>();
+        logAppender.start();
+        registryLogger.addAppender(logAppender);
+    }
+
+    @AfterEach
+    void tearDown() {
+        registryLogger.detachAppender(logAppender);
+        logAppender.stop();
     }
 
     private static ModelRouterProperties.ModelInstance firstOf(final List<?> candidates) {
@@ -200,11 +224,16 @@ class ModelServiceRegistryCapabilityRoutingTest {
     }
 
     private Map<String, Object> instance(final String id, final String name, final Map<String, String> tags) {
+        return instance(id, name, tags, null);
+    }
+
+    private Map<String, Object> instance(final String id, final String name, final Map<String, String> tags,
+                                         final String adapter) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("id", id);
         map.put("name", name);
         map.put("baseUrl", "http://" + id + ".local");
-        map.put("adapter", null);
+        map.put("adapter", adapter);
         if (tags != null && !tags.isEmpty()) {
             map.put("tags", tags);
         }
@@ -216,6 +245,11 @@ class ModelServiceRegistryCapabilityRoutingTest {
                 null, null, Set.of(Capability.TOOLS));
     }
 
+    private ModelRouterProperties.ModelInstance selectCapabilities(final Set<Capability> capabilities) {
+        return registry.selectInstance(ModelServiceRegistry.ServiceType.chat, "model-a", null, null,
+                null, null, capabilities);
+    }
+
     private double count(final String metric, final String capability, final String... extraTags) {
         var search = meterRegistry.find(metric).tag("capability", capability);
         for (int i = 0; i + 1 < extraTags.length; i += 2) {
@@ -223,6 +257,13 @@ class ModelServiceRegistryCapabilityRoutingTest {
         }
         Counter counter = search.counter();
         return counter == null ? 0.0 : counter.count();
+    }
+
+    private List<String> routingLogs(final String fragment) {
+        return logAppender.list.stream()
+                .map(ILoggingEvent::getFormattedMessage)
+                .filter(message -> message.contains(fragment))
+                .toList();
     }
 
     private static RuleDecision ruleDecision(final RuleDefinition.ActionType type, final String target,
@@ -434,5 +475,343 @@ class ModelServiceRegistryCapabilityRoutingTest {
         assertEquals(503, ex.getStatusCode().value());
         assertTrue(String.valueOf(ex.getReason()).contains("excluded by capability metadata: 1"));
         verify(loadBalancer, never()).selectInstance(anyList(), any(), any());
+    }
+
+    @Test
+    @DisplayName("2094-001: VISION 先按声明过滤，显式允许但 adapter 不支持传输仍排除")
+    void visionFiltersByDeclarationAndAdapterTransport() {
+        services.put("chat", chatService(List.of(
+                instance("i-declared-false", "model-a", Map.of("capability.vision", "false")),
+                instance("i-no-transport", "model-a", Map.of("capability.vision", "true"), "ollama"),
+                instance("i-vision-ok", "model-a", Map.of("capability.vision", "true"), "normal"))));
+        registry.refreshFromMergedConfig();
+
+        ModelRouterProperties.ModelInstance selected = selectCapabilities(Set.of(Capability.VISION));
+
+        assertEquals("i-vision-ok", selected.getId());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<ModelRouterProperties.ModelInstance>> captor = ArgumentCaptor.forClass(List.class);
+        verify(loadBalancer).selectInstance(captor.capture(), any(), any());
+        assertEquals(List.of("i-vision-ok"),
+                captor.getValue().stream().map(ModelRouterProperties.ModelInstance::getId).toList());
+        assertEquals(1.0, count(REQ_TOTAL, "vision", "outcome", "applied"));
+        assertEquals(1.0, count(EXCLUDED_TOTAL, "vision", "reason", "declared_false"));
+        assertEquals(1.0, count(EXCLUDED_TOTAL, "vision", "reason", "adapter_unsupported"));
+        assertEquals(0.0, count(EXCLUDED_TOTAL, "vision", "reason", "unknown"));
+        assertEquals(0.0, count(NO_CANDIDATE_TOTAL, "vision"));
+    }
+
+    @Test
+    @DisplayName("2094-002: VISION UNKNOWN+ALLOW 仍需传输支持；支持传输时放行未知声明")
+    void visionUnknownAllowedStillRequiresTransport() {
+        services.put("chat", chatService(List.of(
+                instance("i-unknown-ok", "model-a", Map.of(), "normal"),
+                instance("i-unknown-no-transport", "model-a", Map.of(), "ollama"))));
+        registry.refreshFromMergedConfig();
+
+        ModelRouterProperties.ModelInstance selected = selectCapabilities(Set.of(Capability.VISION));
+
+        assertEquals("i-unknown-ok", selected.getId());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<ModelRouterProperties.ModelInstance>> captor = ArgumentCaptor.forClass(List.class);
+        verify(loadBalancer).selectInstance(captor.capture(), any(), any());
+        assertEquals(List.of("i-unknown-ok"),
+                captor.getValue().stream().map(ModelRouterProperties.ModelInstance::getId).toList());
+        assertEquals(1.0, count(EXCLUDED_TOTAL, "vision", "reason", "adapter_unsupported"));
+        assertEquals(0.0, count(EXCLUDED_TOTAL, "vision", "reason", "unknown"));
+    }
+
+    @Test
+    @DisplayName("2094-003: DENY 下原因优先级固定为 declared_false > unknown > adapter_unsupported，消息分组计数")
+    void visionReasonPriorityAndMixedDiagnosticMessage() {
+        capabilityProperties.setUnknownPolicy(UnknownPolicy.DENY);
+        services.put("chat", chatService(List.of(
+                instance("i-false-ollama", "model-a", Map.of("capability.vision", "false"), "ollama"),
+                instance("i-unknown-ollama", "model-a", Map.of(), "ollama"),
+                instance("i-unknown-normal", "model-a", Map.of(), "normal"),
+                instance("i-true-ollama", "model-a", Map.of("capability.vision", "true"), "ollama"))));
+        registry.refreshFromMergedConfig();
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> selectCapabilities(Set.of(Capability.VISION)));
+
+        assertEquals(503, ex.getStatusCode().value());
+        String message = String.valueOf(ex.getReason());
+        assertTrue(message.contains("vision"), "消息要包含所需能力: " + message);
+        assertTrue(message.contains(
+                        "excluded by capability metadata: 3 [declared_false=1, unknown=2]; "
+                                + "excluded by adapter transport: 1"),
+                "元数据原因与传输原因必须分组且不重复计数: " + message);
+        verify(loadBalancer, never()).selectInstance(anyList(), any(), any());
+        assertEquals(1.0, count(REQ_TOTAL, "vision", "outcome", "applied"));
+        assertEquals(1.0, count(EXCLUDED_TOTAL, "vision", "reason", "declared_false"));
+        assertEquals(2.0, count(EXCLUDED_TOTAL, "vision", "reason", "unknown"));
+        assertEquals(1.0, count(EXCLUDED_TOTAL, "vision", "reason", "adapter_unsupported"));
+        assertEquals(1.0, count(NO_CANDIDATE_TOTAL, "vision"));
+    }
+
+    @Test
+    @DisplayName("2094-004: 全部 VISION 候选只因传输能力被排除时，503 只列传输计数")
+    void visionTransportOnlyFailureMessageAndMetrics() {
+        services.put("chat", chatService(List.of(
+                instance("i-ollama-a", "model-a", Map.of("capability.vision", "true"), "ollama"),
+                instance("i-ollama-b", "model-a", Map.of("capability.vision", "true"), "ollama"))));
+        registry.refreshFromMergedConfig();
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> selectCapabilities(Set.of(Capability.VISION)));
+
+        assertEquals(503, ex.getStatusCode().value());
+        String message = String.valueOf(ex.getReason());
+        assertTrue(message.contains("excluded by adapter transport: 2"), message);
+        assertFalse(message.contains("excluded by capability metadata"), "非零传输排除时不得列出零元数据段: " + message);
+        verify(loadBalancer, never()).selectInstance(anyList(), any(), any());
+        assertEquals(1.0, count(REQ_TOTAL, "vision", "outcome", "applied"));
+        assertEquals(2.0, count(EXCLUDED_TOTAL, "vision", "reason", "adapter_unsupported"));
+        assertEquals(1.0, count(NO_CANDIDATE_TOTAL, "vision"));
+    }
+
+    @Test
+    @DisplayName("2094-005: enabled=false 忽略声明层（含 tools/vision=false），含图请求的传输门槛仍生效且不打能力指标")
+    void disabledSwitchStillEnforcesVisionTransportWithoutCapabilityMetrics() {
+        capabilityProperties.setEnabled(false);
+        services.put("chat", chatService(List.of(
+                instance("i-normal-declared-false", "model-a",
+                        Map.of("capability.vision", "false", "capability.tools", "false"), "normal"),
+                instance("i-ollama-declared-true", "model-a",
+                        Map.of("capability.vision", "true", "capability.tools", "true"), "ollama"))));
+        registry.refreshFromMergedConfig();
+
+        ModelRouterProperties.ModelInstance selected = selectCapabilities(
+                Set.of(Capability.TOOLS, Capability.VISION));
+
+        assertEquals("i-normal-declared-false", selected.getId(),
+                "关闭声明过滤后只能看实际 adapter 是否具备图片传输能力，不看 capability.* 标签");
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<ModelRouterProperties.ModelInstance>> captor = ArgumentCaptor.forClass(List.class);
+        verify(loadBalancer).selectInstance(captor.capture(), any(), any());
+        assertEquals(List.of("i-normal-declared-false"),
+                captor.getValue().stream().map(ModelRouterProperties.ModelInstance::getId).toList());
+        assertEquals(0.0, count(REQ_TOTAL, "vision", "outcome", "applied"));
+        assertEquals(0.0, count(REQ_TOTAL, "tools", "outcome", "applied"));
+        assertEquals(0.0, count(EXCLUDED_TOTAL, "vision", "reason", "adapter_unsupported"));
+        assertEquals(0.0, count(EXCLUDED_TOTAL, "vision", "reason", "declared_false"));
+        assertEquals(0.0, count(EXCLUDED_TOTAL, "tools", "reason", "declared_false"));
+        assertEquals(0.0, count(NO_CANDIDATE_TOTAL, "vision"));
+    }
+
+    @Test
+    @DisplayName("2094-006: enabled=false 且只有不支持图片传输的候选时仍 503，不进入负载均衡")
+    void disabledSwitchStillRejectsVisionWhenNoTransportCandidate() {
+        capabilityProperties.setEnabled(false);
+        services.put("chat", chatService(List.of(
+                instance("i-ollama", "model-a", Map.of("capability.vision", "true"), "ollama"))));
+        registry.refreshFromMergedConfig();
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> selectCapabilities(Set.of(Capability.VISION)));
+
+        assertEquals(503, ex.getStatusCode().value());
+        assertTrue(String.valueOf(ex.getReason()).contains("excluded by adapter transport: 1"));
+        verify(loadBalancer, never()).selectInstance(anyList(), any(), any());
+        assertEquals(0.0, count(REQ_TOTAL, "vision", "outcome", "applied"));
+        assertEquals(0.0, count(REQ_TOTAL, "vision", "outcome", "none"));
+        assertEquals(0.0, count(EXCLUDED_TOTAL, "vision", "reason", "adapter_unsupported"));
+        assertEquals(0.0, count(NO_CANDIDATE_TOTAL, "vision"));
+    }
+
+    @Test
+    @DisplayName("2094-007: TOOLS+VISION 同时约束，按实例聚合后只保留两类条件都满足的候选")
+    void toolsAndVisionCombineWithAndSemantics() {
+        services.put("chat", chatService(List.of(
+                instance("i-both-ok", "model-a",
+                        Map.of("capability.tools", "true", "capability.vision", "true"), "normal"),
+                instance("i-tools-only-normal", "model-a", Map.of("capability.tools", "true"), "normal"),
+                instance("i-vision-only-normal", "model-a", Map.of("capability.vision", "true"), "normal"),
+                instance("i-tools-false", "model-a",
+                        Map.of("capability.tools", "false", "capability.vision", "true"), "normal"),
+                instance("i-vision-no-transport", "model-a",
+                        Map.of("capability.tools", "true", "capability.vision", "true"), "ollama"))));
+        registry.refreshFromMergedConfig();
+
+        ModelRouterProperties.ModelInstance selected = selectCapabilities(
+                Set.of(Capability.VISION, Capability.TOOLS));
+
+        assertEquals("i-both-ok", selected.getId());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<ModelRouterProperties.ModelInstance>> captor = ArgumentCaptor.forClass(List.class);
+        verify(loadBalancer).selectInstance(captor.capture(), any(), any());
+        assertEquals(List.of("i-both-ok", "i-tools-only-normal", "i-vision-only-normal"),
+                captor.getValue().stream().map(ModelRouterProperties.ModelInstance::getId).toList());
+        assertEquals(1.0, count(REQ_TOTAL, "tools", "outcome", "applied"));
+        assertEquals(1.0, count(REQ_TOTAL, "vision", "outcome", "applied"));
+        assertEquals(1.0, count(EXCLUDED_TOTAL, "tools", "reason", "declared_false"));
+        assertEquals(1.0, count(EXCLUDED_TOTAL, "vision", "reason", "adapter_unsupported"));
+    }
+
+    @Test
+    @DisplayName("2094-008: TARGET_ADAPTER 已注册时按规则目标 adapter 判断图片传输，而非实例默认 adapter")
+    void ruleTargetAdapterDeterminesVisionTransport() {
+        services.put("chat", chatService(List.of(
+                instance("i-normal", "model-a", Map.of("capability.vision", "true"), "normal"))));
+        registry.refreshFromMergedConfig();
+        when(adapterRegistry.isAdapterSupported("vision-disabled-rule")).thenReturn(true);
+        when(adapterRegistry.getAdapterCapabilities("vision-disabled-rule"))
+                .thenReturn(AdapterCapabilities.builder().chat(true).visionInput(false).build());
+        RuleEngineService ruleEngine = mock(RuleEngineService.class);
+        when(ruleEngine.evaluate(any(), any(), any(), any())).thenReturn(
+                ruleDecision(RuleDefinition.ActionType.TARGET_ADAPTER, "vision-disabled-rule", null));
+        registry.setRuleEngine(ruleEngine);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> selectCapabilities(Set.of(Capability.VISION)));
+
+        assertEquals(503, ex.getStatusCode().value());
+        assertTrue(String.valueOf(ex.getReason()).contains("excluded by adapter transport: 1"));
+        verify(loadBalancer, never()).selectInstance(anyList(), any(), any());
+        verify(adapterRegistry).getAdapterCapabilities("vision-disabled-rule");
+    }
+
+    @Test
+    @DisplayName("2094-009: TARGET_ADAPTER 未注册时退回实例生效 adapter（与转发阶段 fallback 同口径）")
+    void unregisteredRuleTargetAdapterFallsBackToInstanceAdapter() {
+        services.put("chat", chatService(List.of(
+                instance("i-normal", "model-a", Map.of("capability.vision", "true"), "normal"))));
+        registry.refreshFromMergedConfig();
+        RuleEngineService ruleEngine = mock(RuleEngineService.class);
+        when(ruleEngine.evaluate(any(), any(), any(), any())).thenReturn(
+                ruleDecision(RuleDefinition.ActionType.TARGET_ADAPTER, "not-registered", null));
+        registry.setRuleEngine(ruleEngine);
+
+        ModelRouterProperties.ModelInstance selected = selectCapabilities(Set.of(Capability.VISION));
+
+        assertEquals("i-normal", selected.getId());
+        verify(adapterRegistry, never()).getAdapterCapabilities("not-registered");
+    }
+
+    @Test
+    @DisplayName("2094-010: VISION 规则锁定到传输不支持的实例时仍 503，不回退其他实例")
+    void visionRuleLockedInstanceStillRequiresTransport() {
+        services.put("chat", chatService(List.of(
+                instance("i-locked-ollama", "model-a", Map.of("capability.vision", "true"), "ollama"),
+                instance("i-normal-vision", "model-a", Map.of("capability.vision", "true"), "normal"))));
+        registry.refreshFromMergedConfig();
+        RuleEngineService ruleEngine = mock(RuleEngineService.class);
+        when(ruleEngine.evaluate(any(), any(), any(), any())).thenReturn(
+                ruleDecision(RuleDefinition.ActionType.TARGET_INSTANCE, "i-locked-ollama", null));
+        registry.setRuleEngine(ruleEngine);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> selectCapabilities(Set.of(Capability.VISION)));
+
+        assertEquals(503, ex.getStatusCode().value());
+        assertTrue(String.valueOf(ex.getReason()).contains("excluded by adapter transport: 1"));
+        verify(loadBalancer, never()).selectInstance(anyList(), any(), any());
+        assertEquals(1.0, count(EXCLUDED_TOTAL, "vision", "reason", "adapter_unsupported"));
+    }
+
+    @Test
+    @DisplayName("2094-011: auto-model 回退候选同样不能绕过 VISION 的传输门槛")
+    void visionAutoFallbackCandidatesStillRequireTransport() {
+        services.put("chat", chatService(List.of(
+                instance("i-auto-ollama", "m1", Map.of("capability.vision", "true"), "ollama"),
+                instance("i-auto-normal", "m2", Map.of("capability.vision", "true"), "normal"))));
+        registry.refreshFromMergedConfig();
+        PoolSelector poolSelector = mock(PoolSelector.class);
+        lenient().when(poolSelector.findPool(any(), anyString())).thenReturn(null);
+        when(poolSelector.autoFallbackCandidates(anyList(), any())).thenAnswer(inv -> inv.getArgument(0));
+        registry.setPoolSelector(poolSelector);
+
+        ModelRouterProperties.ModelInstance selected = registry.selectInstance(
+                ModelServiceRegistry.ServiceType.chat, PoolSelector.AUTO_MODEL, null, null, null, null,
+                Set.of(Capability.VISION));
+
+        assertEquals("i-auto-normal", selected.getId());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<ModelRouterProperties.ModelInstance>> captor = ArgumentCaptor.forClass(List.class);
+        verify(loadBalancer).selectInstance(captor.capture(), any(), any());
+        assertEquals(List.of("i-auto-normal"),
+                captor.getValue().stream().map(ModelRouterProperties.ModelInstance::getId).toList());
+        assertEquals(1.0, count(EXCLUDED_TOTAL, "vision", "reason", "adapter_unsupported"));
+    }
+
+    @Test
+    @DisplayName("2094-012: VISION 命中日志含诊断字段，不输出实例 URL 或图片内容")
+    void visionSuccessLogIsDiagnosticWithoutSensitivePayload() {
+        String secret = "data:image/png;base64,SUPERSECRET";
+        services.put("chat", chatService(List.of(
+                instance("i-vision-ok", "model-a",
+                        Map.of("capability.vision", "true", "debug.capture", secret), "normal"))));
+        registry.refreshFromMergedConfig();
+
+        ModelRouterProperties.ModelInstance selected = selectCapabilities(Set.of(Capability.VISION));
+
+        assertEquals("i-vision-ok", selected.getId());
+        List<String> logs = routingLogs("能力感知路由命中");
+        assertEquals(1, logs.size());
+        String log = logs.get(0);
+        assertTrue(log.contains("requiredCapabilities=[vision]"), log);
+        assertTrue(log.contains("excludedByCapability=0"), log);
+        assertTrue(log.contains("excludedByAdapterTransport=0"), log);
+        assertTrue(log.contains("chosenInstanceId=i-vision-ok"), log);
+        assertFalse(log.contains("http://"), log);
+        assertFalse(log.contains("data:image"), log);
+        assertFalse(log.contains("base64"), log);
+        assertFalse(log.contains("SUPERSECRET"), log);
+    }
+
+    @Test
+    @DisplayName("2094-013: 无候选 WARN 与 503 区分两组原因，且不输出实例 URL 或标签内容")
+    void visionFailureLogAndReasonDoNotLeakInstanceDetails() {
+        String secret = "data:image/jpeg;base64,PRIVATEIMAGE";
+        services.put("chat", chatService(List.of(
+                instance("i-false", "model-a",
+                        Map.of("capability.vision", "false", "debug.capture", secret), "normal"),
+                instance("i-ollama", "model-a",
+                        Map.of("capability.vision", "true", "debug.capture", secret), "ollama"))));
+        registry.refreshFromMergedConfig();
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> selectCapabilities(Set.of(Capability.VISION)));
+
+        String reason = String.valueOf(ex.getReason());
+        assertTrue(reason.contains("excluded by capability metadata: 1 [declared_false=1, unknown=0]"), reason);
+        assertTrue(reason.contains("excluded by adapter transport: 1"), reason);
+        assertFalse(reason.contains("http://"), reason);
+        assertFalse(reason.contains(secret), reason);
+        List<String> logs = routingLogs("能力感知路由无可用候选");
+        assertEquals(1, logs.size());
+        String log = logs.get(0);
+        assertTrue(log.contains("requiredCapabilities=[vision]"), log);
+        assertTrue(log.contains("excludedByCapability=1"), log);
+        assertTrue(log.contains("declaredFalse=1"), log);
+        assertTrue(log.contains("excludedByAdapterTransport=1"), log);
+        assertFalse(log.contains("http://"), log);
+        assertFalse(log.contains("data:image"), log);
+        assertFalse(log.contains(secret), log);
+    }
+
+    @Test
+    @DisplayName("2094-014: 开关关闭时仅图片传输仍打诊断日志，不记录能力指标")
+    void disabledSwitchTransportOnlyLogsWithoutCapabilityMetrics() {
+        capabilityProperties.setEnabled(false);
+        services.put("chat", chatService(List.of(
+                instance("i-normal", "model-a", Map.of("capability.vision", "false"), "normal"),
+                instance("i-ollama", "model-a", Map.of("capability.vision", "true"), "ollama"))));
+        registry.refreshFromMergedConfig();
+
+        ModelRouterProperties.ModelInstance selected = selectCapabilities(Set.of(Capability.VISION));
+
+        assertEquals("i-normal", selected.getId(), "关闭声明层后 false 标签被忽略，只校验实际传输能力");
+        List<String> logs = routingLogs("图片传输能力路由命中");
+        assertEquals(1, logs.size());
+        String log = logs.get(0);
+        assertTrue(log.contains("requiredCapabilities=[vision]"), log);
+        assertTrue(log.contains("excludedByCapability=0"), log);
+        assertTrue(log.contains("excludedByAdapterTransport=1"), log);
+        assertTrue(log.contains("chosenInstanceId=i-normal"), log);
+        assertFalse(log.contains("http://"), log);
+        assertEquals(0.0, count(REQ_TOTAL, "vision", "outcome", "applied"));
+        assertEquals(0.0, count(EXCLUDED_TOTAL, "vision", "reason", "adapter_unsupported"));
     }
 }
