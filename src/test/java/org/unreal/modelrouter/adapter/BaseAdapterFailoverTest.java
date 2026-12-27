@@ -517,6 +517,77 @@ class BaseAdapterFailoverTest {
         verify(registry, never()).selectInstance(any(), anyString(), any(), any(), any(), any());
     }
 
+    @Test
+    @DisplayName("2094: 非流式重试重选携带 VISION 快照（只认图片能力，不丢图片约束）")
+    void shouldCarryVisionCapabilityToReselectForNonStreamingRetry() {
+        Map<String, Object> attributes = new HashMap<>();
+        attributes.put(ServiceRequestHandler.REQUIRED_CAPABILITIES_ATTRIBUTE, Set.of(Capability.VISION));
+        ServerHttpRequest request = requestWithAttributes(attributes);
+
+        when(instanceSelector.selectInstance(any(), anyString(), anyString())).thenReturn(instanceA);
+        when(retryPolicy.canRetry(anyInt(), any(), any())).thenAnswer(inv -> (int) inv.getArgument(0) < 1);
+        when(retryPolicy.isRetryableForService(any(ConnectException.class), any())).thenReturn(true);
+        lenient().when(registry.selectInstance(any(), anyString(), any(), any(), any(), any()))
+                .thenReturn(instanceC);
+        when(registry.selectInstance(any(), anyString(), any(), any(), any(), any(),
+                eq(Set.of(Capability.VISION)))).thenReturn(instanceB);
+
+        List<ModelRouterProperties.ModelInstance> attempted = new ArrayList<>();
+        BaseAdapter.RequestProcessor<Object> processor = (req, auth, client, path, instance, st) -> {
+            attempted.add(instance);
+            return instance == instanceA
+                    ? Mono.error(new ConnectException("Connection refused to A"))
+                    : Mono.just(ResponseEntity.ok("{\"result\":\"ok\"}"));
+        };
+
+        Mono<?> result = adapter.doProcessRequest(new Object(), "Bearer test", request,
+                ModelServiceRegistry.ServiceType.chat, "test-model", processor);
+
+        StepVerifier.create(result).expectNextCount(1).verifyComplete();
+        assertEquals(List.of(instanceA, instanceB), attempted,
+                "重选必须携带 VISION 约束，而不是落到旧路径返回的不支持图片传输的实例 C");
+        verify(registry).selectInstance(any(), anyString(), any(), any(), any(), any(),
+                eq(Set.of(Capability.VISION)));
+        verify(registry, never()).selectInstance(any(), anyString(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("2094: 流式重试重选完整回放 TOOLS+VISION，不退化为只保留其中一种能力")
+    void shouldCarryToolsAndVisionCapabilitiesToReselectForStreamingRetry() {
+        Map<String, Object> attributes = new HashMap<>();
+        attributes.put(ServiceRequestHandler.REQUIRED_CAPABILITIES_ATTRIBUTE,
+                Set.of(Capability.TOOLS, Capability.VISION));
+        ServerHttpRequest request = requestWithAttributes(attributes);
+
+        when(instanceSelector.selectInstance(any(), anyString(), anyString())).thenReturn(instanceA);
+        when(retryPolicy.canRetry(anyInt(), any(), any())).thenAnswer(inv -> (int) inv.getArgument(0) < 1);
+        when(retryPolicy.isRetryableForService(any(ConnectException.class), any())).thenReturn(true);
+        lenient().when(registry.selectInstance(any(), anyString(), any(), any(), any(), any()))
+                .thenReturn(instanceC);
+        when(registry.selectInstance(any(), anyString(), any(), any(), any(), any(),
+                eq(Set.of(Capability.TOOLS, Capability.VISION)))).thenReturn(instanceB);
+
+        List<ModelRouterProperties.ModelInstance> attempted = new ArrayList<>();
+        BaseAdapter.RequestProcessor<Object> processor = (req, auth, client, path, instance, st) -> {
+            attempted.add(instance);
+            if (instance == instanceA) {
+                return Mono.error(new ConnectException("Connection refused to A"));
+            }
+            return Mono.just(ResponseEntity.ok()
+                    .contentType(MediaType.TEXT_EVENT_STREAM)
+                    .body(Flux.just("data: {\"ok\":true}\n\n")));
+        };
+
+        Mono<?> result = adapter.doProcessRequest(new Object(), "Bearer test", request,
+                ModelServiceRegistry.ServiceType.chat, "test-model", processor);
+
+        StepVerifier.create(result).expectNextCount(1).verifyComplete();
+        assertEquals(List.of(instanceA, instanceB), attempted);
+        verify(registry).selectInstance(any(), anyString(), any(), any(), any(), any(),
+                eq(Set.of(Capability.TOOLS, Capability.VISION)));
+        verify(registry, never()).selectInstance(any(), anyString(), any(), any(), any(), any());
+    }
+
     /**
      * Spring 7 的 MockServerHttpRequest 默认 getAttributes() 返回空不可变 Map
      * （真实 Web 服务器由 DefaultServerWebExchange 挂上可变属性供应器），

@@ -111,6 +111,19 @@ class ServiceRequestHandlerCapabilityRoutingTest {
                 "function", Map.of("name", "lookup_weather")));
     }
 
+    private static ChatDTO.Request chatRequestWithImage(final List<Map<String, Object>> tools) {
+        final ChatDTO.Options options = ChatDTO.Options.builder()
+                .wireMessages(List.of(Map.of(
+                        "role", "user",
+                        "content", List.of(
+                                Map.of("type", "text", "text", "看看这张图"),
+                                Map.of("type", "image_url",
+                                        "image_url", Map.of("url", "https://images.example.test/cat.png"))))))
+                .build();
+        return new ChatDTO.Request("gpt-4", List.of(new ChatDTO.Message("user", "hello", null)),
+                false, null, null, null, null, null, null, null, null, options, null, tools, null);
+    }
+
     @Test
     @DisplayName("推断到 tools 时，主选择走 7 参重载并携带 Set.of(TOOLS)")
     void shouldPassInferredToolsCapabilityToInitialSelection() throws Exception {
@@ -135,5 +148,31 @@ class ServiceRequestHandlerCapabilityRoutingTest {
                 eq(ModelServiceRegistry.ServiceType.chat), eq("gpt-4"), eq("127.0.0.1"), anyMap());
         verify(registry, never()).selectInstance(any(), anyString(), anyString(), any(), any(), any(),
                 org.mockito.ArgumentMatchers.<Set<Capability>>any());
+    }
+
+    @Test
+    @DisplayName("2094: 归一化 wireMessages 含图片块时，主选择走 7 参重载并携带 Set.of(VISION)")
+    void shouldPassInferredVisionCapabilityToInitialSelection() throws Exception {
+        ResponseEntity<?> response = handler.handleRequest(ServiceEndpoint.CHAT, "gpt-4", "Bearer token",
+                request(chatRequestWithImage(null)), executor).block();
+
+        assertNotNull(response);
+        verify(registry).selectInstance(
+                eq(ModelServiceRegistry.ServiceType.chat), eq("gpt-4"), eq("127.0.0.1"),
+                anyMap(), isNull(), isNull(), eq(Set.of(Capability.VISION)));
+        verify(registry, never()).selectInstance(any(), anyString(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("2094: 图片与 tools 同时存在时，主选择一次携带 TOOLS+VISION")
+    void shouldPassInferredVisionAndToolsCapabilitiesToInitialSelection() throws Exception {
+        ResponseEntity<?> response = handler.handleRequest(ServiceEndpoint.CHAT, "gpt-4", "Bearer token",
+                request(chatRequestWithImage(tools())), executor).block();
+
+        assertNotNull(response);
+        verify(registry).selectInstance(
+                eq(ModelServiceRegistry.ServiceType.chat), eq("gpt-4"), eq("127.0.0.1"),
+                anyMap(), isNull(), isNull(), eq(Set.of(Capability.TOOLS, Capability.VISION)));
+        verify(registry, never()).selectInstance(any(), anyString(), anyString(), any());
     }
 }

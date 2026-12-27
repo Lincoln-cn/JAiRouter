@@ -129,4 +129,30 @@ class CapabilityMetadataResolverTest {
         assertTrue(appender.list.get(0).getFormattedMessage().contains("instance-a"));
         assertTrue(appender.list.get(1).getFormattedMessage().contains("instance-b"));
     }
+
+    @Test
+    @DisplayName("VISION 复用三态解析，与 capability.tools 声明互相独立")
+    void visionSupportsSameTriStateAndIsIndependentFromTools() {
+        assertEquals(CapabilitySupport.SUPPORTED,
+                resolver.resolve(Map.of("capability.vision", " TRUE "), Capability.VISION, "instance-v"));
+        assertEquals(CapabilitySupport.UNSUPPORTED,
+                resolver.resolve(Map.of("capability.vision", "false"), Capability.VISION, "instance-v"));
+        assertEquals(CapabilitySupport.UNKNOWN,
+                resolver.resolve(Map.of("capability.tools", "true"), Capability.VISION, "instance-v"));
+        assertEquals(CapabilitySupport.UNKNOWN,
+                resolver.resolve(Map.of("vision", "true"), Capability.VISION, "instance-v"));
+    }
+
+    @Test
+    @DisplayName("VISION 非法值告警点名 capability.vision 且保持 UNKNOWN")
+    void invalidVisionValueWarnsUnderVisionKey() {
+        final Map<String, String> tags = Map.of("capability.vision", "maybe");
+
+        assertEquals(CapabilitySupport.UNKNOWN, resolver.resolve(tags, Capability.VISION, "instance-v"));
+        assertEquals(CapabilitySupport.UNKNOWN, resolver.resolve(tags, Capability.VISION, "instance-v"));
+
+        assertEquals(1, appender.list.size());
+        assertEquals(Level.WARN, appender.list.get(0).getLevel());
+        assertTrue(appender.list.get(0).getFormattedMessage().contains("capability.vision"));
+    }
 }
