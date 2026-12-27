@@ -23,7 +23,9 @@ import org.unreal.modelrouter.common.exception.ApiException;
 import org.unreal.modelrouter.common.exception.ApiExceptions;
 import org.unreal.modelrouter.common.exception.AuthenticationException;
 import org.unreal.modelrouter.common.exception.ClientFacingException;
+import org.unreal.modelrouter.common.exception.ClientErrors;
 import org.unreal.modelrouter.common.exception.DownstreamServiceException;
+import org.unreal.modelrouter.common.exception.InvalidChatRequestException;
 import org.unreal.modelrouter.common.exception.AuthorizationException;
 import org.unreal.modelrouter.common.exception.SanitizationException;
 import org.unreal.modelrouter.common.constants.ErrorCode;
@@ -117,7 +119,15 @@ public class ReactiveGlobalExceptionHandler implements ErrorWebExceptionHandler 
                 HttpStatus status;
                 Long retryAfterSeconds = null;
                 
-                if (ex instanceof ServerWebInputException) {
+                if (ex instanceof InvalidChatRequestException invalidChatRequest) {
+                    // V1：聊天请求体校验异常可能从 WebFlux 解码直接上抛，不经过 ResponseStatusException。
+                    // 异常消息只含安全字段说明；只记录摘要，不展开可能包含原始 JSON 的解析堆栈。
+                    final String clientMessage = ClientErrors.message(invalidChatRequest, null);
+                    logger.warn("无效的聊天请求: reason={}, exceptionType={}",
+                            invalidChatRequest.getMessage(), invalidChatRequest.getClass().getName());
+                    errorResponse = RouterResponse.error(clientMessage, "400");
+                    status = HttpStatus.BAD_REQUEST;
+                } else if (ex instanceof ServerWebInputException) {
                     // #1197 / V5a：解析异常可能回显原始 JSON；日志只保留脱敏摘要，且不展开堆栈。
                     logger.error("请求体读取异常: type={}, message={}", ex.getClass().getSimpleName(),
                             VisionPayloadRedactor.redactSensitiveText(ex.getMessage()));
@@ -366,7 +376,10 @@ public class ReactiveGlobalExceptionHandler implements ErrorWebExceptionHandler 
             }
             
             // 根据异常类型设置不同的响应状态
-            if (ex instanceof ServerWebInputException) {
+            if (ex instanceof InvalidChatRequestException) {
+                additionalInfo.put("responseStatus", "400");
+                additionalInfo.put("errorCode", "400");
+            } else if (ex instanceof ServerWebInputException) {
                 additionalInfo.put("responseStatus", "400");
             } else if (ex instanceof ResponseStatusException) {
                 ResponseStatusException rse = (ResponseStatusException) ex;

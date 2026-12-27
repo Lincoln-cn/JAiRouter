@@ -1,8 +1,11 @@
 package org.unreal.modelrouter.common.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import lombok.NoArgsConstructor;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 import java.util.List;
 import java.util.Map;
@@ -16,6 +19,7 @@ public final class ChatDTO {
      * Chat 请求
      * 只保留核心字段，扩展参数放入 Options 中
      */
+    @JsonDeserialize(using = ChatRequestDeserializer.class)
     public record Request(
             String model,
             List<Message> messages,
@@ -306,6 +310,8 @@ public final class ChatDTO {
      */
     @Data
     @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
     public static final class Options {
         // 通用扩展参数
         private Integer n;

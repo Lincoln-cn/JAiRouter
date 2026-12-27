@@ -1,6 +1,7 @@
 package org.unreal.modelrouter.common.exceptionhandler;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
@@ -8,6 +9,7 @@ import org.springframework.web.server.ServerWebExchange;
 import org.unreal.modelrouter.common.controller.response.RouterResponse; // 确保引入您项目中的Response类
 import org.unreal.modelrouter.common.exception.ApiException;
 import org.unreal.modelrouter.common.exception.ClientErrors;
+import org.unreal.modelrouter.common.exception.InvalidChatRequestException;
 import org.unreal.modelrouter.router.vision.VisionPayloadRedactor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,6 +29,32 @@ import org.slf4j.LoggerFactory;
 public class GlobalControllerExceptionHandler {
 
     private static final Logger logger = LoggerFactory.getLogger(GlobalControllerExceptionHandler.class);
+
+    /**
+     * 处理 V1 视觉入口的请求校验异常（可由请求体解码直接上抛）.
+     *
+     * <p>异常消息本身只含安全的字段/类型说明，业务路径不打印异常堆栈，也不重新拼接
+     * Jackson 的原始解析详情，避免复现 data URL / 带签名 URL。</p>
+     *
+     * @param ex       聊天请求校验异常
+     * @param exchange 当前交换对象（仅用于决定错误体形状）
+     * @return 400 安全错误体
+     */
+    @ExceptionHandler(InvalidChatRequestException.class)
+    public ResponseEntity<?> handleInvalidChatRequestException(final InvalidChatRequestException ex,
+                                                               final ServerWebExchange exchange) {
+        final String clientMessage = ClientErrors.message(ex, null);
+        logger.warn("通过 @RestControllerAdvice 捕获到无效的聊天请求: status=400, reason={}, exceptionType={}",
+                ex.getMessage(), ex.getClass().getName());
+        final ResponseEntity<?> clientResponse = V1ErrorBodyMapper.toClientErrorResponse(
+                exchange, HttpStatus.BAD_REQUEST.value(), clientMessage,
+                String.valueOf(HttpStatus.BAD_REQUEST.value()));
+        if (clientResponse != null) {
+            return clientResponse;
+        }
+        return new ResponseEntity<>(RouterResponse.error(clientMessage,
+                String.valueOf(HttpStatus.BAD_REQUEST.value())), HttpStatus.BAD_REQUEST);
+    }
 
     /**
      * 处理响应状态异常.
