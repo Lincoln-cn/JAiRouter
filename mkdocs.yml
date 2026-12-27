@@ -113,6 +113,7 @@ plugins:
             中国优化: China Optimization
             GitHub Pages: GitHub Pages
             JWT持久化检查清单: JWT Persistence Checklist
+            单节点部署: Single-Node Deployment
             多副本部署: Multi-Replica Deployment
             环境变量参考: Environment Variables Reference
             监控指南: Monitoring
@@ -238,6 +239,7 @@ nav:
     - 中国优化: zh/deployment/china-optimization.md
     - GitHub Pages: zh/deployment/github-pages.md
     - JWT持久化检查清单: zh/deployment/jwt-persistence-deployment-checklist.md
+    - 单节点部署: zh/deployment/single-node.md
     - 多副本部署: zh/deployment/multi-replica.md
     - 环境变量参考: zh/deployment/environment-variables.md
   - 监控指南:

@@ -11,6 +11,10 @@
 
 This guide covers various deployment options for JAiRouter, from simple standalone deployment to production-ready containerized environments.
 
+> Start with the application topology: [Single-Node Deployment](single-node.md) (the repository
+> default: local state, persistence, and backup) or [Multi-Replica Deployment](multi-replica.md)
+> (shared-state prerequisites, required settings, and limits).
+
 ## Deployment Options
 
 JAiRouter supports multiple deployment strategies:

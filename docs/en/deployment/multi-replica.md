@@ -1,8 +1,9 @@
 # Multi-Replica Deployment: Required Shared-State Configuration
 
-Single-replica deployments (the repository default) do not need this page. It targets deployments
-that serve traffic from **two or more JAiRouter replicas**, and covers which configuration items
-**must** be enabled, what changes when they are not, and how the startup self-check surfaces gaps.
+For single-node local state, persistence, and backup, see
+[Single-Node Deployment](single-node.md). This page targets deployments that serve traffic from
+**two or more JAiRouter replicas**, and covers which configuration items **must** be enabled, what
+changes when they are not, and how the startup self-check surfaces gaps.
 
 ## Why this matters
 
