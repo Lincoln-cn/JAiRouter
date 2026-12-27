@@ -22,12 +22,14 @@ export default {
   async run({ browser, check }) {
     const adminPage = await createAuthedContext(browser)
 
+    // 只读角色用 VIEWER：USER 模板已不再包含 config:quota:read，
+    // 用 USER 会落到「我的用量」页而不是配置页，测不到本 spec 要守的页内写按钮门控。
     const uname = uniq('e2e-lowpriv')
     const pass = 'E2eLowPriv!2345'
 
     const created = await api(adminPage, '/api/security/jwt/accounts', {
       method: 'POST',
-      body: { username: uname, password: pass, roles: ['USER'], enabled: true }
+      body: { username: uname, password: pass, roles: ['VIEWER'], enabled: true }
     })
     check('rbac-ui:create-limited-user', created.status === 200, `status=${created.status}`)
 
@@ -49,8 +51,10 @@ export default {
     const lowBody = await lowPage.locator('.layout-main').innerText().catch(() => '')
     check('rbac-ui:quota:page-opens-for-limited', /配额|Quota/i.test(lowBody), lowBody.slice(0, 80).replace(/\n/g, ' '))
 
+    // 只数可见按钮：Element Plus 抽屉关闭时 DOM 仍在（v3.11 成本预算抽屉也有一个隐藏的「保存」），
+    // 隐藏节点不算用户可见的写入口。
     const lowSaveCount = await lowPage
-      .locator('.layout-main button')
+      .locator('.layout-main button:visible')
       .filter({ hasText: saveBtnText })
       .count()
     check('rbac-ui:quota:save-hidden-for-limited', lowSaveCount === 0, `count=${lowSaveCount}`)
@@ -63,7 +67,7 @@ export default {
       .waitFor({ state: 'hidden', timeout: 10000 })
       .catch(() => {})
     const adminSaveCount = await adminPage
-      .locator('.layout-main button')
+      .locator('.layout-main button:visible')
       .filter({ hasText: saveBtnText })
       .count()
     check('rbac-ui:quota:save-visible-for-admin', adminSaveCount > 0, `count=${adminSaveCount}`)
@@ -123,9 +127,9 @@ export default {
       `status=${adminResetApi.status}`)
 
     // ── 例 5：`/circuit-breakers/monitoring` 的「重置」与「批量重置」──
-    // 路由只要 `cb:monitoring:read`（USER 角色就有），而重置走
+    // 路由只要 `cb:monitoring:read`（VIEWER 角色就有），而重置走
     // `POST /api/v1/circuit-breaker-monitor/instances/**` ⇒ 自 #557 起需
-    // `config:circuitbreaker:write`。修前 USER 能看到按钮、点了必然 403。
+    // `config:circuitbreaker:write`。修前 VIEWER 能看到按钮、点了必然 403。
     // ⚠️ 实例表由后端按「运行时熔断器 ⋈ 实例库」生成，开发环境可能为空表 ——
     // 空表时按钮根本不存在，断言会假绿。这里用固定夹具保证「表里至少一行」。
     const cbFixture = [
@@ -180,7 +184,7 @@ export default {
       .count()
     check('rbac-ui:cb:reset-visible-for-admin', adminCbReset > 0, `count=${adminCbReset}`)
 
-    // 后端裁决：USER 的 POST 必须 403（前端只是显隐，不是安全边界）
+    // 后端裁决：只读 VIEWER 的 POST 必须 403（前端只是显隐，不是安全边界）
     const lowCbApi = await api(lowPage, '/api/v1/circuit-breaker-monitor/instances/uuid-none/reset', {
       method: 'POST'
     })
