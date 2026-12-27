@@ -2,6 +2,15 @@
 (function () {
   'use strict';
 
+  /* 旧导航曾把“文档 / Docs”指向 #docs 区块；访问旧链接时直接进入 MkDocs 文档站。 */
+  function redirectLegacyDocsHash() {
+    if (window.location.hash !== '#docs') return;
+    var isEnglish = document.documentElement.lang.indexOf('en') === 0;
+    window.location.replace(isEnglish ? '/docs/en/' : '/docs/');
+  }
+  redirectLegacyDocsHash();
+  window.addEventListener('hashchange', redirectLegacyDocsHash);
+
   var header = document.querySelector('.site-header');
   function onScroll() {
     if (header) header.classList.toggle('is-scrolled', window.scrollY > 8);
