@@ -9,6 +9,7 @@ import org.unreal.modelrouter.common.controller.response.RouterResponse;
 import org.unreal.modelrouter.monitor.monitoring.error.ErrorTracker;
 import org.unreal.modelrouter.monitor.tracing.TracingContext;
 import org.unreal.modelrouter.monitor.tracing.TracingContextHolder;
+import org.unreal.modelrouter.router.vision.VisionPayloadRedactor;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -54,7 +55,8 @@ public class ServerExceptionHandler {
         
         // 特别处理 ServerWebInputException（#1197：解析原文含字段名 / 期望类型，只进日志）
         if (e instanceof org.springframework.web.server.ServerWebInputException) {
-            logger.error("请求体读取异常: {}", e.getMessage(), e);
+            logger.error("请求体读取异常: type={}, message={}", e.getClass().getSimpleName(),
+                    VisionPayloadRedactor.redactSensitiveText(e.getMessage()));
             return RouterResponse.error("请求体无效或缺失", "400");
         }
         

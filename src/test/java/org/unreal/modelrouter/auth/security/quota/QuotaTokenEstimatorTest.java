@@ -141,4 +141,32 @@ class QuotaTokenEstimatorTest {
         // 8 英文 → 2 token；若与 messages 叠加会更大
         assertEquals(2L, QuotaTokenEstimator.estimate(request));
     }
+
+    @Test
+    @DisplayName("chat：多消息多图逐张计 85 token，超长 data URL 与 URL query 不计作文本（V5a）")
+    void chatWithMultipleImages_shouldCountEachImageAndIgnoreLongPayloads() {
+        final Map<String, Object> text = Map.of("role", "user",
+            "content", List.of(Map.of("type", "text", "text", "你好")));
+        final String hugeDataUrl = "data:image/png;base64," + "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=".repeat(500);
+        final String hugeUrl = "https://images.example.com/cat.png?token=" + "token".repeat(2000);
+        final Map<String, Object> firstImage = Map.of("role", "user",
+            "content", List.of(Map.of("type", "image_url", "image_url", Map.of("url", hugeDataUrl))));
+        final Map<String, Object> secondImage = Map.of("role", "user",
+            "content", List.of(Map.of("type", "input_image", "image_url", hugeUrl)));
+        final ChatDTO.Options textOnly = ChatDTO.Options.builder().wireMessages(List.of(text)).build();
+        final ChatDTO.Options multiImage = ChatDTO.Options.builder()
+            .wireMessages(List.of(text, firstImage, secondImage)).build();
+
+        final long baseline = QuotaTokenEstimator.estimate(new ChatDTO.Request("gpt-4",
+            null, false, null, null, null, null, null, null, null, null, textOnly));
+        final long withImages = QuotaTokenEstimator.estimate(new ChatDTO.Request("gpt-4",
+            null, false, null, null, null, null, null, null, null, null, multiImage));
+        final long streamingWithImages = QuotaTokenEstimator.estimate(new ChatDTO.Request("gpt-4",
+            null, true, null, null, null, null, null, null, null, null, multiImage));
+
+        assertEquals(170L, withImages - baseline,
+            "每张图片固定 85 token；超长 base64 或 URL query 不得按字符计入");
+        assertEquals(withImages, streamingWithImages,
+            "流式/非流式共用同一估算口径，混合文本与多图不随 stream 标志变化");
+    }
 }

@@ -389,7 +389,7 @@ public class TokenUsageExtractor {
             }
             return text.length() == 0 ? null : text.toString();
         } catch (JacksonException e) {
-            logger.debug("Cannot parse request body for token estimation: {}", e.getMessage());
+            logger.debug("Cannot parse request body for token estimation: {}", e.getClass().getSimpleName());
             return null;
         }
     }

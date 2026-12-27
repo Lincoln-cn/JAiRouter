@@ -1,5 +1,9 @@
 package org.unreal.modelrouter.common.exceptionhandler;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.slf4j.LoggerFactory;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -34,6 +38,9 @@ import reactor.test.StepVerifier;
 class GenericErrorNoDetailLeakTest {
 
     private static final String SECRET = "jdbc:h2:file:./data/jairouter;user=sa;password=SuperSecret123";
+    private static final String IMAGE_DATA = "data:image/png;base64,QUJDVklTS05TRUNSRVQxMjM0NTY=";
+    private static final String SIGNED_IMAGE_URL =
+            "https://cdn.example.com/private/photo.png?token=QUERY_SECRET_987&sign=XYZ";
 
     @Mock
     private ErrorTracker errorTracker;
@@ -231,6 +238,75 @@ class GenericErrorNoDetailLeakTest {
         assertTrue(body.contains("请求处理失败"), "协议面应给出可识别的固定文案，实际: " + body);
         assertFalse(body.contains("com.x.Y.z"), "协议面不得回显方法名，实际: " + body);
         assertFalse(body.contains("NullPointerException"), "协议面不得回显异常类名，实际: " + body);
+    }
+
+    @Test
+    @DisplayName("V5a-001 请求解析异常：响应与日志都不含图片 base64 或签名 URL 查询串")
+    void imagePayloadInParseExceptionIsRedactedFromBodyAndLog() {
+        final ServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/v1/chat/completions").build());
+        final ServerWebInputException exception = new ServerWebInputException(
+                "JSON parse error: Unexpected character while reading " + IMAGE_DATA + " ; url=" + SIGNED_IMAGE_URL);
+        final Logger logger = (Logger) LoggerFactory.getLogger(ReactiveGlobalExceptionHandler.class);
+        final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            StepVerifier.create(handler.handle(exchange, exception)).verifyComplete();
+            final String body = bodyOf(exchange);
+            assertTrue(body.contains("请求体无效或缺失"), "实际: " + body);
+            assertFalse(body.contains("QUJDVklTS05TRUNSRVQxMjM0NTY="), "响应体不得回显 data URL payload");
+            assertFalse(body.contains("QUERY_SECRET_987"), "响应体不得回显 URL query");
+            assertFalse(body.contains("data:image/png"), "响应体不得回显 data URL 前缀");
+
+            final ILoggingEvent event = appender.list.stream()
+                    .filter(e -> e.getFormattedMessage().contains("请求体读取异常"))
+                    .findFirst().orElseThrow(() -> new AssertionError("没有记录请求体解析日志：" + appender.list));
+            final String message = event.getFormattedMessage();
+            assertTrue(message.contains("[image data:image/png;base64 28 chars]"),
+                    "日志应说明图片已被长度摘要替代: " + message);
+            assertTrue(message.contains("https://cdn.example.com/private/photo.png"), "日志可保留无查询串的 URL: " + message);
+            assertFalse(message.contains("QUJDVklTS05TRUNSRVQxMjM0NTY="), "日志不得回显图片 base64: " + message);
+            assertFalse(message.contains("QUERY_SECRET_987"), "日志不得回显 URL query: " + message);
+            assertFalse(message.contains("sign=XYZ"), "日志不得回显 URL fragment/sign: " + message);
+            assertFalse(message.contains("data:image/png;base64,QUJD"), "日志不得回显完整 data URL: " + message);
+            assertFalse(event.getFormattedMessage().contains("QUJD"), "日志不得包含任意 base64 前缀");
+            assertEquals(null, event.getThrowableProxy(), "该解析异常分支不应展开含原始请求的堆栈");
+        } finally {
+            logger.detachAppender(appender);
+        }
+    }
+
+    @Test
+    @DisplayName("V5a-002 参数校验异常：错误响应不回显，日志只记脱敏摘要")
+    void imagePayloadInValidationExceptionIsRedactedFromLog() {
+        final ServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/v1/chat/completions").build());
+        final IllegalArgumentException exception = new IllegalArgumentException(
+                "Invalid image source " + IMAGE_DATA + " and " + SIGNED_IMAGE_URL);
+        final Logger logger = (Logger) LoggerFactory.getLogger(ReactiveGlobalExceptionHandler.class);
+        final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            StepVerifier.create(handler.handle(exchange, exception)).verifyComplete();
+            final String body = bodyOf(exchange);
+            assertTrue(body.contains("参数验证失败"), "实际: " + body);
+            assertFalse(body.contains("QUJDVklTS05TRUNSRVQxMjM0NTY="), "响应体不得回显图片原文");
+            assertFalse(body.contains("QUERY_SECRET_987"), "响应体不得回显 URL query");
+
+            final ILoggingEvent event = appender.list.stream()
+                    .filter(e -> e.getFormattedMessage().contains("参数验证异常"))
+                    .findFirst().orElseThrow(() -> new AssertionError("没有记录参数校验日志：" + appender.list));
+            final String message = event.getFormattedMessage();
+            assertTrue(message.contains("[image data:image/png;base64 28 chars]"),
+                    "日志应含 data URL 长度摘要: " + message);
+            assertFalse(message.contains("QUJDVklTS05TRUNSRVQxMjM0NTY="), "日志不得回显图片原文: " + message);
+            assertFalse(message.contains("data:image/png;base64,QUJD"), "日志不得回显完整 data URL: " + message);
+            assertFalse(message.contains("QUERY_SECRET_987"), "日志不得回显 URL query: " + message);
+        } finally {
+            logger.detachAppender(appender);
+        }
     }
 
     private static String bodyOf(final ServerWebExchange exchange) {

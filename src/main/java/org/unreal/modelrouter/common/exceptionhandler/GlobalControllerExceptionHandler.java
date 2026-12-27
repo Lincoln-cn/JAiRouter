@@ -8,6 +8,7 @@ import org.springframework.web.server.ServerWebExchange;
 import org.unreal.modelrouter.common.controller.response.RouterResponse; // 确保引入您项目中的Response类
 import org.unreal.modelrouter.common.exception.ApiException;
 import org.unreal.modelrouter.common.exception.ClientErrors;
+import org.unreal.modelrouter.router.vision.VisionPayloadRedactor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -38,19 +39,27 @@ public class GlobalControllerExceptionHandler {
     public ResponseEntity<?> handleResponseStatusException(final ResponseStatusException ex,
                                                            final ServerWebExchange exchange) {
 
+        final String rawReason = ex.getReason();
+        final String safeReason = VisionPayloadRedactor.redactSensitiveText(rawReason);
         // #1263：4xx 是客户端用法问题，按 ERROR 记会把运维告警阈值抬爆；
         // 5xx 才是服务端故障，保持 ERROR。口径与 SecurityExceptionHandler 一致。
         if (ex.getStatusCode().is4xxClientError()) {
             logger.warn("通过 @RestControllerAdvice 捕获到响应状态异常: status={}, reason={}",
-                    ex.getStatusCode(), ex.getReason());
+                    ex.getStatusCode(), safeReason);
+        } else if (safeReason != null && !safeReason.equals(rawReason)) {
+            // V5a：reason 被脱敏时不能再把带原文的异常堆栈写进日志。
+            logger.error("通过 @RestControllerAdvice 捕获到响应状态异常: status={}, reason={}, exceptionType={}",
+                    ex.getStatusCode(), safeReason, ex.getClass().getName());
         } else {
             logger.error("通过 @RestControllerAdvice 捕获到响应状态异常: status={}, reason={}",
-                    ex.getStatusCode(), ex.getReason(), ex);
+                    ex.getStatusCode(), safeReason, ex);
         }
 
+        final String safeMessage = VisionPayloadRedactor.redactSensitiveText(
+                ClientErrors.message(ex, "请求处理失败"));
         RouterResponse<Void> errorResponse = RouterResponse.error(
                 // #1197：只保留 status 异常自己的 reason，不再整体拼接 getMessage()
-                ClientErrors.message(ex, "请求处理失败"),
+                safeMessage,
                 String.valueOf(ex.getStatusCode().value())
         );
 

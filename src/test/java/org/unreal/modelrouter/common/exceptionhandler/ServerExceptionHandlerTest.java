@@ -1,5 +1,8 @@
 package org.unreal.modelrouter.common.exceptionhandler;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -7,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.server.ServerWebInputException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
@@ -52,6 +56,39 @@ class ServerExceptionHandlerTest {
             assertEquals("400", response.getErrorCode());
             assertTrue(response.getMessage().contains("请求体无效或缺失"));
             verify(errorTracker).trackError(any(), anyString(), any());
+        }
+
+        @Test
+        @DisplayName("处理请求体读取异常 - 日志只保留图片脱敏摘要")
+        void testHandleServerWebInputExceptionRedactsImageLog() {
+            final String imageSecret = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=";
+            final String imageData = "data:image/png;base64," + imageSecret;
+            final String signedUrl = "https://cdn.example.com/private/photo.png?token=QUERY_SECRET";
+            final ServerWebInputException ex = new ServerWebInputException(
+                    "Invalid request body " + imageData + " " + signedUrl);
+            final Logger logger = (Logger) LoggerFactory.getLogger(ServerExceptionHandler.class);
+            final ListAppender<ILoggingEvent> appender = new ListAppender<>();
+            appender.start();
+            logger.addAppender(appender);
+            try {
+                RouterResponse<Void> response = handler.handleException(ex);
+
+                assertNotNull(response);
+                assertEquals("400", response.getErrorCode());
+                assertFalse(response.getMessage().contains(imageSecret));
+                assertFalse(response.getMessage().contains("QUERY_SECRET"));
+                ILoggingEvent event = appender.list.stream()
+                        .filter(item -> item.getFormattedMessage().contains("请求体读取异常"))
+                        .findFirst().orElseThrow(() -> new AssertionError("没有记录请求体解析日志"));
+                String message = event.getFormattedMessage();
+                assertTrue(message.contains("[image data:image/png;base64 36 chars]"), message);
+                assertTrue(message.contains("[image https://cdn.example.com/private/photo.png]"), message);
+                assertFalse(message.contains(imageSecret), message);
+                assertFalse(message.contains("QUERY_SECRET"), message);
+                assertNull(event.getThrowableProxy());
+            } finally {
+                logger.detachAppender(appender);
+            }
         }
     }
 
