@@ -235,12 +235,20 @@
   }
 
   function loadScript(src, marker) {
-    if (document.querySelector('script[' + marker + ']')) return;
+    var selector = marker === 'data-jr-adsense'
+      ? 'script[src*="adsbygoogle.js"]'
+      : 'script[' + marker + ']';
+    if (document.querySelector(selector)) return;
     var script = document.createElement('script');
     script.async = true;
     script.src = src;
-    script.setAttribute(marker, '1');
-    if (marker === 'data-jr-adsense') script.crossOrigin = 'anonymous';
+    if (marker === 'data-jr-adsense') {
+      /* AdSense's head tag warns when unknown attributes are attached to it;
+         detect the script by its src instead of adding a marker attribute. */
+      script.crossOrigin = 'anonymous';
+    } else {
+      script.setAttribute(marker, '1');
+    }
     (document.head || document.documentElement).appendChild(script);
   }
 
@@ -263,7 +271,8 @@
     data.page_location = pageLocation();
     if (!data.page_language) data.page_language = PAGE_LANGUAGE;
     if (!data.content_group) data.content_group = IS_DOCS ? 'docs' : 'marketing';
-    window.gtag('event', name, data, { transport_type: 'beacon' });
+    data.transport_type = 'beacon';
+    window.gtag('event', name, data);
   }
 
   window.jrTrack = function (name, params) {
@@ -317,7 +326,13 @@
     if (!section) return;
     var items = section.querySelectorAll('details');
     Array.prototype.forEach.call(items, function (item, index) {
+      /* The first FAQ is rendered with the open attribute. Chrome emits a
+         toggle event for that initial state after deferred scripts run, so
+         remember the starting state and only count real user toggles. */
+      var wasOpen = item.open;
       item.addEventListener('toggle', function () {
+        if (item.open === wasOpen) return;
+        wasOpen = item.open;
         if (item.open) sendEvent('faq_open', { faq_index: index });
       });
     });
@@ -347,8 +362,9 @@
       page_title: document.title,
       page_location: pageLocation(),
       page_language: PAGE_LANGUAGE,
-      content_group: 'marketing'
-    }, { transport_type: 'beacon' });
+      content_group: 'marketing',
+      transport_type: 'beacon'
+    });
     loadScript('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(GA_ID), 'data-jr-gtag');
     trackingReady = true;
     loadAdsScript();
@@ -365,8 +381,9 @@
       page_title: document.title,
       page_location: pageLocation(),
       page_language: PAGE_LANGUAGE,
-      content_group: group
-    }, { transport_type: 'beacon' });
+      content_group: group,
+      transport_type: 'beacon'
+    });
     loadScript('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(GA_ID), 'data-jr-gtag');
   }
 
