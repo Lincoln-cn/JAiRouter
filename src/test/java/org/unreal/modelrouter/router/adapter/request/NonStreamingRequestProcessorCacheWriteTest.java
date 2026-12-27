@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.unreal.modelrouter.pii.PiiDetector;
 import org.unreal.modelrouter.router.adapter.builder.RequestBuilder;
@@ -13,11 +14,14 @@ import org.unreal.modelrouter.router.adapter.metrics.AdapterMetricsRecorder;
 import org.unreal.modelrouter.router.cache.ResponseCacheService;
 
 import java.lang.reflect.Field;
+import java.util.List;
 import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * v2.9.9: NonStreamingRequestProcessor 响应缓存写挂载测试
@@ -81,6 +85,23 @@ class NonStreamingRequestProcessorCacheWriteTest {
         processor.cacheSuccessfulResponse(null, Map.of("choices", "answer"));
 
         verify(responseCacheService, never()).store(any(), any());
+    }
+
+    @Test
+    @DisplayName("#2109 非法 JSON 文本不进入精确缓存，回退为结构化下游对象")
+    void replacesNonJsonTransformedTextWithStructuredDownstream() {
+        final Map<String, Object> downstream = Map.of(
+                "id", "chatcmpl-cached-2109",
+                "choices", List.of(Map.of(
+                        "index", 0,
+                        "message", Map.of("role", "assistant", "content", "cached-answer"))));
+        final String brokenText = downstream.toString();
+
+        processor.cacheSuccessfulResponse("cache-key-1", brokenText, null, null, downstream);
+
+        final ArgumentCaptor<Object> stored = ArgumentCaptor.forClass(Object.class);
+        verify(responseCacheService).store(eq("cache-key-1"), stored.capture());
+        assertEquals(downstream, stored.getValue());
     }
 
     @Test

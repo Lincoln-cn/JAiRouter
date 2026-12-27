@@ -4,6 +4,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -55,5 +59,27 @@ class OpenAiResponseTransformerStreamChunkTest {
     void nonDataLinesAreNotTouched() {
         assertThat(transformer.transformStreamChunk("event: message")).isEqualTo("event: message");
         assertThat(transformer.transformStreamChunk(": keep-alive")).isEqualTo(": keep-alive");
+    }
+
+    @Test
+    @DisplayName("#2109 已解析 Map 响应转换为合法 JSON 对象，不写入 Map.toString() 文本")
+    void transformsParsedMapResponseAsJson() throws Exception {
+        final Map<String, Object> response = Map.of(
+                "id", "chatcmpl-map-2109",
+                "model", "gpt-4",
+                "choices", List.of(Map.of(
+                        "index", 0,
+                        "message", Map.of("role", "assistant", "content", "from-cache"),
+                        "finish_reason", "stop")));
+
+        final String output = transformer.transformResponse(response);
+        final JsonNode json = new ObjectMapper().readTree(output);
+
+        assertThat(json.isObject()).isTrue();
+        assertThat(json.get("object").asText()).isEqualTo("chat.completion");
+        assertThat(json.get("id").asText()).isEqualTo("chatcmpl-map-2109");
+        assertThat(json.get("choices").get(0).get("message").get("content").asText())
+                .isEqualTo("from-cache");
+        assertThat(output).doesNotContain("={");
     }
 }

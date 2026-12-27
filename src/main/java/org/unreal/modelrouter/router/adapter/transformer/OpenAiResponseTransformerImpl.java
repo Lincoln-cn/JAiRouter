@@ -22,16 +22,20 @@ public class OpenAiResponseTransformerImpl implements OpenAiResponseTransformer 
 
     @Override
     public String transformResponse(final Object response) {
-        if (response instanceof String responseStr) {
-            try {
-                JsonNode jsonResponse = objectMapper.readTree(responseStr);
-                return transformStandardResponse(jsonResponse);
-            } catch (Exception e) {
-                log.debug("Failed to transform response: {}", e.getMessage());
-                return responseStr;
-            }
+        if (response == null) {
+            return null;
         }
-        return response != null ? response.toString() : null;
+        try {
+            final String json = response instanceof String responseStr
+                    ? responseStr : objectMapper.writeValueAsString(response);
+            final JsonNode jsonResponse = objectMapper.readTree(json);
+            return transformStandardResponse(jsonResponse);
+        } catch (Exception e) {
+            log.debug("Failed to transform response: {}", e.getMessage());
+            return response instanceof String responseStr
+                    ? responseStr
+                    : objectMapper.getNodeFactory().textNode(String.valueOf(response)).toString();
+        }
     }
 
     @Override
