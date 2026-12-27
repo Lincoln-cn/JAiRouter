@@ -2,11 +2,11 @@
   "versions": {
     "README-ZH.md": {
       "FilePath": "README-ZH.md",
-      "Version": "1.0.50",
-      "LastModified": "2026-12-26T14:51:02.913232",
-      "ContentHash": "f46a5ba62ca91555",
-      "GitCommit": "db29072f",
-      "Author": "Leo Lin",
+      "Version": "1.0.51",
+      "LastModified": "2026-12-27T04:44:18.541929",
+      "ContentHash": "743f0ef79e50a79f",
+      "GitCommit": "1246d0f3",
+      "Author": "Lincoln",
       "ChangeSummary": "",
       "Dependencies": [
         "SECURITY.md",
@@ -17,11 +17,11 @@
     },
     "README.md": {
       "FilePath": "README.md",
-      "Version": "1.0.52",
-      "LastModified": "2026-12-26T14:51:02.915575",
-      "ContentHash": "7c1beb7aa2a93546",
-      "GitCommit": "db29072f",
-      "Author": "Leo Lin",
+      "Version": "1.0.53",
+      "LastModified": "2026-12-27T04:44:18.544223",
+      "ContentHash": "f8d4e32b4d7d0608",
+      "GitCommit": "1246d0f3",
+      "Author": "Lincoln",
       "ChangeSummary": "",
       "Dependencies": [
         "SECURITY.md",
@@ -425,14 +425,13 @@
     },
     "docs/en/deployment/github-pages.md": {
       "FilePath": "docs/en/deployment/github-pages.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:32.887780",
-      "ContentHash": "4622dc00ff53891f",
-      "GitCommit": "9fe40386",
-      "Author": "Leo Lin",
+      "Version": "1.0.1",
+      "LastModified": "2026-12-27T04:44:18.729747",
+      "ContentHash": "31c51f0a678b091e",
+      "GitCommit": "1246d0f3",
+      "Author": "Lincoln",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-12-10T00:00:00"
+      "Dependencies": []
     },
     "docs/en/deployment/index.md": {
       "FilePath": "docs/en/deployment/index.md",
@@ -693,11 +692,11 @@
     },
     "docs/en/monitoring/alerts.md": {
       "FilePath": "docs/en/monitoring/alerts.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-11-29T12:23:43.818414",
-      "ContentHash": "b456e4d3a45bb429",
-      "GitCommit": "8875a18a",
-      "Author": "Leo Lin",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-27T04:44:18.993064",
+      "ContentHash": "1954699514084dd4",
+      "GitCommit": "1246d0f3",
+      "Author": "Lincoln",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/monitoring/metrics.md",
@@ -1046,11 +1045,11 @@
     },
     "docs/en/security/troubleshooting.md": {
       "FilePath": "docs/en/security/troubleshooting.md",
-      "Version": "1.0.5",
-      "LastModified": "2026-12-10T16:21:47.432113",
-      "ContentHash": "28574a0723a25a8a",
-      "GitCommit": "06d18298",
-      "Author": "Leo Lin",
+      "Version": "1.0.6",
+      "LastModified": "2026-12-27T04:44:19.233228",
+      "ContentHash": "5b7e4c62059ab4c3",
+      "GitCommit": "1246d0f3",
+      "Author": "Lincoln",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/monitoring/alerts.md",
@@ -1618,11 +1617,11 @@
     },
     "docs/zh/deployment/github-pages.md": {
       "FilePath": "docs/zh/deployment/github-pages.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-12-10T16:21:47.891051",
-      "ContentHash": "bc94b96d8d24cadb",
-      "GitCommit": "480b2e10",
-      "Author": "Leo Lin",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-27T04:44:19.582617",
+      "ContentHash": "6cd18d476d3718de",
+      "GitCommit": "1246d0f3",
+      "Author": "Lincoln",
       "ChangeSummary": "",
       "Dependencies": []
     },
@@ -1887,11 +1886,11 @@
     },
     "docs/zh/monitoring/alerts.md": {
       "FilePath": "docs/zh/monitoring/alerts.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-12-01T18:18:54.818548",
-      "ContentHash": "e4366016e1b60b76",
-      "GitCommit": "2dd0844e",
-      "Author": "Leo Lin",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-27T04:44:19.842845",
+      "ContentHash": "843fda7640847d64",
+      "GitCommit": "1246d0f3",
+      "Author": "Lincoln",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/monitoring/metrics.md",
@@ -2245,11 +2244,11 @@
     },
     "docs/zh/security/troubleshooting.md": {
       "FilePath": "docs/zh/security/troubleshooting.md",
-      "Version": "1.0.5",
-      "LastModified": "2026-12-10T16:21:48.431217",
-      "ContentHash": "eaf9cbd2bb91116f",
-      "GitCommit": "06d18298",
-      "Author": "Leo Lin",
+      "Version": "1.0.6",
+      "LastModified": "2026-12-27T04:44:20.083821",
+      "ContentHash": "2fd77a0c624c4851",
+      "GitCommit": "1246d0f3",
+      "Author": "Lincoln",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/monitoring/alerts.md",
@@ -2449,11 +2448,11 @@
     },
     "SECURITY.md": {
       "FilePath": "SECURITY.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-12-02T11:59:46.180178",
-      "ContentHash": "cac188519da72c75",
-      "GitCommit": "5a7ba9d3",
-      "Author": "Leo Lin",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-27T04:44:18.545819",
+      "ContentHash": "4c8fbc7dfb65228a",
+      "GitCommit": "1246d0f3",
+      "Author": "Lincoln",
       "ChangeSummary": "",
       "Dependencies": []
     },
@@ -12420,7 +12419,79 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-26T14:51:04.360385",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "README-ZH.md",
+      "OldVersion": "1.0.50",
+      "NewVersion": "1.0.51",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-27T04:44:18.541938",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "README.md",
+      "OldVersion": "1.0.52",
+      "NewVersion": "1.0.53",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-27T04:44:18.544228",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "SECURITY.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-27T04:44:18.545823",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/deployment/github-pages.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-27T04:44:18.729758",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/alerts.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-27T04:44:18.993074",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/security/troubleshooting.md",
+      "OldVersion": "1.0.5",
+      "NewVersion": "1.0.6",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-27T04:44:19.233239",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/deployment/github-pages.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-27T04:44:19.582628",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/alerts.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-27T04:44:19.842856",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/security/troubleshooting.md",
+      "OldVersion": "1.0.5",
+      "NewVersion": "1.0.6",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-27T04:44:20.083832",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-26T14:51:04.550161"
+  "last_updated": "2026-12-27T04:44:20.236979"
 }
