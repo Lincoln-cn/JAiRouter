@@ -45,13 +45,19 @@ public class ExtendedAdapter implements ServiceCapability {
     }
 
     public AdapterCapabilities supportCapability() {
-        if (overriddenCapabilities != null) {
-            return overriddenCapabilities;
-        }
+        AdapterCapabilities parentCapabilities = null;
         if (parentAdapter instanceof BaseAdapter baseAdapter) {
-            return baseAdapter.supportCapability();
+            parentCapabilities = baseAdapter.supportCapability();
+        } else if (parentAdapter instanceof ExtendedAdapter extendedAdapter) {
+            parentCapabilities = extendedAdapter.supportCapability();
         }
-        return null;
+        if (overriddenCapabilities != null) {
+            // 覆盖配置只允许调整业务能力；图片传输是多模态链路的硬前提，
+            // 必须与被包装父适配器一致，不能因为覆盖 CapabilitiesConfig 没有该字段而默认关闭。
+            return overriddenCapabilities.withVisionInput(
+                    parentCapabilities != null && parentCapabilities.isSupportVisionInput());
+        }
+        return parentCapabilities;
     }
 
     @Override

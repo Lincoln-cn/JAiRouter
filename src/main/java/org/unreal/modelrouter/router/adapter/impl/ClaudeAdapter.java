@@ -18,8 +18,13 @@ import org.unreal.modelrouter.router.adapter.transformer.OpenAiResponseTransform
 import org.unreal.modelrouter.common.dto.ChatDTO;
 import org.unreal.modelrouter.common.dto.EmbeddingDTO;
 
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -35,6 +40,8 @@ import java.util.function.Function;
 public class ClaudeAdapter extends BaseAdapter {
 
     private static final String ANTHROPIC_VERSION = "2023-06-01";
+    private static final Set<String> VISION_DATA_MEDIA_TYPES =
+            Set.of("image/png", "image/jpeg", "image/webp", "image/gif");
 
     private final OpenAiRequestTransformer requestTransformer;
     private final OpenAiResponseTransformer responseTransformer;
@@ -56,6 +63,7 @@ public class ClaudeAdapter extends BaseAdapter {
         return AdapterCapabilities.builder()
                 .chat(true)
                 .streaming(true)
+                .visionInput(true)
                 .build();
     }
 
@@ -238,6 +246,9 @@ public class ClaudeAdapter extends BaseAdapter {
             }
 
             return claudeRequest;
+        } catch (IllegalArgumentException e) {
+            // 畸形/不支持的视觉输入必须显式失败，不能回退到原始 OpenAI 请求发给 Anthropic。
+            throw e;
         } catch (Exception e) {
             log.warn("Failed to transform request to Claude format: {}", e.getMessage());
             return request;
@@ -393,10 +404,112 @@ public class ClaudeAdapter extends BaseAdapter {
                     block.put("text", item.asText());
                     blocks.add(block);
                 } else if (item.isObject()) {
-                    blocks.add(item);
+                    final JsonNode typeNode = item.get("type");
+                    if (typeNode == null || !typeNode.isTextual()) {
+                        throw new IllegalArgumentException("Message content part is missing a string type");
+                    }
+                    final String partType = typeNode.asText();
+                    if ("text".equals(partType)) {
+                        final JsonNode textNode = item.get("text");
+                        if (textNode == null || !textNode.isTextual()) {
+                            throw new IllegalArgumentException(
+                                    "Message text content part is missing a string text field");
+                        }
+                        final ObjectNode block = objectMapper.createObjectNode();
+                        block.put("type", "text");
+                        block.put("text", textNode.asText());
+                        blocks.add(block);
+                    } else if ("image_url".equals(partType)) {
+                        blocks.add(convertImageUrlPart(item));
+                    } else {
+                        throw new IllegalArgumentException("Unsupported message content part type");
+                    }
+                } else {
+                    throw new IllegalArgumentException("Unsupported message content part");
                 }
             }
         }
+    }
+
+    /**
+     * 把 OpenAI wire 的 image_url 内容块转换为 Anthropic image 块.
+     *
+     * <p>仅允许 http/https URL 与 png/jpeg/webp/gif 的 base64 Data URL；校验失败抛出的异常
+     * 不包含原始 URL、base64 或密钥片段。</p>
+     */
+    private ObjectNode convertImageUrlPart(final JsonNode item) {
+        final JsonNode imageUrl = item.get("image_url");
+        if (imageUrl == null || !imageUrl.isObject()) {
+            throw new IllegalArgumentException("image_url content part requires an image_url object");
+        }
+        final JsonNode urlNode = imageUrl.get("url");
+        if (urlNode == null || !urlNode.isTextual()) {
+            throw new IllegalArgumentException("image_url content part requires a string url");
+        }
+        final String rawUrl = urlNode.asText().trim();
+        if (rawUrl.isEmpty()) {
+            throw new IllegalArgumentException("image_url content part has an empty url");
+        }
+
+        final ObjectNode source;
+        if (rawUrl.regionMatches(true, 0, "data:", 0, "data:".length())) {
+            source = convertDataUrl(rawUrl);
+        } else {
+            source = convertHttpUrl(rawUrl);
+        }
+        final ObjectNode image = objectMapper.createObjectNode();
+        image.put("type", "image");
+        image.set("source", source);
+        return image;
+    }
+
+    private ObjectNode convertHttpUrl(final String rawUrl) {
+        final URI uri;
+        try {
+            uri = new URI(rawUrl);
+        } catch (URISyntaxException e) {
+            throw new IllegalArgumentException("image_url content part has an invalid url", e);
+        }
+        final String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+        if (!("http".equals(scheme) || "https".equals(scheme))
+                || uri.getHost() == null || uri.getHost().isBlank()) {
+            throw new IllegalArgumentException("image_url content part only accepts http or https urls with a host");
+        }
+        final ObjectNode source = objectMapper.createObjectNode();
+        source.put("type", "url");
+        source.put("url", rawUrl);
+        return source;
+    }
+
+    private ObjectNode convertDataUrl(final String rawUrl) {
+        final int commaIndex = rawUrl.indexOf(',');
+        if (commaIndex < 0) {
+            throw new IllegalArgumentException("image_url data URL is missing the payload delimiter");
+        }
+        final String metadata = rawUrl.substring("data:".length(), commaIndex).trim();
+        final int base64Marker = metadata.lastIndexOf(';');
+        if (base64Marker < 0 || base64Marker == metadata.length() - 1) {
+            throw new IllegalArgumentException("image_url data URL requires base64 encoding");
+        }
+        final String mediaType = metadata.substring(0, base64Marker).trim().toLowerCase(Locale.ROOT);
+        final String encoding = metadata.substring(base64Marker + 1).trim();
+        if (!"base64".equalsIgnoreCase(encoding) || !VISION_DATA_MEDIA_TYPES.contains(mediaType)) {
+            throw new IllegalArgumentException("image_url data URL uses an unsupported media type or encoding");
+        }
+        final String payload = rawUrl.substring(commaIndex + 1).replaceAll("\\s+", "");
+        if (payload.isEmpty()) {
+            throw new IllegalArgumentException("image_url data URL has an empty payload");
+        }
+        try {
+            Base64.getDecoder().decode(payload);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("image_url data URL has invalid base64 payload", e);
+        }
+        final ObjectNode source = objectMapper.createObjectNode();
+        source.put("type", "base64");
+        source.put("media_type", mediaType);
+        source.put("data", payload);
+        return source;
     }
 
     private JsonNode parseToolArguments(final JsonNode argumentsNode) {

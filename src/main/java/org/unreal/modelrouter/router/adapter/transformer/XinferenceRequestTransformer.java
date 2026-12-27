@@ -46,7 +46,8 @@ public class XinferenceRequestTransformer {
             ObjectNode xinferenceRequest = objectMapper.createObjectNode();
 
             xinferenceRequest.put("model", request.model());
-            xinferenceRequest.set("messages", objectMapper.valueToTree(request.messages()));
+            xinferenceRequest.set("messages", objectMapper.valueToTree(
+                    request.wireMessages() != null ? request.wireMessages() : request.messages()));
 
             if (request.temperature() != null) xinferenceRequest.put("temperature", request.temperature());
             if (request.maxTokens() != null) xinferenceRequest.put("max_tokens", request.maxTokens());

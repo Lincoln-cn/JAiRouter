@@ -659,6 +659,7 @@ public class AdapterConfigController {
                 .imageGenerate(definition.getCapabilities().isImgGen())
                 .imageEdit(definition.getCapabilities().isImgEdit())
                 .streaming(definition.getCapabilities().isStreaming())
+                .visionInput(true)
                 .build();
 
         return new ConfigurableAdapter(
