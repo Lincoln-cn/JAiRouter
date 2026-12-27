@@ -12,6 +12,7 @@ package org.unreal.modelrouter.common.exception;
 public final class InvalidChatRequestException extends ClientFacingException {
 
     private static final long serialVersionUID = 1L;
+    private static final int MAX_CAUSE_DEPTH = 16;
 
     /**
      * 创建可安全展示的请求校验异常.
@@ -20,5 +21,25 @@ public final class InvalidChatRequestException extends ClientFacingException {
      */
     public InvalidChatRequestException(final String message) {
         super(message);
+    }
+
+    /**
+     * 在 Jackson / Spring 的包装异常中查找可安全展示的聊天请求校验异常.
+     *
+     * <p>只提升本异常类型的文案，不读取普通包装异常的消息。限定遍历深度，
+     * 避免异常链异常（畸形 cause 环）影响错误响应处理。</p>
+     *
+     * @param throwable 入口捕获的异常
+     * @return 原因链中首个 {@link InvalidChatRequestException}；不存在时为 {@code null}
+     */
+    public static InvalidChatRequestException findInCauseChain(final Throwable throwable) {
+        Throwable current = throwable;
+        for (int depth = 0; current != null && depth < MAX_CAUSE_DEPTH; depth++) {
+            if (current instanceof InvalidChatRequestException invalidChatRequest) {
+                return invalidChatRequest;
+            }
+            current = current.getCause();
+        }
+        return null;
     }
 }

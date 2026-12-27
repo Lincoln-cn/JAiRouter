@@ -21,6 +21,7 @@ import tools.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.unreal.modelrouter.common.dto.ChatDTO;
+import org.unreal.modelrouter.common.exception.InvalidChatRequestException;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -35,7 +36,7 @@ import java.util.UUID;
  * <ul>
  *   <li>{@code system}（字符串或文本块数组）→ 首条 {@code role=system} 消息（内容为文本块拼接）；</li>
  *   <li>{@code messages[].content} 块数组 → 只取 {@code type=text} 块拼接为内部 {@code messages}
- *       的文本视图；其他块类型记 debug 日志并跳过；</li>
+ *       的文本视图；{@code image} 块另写入 OpenAI 兼容的 {@code wireMessages}，其他块记 debug 并跳过；</li>
  *   <li>{@code max_tokens → maxTokens}、{@code temperature → temperature}、{@code top_p → topP}；</li>
  *   <li>{@code stop_sequences → stop}（原样以列表透传；空列表转 {@code null}）；</li>
  *   <li>{@code stream} 由调用方显式指定（PR-4c）：{@code /v1/messages} 非流式分支恒 {@code FALSE}、
@@ -59,7 +60,7 @@ import java.util.UUID;
  *       （{@code tool_call_id=tool_use_id}，{@code content} 取文本），与同消息内的文本消息按块序排列。</li>
  * </ul>
  *
- * <p>只有「请求带 tools」或「会话中出现工具块」时才填充 {@link ChatDTO.Options}：
+ * <p>只有「请求带 tools」「会话中出现工具块」或「会话中出现顶层图片块」时才填充 {@link ChatDTO.Options}：
  * 纯文本请求的 {@link ChatDTO.Request} 与 PR-4c 完全一致（{@code options == null}），
  * 因此既有用例与既有面行为逐字节不变。</p>
  *
@@ -84,6 +85,16 @@ public class AnthropicRequestTranslator {
      * Anthropic 内容块类型：工具结果（客户端回填）.
      */
     private static final String CONTENT_TYPE_TOOL_RESULT = "tool_result";
+
+    /**
+     * Anthropic 内容块类型：图片.
+     */
+    private static final String CONTENT_TYPE_IMAGE = "image";
+
+    /**
+     * 支持顶层图片块的角色（v3.12-V2）.
+     */
+    private static final String ROLE_USER = "user";
 
     /**
      * 下游 OpenAI 角色：工具结果消息.
@@ -148,12 +159,14 @@ public class AnthropicRequestTranslator {
     /**
      * 将 Anthropic 请求翻译为内部统一 Chat 请求（非流式）.
      *
-     * <p>永不抛异常：{@code messages} 缺失或为空时返回仅含（可选）system 消息的请求，
-     * 由下游实例/适配器决定如何响应。等价于 {@link #toChatRequest(AnthropicMessagesRequest, Boolean)}
-     * 传 {@link Boolean#FALSE}（保持 PR-4b 的既有语义）。</p>
+     * <p>{@code messages} 缺失或为空时返回仅含（可选）system 消息的请求，由下游实例/适配器决定
+     * 如何响应；非法的图片角色、{@code tool_result} 内嵌图片或图片来源会抛出
+     * {@link InvalidChatRequestException}。等价于
+     * {@link #toChatRequest(AnthropicMessagesRequest, Boolean)} 传 {@link Boolean#FALSE}（保持 PR-4b 的既有语义）。</p>
      *
      * @param request Anthropic 请求体
      * @return 内部 Chat 请求（{@code stream=FALSE}）
+     * @throws InvalidChatRequestException 图片放置位置或图片来源非法
      */
     public ChatDTO.Request toChatRequest(final AnthropicMessagesRequest request) {
         return toChatRequest(request, Boolean.FALSE);
@@ -162,8 +175,9 @@ public class AnthropicRequestTranslator {
     /**
      * 将 Anthropic 请求翻译为内部统一 Chat 请求.
      *
-     * <p>永不抛异常：{@code messages} 缺失或为空时返回仅含（可选）system 消息的请求，
-     * 由下游实例/适配器决定如何响应。</p>
+     * <p>{@code messages} 缺失或为空时返回仅含（可选）system 消息的请求，由下游实例/适配器决定
+     * 如何响应；非法的图片角色、{@code tool_result} 内嵌图片或图片来源会抛出
+     * {@link InvalidChatRequestException}。</p>
      *
      * <p>{@code stream} 由调用方（控制器）显式给出，而非直接透传请求体字段：
      * {@code /v1/messages} 的流式分支要先完成「Anthropic 事件流」改写，因此内部
@@ -173,6 +187,7 @@ public class AnthropicRequestTranslator {
      * @param request Anthropic 请求体（可为 {@code null}）
      * @param stream  内部请求的流式标记（{@code null} 视为非流式）
      * @return 内部 Chat 请求
+     * @throws InvalidChatRequestException 图片放置位置或图片来源非法
      * @since v3.1 PR-4c
      */
     public ChatDTO.Request toChatRequest(final AnthropicMessagesRequest request, final Boolean stream) {
@@ -181,6 +196,7 @@ public class AnthropicRequestTranslator {
             return new ChatDTO.Request(
                     null, List.of(), streamFlag, null, null, null, null, null, null, null, null, null);
         }
+        validateImageInput(request);
 
         final List<ChatDTO.Message> messages = new ArrayList<>();
 
@@ -228,9 +244,10 @@ public class AnthropicRequestTranslator {
      */
     private ChatDTO.Options buildToolOptions(final AnthropicMessagesRequest request) {
         final boolean hasToolBlocks = containsToolBlocks(request.messages());
+        final boolean hasImageBlocks = containsImageBlocks(request.messages());
         final boolean toolsDisabled = isToolChoiceNone(request.toolChoice());
         final List<Map<String, Object>> tools = toolsDisabled ? List.of() : toWireTools(request.tools());
-        if (tools.isEmpty() && !hasToolBlocks) {
+        if (tools.isEmpty() && !hasToolBlocks && !hasImageBlocks) {
             return null;
         }
 
@@ -267,6 +284,98 @@ public class AnthropicRequestTranslator {
             }
             for (final AnthropicMessagesRequest.ContentBlock block : message.content()) {
                 if (isToolUse(block) || isToolResult(block)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 会话中是否存在顶层 {@code image} 块.
+     *
+     * @param messages 消息列表（可为 {@code null}）
+     * @return 任一消息含 image 块时返回 true
+     */
+    private boolean containsImageBlocks(final List<AnthropicMessagesRequest.Message> messages) {
+        if (messages == null) {
+            return false;
+        }
+        for (final AnthropicMessagesRequest.Message message : messages) {
+            if (message == null || message.content() == null) {
+                continue;
+            }
+            for (final AnthropicMessagesRequest.ContentBlock block : message.content()) {
+                if (isImageBlock(block)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * v3.12-V2：只有 user 消息允许顶层图片，且 tool_result 内嵌图片暂不支持.
+     *
+     * <p>在拼接文本/构建 wire 前校验，错误消息只包含安全字段说明，不回显原始 URL/base64。</p>
+     *
+     * @param request Anthropic 请求
+     * @throws InvalidChatRequestException 图片角色越界、tool_result 内嵌图片或 source 非法
+     */
+    private void validateImageInput(final AnthropicMessagesRequest request) {
+        if (request.system() != null) {
+            for (final AnthropicMessagesRequest.ContentBlock block : request.system()) {
+                if (isImageBlock(block)) {
+                    throw new InvalidChatRequestException("image parts are only supported in user messages");
+                }
+            }
+        }
+        if (request.messages() == null) {
+            return;
+        }
+        for (final AnthropicMessagesRequest.Message message : request.messages()) {
+            if (message == null || message.content() == null) {
+                continue;
+            }
+            final boolean user = ROLE_USER.equals(message.role());
+            for (final AnthropicMessagesRequest.ContentBlock block : message.content()) {
+                if (block == null) {
+                    continue;
+                }
+                if (isImageBlock(block)) {
+                    if (!user) {
+                        throw new InvalidChatRequestException(
+                                "image parts are only supported in user messages");
+                    }
+                    // 兼容直接构造 DTO 的调用方：归一化时再校验一次 source，不只是依赖反序列化阶段。
+                    AnthropicImageSources.toOpenAiImageUrl(block.source());
+                }
+                if (isToolResult(block) && containsEmbeddedImage(block.toolResultContent())) {
+                    throw new InvalidChatRequestException("image inside tool_result is not supported yet");
+                }
+            }
+        }
+    }
+
+    /**
+     * 检测 tool_result 的 content 内是否嵌有图片块（支持块数组/对象及嵌套容器）.
+     *
+     * @param content 物化后的 tool_result.content
+     * @return 出现 {@code type=image} 时返回 true
+     */
+    private boolean containsEmbeddedImage(final Object content) {
+        if (content instanceof Map<?, ?> map) {
+            if (CONTENT_TYPE_IMAGE.equals(map.get("type"))) {
+                return true;
+            }
+            for (final Object value : map.values()) {
+                if (containsEmbeddedImage(value)) {
+                    return true;
+                }
+            }
+        } else if (content instanceof List<?> list) {
+            for (final Object item : list) {
+                if (containsEmbeddedImage(item)) {
                     return true;
                 }
             }
@@ -395,7 +504,8 @@ public class AnthropicRequestTranslator {
      *       {@code arguments} 为 {@code input} 的 JSON 文本）；</li>
      *   <li>user：文本块 → {@code content}，{@code tool_result} 块 → 独立 {@code role:"tool"} 消息
      *       （按块序插入，保证「文本 + 工具结果」混排时相对顺序不变）；</li>
-     *   <li>其他块类型（{@code image} / {@code thinking} …）与文本视图一致地跳过并记 debug；
+     *   <li>user 顶层 {@code image} 块与文本一起按原始块序写成 OpenAI {@code image_url} parts；</li>
+     *   <li>其他未知块类型（{@code thinking} …）与文本视图一致地跳过并记 debug；
      *       整条消息无可用块时补一条空文本消息，保持角色序列不被破坏。</li>
      * </ul>
      *
@@ -497,6 +607,35 @@ public class AnthropicRequestTranslator {
             }
         }
 
+        boolean hasImage = false;
+        for (final AnthropicMessagesRequest.ContentBlock block : blocks) {
+            if (isImageBlock(block)) {
+                hasImage = true;
+                break;
+            }
+        }
+        if (hasImage) {
+            final List<Map<String, Object>> parts = new ArrayList<>();
+            for (final AnthropicMessagesRequest.ContentBlock block : blocks) {
+                if (isTextBlock(block)) {
+                    if (block.text() != null && !block.text().isEmpty()) {
+                        parts.add(textPart(block.text()));
+                    }
+                } else if (isImageBlock(block)) {
+                    parts.add(imagePart(AnthropicImageSources.toOpenAiImageUrl(block.source())));
+                } else if (!isToolResult(block)) {
+                    logSkippedBlock(block, "messages.content");
+                }
+            }
+            if (!parts.isEmpty()) {
+                final Map<String, Object> message = baseMessage(role);
+                message.put("content", parts);
+                target.add(message);
+                produced = true;
+            }
+            return produced;
+        }
+
         final StringBuilder text = new StringBuilder();
         boolean hasText = false;
         for (final AnthropicMessagesRequest.ContentBlock block : blocks) {
@@ -512,6 +651,34 @@ public class AnthropicRequestTranslator {
             produced = true;
         }
         return produced;
+    }
+
+    /**
+     * OpenAI wire 的文本 part.
+     *
+     * @param text 非空文本
+     * @return {@code {type:"text",text}}
+     */
+    private Map<String, Object> textPart(final String text) {
+        final Map<String, Object> part = new LinkedHashMap<>();
+        part.put("type", CONTENT_TYPE_TEXT);
+        part.put("text", text);
+        return part;
+    }
+
+    /**
+     * OpenAI wire 的图片 part.
+     *
+     * @param url 归一化后的 data URL 或原样的 http(s) URL
+     * @return {@code {type:"image_url",image_url:{url}}}
+     */
+    private Map<String, Object> imagePart(final String url) {
+        final Map<String, Object> imageUrl = new LinkedHashMap<>();
+        imageUrl.put("url", url);
+        final Map<String, Object> part = new LinkedHashMap<>();
+        part.put("type", "image_url");
+        part.put("image_url", imageUrl);
+        return part;
     }
 
     /**
@@ -661,6 +828,16 @@ public class AnthropicRequestTranslator {
      */
     private boolean isToolResult(final AnthropicMessagesRequest.ContentBlock block) {
         return block != null && CONTENT_TYPE_TOOL_RESULT.equals(block.type());
+    }
+
+    /**
+     * 是否 {@code image} 块.
+     *
+     * @param block 内容块（可为 {@code null}）
+     * @return 是图片块返回 true
+     */
+    private boolean isImageBlock(final AnthropicMessagesRequest.ContentBlock block) {
+        return block != null && CONTENT_TYPE_IMAGE.equals(block.type());
     }
 
     /**

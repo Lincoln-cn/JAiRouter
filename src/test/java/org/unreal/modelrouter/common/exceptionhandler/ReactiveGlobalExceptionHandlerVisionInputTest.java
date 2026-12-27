@@ -6,6 +6,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
+import org.springframework.web.server.ServerWebInputException;
 import org.unreal.modelrouter.common.exception.InvalidChatRequestException;
 import org.unreal.modelrouter.monitor.monitoring.error.ErrorTracker;
 import tools.jackson.databind.JsonNode;
@@ -62,6 +63,47 @@ class ReactiveGlobalExceptionHandlerVisionInputTest {
                 assertFalse(json.path("success").asBoolean(true));
             }
             assertFalse(body.contains(secret), "响应不得回显原始 data URL");
+        }
+
+        final ArgumentCaptor<Map<String, Object>> infoCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(tracker, times(2)).trackError(any(Throwable.class),
+                eq("reactive_global_exception_handling"), infoCaptor.capture());
+        for (final Map<String, Object> info : infoCaptor.getAllValues()) {
+            assertEquals("400", info.get("responseStatus"));
+            assertEquals("400", info.get("errorCode"));
+        }
+    }
+
+    @Test
+    @DisplayName("WebFlux 包装后的 InvalidChatRequestException 仍提升安全文案并返回 400")
+    @SuppressWarnings("unchecked")
+    void wrappedInvalidChatRequestKeepsSafeReasonForBothProtocols() throws Exception {
+        final ErrorTracker tracker = mock(ErrorTracker.class);
+        final ReactiveGlobalExceptionHandler handler = new ReactiveGlobalExceptionHandler(tracker);
+        final String reason = "image source url must be a valid absolute http(s) URL";
+        final String secret = "https://images.example.com/photo.png?token=SECRET_MARKER";
+        final ServerWebInputException wrapped = new ServerWebInputException(
+                "Failed to read HTTP message", null, new InvalidChatRequestException(reason));
+
+        for (final String path : new String[] {OPENAI_PATH, GENERIC_PATH}) {
+            final MockServerWebExchange exchange = MockServerWebExchange.from(
+                    MockServerHttpRequest.post(path).build());
+            handler.handle(exchange, wrapped).block(TIMEOUT);
+
+            assertEquals(HttpStatus.BAD_REQUEST, exchange.getResponse().getStatusCode(), path);
+            final String body = exchange.getResponse().getBodyAsString().block(TIMEOUT);
+            final JsonNode json = objectMapper.readTree(body);
+            if (OPENAI_PATH.equals(path)) {
+                assertEquals(reason, json.path("error").path("message").asText());
+                assertEquals("invalid_request_error", json.path("error").path("type").asText());
+                assertEquals("400", json.path("error").path("code").asText());
+            } else {
+                assertEquals(reason, json.path("message").asText());
+                assertEquals("400", json.path("errorCode").asText());
+                assertFalse(json.path("success").asBoolean(true));
+            }
+            assertFalse(body.contains("Failed to read HTTP message"));
+            assertFalse(body.contains(secret), "响应不得回显原始 URL");
         }
 
         final ArgumentCaptor<Map<String, Object>> infoCaptor = ArgumentCaptor.forClass(Map.class);

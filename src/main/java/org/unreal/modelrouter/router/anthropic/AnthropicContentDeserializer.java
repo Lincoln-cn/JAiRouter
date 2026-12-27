@@ -21,6 +21,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.ValueDeserializer;
 import tools.jackson.databind.JsonNode;
+import org.unreal.modelrouter.common.exception.InvalidChatRequestException;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -41,10 +42,9 @@ import java.util.Map;
  *   <li>其他类型 → 抛 {@link JacksonException}，由 Spring 转成 400（而非静默截断用户输入）。</li>
  * </ul>
  *
- * <p>v3.1 PR-5 起额外提取 {@code tool_use}（{@code id}/{@code name}/{@code input}）与
- * {@code tool_result}（{@code tool_use_id}/{@code content}）字段，使下游翻译器能完成
- * Anthropic ↔ OpenAI 工具调用消息的双向映射。块中的其他未知键（如 {@code cache_control} /
- * {@code source}）仍不会被读取，因此天然免疫未知字段。</p>
+ * <p>v3.1 PR-5 起额外提取 {@code tool_use} 与 {@code tool_result} 字段；v3.12-V2 起对
+ * {@code image} 块的 {@code source} 做安全解析与校验（非法字段抛出只含安全说明的
+ * {@link InvalidChatRequestException}）。其他未知键（如 {@code cache_control}）仍被忽略。</p>
  *
  * @author JAiRouter Team
  * @since v3.1
@@ -105,8 +105,11 @@ public final class AnthropicContentDeserializer
         final String toolUseId = textOrNull(element, "tool_use_id");
         final Map<String, Object> input = objectOrNull(element.get("input"), context);
         final Object toolResultContent = materialize(element.get("content"), context);
+        final AnthropicMessagesRequest.ImageSource source = "image".equals(type)
+                ? AnthropicImageSources.parse(element.get("source"))
+                : null;
         return new AnthropicMessagesRequest.ContentBlock(
-                type, text, id, name, input, toolUseId, toolResultContent);
+                type, text, id, name, input, toolUseId, toolResultContent, source);
     }
 
     /**
@@ -116,7 +119,7 @@ public final class AnthropicContentDeserializer
      * @return {@code type=text} 块
      */
     private AnthropicMessagesRequest.ContentBlock textBlock(final String text) {
-        return new AnthropicMessagesRequest.ContentBlock("text", text, null, null, null, null, null);
+        return new AnthropicMessagesRequest.ContentBlock("text", text, null, null, null, null, null, null);
     }
 
     /**

@@ -119,12 +119,14 @@ public class ReactiveGlobalExceptionHandler implements ErrorWebExceptionHandler 
                 HttpStatus status;
                 Long retryAfterSeconds = null;
                 
-                if (ex instanceof InvalidChatRequestException invalidChatRequest) {
+                final InvalidChatRequestException wrappedInvalidChat =
+                        InvalidChatRequestException.findInCauseChain(ex);
+                if (wrappedInvalidChat != null) {
                     // V1：聊天请求体校验异常可能从 WebFlux 解码直接上抛，不经过 ResponseStatusException。
                     // 异常消息只含安全字段说明；只记录摘要，不展开可能包含原始 JSON 的解析堆栈。
-                    final String clientMessage = ClientErrors.message(invalidChatRequest, null);
+                    final String clientMessage = ClientErrors.message(wrappedInvalidChat, null);
                     logger.warn("无效的聊天请求: reason={}, exceptionType={}",
-                            invalidChatRequest.getMessage(), invalidChatRequest.getClass().getName());
+                            wrappedInvalidChat.getMessage(), wrappedInvalidChat.getClass().getName());
                     errorResponse = RouterResponse.error(clientMessage, "400");
                     status = HttpStatus.BAD_REQUEST;
                 } else if (ex instanceof ServerWebInputException) {
@@ -376,7 +378,7 @@ public class ReactiveGlobalExceptionHandler implements ErrorWebExceptionHandler 
             }
             
             // 根据异常类型设置不同的响应状态
-            if (ex instanceof InvalidChatRequestException) {
+            if (InvalidChatRequestException.findInCauseChain(ex) != null) {
                 additionalInfo.put("responseStatus", "400");
                 additionalInfo.put("errorCode", "400");
             } else if (ex instanceof ServerWebInputException) {

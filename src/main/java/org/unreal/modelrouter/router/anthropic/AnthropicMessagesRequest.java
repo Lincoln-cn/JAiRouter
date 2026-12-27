@@ -65,13 +65,14 @@ public record AnthropicMessagesRequest(
     }
 
     /**
-     * 内容块（v3.1 PR-5 起覆盖 {@code text} / {@code tool_use} / {@code tool_result} 三类）.
+     * 内容块（覆盖 {@code text} / {@code tool_use} / {@code tool_result} / {@code image}）.
      *
      * <p>各字段按块类型取用，其余字段为 {@code null}：</p>
      * <ul>
      *   <li>{@code text}：{@code text} 块与 {@code tool_result} 块正文；</li>
      *   <li>{@code id} / {@code name} / {@code input}：{@code tool_use} 块（模型发起的工具调用）；</li>
      *   <li>{@code toolUseId} / {@code toolResultContent}：{@code tool_result} 块（客户端回填的工具结果）。</li>
+     *   <li>{@code source}：{@code image} 块的图片来源（base64 或 url）。</li>
      * </ul>
      *
      * @param type               块类型（{@code text} / {@code tool_use} / {@code tool_result} / {@code image} ...）
@@ -81,6 +82,7 @@ public record AnthropicMessagesRequest(
      * @param input              {@code tool_use.input}（工具入参对象）
      * @param toolUseId          {@code tool_result.tool_use_id}（对应哪次工具调用）
      * @param toolResultContent  {@code tool_result.content}（字符串或文本块数组的原始形态）
+     * @param source             {@code image.source}（其他块为 null）
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record ContentBlock(
@@ -90,7 +92,24 @@ public record AnthropicMessagesRequest(
             String name,
             Map<String, Object> input,
             @JsonProperty("tool_use_id") String toolUseId,
-            @JsonProperty("content") Object toolResultContent) {
+            @JsonProperty("content") Object toolResultContent,
+            @JsonProperty("source") ImageSource source) {
+    }
+
+    /**
+     * Anthropic {@code image.source}（v3.12-V2）.
+     *
+     * @param type      {@code base64} 或 {@code url}
+     * @param mediaType base64 图的媒体类型（url 形态为 null）
+     * @param data      base64 数据（url 形态为 null）
+     * @param url       远程图片地址（base64 形态为 null）
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ImageSource(
+            String type,
+            @JsonProperty("media_type") String mediaType,
+            String data,
+            String url) {
     }
 
     /**
