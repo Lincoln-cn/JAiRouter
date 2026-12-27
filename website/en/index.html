@@ -1,0 +1,647 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JAiRouter — Open-source AI Model Gateway</title>
+  <meta name="description" content="Self-hosted, open-source AI gateway. One OpenAI-compatible endpoint for Ollama, vLLM, OpenAI, Anthropic and more, with routing, RBAC, redaction and audit.">
+  <meta name="keywords" content="AI gateway, LLM gateway, model gateway, AI model router, OpenAI-compatible API, Anthropic-compatible, Ollama, vLLM, GPUStack, Xinference, load balancing, failover, circuit breaker, RBAC, PII redaction, self-hosted, open source, JAiRouter, Java, Spring Boot">
+  <meta name="author" content="JAiRouter Team">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+  <meta name="baidu-site-verification" content="codeva-hjzc4gSya9">
+  <meta name="google-adsense-account" content="ca-pub-8229708772289943">
+  <link rel="canonical" href="https://jairouter.com/en/">
+  <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  <link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/">
+  <link rel="alternate" hreflang="en" href="https://jairouter.com/en/">
+  <link rel="alternate" hreflang="x-default" href="https://jairouter.com/">
+  <link rel="icon" type="image/png" href="/assets/favicon.png">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <meta name="theme-color" content="#061826">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="JAiRouter">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="zh_CN">
+  <meta property="og:title" content="JAiRouter — Every model request. Routed right.">
+  <meta property="og:description" content="A self-hosted AI gateway: one entry point for many model backends, with load balancing, failover, RBAC, redaction and audit built in.">
+  <meta property="og:url" content="https://jairouter.com/en/">
+  <meta property="og:image" content="https://jairouter.com/assets/og-en.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:alt" content="JAiRouter — Every model request. Routed right.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="JAiRouter — Every model request. Routed right.">
+  <meta name="twitter:description" content="A self-hosted AI gateway: unified access, resilient routing, access control and audit, observability.">
+  <meta name="twitter:image" content="https://jairouter.com/assets/og-en.png">
+  <meta name="twitter:image:alt" content="JAiRouter — Every model request. Routed right.">
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/main.js" defer></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://jairouter.com/#organization",
+        "name": "JAiRouter Team",
+        "url": "https://jairouter.com/",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://jairouter.com/assets/logo-mark.png",
+          "width": 192,
+          "height": 192
+        },
+        "sameAs": ["https://github.com/Lincoln-cn/JAiRouter"]
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://jairouter.com/#website",
+        "url": "https://jairouter.com/",
+        "name": "JAiRouter",
+        "publisher": { "@id": "https://jairouter.com/#organization" },
+        "inLanguage": ["zh-CN", "en"]
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://jairouter.com/#software",
+        "name": "JAiRouter",
+        "publisher": { "@id": "https://jairouter.com/#organization" },
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Linux, macOS, Windows, Docker",
+        "softwareHelp": "https://jairouter.com/docs/en/",
+        "screenshot": "https://jairouter.com/assets/screenshots/dashboard-en.png",
+        "url": "https://jairouter.com/en/",
+        "downloadUrl": "https://github.com/Lincoln-cn/JAiRouter",
+        "license": "https://www.apache.org/licenses/LICENSE-2.0",
+        "description": "Self-hosted AI model gateway: OpenAI-compatible and Anthropic-compatible interfaces with load balancing, failover, RBAC, redaction and audit logging.",
+        "featureList": [
+          "OpenAI-compatible and Anthropic-compatible APIs",
+          "8 load-balancing strategies",
+          "Tri-state circuit breaking and request-level failover",
+          "Rate limiting, quotas and response caching",
+          "RBAC with 7 built-in roles and 79 permission codes",
+          "PII redaction and AES-256-GCM encrypted records",
+          "Prometheus metrics and OpenTelemetry traces",
+          "Web console and runtime configuration reload"
+        ],
+        "sameAs": ["https://github.com/Lincoln-cn/JAiRouter", "https://jairouter.com/docs/en/"]
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://jairouter.com/en/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is JAiRouter?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "JAiRouter is a self-hosted, Apache-2.0 licensed open-source AI gateway. It brings Ollama, vLLM, GPUStack, Xinference, OpenAI, Anthropic, Gemini and other model services behind one OpenAI-compatible (and Anthropic-compatible) entry point, adding load balancing, circuit breaking and failover, rate limiting, RBAC, PII redaction, audit and observability at the gateway layer."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How is it different from calling model APIs directly?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "With direct calls, every model service has to handle multi-instance routing, failover, credentials and quotas on its own. JAiRouter adds a gateway layer between clients and model services: change base_url and you get policy-based routing, automatic failover when an instance misbehaves, central credentials and permissions, call history and metrics."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Which model services and clients are supported?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Built-in adapters cover Ollama, vLLM, GPUStack, Xinference, LocalAI, OpenAI, Anthropic (native), Gemini (native) and any OpenAI-compatible service, across seven service types: chat, embeddings, rerank, speech synthesis, speech recognition, image generation and image editing. Clients such as the OpenAI SDK, LangChain, LlamaIndex and Claude Code only need to point base_url at the gateway."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What does deployment require?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "A single instance defaults to embedded H2, so no external database is needed. To use PostgreSQL, switch with DATABASE_URL and let Flyway manage versioned migrations; Redis can hold shared state for multi-replica setups. The console ships in the same jar and is served from /admin/, with no separate frontend container to deploy."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What should I watch out for in production?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "The production profile requires JWT_SECRET and INITIAL_ADMIN_PASSWORD. If either is missing, still a factory default, or not strong enough, the gateway refuses to start. The zero-config dev profile is for local trials only — never expose it to untrusted networks. See the Production deployment guide for details."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is JAiRouter open source and self-hostable?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. JAiRouter is open source on GitHub under Apache-2.0 and runs on your own infrastructure; there is no managed SaaS offering, and releases and issue tracking happen on GitHub. It fits teams already running JVM services with container-based operations; if you only need multi-channel forwarding and billing, take a look at One-API or new-api."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/en/" aria-label="JAiRouter home">
+        <img src="/assets/logo-mark.png" alt="" width="36" height="36">
+        <span>JAiRouter</span>
+      </a>
+      <button class="nav-toggle" type="button" aria-controls="site-nav" aria-expanded="false"
+              aria-label="Open navigation" data-label-open="Open navigation" data-label-close="Close navigation">
+        <span></span><span></span>
+      </button>
+      <nav class="site-nav" id="site-nav" aria-label="Main navigation">
+        <a href="#capabilities">Capabilities</a>
+        <a href="#console">Console</a>
+        <a href="#start">Get started</a>
+        <a href="#why">Why JAiRouter</a>
+        <a href="#faq">FAQ</a>
+        <a href="#docs">Docs</a>
+        <a href="https://github.com/Lincoln-cn/JAiRouter" target="_blank" rel="noopener">GitHub ↗</a>
+      </nav>
+      <div class="header-tools">
+        <a class="lang-link" href="/" hreflang="zh-CN" lang="zh-CN">中文</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Open-source AI gateway · Apache-2.0</p>
+          <h1 id="hero-title">Every model request.<br><em>Routed right.</em></h1>
+          <p class="hero-lead">JAiRouter brings your scattered model backends behind one entry point: one protocol, policy-driven routing, automatic failover on trouble — with access control, redaction and audit built into the gateway layer. Self-hosted, with data staying inside your network boundary.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="/docs/en/getting-started/quick-start/">Get started <span aria-hidden="true">→</span></a>
+            <a class="btn btn-ghost" href="/docs/en/">Read the docs</a>
+          </div>
+          <ul class="hero-meta" aria-label="Highlights">
+            <li>OpenAI-compatible</li>
+            <li>Anthropic-compatible</li>
+            <li>Self-hosted</li>
+          </ul>
+        </div>
+
+        <div class="hero-visual">
+          <svg class="topo" viewBox="0 0 560 430" role="img"
+               aria-label="Routing diagram: the OpenAI SDK, LangChain, Claude Code and business services share one JAiRouter entry point, which routes requests to Ollama, vLLM, GPUStack, Xinference, OpenAI, Anthropic and other model backends.">
+            <defs>
+              <linearGradient id="topo-line" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#44dbea"/>
+                <stop offset="1" stop-color="#1c7d99"/>
+              </linearGradient>
+              <radialGradient id="topo-halo" cx="50%" cy="50%" r="50%">
+                <stop offset="0" stop-color="#2a9bb5" stop-opacity=".34"/>
+                <stop offset="1" stop-color="#2a9bb5" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+
+            <circle cx="280" cy="195" r="152" fill="url(#topo-halo)"/>
+            <circle class="orbit" cx="280" cy="195" r="118"/>
+            <circle class="orbit orbit--dash" cx="280" cy="195" r="142"/>
+
+            <!-- Links: clients to the gateway -->
+            <path class="link link--active" d="M 138 74 C 182 74, 178 195, 218 195"/>
+            <path class="link" d="M 138 158 C 182 158, 178 195, 218 195"/>
+            <path class="link" d="M 138 242 C 182 242, 178 195, 218 195"/>
+            <path class="link" d="M 138 326 C 182 326, 178 195, 218 195"/>
+
+            <!-- Links: gateway to the backends -->
+            <path class="link" d="M 342 195 C 384 195, 380 38, 422 38"/>
+            <path class="link" d="M 342 195 C 384 195, 380 98, 422 98"/>
+            <path class="link" d="M 342 195 C 384 195, 380 158, 422 158"/>
+            <path class="link" d="M 342 195 C 384 195, 380 218, 422 218"/>
+            <path class="link link--active" d="M 342 195 C 384 195, 380 278, 422 278"/>
+            <path class="link link--alt" d="M 342 195 C 384 195, 380 338, 422 338"/>
+
+            <!-- Client nodes -->
+            <rect class="node" x="8" y="55" width="130" height="38" rx="6"/>
+            <text x="73" y="79" text-anchor="middle">OpenAI SDK</text>
+            <rect class="node" x="8" y="139" width="130" height="38" rx="6"/>
+            <text x="73" y="163" text-anchor="middle">LangChain</text>
+            <rect class="node" x="8" y="223" width="130" height="38" rx="6"/>
+            <text x="73" y="247" text-anchor="middle">Claude Code</text>
+            <rect class="node" x="8" y="307" width="130" height="38" rx="6"/>
+            <text x="73" y="331" text-anchor="middle">Your apps</text>
+
+            <circle class="port" cx="138" cy="74" r="2.6"/>
+            <circle class="port" cx="138" cy="158" r="2.6"/>
+            <circle class="port" cx="138" cy="242" r="2.6"/>
+            <circle class="port" cx="138" cy="326" r="2.6"/>
+
+            <!-- Gateway -->
+            <circle cx="280" cy="195" r="62" class="node-core"/>
+            <circle class="orbit" cx="280" cy="195" r="74"/>
+            <text class="core-text" x="280" y="192" text-anchor="middle">JAiRouter</text>
+            <text class="core-sub" x="280" y="210" text-anchor="middle">AI GATEWAY</text>
+
+            <!-- Backend nodes -->
+            <rect class="node" x="422" y="19" width="130" height="38" rx="6"/>
+            <text x="487" y="43" text-anchor="middle">Ollama</text>
+            <rect class="node" x="422" y="79" width="130" height="38" rx="6"/>
+            <text x="487" y="103" text-anchor="middle">vLLM</text>
+            <rect class="node" x="422" y="139" width="130" height="38" rx="6"/>
+            <text x="487" y="163" text-anchor="middle">GPUStack</text>
+            <rect class="node" x="422" y="199" width="130" height="38" rx="6"/>
+            <text x="487" y="223" text-anchor="middle">Xinference</text>
+            <rect class="node" x="422" y="259" width="130" height="38" rx="6"/>
+            <text x="487" y="283" text-anchor="middle">OpenAI</text>
+            <rect class="node node-end" x="422" y="319" width="130" height="38" rx="6"/>
+            <text x="487" y="343" text-anchor="middle">Anthropic</text>
+
+            <circle class="port" cx="422" cy="38" r="2.6"/>
+            <circle class="port" cx="422" cy="98" r="2.6"/>
+            <circle class="port" cx="422" cy="158" r="2.6"/>
+            <circle class="port" cx="422" cy="218" r="2.6"/>
+            <circle class="port" cx="422" cy="278" r="2.6"/>
+            <circle class="port port--amber" cx="422" cy="338" r="2.6"/>
+          </svg>
+          <p class="topo-caption">One entry point, many paths. Requests follow your routing policy; when an instance fails, traffic moves to a healthy one (amber dashed path).</p>
+        </div>
+      </div>
+
+      <div class="wrap terminal-wrap">
+        <div class="terminal" role="group" aria-label="Local start command">
+          <span class="prompt" aria-hidden="true">$</span>
+          <code id="install-cmd">docker run -d --name jairouter -p 8080:8080 -e SPRING_PROFILES_ACTIVE=dev sodlinken/jairouter:latest</code>
+          <button class="copy-btn" type="button" data-copy-target="install-cmd"
+                  data-label-copy="Copy command" data-label-copied="Copied" data-label-failed="Select and copy">
+            <span class="copy-label" aria-live="polite">Copy command</span>
+          </button>
+        </div>
+        <p class="terminal-foot">The dev profile starts with zero configuration — use it for a local trial only, never expose it to an untrusted network. For production, set <code>JWT_SECRET</code> and <code>INITIAL_ADMIN_PASSWORD</code>; see <a href="/docs/en/deployment/production/">Production deployment</a>.</p>
+      </div>
+    </section>
+
+    <!-- Facts -->
+    <section class="facts" aria-label="Product facts">
+      <div class="wrap">
+        <div class="facts-grid">
+          <div class="fact"><b>OpenAI / Anthropic</b><span>Compatible client protocols</span></div>
+          <div class="fact"><b>7</b><span>Model service types: chat, embeddings, rerank, speech synthesis, speech recognition, image generation, image editing</span></div>
+          <div class="fact"><b>8</b><span>Load-balancing strategies, from round robin to EWMA latency-aware and session stickiness</span></div>
+          <div class="fact"><b>7 · 79</b><span>Built-in roles and permission codes — deny unless explicitly granted</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Capabilities -->
+    <section class="section section--paper" id="capabilities" aria-labelledby="capabilities-title">
+      <div class="wrap">
+        <p class="section-label">01 / Capabilities</p>
+        <h2 class="section-title" id="capabilities-title">Four jobs. One gateway.</h2>
+        <p class="section-lead">From onboarding to failover, from permissions to audit — JAiRouter is the layer you would otherwise build yourself.</p>
+
+        <div class="cap-list">
+          <article class="cap">
+            <div class="cap-no">01</div>
+            <div class="cap-head">
+              <p class="cap-kicker">Unified access</p>
+              <h3>One endpoint. Every backend.</h3>
+            </div>
+            <div class="cap-body">
+              <p>Clients only change <code>base_url</code> — your OpenAI SDK, LangChain and LlamaIndex code stays as it is. The gateway speaks OpenAI-native and Anthropic-compatible interfaces, and folds Ollama, vLLM, GPUStack, Xinference, LocalAI, OpenAI, Anthropic, Gemini and any OpenAI-compatible service into one API surface.</p>
+              <ul class="tags">
+                <li>OpenAI-compatible</li>
+                <li>Anthropic-compatible</li>
+                <li>7 service types</li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="cap">
+            <div class="cap-no">02</div>
+            <div class="cap-head">
+              <p class="cap-kicker">Resilient routing</p>
+              <h3>When a backend fails, requests don't.</h3>
+            </div>
+            <div class="cap-body">
+              <p>Eight load-balancing strategies pick an instance by weight, latency or load. Instance-level tri-state circuit breaking and request-level failover keep the error away from your client instead of returning it. Conditional routing splits traffic by model, service type, header, client IP, weight or instance tag — then layer on four rate-limiters and response caching.</p>
+              <ul class="tags">
+                <li>8 policies</li>
+                <li>Tri-state circuit breaker</li>
+                <li>Failover</li>
+                <li>Conditional routing</li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="cap">
+            <div class="cap-no">03</div>
+            <div class="cap-head">
+              <p class="cap-kicker">Governance &amp; security</p>
+              <h3>Access, data and audit — by default.</h3>
+            </div>
+            <div class="cap-body">
+              <p>Seven built-in roles and seventy-nine permission codes; anything not explicitly granted is denied. API keys support IP allow-lists, expiry, rotation and service-type scoping. PII redaction covers outbound HTTP and stored call history. Records can be kept as metadata only, a redacted summary, or AES-256-GCM encrypted full content — with decryption restricted to ADMIN.</p>
+              <ul class="tags">
+                <li>RBAC</li>
+                <li>PII redaction</li>
+                <li>Encrypted records</li>
+                <li>Audit log</li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="cap">
+            <div class="cap-no">04</div>
+            <div class="cap-head">
+              <p class="cap-kicker">Observability &amp; operations</p>
+              <h3>See everything. Change it live.</h3>
+            </div>
+            <div class="cap-body">
+              <p>Prometheus metrics, structured logs and OpenTelemetry traces put requests, tokens, latency, errors and slow queries in one place. The console has 55 pages, bilingual UI and light and dark themes. Monitoring, tracing, caching and quota settings can be saved and applied at runtime; items that need a restart say so on the page.</p>
+              <ul class="tags">
+                <li>OpenTelemetry</li>
+                <li>Prometheus</li>
+                <li>Live config</li>
+                <li>Replicas</li>
+              </ul>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Console -->
+    <section class="section section--night" id="console" aria-labelledby="console-title">
+      <div class="wrap">
+        <p class="section-label">02 / Console</p>
+        <h2 class="section-title" id="console-title">One screen. A clear view of your gateway.</h2>
+        <p class="section-lead">The console ships in the same jar as the gateway, served from <code>/admin/</code> — no separate frontend container, no extra port.</p>
+
+        <div class="console-layout">
+          <figure class="shot">
+            <img src="/assets/screenshots/dashboard-en.png" width="1600" height="900" loading="lazy" decoding="async"
+                 alt="Screenshot of the JAiRouter governance dashboard: service, instance, model and anomaly counts on top, an onboarding guide with a curl example in the middle, and gateway value and system overview panels below.">
+            <figcaption>From a running instance in the repository · demo data</figcaption>
+          </figure>
+          <div class="console-notes">
+            <div class="note">
+              <h3>Roles shape the landing page</h3>
+              <p>Admins land on the governance dashboard, operators on the operations board, auditors on audit logs, and regular users see only their own usage. Menu items are driven by permission codes, so anything missing is simply not rendered.</p>
+            </div>
+            <div class="note">
+              <h3>One console for the whole path</h3>
+              <p>Services, instances, routing rules, quotas, redaction rules, API keys, audit logs and an AI playground all live here — no hopping between tools.</p>
+            </div>
+            <div class="note">
+              <h3>Save once. It's live.</h3>
+              <p>Monitoring, tracing, caching, quotas, clustering and health probes can be changed at runtime; the few settings that do need a restart are clearly marked.</p>
+            </div>
+            <a class="console-link" href="/docs/en/getting-started/web-console/">Read the Web console guide →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Get started -->
+    <section class="section section--paper" id="start" aria-labelledby="start-title">
+      <div class="wrap">
+        <p class="section-label">03 / Get started</p>
+        <h2 class="section-title" id="start-title">Swap the base URL. You're in.</h2>
+        <p class="section-lead">From one Docker command to a working model request usually takes a few minutes.</p>
+
+        <div class="start-layout">
+          <ol class="steps">
+            <li>
+              <span class="step-no">01</span>
+              <div>
+                <h3>Start the gateway</h3>
+                <p>Pull a container with Docker, or run the jar in an existing JVM environment. The console comes up with the gateway at <code>http://localhost:8080/admin/</code>.</p>
+              </div>
+            </li>
+            <li>
+              <span class="step-no">02</span>
+              <div>
+                <h3>Register a model backend</h3>
+                <p>Add Ollama, vLLM, GPUStack, OpenAI or any compatible service under Service management and Instance management, then choose the load-balancing strategy that fits.</p>
+              </div>
+            </li>
+            <li>
+              <span class="step-no">03</span>
+              <div>
+                <h3>Point your client at it</h3>
+                <p>Set your OpenAI SDK's <code>base_url</code> to the gateway, add an API key created in the console, and keep your call sites unchanged. More client samples are in the <a href="/docs/en/getting-started/quick-start/">Quick start</a>.</p>
+              </div>
+            </li>
+          </ol>
+
+          <div class="code-card">
+            <div class="code-head">
+              <span>python · OpenAI SDK</span>
+              <button class="copy-btn" type="button" data-copy-target="sdk-sample"
+                      data-label-copy="Copy code" data-label-copied="Copied" data-label-failed="Select and copy">
+                <span class="copy-label" aria-live="polite">Copy code</span>
+              </button>
+            </div>
+            <pre><code id="sdk-sample"><span class="c">from</span> openai <span class="c">import</span> OpenAI
+
+client = OpenAI(
+    base_url=<span class="c">"http://localhost:8080/v1"</span>,             <span class="c"># OpenAI-native surface</span>
+    api_key=<span class="c">"not-needed"</span>,                            <span class="c"># downstream key</span>
+    default_headers={<span class="c">"X-API-Key"</span>: <span class="c">"&lt;your-api-key&gt;"</span>}  <span class="c"># gateway credential</span>
+)
+
+response = client.chat.completions.create(
+    model=<span class="c">"llama3.2"</span>,                                <span class="c"># a configured model</span>
+    messages=[{<span class="c">"role"</span>: <span class="c">"user"</span>, <span class="c">"content"</span>: <span class="c">"Hello!"</span>}]
+)
+print(response.choices[0].message.content)</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Why JAiRouter -->
+    <section class="section section--mist" id="why" aria-labelledby="why-title">
+      <div class="wrap">
+        <p class="section-label">04 / Why JAiRouter</p>
+        <h2 class="section-title" id="why-title">Not a universal proxy. A gateway you can operate.</h2>
+
+        <div class="why-layout">
+          <div class="why-intro">
+            <p>Most LLM gateways either pull in another stack, or come as a whole platform you have to adopt. If your services already run on Spring Boot and your ops team knows how to containerise and monitor a JVM, JAiRouter puts the same job back on the stack you already know how to deploy and debug.</p>
+            <p>One jar or one image, H2 or PostgreSQL, Flyway migrations, Micrometer and Prometheus, plus a console that reads like an admin back office.</p>
+            <p class="why-note">Open source, honest scope: it is not a billing platform, and it is not a general-purpose L7 gateway.</p>
+          </div>
+
+          <div class="fit">
+            <div class="fit--yes">
+              <h3>Built for teams that…</h3>
+              <ul>
+                <li>run Java services with container-based operations</li>
+                <li>want to self-host inference clusters or local model services</li>
+                <li>need permissions, redaction and audit at the gateway layer</li>
+                <li>expect config changes without restarts, and a trail when things go wrong</li>
+              </ul>
+            </div>
+            <div class="fit--no">
+              <h3>Probably not for you if…</h3>
+              <ul>
+                <li>you only need multi-channel forwarding and billing — look at <a href="https://github.com/songquanpeng/one-api" target="_blank" rel="noopener">One-API</a> / <a href="https://github.com/QuantumNous/new-api" target="_blank" rel="noopener">new-api</a></li>
+                <li>you need general-purpose L7 gateway features — look at <a href="https://nginx.org/" target="_blank" rel="noopener">Nginx</a> / <a href="https://konghq.com/" target="_blank" rel="noopener">Kong</a></li>
+                <li>you would rather not self-host — JAiRouter has no managed SaaS offering</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section section--paper" id="faq" aria-labelledby="faq-title">
+      <div class="wrap">
+        <p class="section-label">05 / FAQ</p>
+        <h2 class="section-title" id="faq-title">Questions you might still have.</h2>
+        <p class="section-lead">Common questions about scope, dependencies and production deployment; the documentation goes deeper.</p>
+
+        <div class="faq">
+          <details open>
+            <summary>What is JAiRouter?</summary>
+            <div class="faq-answer">
+              <p>JAiRouter is a self-hosted, Apache-2.0 licensed open-source AI gateway. It brings Ollama, vLLM, GPUStack, Xinference, OpenAI, Anthropic, Gemini and other model services behind one OpenAI-compatible (and Anthropic-compatible) entry point, adding load balancing, circuit breaking and failover, rate limiting, RBAC, PII redaction, audit and observability at the gateway layer.</p>
+            </div>
+          </details>
+          <details>
+            <summary>How is it different from calling model APIs directly?</summary>
+            <div class="faq-answer">
+              <p>With direct calls, every model service has to handle multi-instance routing, failover, credentials and quotas on its own. JAiRouter adds a gateway layer between clients and model services: change <code>base_url</code> and you get policy-based <a href="/docs/en/configuration/load-balancing/">routing</a>, automatic failover when an instance misbehaves, central credentials and permissions, call history and metrics.</p>
+            </div>
+          </details>
+          <details>
+            <summary>Which model services and clients are supported?</summary>
+            <div class="faq-answer">
+              <p>Built-in adapters cover Ollama, vLLM, GPUStack, Xinference, LocalAI, OpenAI, Anthropic (native), Gemini (native) and any OpenAI-compatible service, across seven service types: chat, embeddings, rerank, speech synthesis, speech recognition, image generation and image editing. Clients such as the OpenAI SDK, LangChain, LlamaIndex and Claude Code only need to point <code>base_url</code> at the gateway.</p>
+            </div>
+          </details>
+          <details>
+            <summary>What does deployment require?</summary>
+            <div class="faq-answer">
+              <p>A single instance defaults to embedded H2, so no external database is needed. To use PostgreSQL, switch with <code>DATABASE_URL</code> and let Flyway manage versioned migrations; Redis can hold shared state for multi-replica setups. The console ships in the same jar and is served from <code>/admin/</code>, with no separate frontend container to deploy.</p>
+            </div>
+          </details>
+          <details>
+            <summary>What should I watch out for in production?</summary>
+            <div class="faq-answer">
+              <p>The production profile requires <code>JWT_SECRET</code> and <code>INITIAL_ADMIN_PASSWORD</code>. If either is missing, still a factory default, or not strong enough, the gateway refuses to start. The zero-config dev profile is for local trials only — never expose it to untrusted networks. See the <a href="/docs/en/deployment/production/">Production deployment guide</a> for details.</p>
+            </div>
+          </details>
+          <details>
+            <summary>Is JAiRouter open source and self-hostable?</summary>
+            <div class="faq-answer">
+              <p>Yes. JAiRouter is open source on <a href="https://github.com/Lincoln-cn/JAiRouter" target="_blank" rel="noopener">GitHub</a> under Apache-2.0 and runs on your own infrastructure; there is no managed SaaS offering, and releases and issue tracking happen on GitHub. It fits teams already running JVM services with container-based operations; if you only need multi-channel forwarding and billing, take a look at One-API or new-api.</p>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Documentation -->
+    <section class="section section--white" id="docs" aria-labelledby="docs-title">
+      <div class="wrap">
+        <p class="section-label">06 / Docs</p>
+        <h2 class="section-title" id="docs-title">Pick up from here.</h2>
+        <p class="section-lead">English and 中文 documentation covers quick start, deployment, configuration, security, monitoring and API reference.</p>
+
+        <div class="docs-grid">
+          <a class="doc-link" href="/docs/en/getting-started/quick-start/">
+            <h3>Quick start <span aria-hidden="true">→</span></h3>
+            <p>Go from install to your first request in five minutes.</p>
+          </a>
+          <a class="doc-link" href="/docs/en/deployment/">
+            <h3>Deployment <span aria-hidden="true">→</span></h3>
+            <p>Docker, Kubernetes, the production startup gate and multi-replica setups.</p>
+          </a>
+          <a class="doc-link" href="/docs/en/configuration/">
+            <h3>Configuration <span aria-hidden="true">→</span></h3>
+            <p>Load balancing, routing rules, rate limits, caching, quotas and live reload.</p>
+          </a>
+          <a class="doc-link" href="/docs/en/security/">
+            <h3>Security <span aria-hidden="true">→</span></h3>
+            <p>API keys, RBAC, JWT, data redaction, blocklists and audit logging.</p>
+          </a>
+          <a class="doc-link" href="/docs/en/monitoring/">
+            <h3>Monitoring &amp; tracing <span aria-hidden="true">→</span></h3>
+            <p>Prometheus metrics, OpenTelemetry traces, alerts and troubleshooting.</p>
+          </a>
+          <a class="doc-link" href="/docs/en/api-reference/">
+            <h3>API reference <span aria-hidden="true">→</span></h3>
+            <p>The unified API, admin API, error codes and the OpenAPI spec.</p>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Closing -->
+    <section class="closing" aria-labelledby="closing-title">
+      <div class="wrap closing-inner">
+        <div>
+          <p class="section-label">Ready when you are</p>
+          <h2 id="closing-title">Bring your model fleet behind one gateway.</h2>
+          <p>Apache-2.0 licensed · self-hosted · docs and source on GitHub</p>
+        </div>
+        <div class="closing-actions">
+          <a class="btn btn-primary" href="/docs/en/getting-started/quick-start/">Get started <span aria-hidden="true">→</span></a>
+          <a class="btn btn-ghost" href="https://github.com/Lincoln-cn/JAiRouter" target="_blank" rel="noopener">View source on GitHub ↗</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-about-col">
+          <div class="footer-brand">
+            <img src="/assets/logo-mark.png" alt="" width="30" height="30">
+            <span>JAiRouter</span>
+          </div>
+          <p class="footer-about">A self-hosted AI model gateway: unified access, resilient routing, access control and audit, observability.</p>
+        </div>
+        <div class="footer-col">
+          <h3>Product</h3>
+          <ul>
+            <li><a href="#capabilities">Capabilities</a></li>
+            <li><a href="#console">Console</a></li>
+            <li><a href="#start">Get started</a></li>
+            <li><a href="#why">Why JAiRouter</a></li>
+            <li><a href="#faq">FAQ</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Resources</h3>
+          <ul>
+            <li><a href="/docs/en/">Documentation</a></li>
+            <li><a href="https://github.com/Lincoln-cn/JAiRouter" target="_blank" rel="noopener">GitHub repository</a></li>
+            <li><a href="https://github.com/Lincoln-cn/JAiRouter/releases" target="_blank" rel="noopener">Releases</a></li>
+            <li><a href="https://github.com/Lincoln-cn/JAiRouter/issues" target="_blank" rel="noopener">Issues</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Language</h3>
+          <ul>
+            <li><a href="/" hreflang="zh-CN" lang="zh-CN">中文</a></li>
+            <li><a href="/en/" lang="en">English</a></li>
+            <li><a href="https://github.com/Lincoln-cn/JAiRouter/blob/master/LICENSE" target="_blank" rel="noopener">Apache-2.0 License</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 JAiRouter Team</span>
+        <span>Open-source AI model gateway · <a href="https://github.com/Lincoln-cn/JAiRouter" target="_blank" rel="noopener">github.com/Lincoln-cn/JAiRouter</a></span>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

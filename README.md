@@ -31,7 +31,7 @@
 
 <p align="center">
   <a href="README-ZH.md">中文</a> •
-  <a href="https://jairouter.com">Docs</a> •
+  <a href="https://jairouter.com/docs/en/">Docs</a> •
   <a href="https://github.com/Lincoln-cn/JAiRouter/issues">Issues</a> •
   <a href="https://github.com/Lincoln-cn/JAiRouter/discussions">Discussions</a>
 </p>
@@ -509,10 +509,11 @@ behind the changelog — one source of truth is the only version that stays true
 
 | Resource | Link |
 |----------|------|
-| Full documentation | https://jairouter.com |
-| Deployment | https://jairouter.com/en/deployment/ |
-| Configuration | https://jairouter.com/en/configuration/ |
-| Monitoring | https://jairouter.com/en/monitoring/ |
+| Full documentation | https://jairouter.com/docs/en/ |
+| Deployment | https://jairouter.com/docs/en/deployment/ |
+| Configuration | https://jairouter.com/docs/en/configuration/ |
+| Monitoring | https://jairouter.com/docs/en/monitoring/ |
+| Project website | https://jairouter.com/ |
 | Interactive API reference | `http://localhost:8080/swagger-ui` (dev profile) |
 
 ## Why JAiRouter?
@@ -538,7 +539,7 @@ behind the changelog — one source of truth is the only version that stays true
 
 ## Contributing
 
-Contributions are welcome — see the [Contributing Guide](https://jairouter.com/en/development/contributing/).
+Contributions are welcome — see the [Contributing Guide](https://jairouter.com/docs/en/development/contributing/).
 
 Security issues: please do not open a public issue — report them privately per [SECURITY.md](SECURITY.md).
 
@@ -563,7 +564,7 @@ java -jar target/model-router-*.jar
 
 ## Support
 
-- **Documentation**: https://jairouter.com
+- **Documentation**: https://jairouter.com/docs/en/
 
 ### Issues or Discussions — where should I post?
 

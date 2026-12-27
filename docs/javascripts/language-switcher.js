@@ -1,56 +1,61 @@
 // JAiRouter 文档站点语言切换功能
+// 文档部署在 /docs/（中文）与 /docs/en/（English），切换时只改写这两个前缀，
+// 保留当前页面在文档中的路径。推广页（/ 与 /en/）有自己独立的语言入口。
 
 (function() {
     'use strict';
-    
+
+    var DOCS_ROOT = '/docs';
+
     // 语言配置
     const LANGUAGES = {
         'zh': {
             name: '中文',
-            code: 'zh',
-            path: '/'
+            code: 'zh-CN',
+            path: '/docs/'
         },
         'en': {
             name: 'English',
             code: 'en',
-            path: '/en/'
+            path: '/docs/en/'
         }
     };
-    
+
     // 获取当前语言
     function getCurrentLanguage() {
         const path = window.location.pathname;
-        if (path.startsWith('/en/')) {
+        if (path === DOCS_ROOT + '/en' || path.startsWith(DOCS_ROOT + '/en/')) {
             return 'en';
         }
         return 'zh';
     }
-    
+
+    // 把当前文档路径映射到目标语言，保留子路径（例如 /docs/security/ -> /docs/en/security/）
     function getLanguagePath(targetLang, currentPath) {
-        const currentLang = getCurrentLanguage();
-    
-        // 移除语言前缀，保留原始路径结构
-        let cleanPath = currentPath;
-    
-        if (currentLang === 'en') {
-            cleanPath = cleanPath.replace(/^\/en(\/|$)/, '/');
-        } else {
-            cleanPath = cleanPath.replace(/^\/zh(\/|$)/, '/');
+        let cleanPath = currentPath || window.location.pathname;
+
+        if (cleanPath === DOCS_ROOT) {
+            cleanPath = DOCS_ROOT + '/';
         }
-    
-        // 确保路径以 / 开头
+        if (!cleanPath.startsWith(DOCS_ROOT + '/')) {
+            return targetLang === 'en' ? LANGUAGES.en.path : LANGUAGES.zh.path;
+        }
+
+        // 先去掉 /docs，再去掉英文前缀，剩下的就是语言无关的文档内路径
+        cleanPath = cleanPath.slice(DOCS_ROOT.length);
+        cleanPath = cleanPath.replace(/^\/en(\/|$)/, '/');
+
         if (!cleanPath.startsWith('/')) {
             cleanPath = '/' + cleanPath;
         }
-    
+
         // 添加目标语言前缀
         if (targetLang === 'en') {
-            return '/en' + (cleanPath === '/' ? '' : cleanPath);
-        } else {
-            return cleanPath === '/en' ? '/' : cleanPath.replace(/^\/en/, '');
+            return cleanPath === '/' ? DOCS_ROOT + '/en/' : DOCS_ROOT + '/en' + cleanPath;
         }
+        return DOCS_ROOT + cleanPath;
     }
-    
+
     // 创建语言切换器
     function createLanguageSwitcher() {
         const switcher = document.createElement('div');
@@ -77,19 +82,19 @@
             link.addEventListener('click', function(e) {
                 e.preventDefault(); // 阻止默认跳转，手动处理
                 const targetLang = langCode;
-            
+
                 localStorage.setItem('preferred-language', targetLang);
-            
+
                 const targetPath = getLanguagePath(targetLang, window.location.pathname);
                 window.location.href = targetPath;
             });
-            
+
             switcher.appendChild(link);
         });
-        
+
         return switcher;
     }
-    
+
     // 初始化语言切换器
     function initLanguageSwitcher() {
         // 等待页面加载完成
@@ -102,11 +107,11 @@
         if (document.querySelector('.language-switcher')) {
             return;
         }
-        
+
         // 创建并添加语言切换器
         const switcher = createLanguageSwitcher();
         document.body.appendChild(switcher);
-        
+
         // 添加键盘快捷键支持
         document.addEventListener('keydown', function(e) {
             // Alt + L 切换语言
@@ -119,39 +124,7 @@
             }
         });
     }
-    
-   function detectAndRedirectLanguage() {
-    //  只在根路径执行语言跳转
-        if (window.location.pathname !== '/') {
-            return;
-        }
-    
-        // 检查是否有语言偏好设置
-        const savedLang = localStorage.getItem('preferred-language');
-        if (savedLang && LANGUAGES[savedLang]) {
-            const currentLang = getCurrentLanguage();
-            if (savedLang !== currentLang) {
-                const targetPath = getLanguagePath(savedLang, window.location.pathname);
-                window.location.href = targetPath;
-                return;
-            }
-        }
-    
-        // 检测浏览器语言
-        const browserLang = navigator.language || navigator.userLanguage;
-        const langCode = browserLang.toLowerCase().startsWith('zh') ? 'zh' : 'en';
-    
-        // 保存语言偏好
-        localStorage.setItem('preferred-language', langCode);
-    
-        // 如果当前语言与检测到的语言不同，进行跳转
-        const currentLang = getCurrentLanguage();
-        if (langCode !== currentLang) {
-            const targetPath = getLanguagePath(langCode, window.location.pathname);
-            window.location.href = targetPath;
-        }
-    }
-    
+
     // 添加搜索增强功能
     function enhanceSearch() {
         // 等待搜索框加载
@@ -214,7 +187,6 @@
     
     // 初始化所有功能
     function init() {
-        detectAndRedirectLanguage();
         initLanguageSwitcher();
         enhanceSearch();
         addPerformanceMonitoring();
@@ -227,6 +199,7 @@
     // 导出全局函数供其他脚本使用
     window.JAiRouterDocs = {
         getCurrentLanguage: getCurrentLanguage,
+        getLanguagePath: getLanguagePath,
         switchLanguage: function(langCode) {
             if (LANGUAGES[langCode]) {
                 const targetPath = getLanguagePath(langCode, window.location.pathname);

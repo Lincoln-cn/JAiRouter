@@ -670,7 +670,7 @@ If the above solutions cannot resolve your issue, please contact technical suppo
 
 - **GitHub Issues**: https://github.com/Lincoln-cn/JAiRouter/issues
 - **Email Support**: support@jairouter.com
-- **Documentation Center**: https://jairouter.com
+- **Documentation Center**: https://jairouter.com/docs/en/
 
 When submitting an issue, please include the following information:
 1. Detailed description of the problem

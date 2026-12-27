@@ -1,207 +1,183 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Sitemap Generator for JAiRouter Documentation
-Automatically generates sitemap.xml based on the documentation structure
+Generate sitemap.xml for the JAiRouter site (marketing pages + documentation).
+
+Output: website/sitemap.xml — the file must live at the published site root,
+right next to CNAME / robots.txt.
+
+Published URL layout (see .github/workflows/docs.yml):
+  /                 Chinese marketing page
+  /en/              English marketing page
+  /docs/...         Chinese documentation (mkdocs default locale)
+  /docs/en/...      English documentation
 """
 
-import os
-import datetime
+import subprocess
+import sys
+from datetime import datetime
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 # Configuration
 BASE_URL = "https://jairouter.com"
-DOCS_DIR = "docs"
-SITEMAP_FILE = os.path.join(DOCS_DIR, "sitemap.xml")
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DOCS_DIR = PROJECT_ROOT / "docs"
+SITEMAP_FILE = PROJECT_ROOT / "website" / "sitemap.xml"
 
-# Priority mapping for different types of pages
-PRIORITY_MAP = {
-    'index.md': 1.0,
-    'getting-started': 0.9,
-    'configuration': 0.8,
-    'api-reference': 0.8,
-    'deployment': 0.8,
-    'monitoring': 0.7,
-    'security': 0.7,
-    'tracing': 0.7,
-    'troubleshooting': 0.6,
-    'development': 0.6,
-    'reference': 0.5,
-    'default': 0.5
+# Marketing pages: (url path after BASE_URL, source file for lastmod, priority, changefreq)
+PROMO_PAGES = (
+    ("/", "website/index.html", 1.0, "weekly"),
+    ("/en/", "website/en/index.html", 0.9, "weekly"),
+)
+
+# Priority / change frequency by top-level documentation section
+SECTION_META = {
+    "": (0.9, "weekly"),
+    "index.md": (1.0, "weekly"),
+    "getting-started": (0.9, "monthly"),
+    "configuration": (0.8, "monthly"),
+    "api-reference": (0.8, "monthly"),
+    "deployment": (0.8, "monthly"),
+    "monitoring": (0.7, "weekly"),
+    "security": (0.7, "weekly"),
+    "tracing": (0.7, "weekly"),
+    "troubleshooting": (0.6, "monthly"),
+    "development": (0.6, "weekly"),
+    "reference": (0.5, "monthly"),
 }
+DEFAULT_META = (0.5, "monthly")
 
-# Change frequency mapping
-CHANGE_FREQ_MAP = {
-    'index.md': 'weekly',
-    'getting-started': 'monthly',
-    'configuration': 'monthly',
-    'api-reference': 'monthly',
-    'deployment': 'monthly',
-    'monitoring': 'weekly',
-    'security': 'weekly',
-    'tracing': 'weekly',
-    'troubleshooting': 'monthly',
-    'development': 'weekly',
-    'reference': 'monthly',
-    'default': 'monthly'
-}
 
-def get_priority_and_changefreq(file_path, dir_name):
-    """Determine priority and change frequency based on file path and directory"""
-    file_name = os.path.basename(file_path)
-    
-    # Check for exact file matches first
-    if file_name in PRIORITY_MAP:
-        priority = PRIORITY_MAP[file_name]
-        changefreq = CHANGE_FREQ_MAP[file_name]
-        return priority, changefreq
-    
-    # Check for directory matches
-    for key in PRIORITY_MAP:
-        if key in dir_name:
-            priority = PRIORITY_MAP[key]
-            changefreq = CHANGE_FREQ_MAP[key]
-            return priority, changefreq
-    
-    # Default values
-    return PRIORITY_MAP['default'], CHANGE_FREQ_MAP['default']
-
-def get_last_modified_time(file_path):
-    """Get the last modified time of a file"""
+def git_last_modified(path: Path) -> str:
+    """Last commit date of a file, falling back to its mtime outside git."""
+    rel = path.relative_to(PROJECT_ROOT).as_posix()
     try:
-        mtime = os.path.getmtime(file_path)
-        return datetime.datetime.fromtimestamp(mtime).strftime('%Y-%m-%d')
-    except:
-        # Return current date if unable to get file time
-        return datetime.datetime.now().strftime('%Y-%m-%d')
+        result = subprocess.run(
+            ["git", "log", "-1", "--format=%cs", "--", rel],
+            cwd=str(PROJECT_ROOT),
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        date = result.stdout.strip()
+        if result.returncode == 0 and date:
+            return date
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return datetime.fromtimestamp(path.stat().st_mtime).strftime("%Y-%m-%d")
 
-def scan_markdown_files(docs_dir):
-    """Scan for all markdown files in the documentation directory"""
-    md_files = []
-    
-    # Walk through the docs directory
-    for root, dirs, files in os.walk(docs_dir):
-        for file in files:
-            if file.endswith('.md'):
-                full_path = os.path.join(root, file)
-                relative_path = os.path.relpath(full_path, docs_dir)
-                md_files.append((full_path, relative_path))
-    
-    return md_files
 
-def generate_url_entry(relative_path, lastmod, priority, changefreq):
-    """Generate a single URL entry for the sitemap"""
-    # Convert file path to URL path
-    url_path = relative_path.replace('\\', '/').replace('.md', '')
-    
-    # Handle index files and normalize URL
-    if url_path.endswith('index'):
-        url_path = url_path[:-5]  # Remove 'index'
-    
-    # Ensure URL path starts with / and doesn't have double slashes
-    url_path = '/' + url_path.strip('/')
-    url_path = '/'.join(part for part in url_path.split('/') if part)
-    
-    # Generate the base URL
-    loc = f"{BASE_URL}{url_path}"
-    
-    # Generate alternate links for multilingual support
-    alternate_links = ""
-    if url_path == '/' or url_path == '':
-        # Root index
-        alternate_links = f'''
-    <xhtml:link rel="alternate" hreflang="zh" href="{BASE_URL}/"/>
-    <xhtml:link rel="alternate" hreflang="en" href="{BASE_URL}/en/"/>'''
-    elif url_path.startswith('/en/'):
-        # English pages
-        zh_path = url_path[3:]  # Remove '/en' prefix
-        if zh_path == '/' or zh_path == '':
-            zh_url = BASE_URL + '/'
-        else:
-            zh_url = BASE_URL + zh_path
-        
-        alternate_links = f'''
-    <xhtml:link rel="alternate" hreflang="en" href="{loc}"/>
-    <xhtml:link rel="alternate" hreflang="zh" href="{zh_url}"/>'''
-    else:
-        # Chinese pages (default language)
-        en_url = BASE_URL + '/en' + url_path
-        
-        alternate_links = f'''
-    <xhtml:link rel="alternate" hreflang="zh" href="{loc}"/>
-    <xhtml:link rel="alternate" hreflang="en" href="{en_url}"/>'''
-    
-    # Generate the URL entry with proper indentation
-    url_entry = f'''  <url>
-    <loc>{loc}</loc>
-    <lastmod>{lastmod}</lastmod>
-    <changefreq>{changefreq}</changefreq>
-    <priority>{priority:.1f}</priority>
-    <xhtml:link rel="canonical" href="{loc}"/>{alternate_links}
-  </url>'''
-    
-    return url_entry
+def doc_rel_url(relative_md: str) -> str:
+    """Turn a docs/<locale>/ relative markdown path into a URL sub path."""
+    path = relative_md[:-3]  # strip .md
+    if path == "index":
+        return ""
+    if path.endswith("/index"):
+        return path[:-6] + "/"
+    return path + "/"
+
+
+def scan_locale(locale: str) -> dict:
+    """Map language-neutral relative markdown path -> source file."""
+    root = DOCS_DIR / locale
+    pages = {}
+    if not root.is_dir():
+        return pages
+    for md_file in sorted(root.rglob("*.md")):
+        pages[md_file.relative_to(root).as_posix()] = md_file
+    return pages
+
+
+def section_meta(relative_md: str):
+    if relative_md == "index.md":
+        return SECTION_META["index.md"]
+    first = relative_md.split("/", 1)[0]
+    return SECTION_META.get(first, DEFAULT_META)
+
+
+def render_entry(loc: str, lastmod: str, changefreq: str, priority: float, alternates) -> str:
+    lines = [
+        "  <url>",
+        f"    <loc>{escape(loc)}</loc>",
+        f"    <lastmod>{lastmod}</lastmod>",
+        f"    <changefreq>{changefreq}</changefreq>",
+        f"    <priority>{priority:.1f}</priority>",
+    ]
+    for hreflang, href in alternates:
+        lines.append(
+            f'    <xhtml:link rel="alternate" hreflang="{hreflang}" href="{escape(href)}"/>'
+        )
+    lines.append("  </url>")
+    return "\n".join(lines)
+
 
 def generate_sitemap():
-    """Generate the complete sitemap.xml file"""
-    # Scan for markdown files
-    md_files = scan_markdown_files(DOCS_DIR)
-    
-    # Start building the sitemap content
-    sitemap_content = '''<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
-        xmlns:xhtml="http://www.w3.org/1999/xhtml">
-'''
-    
-    # Process each markdown file
-    url_entries = []
-    processed_urls = set()  # Keep track of processed URLs to avoid duplicates
-    
-    for full_path, relative_path in md_files:
-        # Get directory name for priority determination
-        dir_name = os.path.dirname(relative_path)
-        
-        # Get priority and change frequency
-        priority, changefreq = get_priority_and_changefreq(full_path, dir_name)
-        
-        # Generate URL path and normalize it
-        url_path = relative_path.replace('\\', '/').replace('.md', '')
-        if url_path.endswith('index'):
-            url_path = url_path[:-5]
-        url_path = '/' + url_path.strip('/')
-        url_path = '/'.join(part for part in url_path.split('/') if part)
-        
-        # Create canonical URL
-        canonical_url = f"{BASE_URL}{url_path}"
-        
-        # Skip if we've already processed this URL
-        if canonical_url in processed_urls:
-            continue
-        processed_urls.add(canonical_url)
-        
-        # Get last modified time
-        lastmod = get_last_modified_time(full_path)
-        
-        # Generate URL entry
-        url_entry = generate_url_entry(relative_path, lastmod, priority, changefreq)
-        url_entries.append((priority, url_entry))
-    
-    # Sort entries by priority (highest first)
-    url_entries.sort(key=lambda x: x[0], reverse=True)
-    
-    # Add sorted entries to sitemap content
-    for _, url_entry in url_entries:
-        sitemap_content += url_entry + '\n'
-    
-    # Close the sitemap
-    sitemap_content += '</urlset>'
-    
-    # Write the sitemap to file
-    with open(SITEMAP_FILE, 'w', encoding='utf-8') as f:
-        f.write(sitemap_content)
-    
-    print(f"Sitemap generated successfully: {SITEMAP_FILE}")
-    print(f"Total URLs included: {len(url_entries)}")
+    entries = []  # (priority, loc, xml)
+
+    # Marketing site
+    for url_path, source, priority, changefreq in PROMO_PAGES:
+        loc = BASE_URL + url_path
+        alternates = [
+            ("zh-CN", BASE_URL + "/"),
+            ("en", BASE_URL + "/en/"),
+            ("x-default", BASE_URL + "/"),
+        ]
+        lastmod = git_last_modified(PROJECT_ROOT / source)
+        entries.append((priority, loc, render_entry(loc, lastmod, changefreq, priority, alternates)))
+
+    # Documentation: pair docs/zh and docs/en by relative path so every URL
+    # carries the complete set of language alternates.
+    zh_pages = scan_locale("zh")
+    en_pages = scan_locale("en")
+    all_relative = sorted(set(zh_pages) | set(en_pages))
+
+    docs_count = 0
+    for relative_md in all_relative:
+        zh_source = zh_pages.get(relative_md)
+        en_source = en_pages.get(relative_md)
+        priority, changefreq = section_meta(relative_md)
+        sub_path = doc_rel_url(relative_md)
+
+        dates = [git_last_modified(p) for p in (zh_source, en_source) if p is not None]
+        lastmod = max(dates) if dates else datetime.now().strftime("%Y-%m-%d")
+
+        zh_loc = BASE_URL + "/docs/" + sub_path
+        en_loc = BASE_URL + "/docs/en/" + sub_path
+        alternates = [
+            ("zh-CN", zh_loc),
+            ("en", en_loc),
+            ("x-default", zh_loc),
+        ]
+
+        # zh and en pages share priority/changefreq/lastmod; keep both URLs.
+        for loc in (zh_loc, en_loc):
+            entries.append(
+                (priority, loc, render_entry(loc, lastmod, changefreq, priority, alternates))
+            )
+            docs_count += 1
+
+    entries.sort(key=lambda item: (-item[0], item[1]))
+
+    parts = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"',
+        '        xmlns:xhtml="http://www.w3.org/1999/xhtml">',
+    ]
+    parts.extend(xml for _, _, xml in entries)
+    parts.append("</urlset>")
+    parts.append("")
+
+    SITEMAP_FILE.parent.mkdir(parents=True, exist_ok=True)
+    SITEMAP_FILE.write_text("\n".join(parts), encoding="utf-8", newline="\n")
+
+    print(f"Sitemap generated successfully: {SITEMAP_FILE.relative_to(PROJECT_ROOT).as_posix()}")
+    print(f"Total URLs included: {len(entries)} (marketing: {len(PROMO_PAGES)}, docs: {docs_count})")
+
 
 if __name__ == "__main__":
-    generate_sitemap()
+    try:
+        generate_sitemap()
+    except OSError as exc:
+        print(f"Failed to generate sitemap: {exc}", file=sys.stderr)
+        sys.exit(1)

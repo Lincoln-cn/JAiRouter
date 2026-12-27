@@ -39,7 +39,9 @@ foreach ($dir in $requiredDirs) {
 # 检查关键文件
 $requiredFiles = @(
     "mkdocs.yml",
-    "docs\CNAME",
+    "website\CNAME",
+    "website\index.html",
+    "website\en\index.html",
     "docs\zh\index.md",
     "docs\en\index.md",
     "docs\zh\deployment\github-pages.md",

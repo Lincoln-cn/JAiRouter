@@ -69,5 +69,5 @@ Before exposing a deployment to untrusted clients:
 3. Put the gateway behind TLS and keep `/actuator/**` restricted to the operations network.
 4. Configure `trusted-proxies` when running behind a reverse proxy, so client IP based rate
    limiting cannot be influenced by forged forwarding headers.
-5. Review the [security documentation](https://jairouter.com) for RBAC, sanitization and audit
+5. Review the [security documentation](https://jairouter.com/docs/en/security/) for RBAC, sanitization and audit
    settings.

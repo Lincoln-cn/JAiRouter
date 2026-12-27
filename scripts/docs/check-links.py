@@ -147,8 +147,8 @@ class LinkChecker:
             # 示例域名组合
             r"your-webhook-url\.com",
             r"your-org",
-            # jairouter.com 故障排查页面（可能尚未部署）
-            r"jairouter\.com/troubleshooting/",
+            # jairouter.com 文档的故障排查页面（runbook_url 示例；PR 中部署尚未发生）
+            r"jairouter\.com/docs/(en/)?troubleshooting/",
             # springfox内部引用（文档生成工具引用）
             r"^springfox/",
             # 单独的文档文件名（相对路径解析失败的情况）

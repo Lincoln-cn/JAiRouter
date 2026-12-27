@@ -6,12 +6,18 @@ on:
     branches: [ main, master ]
     paths: 
       - 'docs/**'
+      - 'website/**'
+      - 'scripts/tools/generate_sitemap.py'
+      - 'scripts/tools/generate_legacy_redirects.py'
       - 'mkdocs.yml'
       - '.github/workflows/docs.yml'
   pull_request:
     branches: [ main, master ]
     paths: 
       - 'docs/**'
+      - 'website/**'
+      - 'scripts/tools/generate_sitemap.py'
+      - 'scripts/tools/generate_legacy_redirects.py'
       - 'mkdocs.yml'
       - '.github/workflows/docs.yml'
 
@@ -49,7 +55,23 @@ jobs:
         pip install mkdocs-minify-plugin
 
     - name: 构建文档
-      run: mkdocs build --strict --verbose
+      run: mkdocs build --strict --verbose -d site/docs
+
+    - name: 生成站点地图
+      run: python scripts/tools/generate_sitemap.py
+
+    - name: 合并推广站与文档站
+      run: |
+        cp -R website/. site/
+        test -f site/index.html
+        test -f site/en/index.html
+        test -f site/docs/index.html
+        test -f site/docs/en/index.html
+        test -f site/CNAME
+        test -f site/sitemap.xml
+
+    - name: 生成旧文档路径跳转页
+      run: python scripts/tools/generate_legacy_redirects.py
     
     - name: 上传构建产物
       uses: actions/upload-pages-artifact@v3

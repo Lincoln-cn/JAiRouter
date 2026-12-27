@@ -31,7 +31,7 @@
 
 <p align="center">
   <a href="README.md">English</a> •
-  <a href="https://jairouter.com">文档站</a> •
+  <a href="https://jairouter.com/docs/">文档站</a> •
   <a href="https://github.com/Lincoln-cn/JAiRouter/issues">Issues</a> •
   <a href="https://github.com/Lincoln-cn/JAiRouter/discussions">Discussions</a>
 </p>
@@ -433,10 +433,11 @@ error 帧，**并且仍以异常终止流**——失败流绝不补 `[DONE]`，�
 
 | 资源 | 链接 |
 |------|------|
-| 完整文档 | https://jairouter.com |
-| 部署 | https://jairouter.com/deployment/ |
-| 配置 | https://jairouter.com/configuration/ |
-| 监控 | https://jairouter.com/monitoring/ |
+| 完整文档 | https://jairouter.com/docs/ |
+| 部署 | https://jairouter.com/docs/deployment/ |
+| 配置 | https://jairouter.com/docs/configuration/ |
+| 监控 | https://jairouter.com/docs/monitoring/ |
+| 项目官网 | https://jairouter.com/ |
 | 交互式 API 文档 | `http://localhost:8080/swagger-ui`（dev profile） |
 
 ## 为什么选 JAiRouter？
@@ -460,7 +461,7 @@ error 帧，**并且仍以异常终止流**——失败流绝不补 `[DONE]`，�
 
 ## 参与贡献
 
-欢迎贡献——见[贡献指南](https://jairouter.com/development/contributing/)。
+欢迎贡献——见[贡献指南](https://jairouter.com/docs/development/contributing/)。
 
 安全问题请不要开公开 issue，按 [SECURITY.md](SECURITY.md) 私下报告。
 
@@ -484,7 +485,7 @@ java -jar target/model-router-*.jar
 
 ## 支持
 
-- **文档**：https://jairouter.com
+- **文档**：https://jairouter.com/docs/
 
 ### 该发 Issue 还是 Discussion？
 

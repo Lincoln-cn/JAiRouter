@@ -1,0 +1,647 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JAiRouter — 开源 AI 模型网关 | 统一接入、负载均衡与审计</title>
+  <meta name="description" content="JAiRouter 是可自托管的开源 AI 模型网关：一个 OpenAI 兼容入口接入 Ollama、vLLM、OpenAI、Anthropic 等模型，内置负载均衡、熔断、RBAC、脱敏与审计。">
+  <meta name="keywords" content="AI 网关, LLM 网关, AI 模型网关, 模型路由, OpenAI 兼容 API, Anthropic 兼容, Ollama, vLLM, GPUStack, Xinference, 负载均衡, 故障转移, 熔断, RBAC, 数据脱敏, 自托管, 开源, JAiRouter, Java, Spring Boot">
+  <meta name="author" content="JAiRouter Team">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+  <meta name="baidu-site-verification" content="codeva-hjzc4gSya9">
+  <meta name="google-adsense-account" content="ca-pub-8229708772289943">
+  <link rel="canonical" href="https://jairouter.com/">
+  <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+  <link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/">
+  <link rel="alternate" hreflang="en" href="https://jairouter.com/en/">
+  <link rel="alternate" hreflang="x-default" href="https://jairouter.com/">
+  <link rel="icon" type="image/png" href="/assets/favicon.png">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <meta name="theme-color" content="#061826">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="JAiRouter">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta property="og:title" content="JAiRouter — 让每一个模型请求，走对路。">
+  <meta property="og:description" content="可自托管的 AI 模型网关：一个入口接入多种模型服务，内置负载均衡、失败转移、RBAC、脱敏与审计。">
+  <meta property="og:url" content="https://jairouter.com/">
+  <meta property="og:image" content="https://jairouter.com/assets/og-zh.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:alt" content="JAiRouter：让每一个模型请求，走对路。">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="JAiRouter — 让每一个模型请求，走对路。">
+  <meta name="twitter:description" content="可自托管的 AI 模型网关：统一接入、韧性调度、权限与审计、可观测。">
+  <meta name="twitter:image" content="https://jairouter.com/assets/og-zh.png">
+  <meta name="twitter:image:alt" content="JAiRouter：让每一个模型请求，走对路。">
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/main.js" defer></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://jairouter.com/#organization",
+        "name": "JAiRouter Team",
+        "url": "https://jairouter.com/",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://jairouter.com/assets/logo-mark.png",
+          "width": 192,
+          "height": 192
+        },
+        "sameAs": ["https://github.com/Lincoln-cn/JAiRouter"]
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://jairouter.com/#website",
+        "url": "https://jairouter.com/",
+        "name": "JAiRouter",
+        "publisher": { "@id": "https://jairouter.com/#organization" },
+        "inLanguage": ["zh-CN", "en"]
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://jairouter.com/#software",
+        "name": "JAiRouter",
+        "publisher": { "@id": "https://jairouter.com/#organization" },
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Linux, macOS, Windows, Docker",
+        "softwareHelp": "https://jairouter.com/docs/",
+        "screenshot": "https://jairouter.com/assets/screenshots/dashboard-zh.png",
+        "url": "https://jairouter.com/",
+        "downloadUrl": "https://github.com/Lincoln-cn/JAiRouter",
+        "license": "https://www.apache.org/licenses/LICENSE-2.0",
+        "description": "可自托管的 AI 模型网关：统一 OpenAI 兼容与 Anthropic 兼容接口，内置负载均衡、失败转移、RBAC、脱敏与审计。",
+        "featureList": [
+          "OpenAI 兼容与 Anthropic 兼容 API",
+          "8 种负载均衡策略",
+          "三态熔断与请求级失败转移",
+          "限流、配额与响应缓存",
+          "RBAC：7 个内置角色、79 个权限码",
+          "PII 脱敏与 AES-256-GCM 加密记录",
+          "Prometheus 指标与 OpenTelemetry 链路",
+          "Web 控制台与运行时热配置"
+        ],
+        "sameAs": ["https://github.com/Lincoln-cn/JAiRouter", "https://jairouter.com/docs/"]
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://jairouter.com/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "JAiRouter 是什么？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "JAiRouter 是一个可自托管、以 Apache-2.0 许可的开源 AI 模型网关。它把 Ollama、vLLM、GPUStack、Xinference、OpenAI、Anthropic、Gemini 等模型服务统一到一个 OpenAI 兼容（同时兼容 Anthropic）的入口，并在网关层提供负载均衡、熔断与失败转移、限流、RBAC、PII 脱敏、审计和可观测性。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "它和直接调用模型 API 有什么区别？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "直接调用时，每个模型服务都要各自处理多实例、故障切换、鉴权与配额。JAiRouter 在客户端和模型服务之间加了一层网关：客户端只需修改 base_url，就能获得按策略路由、实例异常时自动换路、统一凭据与权限、调用记录和指标。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "支持哪些模型服务和客户端？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "内置适配 Ollama、vLLM、GPUStack、Xinference、LocalAI、OpenAI、Anthropic（原生）、Gemini（原生）以及任意 OpenAI 兼容服务，覆盖聊天、嵌入、重排、语音合成、语音识别、图像生成和图像编辑 7 类服务。OpenAI SDK、LangChain、LlamaIndex、Claude Code 等客户端只需把 base_url 指向网关。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "部署需要哪些依赖？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "单实例默认使用内嵌 H2，不需要额外的数据库；需要 PostgreSQL 时通过 DATABASE_URL 切换，由 Flyway 管理版本化迁移；多副本共享状态可以使用 Redis。控制台与网关在同一个 jar 中，由 /admin/ 提供，不需要单独部署前端容器。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "生产环境需要注意什么？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "生产 profile 必须设置 JWT_SECRET 与 INITIAL_ADMIN_PASSWORD；缺失、仍为出厂默认值或强度不足时，网关会拒绝启动。dev profile 零配置启动仅用于本地体验，不要暴露在不可信网络中。详见生产环境部署文档。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "JAiRouter 开源吗？可以自己部署吗？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "可以。JAiRouter 以 Apache-2.0 许可在 GitHub 开源，支持自托管，没有 SaaS 托管版本；发布版本与问题跟踪都在 GitHub 进行。它更适合已经使用 JVM 与容器化运维的团队；如果只需要多渠道转发与计费，可以看看 One-API 或 new-api。"
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/" aria-label="JAiRouter 首页">
+        <img src="/assets/logo-mark.png" alt="" width="36" height="36">
+        <span>JAiRouter</span>
+      </a>
+      <button class="nav-toggle" type="button" aria-controls="site-nav" aria-expanded="false"
+              aria-label="打开导航" data-label-open="打开导航" data-label-close="关闭导航">
+        <span></span><span></span>
+      </button>
+      <nav class="site-nav" id="site-nav" aria-label="主导航">
+        <a href="#capabilities">能力</a>
+        <a href="#console">控制台</a>
+        <a href="#start">接入</a>
+        <a href="#why">为何选择</a>
+        <a href="#faq">常见问题</a>
+        <a href="#docs">文档</a>
+        <a href="https://github.com/Lincoln-cn/JAiRouter" target="_blank" rel="noopener">GitHub ↗</a>
+      </nav>
+      <div class="header-tools">
+        <a class="lang-link" href="/en/" hreflang="en" lang="en">EN</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>开源 AI 模型网关 · Apache-2.0</p>
+          <h1 id="hero-title">让每一个模型请求，<br><em>走对路。</em></h1>
+          <p class="hero-lead">JAiRouter 把分散的模型服务收进一个入口：统一协议、按策略路由、故障时自动换路，再把权限、脱敏与审计做在网关这一层。自托管，数据留在你自己的网络边界内。</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="/docs/getting-started/quick-start/">开始使用 <span aria-hidden="true">→</span></a>
+            <a class="btn btn-ghost" href="/docs/">查看文档</a>
+          </div>
+          <ul class="hero-meta" aria-label="产品要点">
+            <li>OpenAI 兼容</li>
+            <li>Anthropic 兼容</li>
+            <li>自托管</li>
+          </ul>
+        </div>
+
+        <div class="hero-visual">
+          <svg class="topo" viewBox="0 0 560 430" role="img"
+               aria-label="请求路由示意图：OpenAI SDK、LangChain、Claude Code 与业务服务通过 JAiRouter 的单一入口，被路由到 Ollama、vLLM、GPUStack、Xinference、OpenAI、Anthropic 等多个模型后端。">
+            <defs>
+              <linearGradient id="topo-line" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#44dbea"/>
+                <stop offset="1" stop-color="#1c7d99"/>
+              </linearGradient>
+              <radialGradient id="topo-halo" cx="50%" cy="50%" r="50%">
+                <stop offset="0" stop-color="#2a9bb5" stop-opacity=".34"/>
+                <stop offset="1" stop-color="#2a9bb5" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+
+            <circle cx="280" cy="195" r="152" fill="url(#topo-halo)"/>
+            <circle class="orbit" cx="280" cy="195" r="118"/>
+            <circle class="orbit orbit--dash" cx="280" cy="195" r="142"/>
+
+            <!-- Links: clients to the gateway -->
+            <path class="link link--active" d="M 138 74 C 182 74, 178 195, 218 195"/>
+            <path class="link" d="M 138 158 C 182 158, 178 195, 218 195"/>
+            <path class="link" d="M 138 242 C 182 242, 178 195, 218 195"/>
+            <path class="link" d="M 138 326 C 182 326, 178 195, 218 195"/>
+
+            <!-- Links: gateway to the backends -->
+            <path class="link" d="M 342 195 C 384 195, 380 38, 422 38"/>
+            <path class="link" d="M 342 195 C 384 195, 380 98, 422 98"/>
+            <path class="link" d="M 342 195 C 384 195, 380 158, 422 158"/>
+            <path class="link" d="M 342 195 C 384 195, 380 218, 422 218"/>
+            <path class="link link--active" d="M 342 195 C 384 195, 380 278, 422 278"/>
+            <path class="link link--alt" d="M 342 195 C 384 195, 380 338, 422 338"/>
+
+            <!-- Client nodes -->
+            <rect class="node" x="8" y="55" width="130" height="38" rx="6"/>
+            <text x="73" y="79" text-anchor="middle">OpenAI SDK</text>
+            <rect class="node" x="8" y="139" width="130" height="38" rx="6"/>
+            <text x="73" y="163" text-anchor="middle">LangChain</text>
+            <rect class="node" x="8" y="223" width="130" height="38" rx="6"/>
+            <text x="73" y="247" text-anchor="middle">Claude Code</text>
+            <rect class="node" x="8" y="307" width="130" height="38" rx="6"/>
+            <text x="73" y="331" text-anchor="middle">业务服务</text>
+
+            <circle class="port" cx="138" cy="74" r="2.6"/>
+            <circle class="port" cx="138" cy="158" r="2.6"/>
+            <circle class="port" cx="138" cy="242" r="2.6"/>
+            <circle class="port" cx="138" cy="326" r="2.6"/>
+
+            <!-- Gateway -->
+            <circle cx="280" cy="195" r="62" class="node-core"/>
+            <circle class="orbit" cx="280" cy="195" r="74"/>
+            <text class="core-text" x="280" y="192" text-anchor="middle">JAiRouter</text>
+            <text class="core-sub" x="280" y="210" text-anchor="middle">AI GATEWAY</text>
+
+            <!-- Backend nodes -->
+            <rect class="node" x="422" y="19" width="130" height="38" rx="6"/>
+            <text x="487" y="43" text-anchor="middle">Ollama</text>
+            <rect class="node" x="422" y="79" width="130" height="38" rx="6"/>
+            <text x="487" y="103" text-anchor="middle">vLLM</text>
+            <rect class="node" x="422" y="139" width="130" height="38" rx="6"/>
+            <text x="487" y="163" text-anchor="middle">GPUStack</text>
+            <rect class="node" x="422" y="199" width="130" height="38" rx="6"/>
+            <text x="487" y="223" text-anchor="middle">Xinference</text>
+            <rect class="node" x="422" y="259" width="130" height="38" rx="6"/>
+            <text x="487" y="283" text-anchor="middle">OpenAI</text>
+            <rect class="node node-end" x="422" y="319" width="130" height="38" rx="6"/>
+            <text x="487" y="343" text-anchor="middle">Anthropic</text>
+
+            <circle class="port" cx="422" cy="38" r="2.6"/>
+            <circle class="port" cx="422" cy="98" r="2.6"/>
+            <circle class="port" cx="422" cy="158" r="2.6"/>
+            <circle class="port" cx="422" cy="218" r="2.6"/>
+            <circle class="port" cx="422" cy="278" r="2.6"/>
+            <circle class="port port--amber" cx="422" cy="338" r="2.6"/>
+          </svg>
+          <p class="topo-caption">同一个入口，多条路径。请求按策略路由；实例异常时切换到健康实例（琥珀色虚线）。</p>
+        </div>
+      </div>
+
+      <div class="wrap terminal-wrap">
+        <div class="terminal" role="group" aria-label="本地启动命令">
+          <span class="prompt" aria-hidden="true">$</span>
+          <code id="install-cmd">docker run -d --name jairouter -p 8080:8080 -e SPRING_PROFILES_ACTIVE=dev sodlinken/jairouter:latest</code>
+          <button class="copy-btn" type="button" data-copy-target="install-cmd"
+                  data-label-copy="复制命令" data-label-copied="已复制" data-label-failed="请手动复制">
+            <span class="copy-label" aria-live="polite">复制命令</span>
+          </button>
+        </div>
+        <p class="terminal-foot">dev profile 零配置启动，仅用于本地体验，请勿暴露在不可信网络。生产部署请设置 <code>JWT_SECRET</code> 与 <code>INITIAL_ADMIN_PASSWORD</code>，详见<a href="/docs/deployment/production/">生产环境部署</a>。</p>
+      </div>
+    </section>
+
+    <!-- Facts -->
+    <section class="facts" aria-label="产品事实">
+      <div class="wrap">
+        <div class="facts-grid">
+          <div class="fact"><b>OpenAI / Anthropic</b><span>兼容客户端协议面</span></div>
+          <div class="fact"><b>7 类服务</b><span>聊天、嵌入、重排、语音合成、语音识别、图像生成、图像编辑</span></div>
+          <div class="fact"><b>8 种策略</b><span>负载均衡，从轮询到 EWMA 延迟感知与会话粘性</span></div>
+          <div class="fact"><b>7 · 79</b><span>内置角色与权限码，未显式授予一律拒绝</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Capabilities -->
+    <section class="section section--paper" id="capabilities" aria-labelledby="capabilities-title">
+      <div class="wrap">
+        <p class="section-label">01 / 能力</p>
+        <h2 class="section-title" id="capabilities-title">一个网关，接住模型流量的四个难题。</h2>
+        <p class="section-lead">从接入到故障转移，从权限到审计，JAiRouter 补齐的是你本来要自己写的那一层。</p>
+
+        <div class="cap-list">
+          <article class="cap">
+            <div class="cap-no">01</div>
+            <div class="cap-head">
+              <p class="cap-kicker">Unified access</p>
+              <h3>一个入口，接全部后端</h3>
+            </div>
+            <div class="cap-body">
+              <p>客户端只改 <code>base_url</code>：OpenAI SDK、LangChain、LlamaIndex 都不用动。网关提供 OpenAI 原生与 Anthropic 兼容接口，把 Ollama、vLLM、GPUStack、Xinference、LocalAI、OpenAI、Anthropic、Gemini 以及任何 OpenAI 兼容服务收进一个 API 面。</p>
+              <ul class="tags">
+                <li>OpenAI 兼容</li>
+                <li>Anthropic 兼容</li>
+                <li>7 类服务</li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="cap">
+            <div class="cap-no">02</div>
+            <div class="cap-head">
+              <p class="cap-kicker">Resilient routing</p>
+              <h3>后端出问题，请求不落地</h3>
+            </div>
+            <div class="cap-body">
+              <p>八种负载均衡策略按权重、延迟与负载挑选实例；实例级三态熔断和请求级失败转移，把错误挡在客户端之外，而不是原样返回。条件路由按模型、服务类型、请求头、客户端 IP、权重或实例标签分流，再叠加四种限流与响应缓存。</p>
+              <ul class="tags">
+                <li>8 种负载均衡</li>
+                <li>三态熔断</li>
+                <li>失败转移</li>
+                <li>条件路由</li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="cap">
+            <div class="cap-no">03</div>
+            <div class="cap-head">
+              <p class="cap-kicker">Governance &amp; security</p>
+              <h3>权限、数据与审计，不靠信任</h3>
+            </div>
+            <div class="cap-body">
+              <p>七个内置角色与七十九个权限码，未显式授予的一律拒绝；API Key 支持 IP 白名单、过期、轮换与服务类型裁剪。PII 脱敏覆盖出站 HTTP 与落库调用历史；记录可按仅元数据、脱敏摘要或 AES-256-GCM 加密全文三档保留，完整内容解密仅限 ADMIN。</p>
+              <ul class="tags">
+                <li>RBAC</li>
+                <li>PII 脱敏</li>
+                <li>加密记录</li>
+                <li>审计日志</li>
+              </ul>
+            </div>
+          </article>
+
+          <article class="cap">
+            <div class="cap-no">04</div>
+            <div class="cap-head">
+              <p class="cap-kicker">Observability &amp; operations</p>
+              <h3>网关在做什么，随时看得见</h3>
+            </div>
+            <div class="cap-body">
+              <p>Prometheus 指标、结构化日志与 OpenTelemetry 链路，把请求、Token、延迟、异常和慢查询放到同一处查看。控制台有 55 个页面、中英双语与明暗主题；监控、追踪、缓存、配额等设置在运行时保存即生效，需要重启的项会在页面上说明。</p>
+              <ul class="tags">
+                <li>OpenTelemetry</li>
+                <li>Prometheus</li>
+                <li>热配置</li>
+                <li>多副本</li>
+              </ul>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Console -->
+    <section class="section section--night" id="console" aria-labelledby="console-title">
+      <div class="wrap">
+        <p class="section-label">02 / 控制台</p>
+        <h2 class="section-title" id="console-title">治理指挥台，一屏看懂网关。</h2>
+        <p class="section-lead">控制台和网关是同一个 jar，由 <code>/admin/</code> 提供 —— 不需要单独部署前端容器，也不额外占用端口。</p>
+
+        <div class="console-layout">
+          <figure class="shot">
+            <img src="/assets/screenshots/dashboard-zh.png" width="1600" height="900" loading="lazy" decoding="async"
+                 alt="JAiRouter 治理指挥台截图：顶部是服务、实例、模型与异常数量，中间是开始接入引导与 curl 示例，下方是网关价值和系统概览。">
+            <figcaption>取自仓库中运行实例的截图 · 演示数据</figcaption>
+          </figure>
+          <div class="console-notes">
+            <div class="note">
+              <h3>角色决定首页</h3>
+              <p>管理员看治理指挥台，运营看运行看板，审计看审计日志，普通用户只看自己的用量。菜单由权限码驱动，缺码的项直接不渲染。</p>
+            </div>
+            <div class="note">
+              <h3>一个控制台，覆盖全链路</h3>
+              <p>服务、实例、路由规则、配额、脱敏规则、API Key、审计日志与 AI 试验场都在这里，不用在多个工具之间来回切换。</p>
+            </div>
+            <div class="note">
+              <h3>配置保存即生效</h3>
+              <p>监控、追踪、缓存、配额、集群与健康探针等设置支持运行时修改；确实需要重启的项会明确标注。</p>
+            </div>
+            <a class="console-link" href="/docs/getting-started/web-console/">查看 Web 控制台操作手册 →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Get started -->
+    <section class="section section--paper" id="start" aria-labelledby="start-title">
+      <div class="wrap">
+        <p class="section-label">03 / 接入</p>
+        <h2 class="section-title" id="start-title">换一个 base_url，接入就完成了。</h2>
+        <p class="section-lead">从一条 Docker 命令到一个能用的模型请求，通常只需要几分钟。</p>
+
+        <div class="start-layout">
+          <ol class="steps">
+            <li>
+              <span class="step-no">01</span>
+              <div>
+                <h3>启动网关</h3>
+                <p>用 Docker 拉起一个容器，或在已有 JVM 环境中运行 jar。控制台随网关启动，地址是 <code>http://localhost:8080/admin/</code>。</p>
+              </div>
+            </li>
+            <li>
+              <span class="step-no">02</span>
+              <div>
+                <h3>注册模型后端</h3>
+                <p>在控制台的服务管理与实例管理里添加 Ollama、vLLM、GPUStack、OpenAI 或任意兼容服务，再选择合适的负载均衡策略。</p>
+              </div>
+            </li>
+            <li>
+              <span class="step-no">03</span>
+              <div>
+                <h3>切换 base_url</h3>
+                <p>把 OpenAI SDK 的 <code>base_url</code> 指向网关，带上在控制台创建的 API Key，原有调用代码无需改动。更多客户端示例见<a href="/docs/getting-started/quick-start/">快速开始</a>。</p>
+              </div>
+            </li>
+          </ol>
+
+          <div class="code-card">
+            <div class="code-head">
+              <span>python · OpenAI SDK</span>
+              <button class="copy-btn" type="button" data-copy-target="sdk-sample"
+                      data-label-copy="复制代码" data-label-copied="已复制" data-label-failed="请手动复制">
+                <span class="copy-label" aria-live="polite">复制代码</span>
+              </button>
+            </div>
+            <pre><code id="sdk-sample"><span class="c">from</span> openai <span class="c">import</span> OpenAI
+
+client = OpenAI(
+    base_url=<span class="c">"http://localhost:8080/v1"</span>,             <span class="c"># OpenAI 原生面</span>
+    api_key=<span class="c">"not-needed"</span>,                            <span class="c"># 下游密钥</span>
+    default_headers={<span class="c">"X-API-Key"</span>: <span class="c">"&lt;your-api-key&gt;"</span>}  <span class="c"># 网关凭据</span>
+)
+
+response = client.chat.completions.create(
+    model=<span class="c">"llama3.2"</span>,                                <span class="c"># 已配置模型</span>
+    messages=[{<span class="c">"role"</span>: <span class="c">"user"</span>, <span class="c">"content"</span>: <span class="c">"Hello!"</span>}]
+)
+print(response.choices[0].message.content)</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Why JAiRouter -->
+    <section class="section section--mist" id="why" aria-labelledby="why-title">
+      <div class="wrap">
+        <p class="section-label">04 / 为何选择</p>
+        <h2 class="section-title" id="why-title">不是万能代理，是你能运维的模型网关。</h2>
+
+        <div class="why-layout">
+          <div class="why-intro">
+            <p>多数 LLM 网关要么依赖另一套技术栈，要么是一整套你得整体接管的网关平台。如果你的服务本来就在 Spring Boot 上，运维也熟悉 JVM 的容器化与监控，JAiRouter 把同一件事放回你本来就会部署、会排查的栈里。</p>
+            <p>一个 jar 或一个镜像，H2 或 PostgreSQL，Flyway 迁移，Micrometer 与 Prometheus，外加一个读起来像管理后台的控制台。</p>
+            <p class="why-note">开源不易，实话实说：它不打算做计费平台，也不做通用 L7 网关。</p>
+          </div>
+
+          <div class="fit">
+            <div class="fit--yes">
+              <h3>适合这样的团队</h3>
+              <ul>
+                <li>服务栈里已经有 JVM 与容器化运维经验</li>
+                <li>希望自托管推理集群，或用本地模型服务</li>
+                <li>需要在网关层做权限、脱敏与审计分层</li>
+                <li>希望修改配置不用重启，出问题能追溯</li>
+              </ul>
+            </div>
+            <div class="fit--no">
+              <h3>可能不是你需要的</h3>
+              <ul>
+                <li>只想要多渠道转发与计费，可以看看 <a href="https://github.com/songquanpeng/one-api" target="_blank" rel="noopener">One-API</a> / <a href="https://github.com/QuantumNous/new-api" target="_blank" rel="noopener">new-api</a></li>
+                <li>需要通用 L7 网关能力，可以看看 <a href="https://nginx.org/" target="_blank" rel="noopener">Nginx</a> / <a href="https://konghq.com/" target="_blank" rel="noopener">Kong</a></li>
+                <li>不想自建、希望直接使用 SaaS —— JAiRouter 没有 SaaS 托管形态</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section section--paper" id="faq" aria-labelledby="faq-title">
+      <div class="wrap">
+        <p class="section-label">05 / 常见问题</p>
+        <h2 class="section-title" id="faq-title">你可能还想知道。</h2>
+        <p class="section-lead">关于定位、依赖与生产部署的几个常见问题；更详细的内容在文档里。</p>
+
+        <div class="faq">
+          <details open>
+            <summary>JAiRouter 是什么？</summary>
+            <div class="faq-answer">
+              <p>JAiRouter 是一个可自托管、以 Apache-2.0 许可的开源 AI 模型网关。它把 Ollama、vLLM、GPUStack、Xinference、OpenAI、Anthropic、Gemini 等模型服务统一到一个 OpenAI 兼容（同时兼容 Anthropic）的入口，并在网关层提供负载均衡、熔断与失败转移、限流、RBAC、PII 脱敏、审计和可观测性。</p>
+            </div>
+          </details>
+          <details>
+            <summary>它和直接调用模型 API 有什么区别？</summary>
+            <div class="faq-answer">
+              <p>直接调用时，每个模型服务都要各自处理多实例、故障切换、鉴权与配额。JAiRouter 在客户端和模型服务之间加了一层网关：客户端只需修改 <code>base_url</code>，就能获得按策略<a href="/docs/configuration/load-balancing/">路由</a>、实例异常时自动换路、统一凭据与权限、调用记录和指标。</p>
+            </div>
+          </details>
+          <details>
+            <summary>支持哪些模型服务和客户端？</summary>
+            <div class="faq-answer">
+              <p>内置适配 Ollama、vLLM、GPUStack、Xinference、LocalAI、OpenAI、Anthropic（原生）、Gemini（原生）以及任意 OpenAI 兼容服务，覆盖聊天、嵌入、重排、语音合成、语音识别、图像生成和图像编辑 7 类服务。OpenAI SDK、LangChain、LlamaIndex、Claude Code 等客户端只需把 <code>base_url</code> 指向网关。</p>
+            </div>
+          </details>
+          <details>
+            <summary>部署需要哪些依赖？</summary>
+            <div class="faq-answer">
+              <p>单实例默认使用内嵌 H2，不需要额外的数据库；需要 PostgreSQL 时通过 <code>DATABASE_URL</code> 切换，由 Flyway 管理版本化迁移；多副本共享状态可以使用 Redis。控制台与网关在同一个 jar 中，由 <code>/admin/</code> 提供，不需要单独部署前端容器。</p>
+            </div>
+          </details>
+          <details>
+            <summary>生产环境需要注意什么？</summary>
+            <div class="faq-answer">
+              <p>生产 profile 必须设置 <code>JWT_SECRET</code> 与 <code>INITIAL_ADMIN_PASSWORD</code>；缺失、仍为出厂默认值或强度不足时，网关会拒绝启动。dev profile 零配置启动仅用于本地体验，不要暴露在不可信网络中。详见<a href="/docs/deployment/production/">生产环境部署文档</a>。</p>
+            </div>
+          </details>
+          <details>
+            <summary>JAiRouter 开源吗？可以自己部署吗？</summary>
+            <div class="faq-answer">
+              <p>可以。JAiRouter 以 Apache-2.0 许可在 <a href="https://github.com/Lincoln-cn/JAiRouter" target="_blank" rel="noopener">GitHub</a> 开源，支持自托管，没有 SaaS 托管版本；发布版本与问题跟踪都在 GitHub 进行。它更适合已经使用 JVM 与容器化运维的团队；如果只需要多渠道转发与计费，可以看看 One-API 或 new-api。</p>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Documentation -->
+    <section class="section section--white" id="docs" aria-labelledby="docs-title">
+      <div class="wrap">
+        <p class="section-label">06 / 文档</p>
+        <h2 class="section-title" id="docs-title">从这里往下读。</h2>
+        <p class="section-lead">中文与 English 文档覆盖快速开始、部署、配置、安全、监控与 API 参考。</p>
+
+        <div class="docs-grid">
+          <a class="doc-link" href="/docs/getting-started/quick-start/">
+            <h3>快速开始 <span aria-hidden="true">→</span></h3>
+            <p>5 分钟跑通第一个请求：安装、演示与客户端接入。</p>
+          </a>
+          <a class="doc-link" href="/docs/deployment/">
+            <h3>部署指南 <span aria-hidden="true">→</span></h3>
+            <p>Docker、Kubernetes、生产启动门闩与多副本部署。</p>
+          </a>
+          <a class="doc-link" href="/docs/configuration/">
+            <h3>配置指南 <span aria-hidden="true">→</span></h3>
+            <p>负载均衡、路由规则、限流、缓存、配额与配置热更新。</p>
+          </a>
+          <a class="doc-link" href="/docs/security/">
+            <h3>安全功能 <span aria-hidden="true">→</span></h3>
+            <p>API Key、RBAC、JWT、数据脱敏、黑名单与审计。</p>
+          </a>
+          <a class="doc-link" href="/docs/monitoring/">
+            <h3>监控与追踪 <span aria-hidden="true">→</span></h3>
+            <p>Prometheus 指标、OpenTelemetry 链路、告警与故障排查。</p>
+          </a>
+          <a class="doc-link" href="/docs/api-reference/">
+            <h3>API 参考 <span aria-hidden="true">→</span></h3>
+            <p>统一 API、管理 API、错误码与 OpenAPI 规范。</p>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Closing -->
+    <section class="closing" aria-labelledby="closing-title">
+      <div class="wrap closing-inner">
+        <div>
+          <p class="section-label">Ready when you are</p>
+          <h2 id="closing-title">把你的模型服务，收进一个网关。</h2>
+          <p>Apache-2.0 许可 · 自托管 · 文档与源码都在 GitHub</p>
+        </div>
+        <div class="closing-actions">
+          <a class="btn btn-primary" href="/docs/getting-started/quick-start/">开始使用 <span aria-hidden="true">→</span></a>
+          <a class="btn btn-ghost" href="https://github.com/Lincoln-cn/JAiRouter" target="_blank" rel="noopener">在 GitHub 查看源码 ↗</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-about-col">
+          <div class="footer-brand">
+            <img src="/assets/logo-mark.png" alt="" width="30" height="30">
+            <span>JAiRouter</span>
+          </div>
+          <p class="footer-about">可自托管的 AI 模型网关：统一接入、韧性调度、权限与审计、可观测。</p>
+        </div>
+        <div class="footer-col">
+          <h3>产品</h3>
+          <ul>
+            <li><a href="#capabilities">能力</a></li>
+            <li><a href="#console">控制台</a></li>
+            <li><a href="#start">快速接入</a></li>
+            <li><a href="#why">为何选择</a></li>
+            <li><a href="#faq">常见问题</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>资源</h3>
+          <ul>
+            <li><a href="/docs/">文档</a></li>
+            <li><a href="https://github.com/Lincoln-cn/JAiRouter" target="_blank" rel="noopener">GitHub 仓库</a></li>
+            <li><a href="https://github.com/Lincoln-cn/JAiRouter/releases" target="_blank" rel="noopener">发布版本</a></li>
+            <li><a href="https://github.com/Lincoln-cn/JAiRouter/issues" target="_blank" rel="noopener">问题反馈</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>语言</h3>
+          <ul>
+            <li><a href="/" lang="zh-CN">中文</a></li>
+            <li><a href="/en/" hreflang="en" lang="en">English</a></li>
+            <li><a href="https://github.com/Lincoln-cn/JAiRouter/blob/master/LICENSE" target="_blank" rel="noopener">Apache-2.0 许可</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 JAiRouter Team</span>
+        <span>开源 AI 模型网关 · <a href="https://github.com/Lincoln-cn/JAiRouter" target="_blank" rel="noopener">github.com/Lincoln-cn/JAiRouter</a></span>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
