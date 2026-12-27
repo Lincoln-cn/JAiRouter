@@ -76,7 +76,7 @@ class AnthropicTokenEstimatorTest {
                     {"model":"m",
                      "messages":[{"role":"user","content":[
                         {"type":"text","text":"abcd"},
-                        {"type":"image","source":{"type":"base64","data":"AAAA"}},
+                        {"type":"image","source":{"type":"base64","media_type":"image/png","data":"AAAA"}},
                         {"type":"tool_result","content":"ignored"}]}]}""");
 
             // "abcd" (4/4=1) + "ignored" (7/4=1.75) = 2.75 → ceil = 3
@@ -187,7 +187,7 @@ class AnthropicTokenEstimatorTest {
             AnthropicMessagesRequest pureImage = parse("""
                     {"model":"m",
                      "messages":[{"role":"user","content":[
-                        {"type":"image","source":{"type":"base64","data":"AAAA"}}]}]}""");
+                        {"type":"image","source":{"type":"base64","media_type":"image/png","data":"AAAA"}}]}]}""");
             assertEquals(0L, AnthropicTokenEstimator.estimateRequest(pureImage));
 
             // text + image → 仅 text 计入
@@ -195,7 +195,7 @@ class AnthropicTokenEstimatorTest {
                     {"model":"m",
                      "messages":[{"role":"user","content":[
                         {"type":"text","text":"hello"},
-                        {"type":"image","source":{"type":"base64","data":"BBBB"}}]}]}""");
+                        {"type":"image","source":{"type":"base64","media_type":"image/png","data":"BBBB"}}]}]}""");
             // "hello" = 5 / 4 = 1.25 → ceil = 2
             assertEquals(2L, AnthropicTokenEstimator.estimateRequest(mixed));
         }

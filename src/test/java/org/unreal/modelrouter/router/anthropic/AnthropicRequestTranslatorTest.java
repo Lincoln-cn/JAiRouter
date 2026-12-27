@@ -182,12 +182,12 @@ class AnthropicRequestTranslatorTest {
         }
 
         @Test
-        @DisplayName("内容块只拼接 type=text，其他块类型跳过")
+        @DisplayName("文本视图只拼接 type=text，图片块不进入文本视图")
         void onlyTextBlocksJoined() throws Exception {
             AnthropicMessagesRequest request = parse("""
                     {"model":"m","messages":[{"role":"user","content":[
                       {"type":"text","text":"看这张图 "},
-                      {"type":"image","source":{"type":"base64","media_type":"image/png","data":"AAA"}},
+                      {"type":"image","source":{"type":"base64","media_type":"image/png","data":"QUJDREVGR0g="}},
                       {"type":"text","text":"描述一下"}]}]}""");
 
             ChatDTO.Request chat = translator.toChatRequest(request);
@@ -198,7 +198,7 @@ class AnthropicRequestTranslatorTest {
         }
 
         @Test
-        @DisplayName("全为非文本块的消息内容降级为空串（保持角色序列不被破坏）")
+        @DisplayName("纯图片消息的文本视图降级为空串（保持角色序列不被破坏）")
         void nonTextOnlyMessageBecomesEmpty() throws Exception {
             AnthropicMessagesRequest request = parse("""
                     {"model":"m","messages":[

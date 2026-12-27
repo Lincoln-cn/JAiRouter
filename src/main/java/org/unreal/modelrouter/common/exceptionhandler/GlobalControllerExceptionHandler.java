@@ -66,6 +66,12 @@ public class GlobalControllerExceptionHandler {
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<?> handleResponseStatusException(final ResponseStatusException ex,
                                                            final ServerWebExchange exchange) {
+        final InvalidChatRequestException invalidChatRequest = InvalidChatRequestException.findInCauseChain(ex);
+        if (invalidChatRequest != null) {
+            // WebFlux 请求体解码会把反序列化器抛出的安全校验语包进 ServerWebInputException；
+            // 仅提升白名单类型，避免通用解析措辞暴露原始 JSON。
+            return handleInvalidChatRequestException(invalidChatRequest, exchange);
+        }
 
         final String rawReason = ex.getReason();
         final String safeReason = VisionPayloadRedactor.redactSensitiveText(rawReason);
