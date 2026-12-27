@@ -33,6 +33,7 @@ import org.unreal.modelrouter.common.exception.SecurityAuthenticationException;
 import org.unreal.modelrouter.monitor.monitoring.error.ErrorTracker;
 import org.unreal.modelrouter.monitor.tracing.TracingContext;
 import org.unreal.modelrouter.monitor.tracing.TracingContextHolder;
+import org.unreal.modelrouter.router.vision.VisionPayloadRedactor;
 import reactor.core.publisher.Mono;
 
 import java.nio.charset.StandardCharsets;
@@ -117,8 +118,9 @@ public class ReactiveGlobalExceptionHandler implements ErrorWebExceptionHandler 
                 Long retryAfterSeconds = null;
                 
                 if (ex instanceof ServerWebInputException) {
-                    // #1197：请求体解析异常的原文含字段名 / 期望类型 / JSON 片段，只进日志
-                    logger.error("请求体读取异常: {}", ex.getMessage(), ex);
+                    // #1197 / V5a：解析异常可能回显原始 JSON；日志只保留脱敏摘要，且不展开堆栈。
+                    logger.error("请求体读取异常: type={}, message={}", ex.getClass().getSimpleName(),
+                            VisionPayloadRedactor.redactSensitiveText(ex.getMessage()));
                     errorResponse = RouterResponse.error("请求体无效或缺失", "400");
                     status = HttpStatus.BAD_REQUEST;
                 } else if (ex instanceof DownstreamServiceException downstreamError) {
@@ -194,7 +196,8 @@ public class ReactiveGlobalExceptionHandler implements ErrorWebExceptionHandler 
                     // #1197：参数异常的原文不再直接回显；只有 ClientFacingException 的
                     // 消息（人工确认过的业务校验语）会由 ApiExceptions.wrap 追加到对外消息里
                     logger.warn("参数验证异常：type={}, message={}",
-                            ex.getClass().getSimpleName(), ex.getMessage());
+                            ex.getClass().getSimpleName(),
+                            VisionPayloadRedactor.redactSensitiveText(ex.getMessage()));
                     final ApiException mapped = ApiExceptions.wrap(ex, "参数验证失败");
                     errorResponse = RouterResponse.error(mapped.getMessage(), mapped.getErrorCode());
                     status = mapped.getStatus();

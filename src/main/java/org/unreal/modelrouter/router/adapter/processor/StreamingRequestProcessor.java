@@ -37,6 +37,7 @@ import org.unreal.modelrouter.router.cache.SemanticCacheService;
 import org.unreal.modelrouter.router.cache.ResponseCacheService;
 import org.unreal.modelrouter.router.handler.ServiceRequestHandler;
 import org.unreal.modelrouter.router.pool.PoolSelector;
+import org.unreal.modelrouter.router.vision.VisionPayloadRedactor;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -234,6 +235,7 @@ public class StreamingRequestProcessor {
         }
 
         // v2.9.2: 记录治理 - 在入口处序列化请求体
+        final boolean visionRequest = VisionPayloadRedactor.isVisionRequest(request);
         final String capturedRequestBody;
         RecordLevel recordLevel = resolveRecordLevel();
         if (recordLevel != RecordLevel.METADATA_ONLY) {
@@ -534,7 +536,7 @@ public class StreamingRequestProcessor {
                     if (semanticCacheService != null && semanticCacheService.isEnabled()
                             && transformedChunks != null && !transformedChunks.isEmpty()
                             && !cacheOverBudget.get() && terminated && !guardAborted.get()
-                            && !piiPlaceholderSeen.get()) {
+                            && !piiPlaceholderSeen.get() && !visionRequest) {
                         final Object semanticText = httpRequest.getAttributes()
                                 .get(ServiceRequestHandler.SEMANTIC_TEXT_ATTRIBUTE);
                         final Object tenantScope = httpRequest.getAttributes()
@@ -1694,10 +1696,10 @@ public class StreamingRequestProcessor {
             return null;
         }
         try {
-            String json = objectMapper.writeValueAsString(obj);
+            String json = VisionPayloadRedactor.toRedactedJson(obj, objectMapper);
             return truncate(json);
         } catch (Exception e) {
-            logger.debug("序列化请求体失败: {}", e.getMessage());
+            logger.debug("序列化请求体失败: {}", e.getClass().getSimpleName());
             return null;
         }
     }

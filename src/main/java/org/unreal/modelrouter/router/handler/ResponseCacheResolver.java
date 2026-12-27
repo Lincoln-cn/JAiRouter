@@ -22,6 +22,7 @@ import org.unreal.modelrouter.router.cache.SemanticCacheService;
 import org.unreal.modelrouter.router.cache.SemanticCacheAuditService;
 import org.unreal.modelrouter.router.loadbalancer.AffinityKeyResolver;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType;
+import org.unreal.modelrouter.router.vision.VisionPayloadRedactor;
 import reactor.core.publisher.Flux;
 
 import java.util.ArrayList;
@@ -187,6 +188,10 @@ final class ResponseCacheResolver {
     private void rememberSemanticText(final ServerHttpRequest httpRequest,
                                       final Object requestDto,
                                       final String callerId) {
+        if (VisionPayloadRedactor.isVisionRequest(requestDto)) {
+            // 含图请求不参与语义缓存：既不生成比对文本，也不允许进入公共池。
+            return;
+        }
         if (semanticCacheService == null || !semanticCacheService.isEnabled() || objectMapper == null) {
             return;
         }
@@ -266,6 +271,11 @@ final class ResponseCacheResolver {
                                            final String modelName,
                                            final ServerWebExchange exchange) {
         if (semanticCacheService == null || !semanticCacheService.isEnabled()) {
+            return null;
+        }
+        if (exchange != null
+                && VisionPayloadRedactor.isVisionRequest(
+                        exchange.getAttribute(ServiceRequestHandler.REQUEST_DTO_ATTRIBUTE))) {
             return null;
         }
         Object text = httpRequest.getAttributes().get(ServiceRequestHandler.SEMANTIC_TEXT_ATTRIBUTE);

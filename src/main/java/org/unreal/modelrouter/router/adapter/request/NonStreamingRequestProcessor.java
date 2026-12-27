@@ -45,6 +45,7 @@ import org.unreal.modelrouter.pii.ReversiblePiiService;
 import org.unreal.modelrouter.router.handler.ServiceRequestHandler;
 import org.unreal.modelrouter.router.model.ModelRouterProperties.ModelInstance;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry.ServiceType;
+import org.unreal.modelrouter.router.vision.VisionPayloadRedactor;
 
 import java.time.Duration;
 import java.util.Map;
@@ -500,9 +501,9 @@ public class NonStreamingRequestProcessor {
 
                             // 提取并记录 token 使用量（v3.1 PR-2: 同时完成配额结算）
                             // #712：带上请求体，缺少 usage 时按文本估算 prompt
+                            // V5a：估算始终使用未脱敏请求，与记录级别和捕获副本解耦
                             tokenUsageExtractor.extractAndRecordTokenUsage(bodyStr,
-                                    capturedRequestBody != null
-                                            ? capturedRequestBody : serializeAndTruncate(transformedRequest),
+                                    serializeRawForEstimation(transformedRequest),
                                     serviceType != null ? serviceType.name() : null,
                                     adapterType, instanceName, capturedKeyId, quotaReservation);
                         }
@@ -692,6 +693,10 @@ public class NonStreamingRequestProcessor {
     private String resolveSemanticCacheText(final ServerHttpRequest httpRequest,
                                             final Object originalRequest) {
         if (semanticCacheService == null || !semanticCacheService.isEnabled()) {
+            return null;
+        }
+        if (VisionPayloadRedactor.isVisionRequest(originalRequest)) {
+            // 含图请求不得进入语义缓存：即使属性上残留旧语义文本也忽略。
             return null;
         }
         if (httpRequest != null) {
@@ -933,10 +938,26 @@ public class NonStreamingRequestProcessor {
             return null;
         }
         try {
-            String json = objectMapper.writeValueAsString(obj);
+            String json = VisionPayloadRedactor.toRedactedJson(obj, objectMapper);
             return truncate(json);
         } catch (JacksonException e) {
-            logger.debug("序列化请求体失败: {}", e.getMessage());
+            logger.debug("序列化请求体失败: {}", e.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    /**
+     * V5a：供 token 用量估算读取原始请求，绝不能复用已脱敏或截断到历史长度上限的记录副本。
+     * 仅作为瞬时入参传给估算器，不写入日志或调用历史。
+     */
+    private String serializeRawForEstimation(final Object obj) {
+        if (obj == null) {
+            return null;
+        }
+        try {
+            return objectMapper.writeValueAsString(obj);
+        } catch (JacksonException e) {
+            logger.debug("序列化请求体失败: {}", e.getClass().getSimpleName());
             return null;
         }
     }
