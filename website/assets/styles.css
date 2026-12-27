@@ -1084,3 +1084,88 @@ button { font: inherit; }
   .faq summary { padding: 18px 36px 18px 0; }
   .faq-answer { padding: 0 6px 22px 0; }
 }
+
+/* ---------- Legal pages (privacy policy) ---------- */
+
+.legal-main {
+  padding: clamp(64px, 8vw, 104px) 0 clamp(72px, 9vw, 112px);
+  background: var(--paper);
+  color: var(--ink);
+}
+.legal-wrap { max-width: 840px; }
+.legal-main .section-label { margin-bottom: 22px; }
+.legal-main h1 {
+  margin: 0 0 18px;
+  font-size: clamp(2.3rem, 4.8vw, 3.5rem);
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+}
+.legal-lead {
+  margin: 0;
+  max-width: 42em;
+  color: var(--ink-soft);
+  font-size: 1.08rem;
+  line-height: 1.85;
+}
+.legal-meta {
+  margin: 18px 0 38px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+.legal-content h2 {
+  margin: 34px 0 10px;
+  color: var(--ink);
+  font-size: 1.28rem;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+.legal-content p,
+.legal-content li {
+  color: #3b5365;
+  font-size: 0.96rem;
+  line-height: 1.9;
+}
+.legal-content p { margin: 0 0 14px; }
+.legal-content ul {
+  margin: 8px 0 18px;
+  padding-left: 1.25rem;
+}
+.legal-content li { margin: 7px 0; }
+.legal-content a {
+  color: var(--cyan-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.legal-content a:hover { color: var(--cyan-deep); }
+.legal-content code {
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(10, 114, 134, 0.08);
+  font-family: var(--mono);
+  font-size: 0.86em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.legal-note {
+  margin: 18px 0 24px;
+  padding: 13px 16px;
+  border-left: 3px solid var(--cyan-ink);
+  background: var(--paper-2);
+  color: var(--ink-soft);
+  font-size: 0.94rem;
+  line-height: 1.75;
+}
+.legal-note a {
+  color: var(--cyan-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 600px) {
+  .legal-main { padding-top: 48px; }
+  .legal-content p, .legal-content li { font-size: 0.93rem; line-height: 1.85; }
+}

@@ -1,0 +1,12 @@
+{#-
+  覆盖 Material 的 analytics 集成模板：
+  只定义 window.__md_analytics，不自动调用。
+  文档站与推广页共用 /assets/consent.js，由它在访客同意后调用。
+  不设置 extra.consent，避免 Material 渲染第二套内置同意弹层。
+-#}
+{% if config.extra.analytics %}
+  {% set provider = config.extra.analytics.provider %}
+{% endif %}
+{% if provider %}
+  {% include "partials/integrations/analytics/" ~ provider ~ ".html" %}
+{% endif %}

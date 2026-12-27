@@ -1,0 +1,206 @@
+/* JAiRouter — consent banner shared by the marketing site and MkDocs docs.
+   Loaded after /assets/styles.css on the marketing pages. */
+
+#jr-consent-banner[hidden] { display: none !important; }
+
+.jr-consent {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1000;
+  background: #061826;
+  color: #e9f4f8;
+  border-top: 2px solid #44dbea;
+  box-shadow: 0 -18px 48px rgba(2, 12, 22, 0.42);
+  font-family: "Inter", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  font-size: 14px;
+  line-height: 1.65;
+  text-align: left;
+  animation: jr-consent-in 0.25s ease-out;
+}
+
+@keyframes jr-consent-in {
+  from { transform: translateY(100%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.jr-consent__inner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px 40px;
+  width: min(1180px, 100% - 2 * clamp(20px, 4vw, 32px));
+  margin: 0 auto;
+  padding: 22px 0 24px;
+}
+
+.jr-consent__copy { min-width: 0; max-width: 760px; }
+
+.jr-consent__eyebrow {
+  margin: 0 0 4px;
+  font-family: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #44dbea;
+}
+
+.jr-consent__title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #f4fafc;
+  letter-spacing: -0.01em;
+}
+
+.jr-consent__text {
+  margin: 0;
+  color: #c2d7e3;
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+.jr-consent__text a {
+  color: #7eeaf5;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.jr-consent__text a:hover { color: #ffffff; }
+
+.jr-consent__note {
+  margin: 4px 0 0;
+  color: #8eaebe;
+  font-size: 12px;
+}
+
+.jr-consent__actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.jr-consent__btn {
+  appearance: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 10px 18px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.jr-consent__btn--primary {
+  background: #44dbea;
+  border-color: #44dbea;
+  color: #06202e;
+}
+.jr-consent__btn--primary:hover { background: #77e8f2; border-color: #77e8f2; }
+
+.jr-consent__btn--ghost {
+  background: transparent;
+  border-color: rgba(203, 233, 243, 0.35);
+  color: #e6f4f9;
+}
+.jr-consent__btn--ghost:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: #cfeff6;
+}
+
+.jr-consent__btn:focus-visible,
+.jr-consent__close:focus-visible {
+  outline: 2px solid #f4b860;
+  outline-offset: 3px;
+}
+
+.jr-consent__close {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #9ebcca;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.jr-consent__close:hover { color: #ffffff; }
+.jr-consent__close[hidden] { display: none !important; }
+
+@media (max-width: 860px) {
+  .jr-consent__inner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding: 18px 0 20px;
+  }
+  .jr-consent__copy { padding-right: 28px; }
+  .jr-consent__actions { justify-content: flex-start; }
+  .jr-consent__actions .jr-consent__btn { flex: 1 1 140px; }
+  .jr-consent__close { top: 10px; right: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jr-consent { animation: none; }
+  .jr-consent__btn { transition: none; }
+}
+
+/* "Cookie settings" button in the marketing footer. */
+.site-footer .footer-link-btn {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #8da9ba;
+  font: inherit;
+  line-height: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+.site-footer .footer-link-btn:hover { color: var(--cyan, #44dbea); }
+.site-footer .footer-link-btn:focus-visible {
+  outline: 2px solid var(--amber, #f4b860);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+/* Docs footer links injected by consent.js. */
+.md-copyright .jr-docs-legal {
+  display: inline-block;
+  margin-left: 0.8rem;
+  white-space: nowrap;
+}
+.md-copyright .jr-docs-legal a,
+.md-copyright .jr-docs-legal button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.md-copyright .jr-docs-legal a:hover,
+.md-copyright .jr-docs-legal button:hover {
+  color: var(--md-accent-fg-color, #44dbea);
+}
+@media (max-width: 600px) {
+  .md-copyright .jr-docs-legal {
+    display: block;
+    margin: 0.25rem 0 0;
+    white-space: normal;
+  }
+}

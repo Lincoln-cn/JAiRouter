@@ -6,7 +6,11 @@
   function redirectLegacyDocsHash() {
     if (window.location.hash !== '#docs') return;
     var isEnglish = document.documentElement.lang.indexOf('en') === 0;
-    window.location.replace(isEnglish ? '/docs/en/' : '/docs/');
+    var target = isEnglish ? '/docs/en/' : '/docs/';
+    /* Keep campaign parameters on legacy /#docs links so attribution is not
+       lost when the browser is redirected into the documentation site. */
+    if (window.location.search) target += window.location.search;
+    window.location.replace(target);
   }
   redirectLegacyDocsHash();
   window.addEventListener('hashchange', redirectLegacyDocsHash);
@@ -82,6 +86,11 @@
           ? (btn.getAttribute('data-label-copied') || idle)
           : (btn.getAttribute('data-label-failed') || idle);
         btn.classList.toggle('is-copied', ok);
+        if (ok && typeof window.jrTrack === 'function') {
+          window.jrTrack('copy_launch_command', {
+            placement: btn.getAttribute('data-copy-target') === 'install-cmd' ? 'hero' : 'start'
+          });
+        }
         if (timer) clearTimeout(timer);
         timer = setTimeout(function () {
           label.textContent = idle;

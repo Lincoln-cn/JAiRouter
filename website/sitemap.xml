@@ -1639,4 +1639,22 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/reference/roadmap/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/reference/roadmap/"/>
   </url>
+  <url>
+    <loc>https://jairouter.com/en/privacy.html</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/en/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/privacy.html"/>
+  </url>
+  <url>
+    <loc>https://jairouter.com/privacy.html</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.3</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/en/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/privacy.html"/>
+  </url>
 </urlset>

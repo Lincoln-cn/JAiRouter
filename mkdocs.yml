@@ -284,6 +284,8 @@ nav:
     - 适配器更新: zh/reference/adapter-updates.md
 
 extra:
+  # GA4 由自定义的 analytics 模板定义、/assets/consent.js 在访客同意后初始化；
+  # 不设置 consent: true，避免 Material 额外渲染一套内置同意弹层。
   # SEO Meta Tags
   seo:
     title: "JAiRouter - AI 模型服务统一网关"
@@ -333,6 +335,6 @@ extra_css:
 
 extra_javascript:
   - javascripts/language-switcher.js
-  - https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8229708772289943
+  # AdSense 与 GA4 一样由 /assets/consent.js 在同意后加载，不再无条件写入页面。
 
 copyright: Copyright &copy; 2025 JAiRouter Team

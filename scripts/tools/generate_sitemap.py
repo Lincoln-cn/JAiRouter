@@ -9,6 +9,8 @@ right next to CNAME / robots.txt.
 Published URL layout (see .github/workflows/docs.yml):
   /                 Chinese marketing page
   /en/              English marketing page
+  /privacy.html     Chinese privacy policy
+  /en/privacy.html  English privacy policy
   /docs/...         Chinese documentation (mkdocs default locale)
   /docs/en/...      English documentation
 """
@@ -25,10 +27,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DOCS_DIR = PROJECT_ROOT / "docs"
 SITEMAP_FILE = PROJECT_ROOT / "website" / "sitemap.xml"
 
-# Marketing pages: (url path after BASE_URL, source file for lastmod, priority, changefreq)
+# Marketing pages: (url path after BASE_URL, source file for lastmod, priority,
+#                   changefreq, Chinese alternate path, English alternate path)
 PROMO_PAGES = (
-    ("/", "website/index.html", 1.0, "weekly"),
-    ("/en/", "website/en/index.html", 0.9, "weekly"),
+    ("/", "website/index.html", 1.0, "weekly", "/", "/en/"),
+    ("/en/", "website/en/index.html", 0.9, "weekly", "/", "/en/"),
+    ("/privacy.html", "website/privacy.html", 0.3, "yearly", "/privacy.html", "/en/privacy.html"),
+    ("/en/privacy.html", "website/en/privacy.html", 0.3, "yearly", "/privacy.html", "/en/privacy.html"),
 )
 
 # Priority / change frequency by top-level documentation section
@@ -116,12 +121,12 @@ def generate_sitemap():
     entries = []  # (priority, loc, xml)
 
     # Marketing site
-    for url_path, source, priority, changefreq in PROMO_PAGES:
+    for url_path, source, priority, changefreq, zh_path, en_path in PROMO_PAGES:
         loc = BASE_URL + url_path
         alternates = [
-            ("zh-CN", BASE_URL + "/"),
-            ("en", BASE_URL + "/en/"),
-            ("x-default", BASE_URL + "/"),
+            ("zh-CN", BASE_URL + zh_path),
+            ("en", BASE_URL + en_path),
+            ("x-default", BASE_URL + zh_path),
         ]
         lastmod = git_last_modified(PROJECT_ROOT / source)
         entries.append((priority, loc, render_entry(loc, lastmod, changefreq, priority, alternates)))
