@@ -519,7 +519,7 @@ public class NonStreamingRequestProcessor {
                         // issue #1287: 含可逆脱敏内容的响应不写缓存（fail-safe，精确缓存与语义缓存都跳过）
                         if (!ruleSkipsCache && !piiSensitiveContent) {
                             cacheSuccessfulResponse(responseCacheKey, transformedData,
-                                    semanticWriteScope, semanticRequestText);
+                                    semanticWriteScope, semanticRequestText, downstreamData);
                         } else if (piiSensitiveContent) {
                             logger.warn("响应携带可逆脱敏占位符（或还原不完整），跳过写缓存（精确缓存与语义缓存）: key={}",
                                     responseCacheKey);
@@ -751,18 +751,39 @@ public class NonStreamingRequestProcessor {
                                  final Object transformedData,
                                  final String tenantScope,
                                  final String semanticText) {
-        if (transformedData == null) {
+        cacheSuccessfulResponse(cacheKey, transformedData, tenantScope, semanticText, null);
+    }
+
+    /**
+     * 写入响应缓存，并将变换结果归一为可安全回放的 JSON 值.
+     *
+     * <p>个别响应变换器会把结构化响应误转为 {@code Map.toString()} 文本；该形态既不是合法 JSON，
+     * 也不应进入精确或语义缓存。此时与原生出口同口径，回退为解析后的下游结构化对象。</p>
+     *
+     * @param cacheKey        精确缓存键（null 表示本次请求不写精确缓存）
+     * @param transformedData 下游转换后的 data
+     * @param tenantScope     语义缓存租户 scope，可为 {@code null}
+     * @param semanticText    语义比对文本（请求体），可为 {@code null}
+     * @param downstreamFallback 下游解析后的结构化对象，变换文本非法时用于回退
+     */
+    void cacheSuccessfulResponse(final String cacheKey,
+                                 final Object transformedData,
+                                 final String tenantScope,
+                                 final String semanticText,
+                                 final Object downstreamFallback) {
+        final Object cacheValue = normalizeCacheValue(transformedData, downstreamFallback);
+        if (cacheValue == null) {
             return;
         }
         // issue #1287: 精确缓存与语义缓存同口径 —— 疑似含个人信息的响应不进缓存层
         // （模型自己生成或复述的身份信息也会随缓存条目跨请求复用）。此前只有语义缓存有
         // 这道判定，精确缓存照存明文，等于缓存层成为 PII 明文存储库。
-        final boolean sensitivePayload = isSensitivePayload(transformedData);
+        final boolean sensitivePayload = isSensitivePayload(cacheValue);
         if (sensitivePayload) {
             logger.debug("响应疑似含个人信息, 放弃本次精确缓存写入: key={}", cacheKey);
         }
         if (!sensitivePayload && cacheKey != null && responseCacheService != null) {
-            responseCacheService.store(cacheKey, transformedData);
+            responseCacheService.store(cacheKey, cacheValue);
         }
         if (tenantScope == null || tenantScope.isBlank() || semanticText == null || semanticText.isBlank()
                 || semanticCacheService == null || !semanticCacheService.isEnabled()) {
@@ -777,10 +798,33 @@ public class NonStreamingRequestProcessor {
         // 而本方法在响应转换链上（reactor-http-nio 事件循环线程）执行 ⇒ 交给 boundedElastic。
         // 失败只记日志：语义缓存是旁路能力，写失败不应影响已经成功的响应
         // （对照 StreamingRequestProcessor 对同一能力的处理）。
-        Mono.fromRunnable(() -> semanticCacheService.put(tenantScope, semanticText, transformedData))
+        Mono.fromRunnable(() -> semanticCacheService.put(tenantScope, semanticText, cacheValue))
                 .subscribeOn(Schedulers.boundedElastic())
                 .subscribe(ignored -> { },
                         error -> logger.warn("语义缓存写入失败: scope={}, error={}", tenantScope, error.getMessage()));
+    }
+
+    /**
+     * 将待缓存响应归一化为合法 JSON 文本或结构化对象；非法文本回退到解析后的下游对象.
+     *
+     * @param transformedData    响应变换器输出
+     * @param downstreamFallback 下游解析后的结构化对象
+     * @return 可安全写入缓存的响应值；无法安全缓存时返回 {@code null}
+     */
+    private Object normalizeCacheValue(final Object transformedData, final Object downstreamFallback) {
+        if (!(transformedData instanceof String text)) {
+            return transformedData;
+        }
+        if (!text.isBlank()) {
+            try {
+                objectMapper.readTree(text);
+                return text;
+            } catch (JacksonException ignored) {
+                // 非法 JSON 文本会污染缓存，下面回退到结构化下游对象。
+            }
+        }
+        logger.warn("响应变换结果不是合法 JSON，不写入该文本，回退为结构化下游对象");
+        return downstreamFallback;
     }
 
     /**

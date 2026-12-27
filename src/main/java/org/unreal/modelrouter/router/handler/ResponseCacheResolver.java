@@ -251,6 +251,11 @@ final class ResponseCacheResolver {
         if (cached.isEmpty()) {
             return readSemantic(httpRequest, serviceName, modelName, exchange);
         }
+        if (!isReplayableValue(cached.get())) {
+            logger.warn("缓存命中值不是合法 JSON 文本, 按未命中处理: service={}, model={}",
+                    serviceName, modelName);
+            return readSemantic(httpRequest, serviceName, modelName, exchange);
+        }
         logger.info("Response cache hit: service={}, model={}", serviceName, modelName);
         return replayCachedValue(cached.get(), exchange, httpRequest);
     }
@@ -306,6 +311,11 @@ final class ResponseCacheResolver {
             semanticCacheAuditService.record(hitScope, modelName, 0L, 1);
         }
         if (hit.isEmpty()) {
+            return null;
+        }
+        if (!isReplayableValue(hit.get())) {
+            logger.warn("语义缓存命中值不是合法 JSON 文本, 按未命中处理: service={}, model={}",
+                    serviceName, modelName);
             return null;
         }
         logger.info("Semantic cache hit: service={}, model={}", serviceName, modelName);
@@ -398,7 +408,8 @@ final class ResponseCacheResolver {
                 objectMapper.readTree(text);
                 return text;
             } catch (JacksonException e) {
-                logger.debug("原生面缓存值非合法 JSON 文本, 转为 JSON 字符串: {}", e.getOriginalMessage());
+                logger.debug("原生面缓存值非合法 JSON 文本，拒绝回放: {}", e.getOriginalMessage());
+                return null;
             }
         }
         try {
@@ -406,6 +417,28 @@ final class ResponseCacheResolver {
         } catch (JacksonException e) {
             logger.warn("原生面缓存值序列化失败: {}", e.getMessage());
             return null;
+        }
+    }
+
+    /**
+     * 判断缓存值是否可安全回放；旧版本可能写入的非法 JSON 文本视为未命中，避免
+     * 将其二次编码为 JSON 字符串返回给客户端.
+     *
+     * @param value 缓存值
+     * @return 可回放时为 {@code true}
+     */
+    private boolean isReplayableValue(final Object value) {
+        if (!(value instanceof String text) || objectMapper == null) {
+            return true;
+        }
+        if (text.isBlank()) {
+            return false;
+        }
+        try {
+            objectMapper.readTree(text);
+            return true;
+        } catch (JacksonException e) {
+            return false;
         }
     }
 
