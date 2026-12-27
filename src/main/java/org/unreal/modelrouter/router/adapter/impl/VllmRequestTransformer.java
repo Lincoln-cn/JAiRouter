@@ -40,7 +40,8 @@ public final class VllmRequestTransformer {
 
             // 标准OpenAI参数
             vllmRequest.put("model", adaptedModelName);
-            vllmRequest.set("messages", objectMapper.valueToTree(request.messages()));
+            vllmRequest.set("messages", objectMapper.valueToTree(
+                    request.wireMessages() != null ? request.wireMessages() : request.messages()));
 
             if (request.temperature() != null) {
                 vllmRequest.put("temperature", request.temperature());

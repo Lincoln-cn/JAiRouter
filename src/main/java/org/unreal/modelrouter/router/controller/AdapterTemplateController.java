@@ -248,7 +248,7 @@ public class AdapterTemplateController {
 
         return new ConfigurableAdapter(
                 adapterContext, requestProcessingSupport, resilienceSupport,
-                name, capabilities,
+                name, capabilities.withVisionInput(true),
                 definition.getAuth().getHeaderName(),
                 definition.getAuth().getHeaderPrefix(),
                 definition.getAdditionalHeaders(),

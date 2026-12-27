@@ -53,7 +53,8 @@ public class GpuStackRequestTransformer {
             ObjectNode gpuStackRequest = objectMapper.createObjectNode();
 
             gpuStackRequest.put("model", modelFieldName);
-            gpuStackRequest.set("messages", objectMapper.valueToTree(request.messages()));
+            gpuStackRequest.set("messages", objectMapper.valueToTree(
+                    request.wireMessages() != null ? request.wireMessages() : request.messages()));
 
             if (request.temperature() != null) {
                 gpuStackRequest.put("temperature", request.temperature());

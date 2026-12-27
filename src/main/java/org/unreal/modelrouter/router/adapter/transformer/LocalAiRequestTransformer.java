@@ -46,7 +46,8 @@ public class LocalAiRequestTransformer {
             ObjectNode localAiRequest = objectMapper.createObjectNode();
 
             localAiRequest.put("model", request.model());
-            localAiRequest.set("messages", objectMapper.valueToTree(request.messages()));
+            localAiRequest.set("messages", objectMapper.valueToTree(
+                    request.wireMessages() != null ? request.wireMessages() : request.messages()));
 
             if (request.temperature() != null) {
                 localAiRequest.put("temperature", request.temperature());

@@ -15,6 +15,7 @@ public final class AdapterCapabilities {
     private boolean supportImageGenerate = false;
     private boolean supportImageEdit = false;
     private boolean supportStreaming = false;
+    private boolean supportVisionInput = false;
 
     /**
      * 检查是否支持指定的服务类型
@@ -129,6 +130,17 @@ public final class AdapterCapabilities {
         }
 
         /**
+         * 设置是否支持视觉输入（图片块）传输
+         *
+         * @param support 是否支持
+         * @return Builder实例
+         */
+        public Builder visionInput(final boolean support) {
+            capabilities.supportVisionInput = support;
+            return this;
+        }
+
+        /**
          * 构建AdapterCapabilities实例
          * 
          * @return AdapterCapabilities实例
@@ -220,6 +232,37 @@ public final class AdapterCapabilities {
     }
 
     /**
+     * 获取是否支持视觉输入（图片块）传输
+     *
+     * @return 如果支持返回true，否则返回false
+     */
+    public boolean isSupportVisionInput() {
+        return supportVisionInput;
+    }
+
+    /**
+     * 创建一个仅替换视觉输入能力、其余能力保持不变的副本.
+     *
+     * <p>供继承扩展适配器沿用父适配器的传输能力，避免覆盖面被默认值清成 false。</p>
+     *
+     * @param support 是否支持视觉输入
+     * @return 新的能力集合
+     */
+    public AdapterCapabilities withVisionInput(final boolean support) {
+        return AdapterCapabilities.builder()
+                .chat(supportChat)
+                .embedding(supportEmbedding)
+                .rerank(supportRerank)
+                .tts(supportTts)
+                .stt(supportStt)
+                .imageGenerate(supportImageGenerate)
+                .imageEdit(supportImageEdit)
+                .streaming(supportStreaming)
+                .visionInput(support)
+                .build();
+    }
+
+    /**
      * 创建一个支持所有功能的AdapterCapabilities实例
      * 
      * @return 支持所有功能的AdapterCapabilities实例
@@ -234,6 +277,7 @@ public final class AdapterCapabilities {
                 .imageGenerate(true)
                 .imageEdit(true)
                 .streaming(true)
+                .visionInput(true)
                 .build();
     }
 }

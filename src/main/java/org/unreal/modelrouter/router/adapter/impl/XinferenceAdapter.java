@@ -31,6 +31,7 @@ public class XinferenceAdapter extends BaseAdapter {
                 .chat(true)
                 .embedding(true)
                 .rerank(true)
+                .visionInput(true)
                 .build();
     }
 
