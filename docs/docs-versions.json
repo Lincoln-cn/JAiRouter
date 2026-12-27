@@ -435,10 +435,10 @@
     },
     "docs/en/deployment/index.md": {
       "FilePath": "docs/en/deployment/index.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-12-05T09:35:27.885656",
-      "ContentHash": "82eed35045697f54",
-      "GitCommit": "ee9a568c",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-27T21:36:45.626547",
+      "ContentHash": "6a7fc314ddc6c61a",
+      "GitCommit": "de45d70d",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -446,7 +446,9 @@
         "docs/en/deployment/docker.md",
         "docs/en/deployment/jwt-persistence-deployment-checklist.md",
         "docs/en/deployment/kubernetes.md",
-        "docs/en/deployment/production.md"
+        "docs/en/deployment/multi-replica.md",
+        "docs/en/deployment/production.md",
+        "docs/en/deployment/single-node.md"
       ]
     },
     "docs/en/deployment/jwt-persistence-deployment-checklist.md": {
@@ -483,13 +485,15 @@
     },
     "docs/en/deployment/multi-replica.md": {
       "FilePath": "docs/en/deployment/multi-replica.md",
-      "Version": "1.0.15",
-      "LastModified": "2026-12-14T17:41:06.813073",
-      "ContentHash": "a3567048b3e8227a",
-      "GitCommit": "e3bfc0cf",
+      "Version": "1.0.16",
+      "LastModified": "2026-12-27T21:36:45.642624",
+      "ContentHash": "27db7f2ce1da2750",
+      "GitCommit": "de45d70d",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": []
+      "Dependencies": [
+        "docs/en/deployment/single-node.md"
+      ]
     },
     "docs/en/deployment/production.md": {
       "FilePath": "docs/en/deployment/production.md",
@@ -1627,17 +1631,19 @@
     },
     "docs/zh/deployment/index.md": {
       "FilePath": "docs/zh/deployment/index.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-12-05T09:35:28.802601",
-      "ContentHash": "33fd0068949d33d6",
-      "GitCommit": "ee9a568c",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-27T21:36:46.425957",
+      "ContentHash": "b44c2373a11c8dc3",
+      "GitCommit": "de45d70d",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/deployment/china-optimization.md",
         "docs/zh/deployment/docker.md",
         "docs/zh/deployment/kubernetes.md",
-        "docs/zh/deployment/production.md"
+        "docs/zh/deployment/multi-replica.md",
+        "docs/zh/deployment/production.md",
+        "docs/zh/deployment/single-node.md"
       ]
     },
     "docs/zh/deployment/jwt-persistence-deployment-checklist.md": {
@@ -1674,14 +1680,15 @@
     },
     "docs/zh/deployment/multi-replica.md": {
       "FilePath": "docs/zh/deployment/multi-replica.md",
-      "Version": "1.0.15",
-      "LastModified": "2026-12-14T17:41:07.706940",
-      "ContentHash": "259b7c35077030f5",
-      "GitCommit": "e3bfc0cf",
+      "Version": "1.0.16",
+      "LastModified": "2026-12-27T21:36:46.442388",
+      "ContentHash": "1913895f9a009ebc",
+      "GitCommit": "de45d70d",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
-        "docs/zh/configuration/rate-limiting.md"
+        "docs/zh/configuration/rate-limiting.md",
+        "docs/zh/deployment/single-node.md"
       ]
     },
     "docs/zh/deployment/production.md": {
@@ -2592,6 +2599,34 @@
       "Dependencies": [
         "docs/zh/configuration/quota.md",
         "docs/zh/monitoring/cost-accounting.md"
+      ]
+    },
+    "docs/en/deployment/single-node.md": {
+      "FilePath": "docs/en/deployment/single-node.md",
+      "Version": "1.0.0",
+      "LastModified": "2026-12-27T21:36:45.646995",
+      "ContentHash": "5d28d6730a0a7961",
+      "GitCommit": "de45d70d",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": [
+        "docs/en/deployment/database.md",
+        "docs/en/deployment/multi-replica.md",
+        "docs/en/deployment/production.md"
+      ]
+    },
+    "docs/zh/deployment/single-node.md": {
+      "FilePath": "docs/zh/deployment/single-node.md",
+      "Version": "1.0.0",
+      "LastModified": "2026-12-27T21:36:46.447011",
+      "ContentHash": "f5cab90254f7fda4",
+      "GitCommit": "de45d70d",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": [
+        "docs/zh/deployment/database.md",
+        "docs/zh/deployment/multi-replica.md",
+        "docs/zh/deployment/production.md"
       ]
     }
   },
@@ -12491,7 +12526,55 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-27T04:44:20.083832",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/deployment/index.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-27T21:36:45.626557",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/deployment/multi-replica.md",
+      "OldVersion": "1.0.15",
+      "NewVersion": "1.0.16",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-27T21:36:45.642629",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/deployment/single-node.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2026-12-27T21:36:45.647000",
+      "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/zh/deployment/index.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-27T21:36:46.425967",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/deployment/multi-replica.md",
+      "OldVersion": "1.0.15",
+      "NewVersion": "1.0.16",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-27T21:36:46.442394",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/deployment/single-node.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2026-12-27T21:36:46.447016",
+      "Description": "文档created"
     }
   ],
-  "last_updated": "2026-12-27T08:11:59.613454"
+  "last_updated": "2026-12-27T21:36:47.054084"
 }
