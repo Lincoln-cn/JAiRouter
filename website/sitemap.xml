@@ -390,7 +390,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/deployment/</loc>
-    <lastmod>2026-12-05</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/deployment/"/>
@@ -471,7 +471,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/deployment/multi-replica/</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/deployment/multi-replica/"/>
@@ -486,6 +486,15 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/deployment/production/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/deployment/production/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/deployment/production/"/>
+  </url>
+  <url>
+    <loc>https://jairouter.com/docs/deployment/single-node/</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/deployment/single-node/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/deployment/single-node/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/deployment/single-node/"/>
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/api-reference/</loc>
@@ -714,7 +723,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/deployment/</loc>
-    <lastmod>2026-12-05</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/deployment/"/>
@@ -795,7 +804,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/deployment/multi-replica/</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/deployment/multi-replica/"/>
@@ -810,6 +819,15 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/deployment/production/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/deployment/production/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/deployment/production/"/>
+  </url>
+  <url>
+    <loc>https://jairouter.com/docs/en/deployment/single-node/</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/deployment/single-node/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/deployment/single-node/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/deployment/single-node/"/>
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/monitoring/</loc>
