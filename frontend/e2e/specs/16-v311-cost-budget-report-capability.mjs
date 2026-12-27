@@ -786,7 +786,10 @@ export default {
       await sleep(500)
       check(
         'v311:budget-ui:invalid-limit-blocked-client-side',
-        invalidErrorShown && /限额必须大于 0/.test(invalidErrorText) && budgetPosts === postsBeforeInvalid,
+        // 页面语言跟随浏览器（本地 zh-CN / CI en-US），两套文案都接受；关键是错误可见且没有发出 POST。
+        invalidErrorShown &&
+          /(?:限额必须大于 0|Limit must be greater than 0)/.test(invalidErrorText) &&
+          budgetPosts === postsBeforeInvalid,
         `error=${invalidErrorText} postsDelta=${budgetPosts - postsBeforeInvalid}`
       )
       check(
