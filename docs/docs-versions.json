@@ -2,11 +2,11 @@
   "versions": {
     "README-ZH.md": {
       "FilePath": "README-ZH.md",
-      "Version": "1.0.51",
-      "LastModified": "2026-12-27T04:44:18.541929",
-      "ContentHash": "743f0ef79e50a79f",
-      "GitCommit": "1246d0f3",
-      "Author": "Lincoln",
+      "Version": "1.0.52",
+      "LastModified": "2026-12-28T00:48:30.350866",
+      "ContentHash": "d5105d6390239cce",
+      "GitCommit": "e5280022",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "SECURITY.md",
@@ -17,11 +17,11 @@
     },
     "README.md": {
       "FilePath": "README.md",
-      "Version": "1.0.53",
-      "LastModified": "2026-12-27T04:44:18.544223",
-      "ContentHash": "f8d4e32b4d7d0608",
-      "GitCommit": "1246d0f3",
-      "Author": "Lincoln",
+      "Version": "1.0.54",
+      "LastModified": "2026-12-28T00:48:30.353303",
+      "ContentHash": "bd85773cddba36f7",
+      "GitCommit": "e5280022",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "SECURITY.md",
@@ -99,16 +99,16 @@
     },
     "docs/en/api-reference/universal-api.md": {
       "FilePath": "docs/en/api-reference/universal-api.md",
-      "Version": "1.0.4",
-      "LastModified": "2026-12-12T17:37:01.079923",
-      "ContentHash": "335a4296b7847f12",
-      "GitCommit": "11b6ede0",
+      "Version": "1.0.5",
+      "LastModified": "2026-12-28T00:48:30.389402",
+      "ContentHash": "9eddc834af48bc20",
+      "GitCommit": "e5280022",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
-        "docs/en/api-reference/error-codes.md"
-      ],
-      "ReviewedAt": "2026-12-13T01:47:17.901335"
+        "docs/en/api-reference/error-codes.md",
+        "docs/en/monitoring/cost-accounting.md"
+      ]
     },
     "docs/en/configuration/adapter-config.md": {
       "FilePath": "docs/en/configuration/adapter-config.md",
@@ -192,14 +192,13 @@
     },
     "docs/en/configuration/instance-examples.md": {
       "FilePath": "docs/en/configuration/instance-examples.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-10-30T15:24:46.049091",
-      "ContentHash": "fbb30d3bc85057ec",
-      "GitCommit": "51b84ed6",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-28T00:48:30.402458",
+      "ContentHash": "78b3e7fc003dc69a",
+      "GitCommit": "e5280022",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-12-20T11:30:53.553886"
+      "Dependencies": []
     },
     "docs/en/configuration/jwt-persistence.md": {
       "FilePath": "docs/en/configuration/jwt-persistence.md",
@@ -294,10 +293,10 @@
     },
     "docs/en/configuration/response-cache.md": {
       "FilePath": "docs/en/configuration/response-cache.md",
-      "Version": "1.0.10",
-      "LastModified": "2026-12-23T13:49:35.858016",
-      "ContentHash": "c1a0ccdf74c5fb59",
-      "GitCommit": "bd0a2c2f",
+      "Version": "1.0.11",
+      "LastModified": "2026-12-28T00:48:30.430972",
+      "ContentHash": "bb1eb4ec644bfca5",
+      "GitCommit": "e5280022",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -309,10 +308,10 @@
     },
     "docs/en/configuration/routing-rules.md": {
       "FilePath": "docs/en/configuration/routing-rules.md",
-      "Version": "1.0.7",
-      "LastModified": "2026-12-25T15:30:45.955385",
-      "ContentHash": "bf3f9410343261e0",
-      "GitCommit": "62109cf5",
+      "Version": "1.0.8",
+      "LastModified": "2026-12-28T00:48:30.432624",
+      "ContentHash": "d793996cb72ce621",
+      "GitCommit": "e5280022",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -872,10 +871,10 @@
     },
     "docs/en/reference/changelog.md": {
       "FilePath": "docs/en/reference/changelog.md",
-      "Version": "1.0.54",
-      "LastModified": "2026-12-26T14:51:03.494762",
-      "ContentHash": "215cf06cf55a294f",
-      "GitCommit": "db29072f",
+      "Version": "1.0.55",
+      "LastModified": "2026-12-28T00:48:30.867114",
+      "ContentHash": "361b5f71c1a68111",
+      "GitCommit": "e5280022",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -929,10 +928,10 @@
     },
     "docs/en/reference/roadmap.md": {
       "FilePath": "docs/en/reference/roadmap.md",
-      "Version": "1.0.50",
-      "LastModified": "2026-12-26T14:51:03.554187",
-      "ContentHash": "d07e9cead8d15558",
-      "GitCommit": "db29072f",
+      "Version": "1.0.51",
+      "LastModified": "2026-12-28T00:48:30.926786",
+      "ContentHash": "05ec11c3e0c40a02",
+      "GitCommit": "e5280022",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -990,10 +989,10 @@
     },
     "docs/en/security/data-sanitization.md": {
       "FilePath": "docs/en/security/data-sanitization.md",
-      "Version": "1.0.8",
-      "LastModified": "2026-12-06T16:38:08.111816",
-      "ContentHash": "cde747d6faf4bb97",
-      "GitCommit": "bc04dee4",
+      "Version": "1.0.9",
+      "LastModified": "2026-12-28T00:48:30.942633",
+      "ContentHash": "e0d243b002e2816a",
+      "GitCommit": "e5280022",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1296,16 +1295,16 @@
     },
     "docs/zh/api-reference/universal-api.md": {
       "FilePath": "docs/zh/api-reference/universal-api.md",
-      "Version": "1.0.4",
-      "LastModified": "2026-12-12T17:37:01.827025",
-      "ContentHash": "f0b2faf5172b2f18",
-      "GitCommit": "11b6ede0",
+      "Version": "1.0.5",
+      "LastModified": "2026-12-28T00:48:31.146407",
+      "ContentHash": "28ff3a9610296896",
+      "GitCommit": "e5280022",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
-        "docs/zh/api-reference/error-codes.md"
-      ],
-      "ReviewedAt": "2026-12-13T01:47:17.901335"
+        "docs/zh/api-reference/error-codes.md",
+        "docs/zh/monitoring/cost-accounting.md"
+      ]
     },
     "docs/zh/configuration/adapter-config.md": {
       "FilePath": "docs/zh/configuration/adapter-config.md",
@@ -1388,14 +1387,13 @@
     },
     "docs/zh/configuration/instance-examples.md": {
       "FilePath": "docs/zh/configuration/instance-examples.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-10-30T15:24:49.225026",
-      "ContentHash": "1bb30364d3b226fa",
-      "GitCommit": "51b84ed6",
+      "Version": "1.0.2",
+      "LastModified": "2026-12-28T00:48:31.159749",
+      "ContentHash": "e368dece0087f79f",
+      "GitCommit": "e5280022",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-12-20T11:30:53.553886"
+      "Dependencies": []
     },
     "docs/zh/configuration/jwt-persistence.md": {
       "FilePath": "docs/zh/configuration/jwt-persistence.md",
@@ -1490,10 +1488,10 @@
     },
     "docs/zh/configuration/response-cache.md": {
       "FilePath": "docs/zh/configuration/response-cache.md",
-      "Version": "1.0.10",
-      "LastModified": "2026-12-23T13:49:36.966249",
-      "ContentHash": "600d6ab5a9f68cc9",
-      "GitCommit": "bd0a2c2f",
+      "Version": "1.0.11",
+      "LastModified": "2026-12-28T00:48:31.191717",
+      "ContentHash": "991f111246db24e8",
+      "GitCommit": "e5280022",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1505,10 +1503,10 @@
     },
     "docs/zh/configuration/routing-rules.md": {
       "FilePath": "docs/zh/configuration/routing-rules.md",
-      "Version": "1.0.7",
-      "LastModified": "2026-12-25T15:30:46.995019",
-      "ContentHash": "2a53b7ab1203112b",
-      "GitCommit": "62109cf5",
+      "Version": "1.0.8",
+      "LastModified": "2026-12-28T00:48:31.193478",
+      "ContentHash": "6671a3007d52fcff",
+      "GitCommit": "e5280022",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -2073,10 +2071,10 @@
     },
     "docs/zh/reference/changelog.md": {
       "FilePath": "docs/zh/reference/changelog.md",
-      "Version": "1.0.54",
-      "LastModified": "2026-12-26T14:51:04.302427",
-      "ContentHash": "9f5135f61c1d5038",
-      "GitCommit": "db29072f",
+      "Version": "1.0.55",
+      "LastModified": "2026-12-28T00:48:31.617635",
+      "ContentHash": "19253c1ed17276f5",
+      "GitCommit": "e5280022",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2131,10 +2129,10 @@
     },
     "docs/zh/reference/roadmap.md": {
       "FilePath": "docs/zh/reference/roadmap.md",
-      "Version": "1.0.50",
-      "LastModified": "2026-12-26T14:51:04.360374",
-      "ContentHash": "cc34f6b12725e1b3",
-      "GitCommit": "db29072f",
+      "Version": "1.0.51",
+      "LastModified": "2026-12-28T00:48:31.673317",
+      "ContentHash": "4b06c8e761446ddb",
+      "GitCommit": "e5280022",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2192,10 +2190,10 @@
     },
     "docs/zh/security/data-sanitization.md": {
       "FilePath": "docs/zh/security/data-sanitization.md",
-      "Version": "1.0.10",
-      "LastModified": "2026-12-06T16:38:09.157529",
-      "ContentHash": "285227cba2e04e1d",
-      "GitCommit": "bc04dee4",
+      "Version": "1.0.11",
+      "LastModified": "2026-12-28T00:48:31.687501",
+      "ContentHash": "74fb2f8954fe9d30",
+      "GitCommit": "e5280022",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2465,10 +2463,10 @@
     },
     "docs/en/reference/capabilities.md": {
       "FilePath": "docs/en/reference/capabilities.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-12-12T16:12:06.342086",
-      "ContentHash": "dc93058c21273f93",
-      "GitCommit": "116ede0b",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-28T00:48:30.861892",
+      "ContentHash": "9a94bdf51e6252f7",
+      "GitCommit": "e5280022",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2480,10 +2478,10 @@
     },
     "docs/zh/reference/capabilities.md": {
       "FilePath": "docs/zh/reference/capabilities.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-12-12T16:12:07.117512",
-      "ContentHash": "cafaf3feccf5faf4",
-      "GitCommit": "116ede0b",
+      "Version": "1.0.3",
+      "LastModified": "2026-12-28T00:48:31.613832",
+      "ContentHash": "016ea08c67f05bb5",
+      "GitCommit": "e5280022",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2553,10 +2551,10 @@
     },
     "docs/en/monitoring/cost-accounting.md": {
       "FilePath": "docs/en/monitoring/cost-accounting.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-12-26T10:01:22.162729",
-      "ContentHash": "5c7c31f52276da49",
-      "GitCommit": "922d329e",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-28T00:48:30.755023",
+      "ContentHash": "d01cbe935fe8adef",
+      "GitCommit": "e5280022",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2565,10 +2563,10 @@
     },
     "docs/zh/monitoring/cost-accounting.md": {
       "FilePath": "docs/zh/monitoring/cost-accounting.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-12-26T10:01:23.186729",
-      "ContentHash": "045d19a805cfdd52",
-      "GitCommit": "922d329e",
+      "Version": "1.0.4",
+      "LastModified": "2026-12-28T00:48:31.514814",
+      "ContentHash": "7992ff1bec2993db",
+      "GitCommit": "e5280022",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -12574,7 +12572,167 @@
       "ChangeType": "CREATED",
       "Timestamp": "2026-12-27T21:36:46.447016",
       "Description": "文档created"
+    },
+    {
+      "FilePath": "README-ZH.md",
+      "OldVersion": "1.0.51",
+      "NewVersion": "1.0.52",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-28T00:48:30.350877",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "README.md",
+      "OldVersion": "1.0.53",
+      "NewVersion": "1.0.54",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-28T00:48:30.353312",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/api-reference/universal-api.md",
+      "OldVersion": "1.0.4",
+      "NewVersion": "1.0.5",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-28T00:48:30.389416",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/instance-examples.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-28T00:48:30.402469",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/response-cache.md",
+      "OldVersion": "1.0.10",
+      "NewVersion": "1.0.11",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-28T00:48:30.430983",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/routing-rules.md",
+      "OldVersion": "1.0.7",
+      "NewVersion": "1.0.8",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-28T00:48:30.432632",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/cost-accounting.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-28T00:48:30.755037",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/capabilities.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-28T00:48:30.861905",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/changelog.md",
+      "OldVersion": "1.0.54",
+      "NewVersion": "1.0.55",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-28T00:48:30.867127",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/roadmap.md",
+      "OldVersion": "1.0.50",
+      "NewVersion": "1.0.51",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-28T00:48:30.926799",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/security/data-sanitization.md",
+      "OldVersion": "1.0.8",
+      "NewVersion": "1.0.9",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-28T00:48:30.942644",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/api-reference/universal-api.md",
+      "OldVersion": "1.0.4",
+      "NewVersion": "1.0.5",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-28T00:48:31.146419",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/instance-examples.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-28T00:48:31.159759",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/response-cache.md",
+      "OldVersion": "1.0.10",
+      "NewVersion": "1.0.11",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-28T00:48:31.191729",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/routing-rules.md",
+      "OldVersion": "1.0.7",
+      "NewVersion": "1.0.8",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-28T00:48:31.193486",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/cost-accounting.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-28T00:48:31.514825",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/capabilities.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-28T00:48:31.613843",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/changelog.md",
+      "OldVersion": "1.0.54",
+      "NewVersion": "1.0.55",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-28T00:48:31.617644",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/roadmap.md",
+      "OldVersion": "1.0.50",
+      "NewVersion": "1.0.51",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-28T00:48:31.673328",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/security/data-sanitization.md",
+      "OldVersion": "1.0.10",
+      "NewVersion": "1.0.11",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-28T00:48:31.687512",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-27T21:36:47.054084"
+  "last_updated": "2026-12-28T00:48:31.857205"
 }
