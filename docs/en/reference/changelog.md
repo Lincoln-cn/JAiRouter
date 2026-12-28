@@ -21,6 +21,20 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 
 ## Version History
 
+### [Unreleased] - Pending release - Playground image input (v3.12.1)
+
+> Console-only Playground image input; no gateway protocol, routing or persistence changes, and no new configuration keys or permission codes.
+
+#### Added
+
+- **Playground chat image input**: Click the image button, drag images in or paste them; PNG/JPEG/WebP/GIF files are checked for type and magic bytes on the client, with multi-image preview and removal. The first send and regeneration preserve text/image order in history, and plain-text requests keep their existing shape
+- **Images stay in conversation memory only**: Browser local storage keeps only text, file names and other metadata, never image Base64. Refreshing, switching or starting a new chat releases the original images; history shows sanitized placeholders, and history missing images cannot be sent or regenerated
+- **Request limit and errors**: The complete request body including Base64 is capped at 10 MiB; invalid files or excess size are reported before sending, and gateway 400, 413 and 503 errors are shown on the page
+
+#### Documentation and website
+
+- Updated the Chinese and English Web Console tutorial and Playground sections with image input steps, the dual gate of vision declaration and adapter transport, and image storage and privacy boundaries (#2112)
+
 ### [3.12.0] - 2026-12-28 - Multi-image input passthrough and vision-aware routing: v3.12 theme A
 
 > This MINOR release after v3.11.2 delivers v3.12 theme A: multi-image input passthrough, vision capability declarations and adapter transport constraints, and safeguards for caching and recording image-bearing requests. It has no breaking API changes, new database migrations or permission codes, and adds no console pages. Playground image input is not included (scheduled separately for v3.12.1, #2112).

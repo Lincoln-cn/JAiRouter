@@ -5,6 +5,8 @@
       :key="index"
       :role="message.role"
       :content="message.content"
+      :attachments="message.attachments"
+      :parts="message.parts"
       :timestamp="message.timestamp"
       :loading="isLoading && index === displayMessages.length - 1 && message.role === 'assistant' && !message.content"
       :show-actions="message.role === 'assistant' && !isLoading"

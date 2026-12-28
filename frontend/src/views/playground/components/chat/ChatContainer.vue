@@ -144,6 +144,10 @@
           class="tip-warning"
         >{{ t('playgroundChat.input.tipSelectModel') }}</span>
       </div>
+      <div class="image-input-hints">
+        <span>{{ t('playgroundChat.images.supported') }}</span>
+        <span>{{ t('playgroundChat.images.memoryNote') }}</span>
+      </div>
     </div>
   </div>
 </template>
@@ -161,8 +165,18 @@ import { useStreaming } from '../../composables/useStreaming'
 import { usePlaygroundData } from '@/composables/usePlaygroundData'
 import { useRoutePreselect, preselectInstanceName } from '@/composables/useRoutePreselect'
 import { sendServiceRequest } from '@/api/playground'
-import type { ChatMessage, ChatRequestConfig } from '../../types/playground'
+import type {
+  ChatSendPayload,
+  ChatMessage,
+  ChatRequestConfig
+} from '../../types/playground'
 import { parseErrorMessage, getErrorSuggestion } from '../../utils/errorHandler'
+import {
+  assertChatRequestSize,
+  buildChatRequestMessages,
+  createUserChatMessage,
+  getChatImageErrorKey
+} from '../../utils/chatImages'
 import { throttle } from '@/utils/throttle'
 
 const { t } = useI18n()
@@ -287,38 +301,13 @@ const handleSuggestionClick = (suggestion: string) => {
   inputRef.value?.setContent(suggestion)
 }
 
-// 发送消息
-const handleSendMessage = async (content: string) => {
-  if (!content.trim() || !selectedModel.value || isLoading.value) return
-
-  // 添加用户消息
-  const userMessage: ChatMessage = {
-    role: 'user',
-    content: content.trim()
-  }
-  addMessage(userMessage)
-
-  // 清空输入
-  inputRef.value?.clear()
-
-  // 准备请求
-  isLoading.value = true
-  resetStreamingState()
-
-  // 添加空的助手消息（用于流式更新）
-  const assistantMessage: ChatMessage = {
-    role: 'assistant',
-    content: ''
-  }
-  addMessage(assistantMessage)
-
+// 将完整历史（含图片）转换成实际请求体并做大小校验。
+// 返回 null 表示校验失败，调用方不得先改会话、清空输入或停止当前回复。
+const buildChatRequestConfig = (history: ChatMessage[]): ChatRequestConfig | null => {
   try {
     const config: ChatRequestConfig = {
       model: selectedModel.value,
-      messages: messages.value.slice(0, -1).map((m) => ({
-        role: m.role,
-        content: m.content
-      })),
+      messages: buildChatRequestMessages(history),
       stream: chatConfig.value.stream ?? true,
       temperature: chatConfig.value.temperature ?? 0.7,
       maxTokens: chatConfig.value.maxTokens ?? 4096,
@@ -326,12 +315,27 @@ const handleSendMessage = async (content: string) => {
       frequencyPenalty: chatConfig.value.frequencyPenalty ?? 0,
       presencePenalty: chatConfig.value.presencePenalty ?? 0
     }
+    assertChatRequestSize(config)
+    return config
+  } catch (error) {
+    const imageErrorKey = getChatImageErrorKey(error)
+    ElMessage.error(
+      imageErrorKey
+        ? t(imageErrorKey)
+        : parseErrorMessage(error, t('playgroundChat.messages.errorContext'))
+    )
+    return null
+  }
+}
 
-    const headers: Record<string, string> = {}
-    const token = localStorage.getItem('admin_token')
-    if (token) {
-      headers['X-Jairouter-Token'] = token
-    }
+const buildAuthHeaders = (): Record<string, string> => {
+  const token = localStorage.getItem('admin_token')
+  return token ? { 'X-Jairouter-Token': token } : {}
+}
+
+const requestAssistantReply = async (config: ChatRequestConfig): Promise<void> => {
+  try {
+    const headers = buildAuthHeaders()
 
     if (config.stream) {
       // 流式请求
@@ -383,6 +387,31 @@ const handleSendMessage = async (content: string) => {
   }
 }
 
+// 发送消息
+const handleSendMessage = async (payload: ChatSendPayload) => {
+  if (
+    (!payload.text.trim() && payload.attachments.length === 0) ||
+    !selectedModel.value ||
+    isLoading.value
+  ) {
+    return
+  }
+
+  const userMessage = createUserChatMessage(payload.text, payload.attachments)
+  // 先构建并校验整个请求（包含历史图片和本次图片）：
+  // 失败时保留草稿、保持会话不变，避免把未发送的图片误当成已发送历史。
+  const config = buildChatRequestConfig([...messages.value, userMessage])
+  if (!config) return
+
+  addMessage(userMessage)
+  inputRef.value?.clear()
+
+  isLoading.value = true
+  resetStreamingState()
+  addMessage({ role: 'assistant', content: '' })
+  await requestAssistantReply(config)
+}
+
 // 取消请求
 const handleCancelRequest = () => {
   if (isStreaming.value) {
@@ -413,12 +442,17 @@ const handleCopyMessage = (_content: string) => {
 const handleRegenerateMessage = async () => {
   if (isLoading.value) return
 
-  // 找到最后一个用户消息
-  const lastUserMessage = [...messages.value].reverse().find(m => m.role === 'user')
-  if (!lastUserMessage) {
+  // 找到最后一个用户消息；请求包含直到它为止的完整历史（含图）。
+  const lastUserIndex = messages.value.map(message => message.role).lastIndexOf('user')
+  if (lastUserIndex < 0) {
     ElMessage.warning(t('playgroundChat.messages.nothingToRegenerate'))
     return
   }
+
+  // 校验失败时不移除旧回复、不创建空助手消息、不进入 loading。
+  // 特别是刷新后的图片历史只剩元数据时，必须明确拒绝重发而不是静默丢图。
+  const config = buildChatRequestConfig(messages.value.slice(0, lastUserIndex + 1))
+  if (!config) return
 
   // 移除最后的助手消息
   if (messages.value.length > 0 && messages.value[messages.value.length - 1].role === 'assistant') {
@@ -430,80 +464,8 @@ const handleRegenerateMessage = async () => {
   resetStreamingState()
 
   // 添加空的助手消息（用于流式更新）
-  const assistantMessage: ChatMessage = {
-    role: 'assistant',
-    content: ''
-  }
-  addMessage(assistantMessage)
-
-  try {
-    const config: ChatRequestConfig = {
-      model: selectedModel.value,
-      messages: messages.value.slice(0, -1).map((m) => ({
-        role: m.role,
-        content: m.content
-      })),
-      stream: chatConfig.value.stream ?? true,
-      temperature: chatConfig.value.temperature ?? 0.7,
-      maxTokens: chatConfig.value.maxTokens ?? 4096,
-      topP: chatConfig.value.topP ?? 1,
-      frequencyPenalty: chatConfig.value.frequencyPenalty ?? 0,
-      presencePenalty: chatConfig.value.presencePenalty ?? 0
-    }
-
-    const headers: Record<string, string> = {}
-    const token = localStorage.getItem('admin_token')
-    if (token) {
-      headers['X-Jairouter-Token'] = token
-    }
-
-    if (config.stream) {
-      // 流式请求
-      const baseURL = import.meta.env.VITE_API_BASE_URL || ''
-      const url = `${baseURL}/v1/chat/completions`
-
-      const response = await createStreamRequest(url, config, headers)
-
-      await handleStreamResponse(response, {
-        onChunk: (chunk) => {
-          streamingContent.value += chunk
-          // 同 handleSendMessage：最终内容由 onComplete / catch 落盘
-          scheduleStreamingDisplay()
-        },
-        onComplete: (content) => {
-          updateLastMessage(content)
-          resetStreamingState()
-        }
-      })
-    } else {
-      // 鞞流式请求
-      const response = await sendServiceRequest('chat', config, headers)
-      const assistantContent =
-        (response.data as { choices?: Array<{ message?: { content?: string } }> } | null)?.choices?.[0]?.message?.content || ''
-
-      updateLastMessage(assistantContent)
-    }
-  } catch (error) {
-    const errorMessage = parseErrorMessage(error, t('playgroundChat.messages.errorContext'))
-    const suggestion = getErrorSuggestion(error)
-
-    updateLastMessage(`❌ ${t('playgroundChat.messages.errorTitle')}: ${errorMessage}`)
-    resetStreamingState()
-
-    if (suggestion) {
-      ElMessage({
-        type: 'error',
-        message: `${errorMessage}\n\n💡 ${t('playgroundChat.messages.suggestion')}: ${suggestion}`,
-        duration: 6000,
-        showClose: true
-      })
-    } else {
-      ElMessage.error(errorMessage)
-    }
-  } finally {
-    isLoading.value = false
-    isStreaming.value = false
-  }
+  addMessage({ role: 'assistant', content: '' })
+  await requestAssistantReply(config)
 }
 
 // 暴露方法
@@ -621,6 +583,16 @@ defineExpose({
 
 .tip-warning {
   color: var(--ja-warning);
+}
+
+.image-input-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ja-ink-3);
 }
 
 /* 健康状态指示器样式 */
