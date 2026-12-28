@@ -322,6 +322,7 @@
     "unslop",
     "unsampled",
     "urandom",
+    "userinfo",
     "visualization",
     "vitest",
     "vllm",

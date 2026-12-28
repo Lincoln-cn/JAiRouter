@@ -26,6 +26,7 @@
 | 失败重试 | 可用 | 开 | `model.services.<type>.retry` | — |
 | 故障转移 | 可用 | 开 | `model.fallback.*` | — |
 | 健康检查 | 可用 | 开 | `model.health-check.*` | 只探端口时可能「健康但不可用」，见下方「已知边界」 |
+| 能力感知路由（`tools` / `vision`） | 可用 | 开（`unknown-policy: allow`） | `jairouter.routing.capability.*`；实例 `tags` | 对 chat 请求自动推断 `tools`、`vision`（仅统计 `image_url` 图片块）；实例用 `capability.tools` / `capability.vision` 声明，`vision` 还要求适配器支持传图；无合格实例返回 503。见[路由规则](../configuration/routing-rules.md#vision-capability-routing) |
 
 ## 限流与配额
 
@@ -41,8 +42,8 @@
 
 | 能力 | 状态 | 默认 | 配置位置 | 边界 |
 |---|---|---|---|---|
-| 响应缓存（精确） | 可用 | 按配置 | `jairouter.response-cache.*` | 按租户维度隔离 |
-| 响应缓存（语义近似） | 可用 | **关**（需显式开启） | `jairouter.semantic-cache.*` | SimHash 近似复用；分 L2 租户内 / L3 公共池两层，L3 需过七条准入；仅开启精确缓存不会连带开启 |
+| 响应缓存（精确） | 可用 | 按配置 | `jairouter.response-cache.*` | 按租户维度隔离；含图请求须完整请求键（含图片内容）一致才命中 |
+| 响应缓存（语义近似） | 可用 | **关**（需显式开启） | `jairouter.semantic-cache.*` | SimHash 近似复用；分 L2 租户内 / L3 公共池两层，L3 需过七条准入；仅开启精确缓存不会连带开启；**含图请求完全旁路语义缓存（不查找也不写入）** |
 | 流式响应缓存 | 可用 | 跟随响应缓存 | 同上 | 命中时按 SSE 帧回放 |
 | 含 PII 的响应不缓存 | 可用 | 开 | — | 三个来源任一命中即跳过（请求替换数 / 响应还原数 / 独立探测器） |
 
@@ -54,6 +55,7 @@
 | 可逆脱敏（PII Vault） | 可用 | **关** | `jairouter.pii.reversible.*` | 请求侧换占位符、响应侧还原；流式逐块还原，被切开的占位符那一段还原不到 |
 | 字段级脱敏范围 | 可用 | 全文本 | `jairouter.pii.reversible.json-paths` | 支持 `$.a.b` 与 `$.a[*].b`；配错路径会回退全文本（不会漏脱敏） |
 | 脱敏访问审计 | 可用 | 开（随可逆脱敏） | — | 只记元数据，不记原值 |
+| 图片输入占位（日志 / 历史 / 估算） | 可用 | 开（内置） | — | 网关派生记录里 data URL 只保留 MIME 与字符数，http(s) 仅保留 scheme/host/port/path，丢弃查询串与 userinfo；不改变上游 wire 透传；不读取可逆/响应脱敏开关，见[数据脱敏](../security/data-sanitization.md#image-input-placeholders) |
 | 流式响应护栏 | 可用 | **关** | `jairouter.guard.*` | 正则命中可 REDACT 或 ABORT；不跨 chunk 拼接，敏感串被切开时检测不到 |
 | SSRF 防护 | 可用 | 开 | — | 出站地址校验，拒绝内网/保留地址 |
 
@@ -121,6 +123,8 @@
 4. **可逆脱敏在流式下逐块还原** —— 占位符被切开时那一段还原不到，客户端会看到占位符原文（真实值没有出境）。
 5. **流式路径没做 PII 探测** —— 非流式会跳过含 PII 的响应不写缓存，流式这条路径尚未覆盖。
 6. **配额热改不持久化** —— 控制台改了重启回到配置文件的值（只有 `QuotaConfigController` 把这一边界写进了接口：重启级字段返回 400 + `RESTART_REQUIRED`）。
+7. **Anthropic 图片输入仅支持 user 消息中的 `base64` / `url` 源** —— 不支持 assistant 图片、`tool_result` 内嵌图片或 `file` 类型图片源。
+8. **视觉 token 估算只是配额预留** —— 每张 `image_url` 固定按 85 token 预留，不解析图片像素；实际计费与用量以上游 `usage` 为准。
 
 ## 相关文档
 

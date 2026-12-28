@@ -28,6 +28,14 @@ Four rules:
   otherwise the price lookup misses and the cost stays empty.
   Aggregations must keep them apart, otherwise reconciliation reports "in the invoice but not local".
 
+### Image-input estimation and settlement
+
+Actual usage and cost are settled from the upstream `usage`. Quota reservation uses a local estimate as a conservative
+pre-flight amount. That estimate reserves a flat **85 tokens per `image_url` block** without inspecting the image;
+it is not the model's actual vision-token usage.
+Do not substitute the reservation for `prompt_tokens` or use it to reconcile a provider invoice. Image routes must
+select a vision-capable adapter; see [routing rules](../configuration/routing-rules.md#vision-capability-routing).
+
 Prices take effect from `effective_from`: a price change only affects later records, and existing rows keep
 the cost they were written with.
 

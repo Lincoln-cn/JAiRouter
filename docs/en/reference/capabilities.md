@@ -26,6 +26,7 @@ This page answers three questions: **what it does, what it does not do, and wher
 | Retry | Available | On | `model.services.<type>.retry` | — |
 | Failover | Available | On | `model.fallback.*` | — |
 | Health checking | Available | On | `model.health-check.*` | A port-only probe can report "healthy but unusable" — see Known Limits |
+| Capability-aware routing (`tools` / `vision`) | Available | On (`unknown-policy: allow`) | `jairouter.routing.capability.*`; instance `tags` | Chat requests infer `tools` and `vision` (image blocks of type `image_url` only). Instances declare `capability.tools` / `capability.vision`; `vision` also requires adapter image transport. No eligible instance returns 503. See [routing rules](../configuration/routing-rules.md#vision-capability-routing) |
 
 ## Rate limiting and quota
 
@@ -41,8 +42,8 @@ This page answers three questions: **what it does, what it does not do, and wher
 
 | Capability | Status | Default | Configuration | Boundary |
 |---|---|---|---|---|
-| Response cache (exact) | Available | Per config | `jairouter.response-cache.*` | Isolated per tenant |
-| Response cache (semantic) | Available | **Off** (explicit opt-in) | `jairouter.semantic-cache.*` | SimHash near-match reuse; L2 per-tenant and L3 public pool, the latter gated by seven admission rules; enabling the exact cache alone does not turn it on |
+| Response cache (exact) | Available | Per config | `jairouter.response-cache.*` | Isolated per tenant; an image-bearing request hits only when the complete request key, including image content, matches |
+| Response cache (semantic) | Available | **Off** (explicit opt-in) | `jairouter.semantic-cache.*` | SimHash near-match reuse; L2 per-tenant and L3 public pool, the latter gated by seven admission rules; enabling the exact cache alone does not turn it on; **image-bearing requests fully bypass the semantic cache (no lookup and no write)** |
 | Streaming response cache | Available | Follows response cache | Same as above | Replayed as SSE frames on a hit |
 | PII-bearing responses are never cached | Available | On | — | Skipped when any of three signals trips (request replacements / response restorations / an independent detector) |
 
@@ -54,6 +55,7 @@ This page answers three questions: **what it does, what it does not do, and wher
 | Reversible sanitization (PII vault) | Available | **Off** | `jairouter.pii.reversible.*` | Placeholders on the request side, restored on the response side; streaming restores chunk by chunk, so a split placeholder stays split |
 | Field-level sanitization scope | Available | Whole text | `jairouter.pii.reversible.json-paths` | Supports `$.a.b` and `$.a[*].b`; a misconfigured path falls back to whole-text matching (never under-redacts) |
 | Sanitization access audit | Available | On with reversible sanitization | — | Metadata only, never the original values |
+| Image-input placeholders (logs / history / estimates) | Available | On (built in) | — | In gateway-derived records a data URL keeps only MIME and payload length; an http(s) URL keeps only scheme/host/port/path, dropping query and userinfo. The upstream wire is unchanged. This does not read the reversible/response sanitization switches; see [data sanitization](../security/data-sanitization.md#image-input-placeholders) |
 | Streaming guard | Available | **Off** | `jairouter.guard.*` | Regex hits can REDACT or ABORT; no cross-chunk joining, so a split sensitive string is not detected |
 | SSRF protection | Available | On | — | Outbound address validation rejects internal and reserved ranges |
 
@@ -121,6 +123,8 @@ These are deliberate trade-offs, not defects:
 4. **Reversible sanitization restores chunk by chunk in streaming** — a split placeholder is not restored, so the client sees the placeholder text (the real value never left).
 5. **The streaming path does not run the PII detector** — non-streaming responses containing PII are not cached; the streaming path does not yet apply this check.
 6. **Quota hot edits are not persisted** — a console change reverts to the configuration file on restart (only `QuotaConfigController` surfaces this: restart-level fields return 400 with `RESTART_REQUIRED`).
+7. **Anthropic image input supports only `base64` / `url` sources in user messages** — assistant images, images embedded in `tool_result`, and `file` image sources are not supported.
+8. **Vision-token estimation is only a quota reservation** — each `image_url` reserves a flat 85 tokens without inspecting the image; actual usage and billing follow upstream `usage`.
 
 ## Related documents
 

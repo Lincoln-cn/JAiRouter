@@ -1,8 +1,8 @@
 # 发展路线图
 
 <!-- 版本信息 -->
-> **文档版本**: 2.6.0
-> **最后更新**: 2026-12-26
+> **文档版本**: 2.7.0
+> **最后更新**: 2026-12-28
 > **Git 标签**: v3.11.2
 > **作者**: Lincoln
 <!-- /版本信息 -->
@@ -26,6 +26,8 @@ JAiRouter 致力于成为最优秀的开源 AI 模型服务路由网关，为用
 
 **最新版本：v3.11.2（2026-12-26）。** 逐版本说明、升级提示与已知边界见[更新日志](changelog.md)，
 下载与容器 tag 见 [Releases](https://github.com/Lincoln-cn/JAiRouter/releases)。
+
+**下一版本：v3.12.0（开发完成，待发布）。** 主题是视觉输入透传与图片输入治理；发布说明与升级提示将在正式发布时写入更新日志。
 
 本页只保留方向性内容（功能规划、架构演进、发布周期）。**版本历史不在本页重复** ——
 此前这里抄了一份，结果落后 changelog 五个版本；只有一个事实来源才不会失真。
@@ -77,7 +79,7 @@ JAiRouter 致力于成为最优秀的开源 AI 模型服务路由网关，为用
 - ✅ 服务类型分流：chat / embedding / rerank / stt / tts / images 各由自己的 `ServiceCapability` 与实例池承载
 - ✅ 按标签圈选：路由规则 `action.tags`（AND 语义）与 `X-JAiRouter-Tags`（受 `jairouter.routing.tags-header` 准入）能把请求限制到带指定标签的实例
 - ✅ **内置 `tools` 能力感知路由（v3.11 主题 A，#2042）**：chat 请求带工具声明时自动要求实例声明支持 `tools`；实例在 `tags` 中用保留键 `capability.tools` 声明（`true` 支持 / `false` 不支持 / 缺省或非法为 UNKNOWN），与显式标签 AND 叠加，默认 `unknown-policy: allow` 不误杀未声明实例；普通模型、`auto-model`、资源池与重试重选都受约束。配置与语义见[路由规则配置](../configuration/routing-rules.md)
-- 📋 **`vision` 自动推断不在 v3.11 范围**：图片模态隔离仍靠给实例打标签并在规则 `tags` 里圈选；多模态输入透传与 vision 推断列为后续独立方向
+- ✅ **图片输入透传与 `vision` 能力路由（v3.12）**：OpenAI 兼容 chat 与 Anthropic Messages 入口接受用户消息中的图片；OpenAI 兼容实例保留图文块顺序发往上游，Claude 入口转换为 Anthropic 图片块。网关对 `image_url` 块自动要求 `vision`，实例用保留键 `capability.vision` 声明，且实际生效适配器必须支持图片传输。含图请求旁路语义缓存，日志/历史/错误文本使用固定占位，配额估算每图按 85 token 预留（实际仍以上游 usage 结算）。详见[路由规则配置](../configuration/routing-rules.md#vision-capability-routing)与[数据脱敏](../security/data-sanitization.md#image-input-placeholders)
 
 **2026-12-12**：Cost-based 已实现（`CostAwareLoadBalancer`，v3.10.0+）。成本取 `jairouter.cost.pricing`
 价格表，实例需在 `tags` 里声明 `provider`/`model`；成本未知的实例不参与最低价比较，也不会被剔除。
@@ -306,6 +308,12 @@ JAiRouter 项目将继续秉承开源精神，致力于为用户提供最优秀�
 - ✅ **成本治理（#2043，主题 B）**：成本预算（全平台/API Key × 自然日/自然月 × 五种币种；软预算仅预警不拒流，80% 预警、100% 超预算）、按币种成本报表（未定价单独统计、受限范围超限标记截断、不跨币种相加）及控制台管理/状态/成本区块已实现；成本硬上限不在 v3.11 范围
 - 4.0 的破坏性变更只在 [#2044](https://github.com/Lincoln-cn/JAiRouter/issues/2044) 候选清单中收集，3.11 不实施
 
+### v3.12（开发完成，待发布）
+- ✅ **视觉输入主线**：视觉适配器能力矩阵与 OpenAI 兼容/Claude 请求转换（Anthropic 入站图片归一化为 `image_url`）、`vision` 推断和实例声明过滤、适配器传输门槛、含图请求的日志/历史占位与语义缓存旁路、入口图片校验、每图 85 token 的配额估算预留
+- ✅ **部署模式文档**：补充单节点、双节点主备、多副本路由模式、PostgreSQL 数据层与状态收敛说明
+- 已知边界：仅 chat 请求推断图片能力；Anthropic 入口不支持 assistant 图片或 `tool_result` 内嵌图片，也不支持 `file` 类型图片源；含图请求必须显式通过 adapter 传输门槛；估算值不代表供应商实际计费 token（以上游 usage 为准）
+- 3.12 未包含 3.13 自定义告警/业务指标分析、3.14 成本硬上限（#2071）或任何 4.0 破坏性变更
+
 ### 长期愿景
 1. 成为 AI 模型路由领域的标准
 2. 建立完整的生态系统
@@ -314,6 +322,6 @@ JAiRouter 项目将继续秉承开源精神，致力于为用户提供最优秀�
 
 ---
 
-**更新时间**: 2026年12月26日
+**更新时间**: 2026年12月28日
 
 如有任何建议或想法，欢迎通过 [GitHub Discussions](https://github.com/Lincoln-cn/JAiRouter/discussions) 与我们交流。

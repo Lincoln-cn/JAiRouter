@@ -1,4 +1,4 @@
-﻿# Instance Configuration Examples
+# Instance Configuration Examples
 
 <!-- 版本信息 -->
 > **Doc Version**: 1.0.0
@@ -244,15 +244,17 @@ Headers:      None required
 
 ## Adapter Reference
 
-| Adapter | Supported Services | Authentication |
-|---------|-------------------|----------------|
-| `normal` | OpenAI, DeepSeek, Gemini, Alibaba, Tencent | `Authorization: Bearer` |
-| `claude` | Anthropic Claude | `x-api-key` |
-| `ollama` | Ollama | None |
-| `vllm` | vLLM | None (optional) |
-| `gpustack` | GPUStack | `Authorization: Bearer` (optional) |
-| `xinference` | Xinference | None |
-| `localai` | LocalAI | None |
+| Adapter | Supported Services | Authentication | Image Input Transport |
+|---------|-------------------|----------------|------------------------|
+| `normal` | OpenAI, DeepSeek, Gemini, Alibaba, Tencent | `Authorization: Bearer` | Supported |
+| `claude` | Anthropic Claude | `x-api-key` | Supported (OpenAI image_url to Anthropic image) |
+| `ollama` | Ollama | None | Not supported |
+| `vllm` | vLLM | None (optional) | Supported |
+| `gpustack` | GPUStack | `Authorization: Bearer` (optional) | Supported |
+| `xinference` | Xinference | None | Supported |
+| `localai` | LocalAI | None | Supported |
+
+> Image-input transport is governed by `AdapterCapabilities.supportVisionInput`. OpenAI-compatible adapters (generic configurable) created in the console or configuration support images; Ollama-compatible adapters do not. An extension adapter (`ExtendedAdapter`) always inherits image transport from its wrapped parent even when overriding other business capabilities; that value cannot be overridden on its own. Whether an instance is selected also depends on its `capability.vision` declaration and `jairouter.routing.capability.unknown-policy`; see [routing rules](routing-rules.md#vision-capability-routing). This column constrains image blocks only for chat requests and does not claim image support for other services.
 
 ---
 

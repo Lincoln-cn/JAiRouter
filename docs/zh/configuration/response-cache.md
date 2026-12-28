@@ -213,6 +213,7 @@ jairouter:
 - **非流式与流式路径均生效**：非流式命中直接回放整块响应；流式命中按缓存值以 SSE 逐帧回放，需要 usage 时按回放规则补帧；
 - 默认只在请求被判定为确定性时启用（`temperature` 为 0 或未设置、且未要求 `n > 1`），否则会与采样语义冲突；需要突破时显式设 `allow-non-deterministic: true`；
 - 缓存按模型分桶、每模型最多 `max-entries-per-model` 条（超出淘汰最早写入的），过期时间 `ttl` 默认 10 分钟；
+- **含图请求旁路语义缓存**：请求只要有 `image_url` 图片块，语义缓存既不查找也不写入；即使同一段文字之前单独缓存过，换图或新增图片都不会近似命中。精确缓存不受此限制，但只有请求键完全一致（含图片内容）才命中；
 - 多副本各自独立，与本进程的精确缓存一致。
 
 指标：`jairouter.semantic.cache.hits` / `jairouter.semantic.cache.misses`（见 [监控指标参考](../monitoring/metrics.md)）。

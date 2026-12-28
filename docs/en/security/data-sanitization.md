@@ -389,6 +389,15 @@ so a misconfigured path never causes a missed redaction.
   own. If the upstream splits a placeholder across two chunks, that piece is not restored — the client sees a
   complete `[PII_1]` once adjacent chunks are concatenated, and the real value still never leaves your network.
 
+## Image Input Placeholders {#image-input-placeholders}
+
+Images are still forwarded to upstream unchanged, but gateway-generated error logs, error responses, call-history captures, quota-estimate inputs and other **derived records** never retain the original image location. Placeholders are built-in v3.12 behavior; they do not consult the `jairouter.security.sanitization` reversible/response sanitization switches and do not alter the request sent upstream or the response returned by upstream:
+
+- **Base64 data URLs** keep only the accepted image MIME type and the number of non-whitespace Base64 characters, for example `[image data:image/png;base64 N chars]`. A missing or unsafe MIME type becomes `image/*`; malformed data URLs become `[image data malformed]`.
+- **http(s) image URLs** keep only `scheme://host[:port]/path`, for example `[image https://example.com/photo.png]`. Query strings, fragments and userinfo never enter the placeholder. URLs without a valid host name degrade to `[image url]`.
+- Call history, gateway error responses, logs and quota-estimate inputs use the same placeholders. Do not expect placeholders to restore or download the image.
+- Image routing still requires the `capability.vision` declaration and adapter transport gate; semantic caching bypasses image-bearing requests, while exact caching matches the complete original request. See [routing rules](../configuration/routing-rules.md#vision-capability-routing).
+
 ## Streaming Response Guard (SSE)
 
 Request/response sanitization only ever sees a **complete** response body. A streaming response
