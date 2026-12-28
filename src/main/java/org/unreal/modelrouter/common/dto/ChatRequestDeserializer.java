@@ -17,7 +17,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * OpenAI 兼容 chat 请求反序列化器：文本视图保持既有形状，含图消息额外构造规范化的 wire 视图。
+ * OpenAI 兼容 chat 请求反序列化器：文本视图保持既有形状，含图或工具调用历史等消息额外构造规范化的 wire 视图。
  *
  * <p>wire 中的图片只接受显式白名单 data URL 或绝对 http(s) URL，不访问网络、不重写原始图片地址；
  * 校验错误仅包含安全的字段说明，不回显原始 URL / base64 / 未知内容块载荷。</p>
@@ -26,6 +26,7 @@ public final class ChatRequestDeserializer extends ValueDeserializer<ChatDTO.Req
 
     private static final Set<String> SUPPORTED_IMAGE_MEDIA_TYPES =
             Set.of("png", "jpeg", "webp", "gif");
+    private static final Set<String> BASIC_MESSAGE_FIELDS = Set.of("role", "content", "name");
     private static final Pattern SAFE_PART_TYPE = Pattern.compile("[A-Za-z0-9_.-]{1,64}");
 
     @Override
@@ -56,12 +57,12 @@ public final class ChatRequestDeserializer extends ValueDeserializer<ChatDTO.Req
         final MessagesResult parsed = parseMessages(root.get("messages"), context);
 
         if (options != null) {
-            // OpenAI 兼容入口不接受外部直接注入 wire_messages；仅服务端规范化图片后设置。
+            // OpenAI 兼容入口不接受外部直接注入 wire_messages；仅服务端规范化消息后设置。
             options.setWireMessages(null);
         }
 
         ChatDTO.Options effectiveOptions = options;
-        if (parsed.hasImage()) {
+        if (parsed.requiresWireMessages()) {
             if (effectiveOptions == null) {
                 effectiveOptions = ChatDTO.Options.builder().wireMessages(parsed.wireMessages()).build();
             } else {
@@ -113,6 +114,7 @@ public final class ChatRequestDeserializer extends ValueDeserializer<ChatDTO.Req
         final List<ChatDTO.Message> messages = new ArrayList<>();
         final List<Map<String, Object>> wireMessages = new ArrayList<>();
         boolean hasImage = false;
+        boolean hasWireOnlyFields = false;
         for (final JsonNode messageNode : messagesNode) {
             if (!messageNode.isObject()) {
                 throw new InvalidChatRequestException("messages must be an array of objects");
@@ -134,9 +136,29 @@ public final class ChatRequestDeserializer extends ValueDeserializer<ChatDTO.Req
             if (parsed.wireContent() != null) {
                 wireMessage.put("content", parsed.wireContent());
             }
+            hasWireOnlyFields |= appendWireOnlyFields(messageNode, wireMessage, context);
             wireMessages.add(wireMessage);
         }
-        return new MessagesResult(messages, hasImage ? wireMessages : null, hasImage);
+        final boolean requiresWireMessages = hasImage || hasWireOnlyFields;
+        return new MessagesResult(messages, requiresWireMessages ? wireMessages : null, requiresWireMessages);
+    }
+
+    private static boolean appendWireOnlyFields(final JsonNode messageNode,
+                                                final Map<String, Object> wireMessage,
+                                                final DeserializationContext context) {
+        boolean found = false;
+        for (final String fieldName : messageNode.propertyNames()) {
+            if (BASIC_MESSAGE_FIELDS.contains(fieldName)) {
+                continue;
+            }
+            final JsonNode value = messageNode.get(fieldName);
+            if (value == null || value.isNull()) {
+                continue;
+            }
+            wireMessage.put(fieldName, context.readTreeAsValue(value, Object.class));
+            found = true;
+        }
+        return found;
     }
 
     private static String decodeText(final JsonNode node, final DeserializationContext context) {
@@ -327,7 +349,7 @@ public final class ChatRequestDeserializer extends ValueDeserializer<ChatDTO.Req
     }
 
     private record MessagesResult(List<ChatDTO.Message> messages, List<Map<String, Object>> wireMessages,
-                                  boolean hasImage) {
+                                  boolean requiresWireMessages) {
     }
 
     private record NormalizedPart(boolean image, String text, Map<String, Object> wirePart) {
