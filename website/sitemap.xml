@@ -210,7 +210,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/api-reference/universal-api/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/api-reference/universal-api/"/>
@@ -264,7 +264,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/configuration/instance-examples/</loc>
-    <lastmod>2026-10-30</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/configuration/instance-examples/"/>
@@ -336,7 +336,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/configuration/response-cache/</loc>
-    <lastmod>2026-12-23</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/configuration/response-cache/"/>
@@ -345,7 +345,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/configuration/routing-rules/</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/configuration/routing-rules/"/>
@@ -543,7 +543,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/api-reference/universal-api/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/api-reference/universal-api/"/>
@@ -597,7 +597,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/configuration/instance-examples/</loc>
-    <lastmod>2026-10-30</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/configuration/instance-examples/"/>
@@ -669,7 +669,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/configuration/response-cache/</loc>
-    <lastmod>2026-12-23</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/configuration/response-cache/"/>
@@ -678,7 +678,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/configuration/routing-rules/</loc>
-    <lastmod>2026-12-25</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/configuration/routing-rules/"/>
@@ -867,7 +867,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/monitoring/cost-accounting/</loc>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/monitoring/cost-accounting/"/>
@@ -993,7 +993,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/security/data-sanitization/</loc>
-    <lastmod>2026-12-07</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/security/data-sanitization/"/>
@@ -1137,7 +1137,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/monitoring/cost-accounting/</loc>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/monitoring/cost-accounting/"/>
@@ -1263,7 +1263,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/security/data-sanitization/</loc>
-    <lastmod>2026-12-07</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/security/data-sanitization/"/>
@@ -1551,7 +1551,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/reference/capabilities/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/reference/capabilities/"/>
@@ -1560,7 +1560,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/reference/changelog/</loc>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/reference/changelog/"/>
@@ -1587,7 +1587,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/reference/roadmap/</loc>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/reference/roadmap/"/>
@@ -1614,7 +1614,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/reference/capabilities/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/reference/capabilities/"/>
@@ -1623,7 +1623,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/reference/changelog/</loc>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/reference/changelog/"/>
@@ -1650,7 +1650,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/reference/roadmap/</loc>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/reference/roadmap/"/>
