@@ -573,7 +573,9 @@ export default {
         `status=${imageReadBypass.status} content=${contentOf(imageReadBypass)} upstream=${hitCount('cacheE')}`
       )
 
-      const writePrompt = `v312 semantic write bypass ${tag}`
+      // #2119: 写入旁路探针必须与上方读旁路文本有足够大的指纹差异，避免在随机的 tag
+      // 下落入默认汉明阈值，被当作 readPrompt 的近似请求直接命中旧响应。
+      const writePrompt = `v312 semantic write bypass ${'zebra zulu zinc quartz quasar oxygen orbit nebula glacier canyon fjord '.repeat(3)}${tag}`
       const imageWriteCandidate = await chat(mCache, { prompt: writePrompt, images: [IMAGE_A] })
       await sleep(1500)
       const sizeAfterImageWrite = await semanticSize()
