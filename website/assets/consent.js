@@ -6,6 +6,8 @@
  * before the visitor explicitly accepts. The choice is stored in
  * localStorage under "jairouter-consent-v1" and can be changed at any time
  * from a footer "Cookie settings" control.
+ * Anonymous Cloudflare Web Analytics is loaded directly by the page
+ * templates and is intentionally not gated by this loader.
  */
 (function () {
   'use strict';
@@ -92,8 +94,8 @@
   var TEXT = IS_EN ? {
     region: 'Privacy and cookies',
     eyebrow: 'Privacy & cookies',
-    title: 'You choose whether analytics and ads run',
-    text: 'With your consent we use Google Analytics to understand which pages and get-started actions are useful, and load Google AdSense on this site. If you decline, the site still works and no analytics or advertising scripts are loaded.',
+    title: 'You choose whether Google Analytics and ads run',
+    text: 'This site always uses cookie-free Cloudflare Web Analytics for anonymous page counts. With your consent we also use Google Analytics to understand which pages and get-started actions are useful, and load Google AdSense on this site. If you decline, the site still works and no Google Analytics or advertising scripts are loaded.',
     policy: 'Read the privacy policy',
     note: 'You can change this at any time via “Cookie settings” in the footer.',
     reject: 'Decline',
@@ -103,8 +105,8 @@
   } : {
     region: '隐私与 Cookie',
     eyebrow: '隐私与 Cookie',
-    title: '你可以决定是否启用统计与广告',
-    text: '我们希望在获得同意后使用 Google Analytics 了解页面与接入按钮的使用情况，并加载 Google AdSense。拒绝后仍可正常浏览，不加载统计或广告脚本。',
+    title: '你可以决定是否启用 Google Analytics 与广告',
+    text: '本站始终使用无 Cookie 的 Cloudflare Web Analytics 做匿名页面访问量统计。获得你的同意后，我们还会使用 Google Analytics 了解页面与接入按钮的使用情况，并加载 Google AdSense。拒绝后仍可正常浏览，不加载 Google Analytics 或广告脚本。',
     policy: '查看隐私政策',
     note: '你可以随时点击页脚的「Cookie 设置」更改选择。',
     reject: '拒绝',
