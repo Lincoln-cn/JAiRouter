@@ -5,17 +5,52 @@ export interface BaseRequestConfig {
   customHeaders?: Record<string, string>
 }
 
-// 对话消息接口
+/** Playground 聊天支持的四类视觉输入（与 /v1/chat/completions 契约一致）。 */
+export type ChatImageMimeType = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'
+
+/** 会话中的图片。dataUrl 只存在于当前运行时内存，落盘前必须剥离。 */
+export interface ChatImageAttachment {
+  id: string
+  name: string
+  mimeType: ChatImageMimeType
+  size: number
+  dataUrl?: string
+}
+
+/** 会话消息内的有序内容块；图片只引用附件 id，不重复保存 Base64。 */
+export type ChatMessagePart =
+  | { type: 'text'; text: string }
+  | { type: 'image'; attachmentId: string }
+
+/** OpenAI Chat Completions 的视觉内容块。纯文本请求仍使用字符串 content。 */
+export type ChatWireContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } }
+
+export interface ChatRequestMessage {
+  role: ChatMessage['role']
+  content: string | ChatWireContentPart[]
+}
+
+/** 输入区提交给 ChatContainer 的草稿；图片此时已完成校验但尚未加入会话。 */
+export interface ChatSendPayload {
+  text: string
+  attachments: ChatImageAttachment[]
+}
+
+// 对话消息接口（content 始终只保存文本；图片由 attachments + parts 表达）
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant'
   content: string
   name?: string
   timestamp?: string
+  attachments?: ChatImageAttachment[]
+  parts?: ChatMessagePart[]
 }
 
 // 对话请求配置
 export interface ChatRequestConfig extends BaseRequestConfig {
-  messages: ChatMessage[]
+  messages: ChatRequestMessage[]
   stream?: boolean
   maxTokens?: number
   temperature?: number
@@ -186,4 +221,3 @@ export const SERVICE_ENDPOINTS: Record<ServiceType, ApiEndpoint> = {
     contentType: 'multipart/form-data'
   }
 }
-

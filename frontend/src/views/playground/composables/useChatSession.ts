@@ -2,6 +2,10 @@ import { ref, computed, watch } from 'vue'
 import type { ChatMessage } from '../types/playground'
 import { uid } from '@/utils/uid'
 import { throttle } from '@/utils/throttle'
+import {
+  releaseImageDataFromMessages,
+  stripImageDataForPersistence
+} from '../utils/chatImages'
 
 export interface ChatSession {
   id: string
@@ -36,7 +40,10 @@ export function useChatSession() {
     try {
       const stored = localStorage.getItem(STORAGE_KEY)
       if (stored) {
-        sessions.value = JSON.parse(stored)
+        // 即便是旧版本误存的 Base64，也绝不重新装回内存。
+        sessions.value = stripImageDataForPersistence<ChatSession>(
+          JSON.parse(stored) as ChatSession[]
+        )
       }
     } catch {
       sessions.value = []
@@ -55,7 +62,10 @@ export function useChatSession() {
   // 保存到 localStorage
   const saveToStorage = () => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions.value))
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(stripImageDataForPersistence(sessions.value))
+      )
     } catch {
       console.error('Failed to save chat sessions')
     }
@@ -63,6 +73,10 @@ export function useChatSession() {
 
   // 创建新会话
   const createNewSession = (model: string = ''): ChatSession => {
+    // 图片只属于当前会话内存；开始新对话时释放旧会话的 Base64 数据。
+    for (const existing of sessions.value) {
+      releaseImageDataFromMessages(existing.messages)
+    }
     const session: ChatSession = {
       id: uid('session_'),
       title: '新对话',
@@ -97,7 +111,10 @@ export function useChatSession() {
 
   // 切换会话
   const switchSession = (sessionId: string) => {
-    if (sessions.value.find(s => s.id === sessionId)) {
+    if (sessionId !== activeSessionId.value && sessions.value.some(s => s.id === sessionId)) {
+      if (activeSession.value) {
+        releaseImageDataFromMessages(activeSession.value.messages)
+      }
       activeSessionId.value = sessionId
     }
   }
@@ -111,7 +128,11 @@ export function useChatSession() {
 
     // 更新会话标题（使用第一条用户消息）
     if (activeSession.value.title === '新对话' && message.role === 'user') {
-      activeSession.value.title = message.content.slice(0, 30) + (message.content.length > 30 ? '...' : '')
+      // content 始终是纯文本；纯图片消息没有文本标题，保留默认标题。
+      const titleText = message.content.trim()
+      if (titleText) {
+        activeSession.value.title = titleText.slice(0, 30) + (titleText.length > 30 ? '...' : '')
+      }
     }
 
     saveToStorage()

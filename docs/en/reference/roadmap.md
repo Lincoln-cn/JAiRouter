@@ -28,7 +28,7 @@ JAiRouter aims to become the best open-source AI model service routing gateway, 
 [changelog](changelog.md); downloads and container tags are on
 [Releases](https://github.com/Lincoln-cn/JAiRouter/releases).
 
-**Next release: v3.12.1 (planned).** It will add image input to the Playground chat ([#2112](https://github.com/Lincoln-cn/JAiRouter/issues/2112)). After that, v3.13 covers custom alerts and business metrics analysis, and v3.14 covers hard cost caps (#2071).
+**Next release: v3.12.1 (development complete, pending release).** Image input for the Playground chat is implemented ([#2112](https://github.com/Lincoln-cn/JAiRouter/issues/2112)). After that, v3.13 covers custom alerts and business metrics analysis, and v3.14 covers hard cost caps (#2071).
 
 This page keeps only directional content (feature roadmap, architecture evolution, release cycle).
 **Release history is not duplicated here** — it was, and the copy fell five releases behind the

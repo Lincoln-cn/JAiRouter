@@ -27,6 +27,25 @@
       "placeholderGenerating": "正在生成回复...",
       "placeholderMessage": "输入消息..."
     },
+    "images": {
+      "attach": "添加图片",
+      "remove": "移除图片",
+      "previewAlt": "已添加图片：{name}",
+      "dropHint": "松开即可添加图片",
+      "processing": "正在校验图片...",
+      "memoryNote": "图片仅保留在当前会话内存中，刷新或切换会话后只显示占位，需重新添加。",
+      "missingPlaceholder": "图片已不在当前会话内存中",
+      "missingAlt": "图片占位（原图不可用）",
+      "supported": "支持 PNG、JPEG、WebP、GIF；单次请求体（含 Base64）不超过 10 MiB",
+      "errors": {
+        "unsupportedType": "仅支持 PNG、JPEG、WebP、GIF 图片",
+        "invalidData": "文件内容不是有效的图片，或与声明的图片类型不符",
+        "imageTooLarge": "单张图片编码后超过 10 MiB，请压缩或裁剪后再试",
+        "requestTooLarge": "本次请求体（含图片 Base64）超过 10 MiB，请移除部分图片或压缩后再试",
+        "missingHistoryImage": "当前对话历史中有图片已不在内存中，无法重新发送或重新生成，请新建对话并重新添加图片",
+        "readFailed": "读取图片失败，请重试"
+      }
+    },
     "config": {
       "stream": "流式响应",
       "stopSequences": "停止词",
