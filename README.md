@@ -47,8 +47,8 @@ product:         JAiRouter
 repository:      Lincoln-cn/JAiRouter
 checkout_dir:    model-router            # the local/git directory name differs from the product name
 artifact:        model-router            # Maven artifactId
-project_version: 3.11.2                   # pom.xml
-latest_release:  v3.11.2 (2026-12-26)
+project_version: 3.12.0                   # pom.xml
+latest_release:  v3.12.0 (2026-12-28)
 stack:
   backend:  Java 17 + Spring Boot 4.1.4 (WebFlux / reactive)
   frontend: Vue 3 + TypeScript + Vite, bilingual zh-CN / en-US
@@ -497,9 +497,10 @@ instance's own configuration, so what you copy is what this gateway actually ser
 
 ## Status
 
-**Latest release: v3.11.2 (2026-12-26).** Next release: **v3.12.0** (development complete, pending release),
-covering image-input passthrough and `vision` capability routing, image-aware cache/recording safeguards,
-quota estimation, and deployment-mode guidance. Per-release notes, upgrade notes and known limits live in the
+**Latest release: v3.12.0 (2026-12-28).** It delivers multi-image input passthrough, `vision`-aware capability
+routing, safeguards for image-bearing requests, quota estimation, and deployment-mode guidance. Next release:
+**v3.12.1** (planned), adding image input to the Playground chat ([#2112](https://github.com/Lincoln-cn/JAiRouter/issues/2112)).
+Per-release notes, upgrade notes and known limits live in the
 [changelog](docs/en/reference/changelog.md); downloads and container tags are on
 [Releases](https://github.com/Lincoln-cn/JAiRouter/releases).
 

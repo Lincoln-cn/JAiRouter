@@ -3,7 +3,7 @@
 <!-- 版本信息 -->
 > **Doc Version**: 2.7.0
 > **Last Updated**: 2026-12-28
-> **Git Tag**: v3.11.2
+> **Git Tag**: v3.12.0
 > **Author**: Lincoln
 <!-- /版本信息 -->
 
@@ -24,11 +24,11 @@ JAiRouter aims to become the best open-source AI model service routing gateway, 
 
 ## Current Version Status
 
-**Latest release: v3.11.2 (2026-12-26).** Per-release notes, upgrade notes and known limits live in the
+**Latest release: v3.12.0 (2026-12-28).** Per-release notes, upgrade notes and known limits live in the
 [changelog](changelog.md); downloads and container tags are on
 [Releases](https://github.com/Lincoln-cn/JAiRouter/releases).
 
-**Next release: v3.12.0 (development complete, pending release).** Its themes are vision input passthrough and image-input governance; release notes and upgrade guidance will be added to the changelog when it ships.
+**Next release: v3.12.1 (planned).** It will add image input to the Playground chat ([#2112](https://github.com/Lincoln-cn/JAiRouter/issues/2112)). After that, v3.13 covers custom alerts and business metrics analysis, and v3.14 covers hard cost caps (#2071).
 
 This page keeps only directional content (feature roadmap, architecture evolution, release cycle).
 **Release history is not duplicated here** — it was, and the copy fell five releases behind the
@@ -313,7 +313,7 @@ JAiRouter will continue to uphold the open-source spirit and is committed to pro
 - ✅ **Cost governance (#2043, theme B)**: cost budgets (global/API-key scope × calendar day/month × five currencies; soft budgets only warn and never block traffic, warning at 80% and exceeded at 100%), per-currency cost reports (separate unpriced usage, truncation flag for restricted scopes, no cross-currency addition) and the console management/status/cost sections are implemented; hard cost caps are out of scope for v3.11
 - 4.0 breaking changes are only collected in candidate list [#2044](https://github.com/Lincoln-cn/JAiRouter/issues/2044) and are not implemented in 3.11
 
-### v3.12 (development complete, pending release)
+### v3.12 (released 2026-12-28)
 - ✅ **Vision input mainline**: vision adapter capability matrix and OpenAI-compatible/Claude request transformation (Anthropic ingress images normalize to `image_url`); `vision` inference and instance-declaration filtering; adapter transport gate; placeholders in logs/history for image-bearing requests and semantic-cache bypass; image validation at the entry points; quota-estimation reservation of 85 tokens per image
 - ✅ **Deployment-mode documentation**: single-node, active/standby dual-node and multi-replica routing modes, PostgreSQL data layer, and state convergence
 - Known boundaries: image capability is inferred only for chat requests; the Anthropic entry point does not accept assistant images, images inside `tool_result`, or `file` image sources; an image-bearing request must pass the adapter transport gate; estimates do not represent provider-billed tokens (upstream usage remains authoritative)
