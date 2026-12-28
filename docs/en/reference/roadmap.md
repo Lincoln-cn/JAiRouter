@@ -1,8 +1,8 @@
 # Roadmap
 
 <!-- 版本信息 -->
-> **Doc Version**: 2.6.0
-> **Last Updated**: 2026-12-26
+> **Doc Version**: 2.7.0
+> **Last Updated**: 2026-12-28
 > **Git Tag**: v3.11.2
 > **Author**: Lincoln
 <!-- /版本信息 -->
@@ -27,6 +27,8 @@ JAiRouter aims to become the best open-source AI model service routing gateway, 
 **Latest release: v3.11.2 (2026-12-26).** Per-release notes, upgrade notes and known limits live in the
 [changelog](changelog.md); downloads and container tags are on
 [Releases](https://github.com/Lincoln-cn/JAiRouter/releases).
+
+**Next release: v3.12.0 (development complete, pending release).** Its themes are vision input passthrough and image-input governance; release notes and upgrade guidance will be added to the changelog when it ships.
 
 This page keeps only directional content (feature roadmap, architecture evolution, release cycle).
 **Release history is not duplicated here** — it was, and the copy fell five releases behind the
@@ -79,7 +81,7 @@ changelog; one source of truth is the only version that stays true.
 - ✅ Service-type routing: chat / embedding / rerank / stt / tts / images each have their own `ServiceCapability` and instance pool
 - ✅ Tag-based selection: routing-rule `action.tags` (AND semantics) and `X-JAiRouter-Tags` (admission controlled by `jairouter.routing.tags-header`) restrict a request to instances carrying the given tags
 - ✅ **Built-in capability-aware routing for `tools` (v3.11 theme A, #2042)**: chat requests declaring tools require the instance to declare support; instances use the reserved tag `capability.tools` in `tags` (`true` supported / `false` unsupported / missing or invalid = UNKNOWN). It composes with explicit tags by AND, keeps undeclared instances eligible by default (`unknown-policy: allow`), and applies to normal routing, `auto-model`, resource pools, and retries/re-selection. See [Routing Rules Configuration](../configuration/routing-rules.md)
-- 📋 **Automatic `vision` inference is not part of v3.11**: image-modality isolation remains tag-based (tag instances and select them in rule `tags`); multi-modal input passthrough and vision inference are tracked as separate follow-up work
+- ✅ **Image-input passthrough and `vision` capability routing (v3.12)**: the OpenAI-compatible chat and Anthropic Messages entry points accept images in user messages; OpenAI-compatible instances keep text/image block order toward upstream, and the Claude entry point converts to Anthropic image blocks. The gateway infers `vision` from `image_url` blocks, instances declare it with `capability.vision`, and the effective adapter must support image transport. Image-bearing requests bypass semantic caching, logs/history/error text use fixed placeholders, and quota estimation reserves 85 tokens per image (actual usage is still settled from upstream usage). See [Routing Rules Configuration](../configuration/routing-rules.md#vision-capability-routing) and [Data Sanitization](../security/data-sanitization.md#image-input-placeholders)
 
 **2026-12-12**: Cost-based is implemented (`CostAwareLoadBalancer`, v3.10.0+). Cost comes from the
 `jairouter.cost.pricing` price table and an instance must declare `provider`/`model` in its `tags`;
@@ -311,6 +313,12 @@ JAiRouter will continue to uphold the open-source spirit and is committed to pro
 - ✅ **Cost governance (#2043, theme B)**: cost budgets (global/API-key scope × calendar day/month × five currencies; soft budgets only warn and never block traffic, warning at 80% and exceeded at 100%), per-currency cost reports (separate unpriced usage, truncation flag for restricted scopes, no cross-currency addition) and the console management/status/cost sections are implemented; hard cost caps are out of scope for v3.11
 - 4.0 breaking changes are only collected in candidate list [#2044](https://github.com/Lincoln-cn/JAiRouter/issues/2044) and are not implemented in 3.11
 
+### v3.12 (development complete, pending release)
+- ✅ **Vision input mainline**: vision adapter capability matrix and OpenAI-compatible/Claude request transformation (Anthropic ingress images normalize to `image_url`); `vision` inference and instance-declaration filtering; adapter transport gate; placeholders in logs/history for image-bearing requests and semantic-cache bypass; image validation at the entry points; quota-estimation reservation of 85 tokens per image
+- ✅ **Deployment-mode documentation**: single-node, active/standby dual-node and multi-replica routing modes, PostgreSQL data layer, and state convergence
+- Known boundaries: image capability is inferred only for chat requests; the Anthropic entry point does not accept assistant images, images inside `tool_result`, or `file` image sources; an image-bearing request must pass the adapter transport gate; estimates do not represent provider-billed tokens (upstream usage remains authoritative)
+- 3.12 does not include 3.13 custom alerts/business metrics analysis, 3.14 hard cost caps (#2071), or any 4.0 breaking change
+
 ### Long-term Vision
 1. Become the standard in AI model routing
 2. Build a complete ecosystem
@@ -319,6 +327,6 @@ JAiRouter will continue to uphold the open-source spirit and is committed to pro
 
 ---
 
-**Last Updated**: December 26, 2026
+**Last Updated**: December 28, 2026
 
 For any suggestions or ideas, feel free to communicate with us via [GitHub Discussions](https://github.com/Lincoln-cn/JAiRouter/discussions).

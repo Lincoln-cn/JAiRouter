@@ -497,7 +497,9 @@ instance's own configuration, so what you copy is what this gateway actually ser
 
 ## Status
 
-**Latest release: v3.10.2 (2026-12-17).** Per-release notes, upgrade notes and known limits live in the
+**Latest release: v3.11.2 (2026-12-26).** Next release: **v3.12.0** (development complete, pending release),
+covering image-input passthrough and `vision` capability routing, image-aware cache/recording safeguards,
+quota estimation, and deployment-mode guidance. Per-release notes, upgrade notes and known limits live in the
 [changelog](docs/en/reference/changelog.md); downloads and container tags are on
 [Releases](https://github.com/Lincoln-cn/JAiRouter/releases).
 

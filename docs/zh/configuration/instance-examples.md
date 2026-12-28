@@ -1,4 +1,4 @@
-﻿# 常用服务配置示例
+# 常用服务配置示例
 
 <!-- 版本信息 -->
 > **文档版本**: 1.0.0
@@ -259,15 +259,17 @@ Gemini 兼容 OpenAI API 格式，使用 `normal` 适配器。
 
 ## 适配器对照表
 
-| 适配器 | 适用服务 | 认证方式 |
-|--------|----------|----------|
-| `normal` | OpenAI、DeepSeek、Gemini、阿里百炼、腾讯混元 | `Authorization: Bearer` |
-| `claude` | Anthropic Claude | `x-api-key` |
-| `ollama` | Ollama | 无需认证 |
-| `vllm` | vLLM | 无需认证（可选） |
-| `gpustack` | GPUStack | `Authorization: Bearer`（可选） |
-| `xinference` | Xinference | 无需认证 |
-| `localai` | LocalAI | 无需认证 |
+| 适配器 | 适用服务 | 认证方式 | 图片输入传输 |
+|--------|----------|----------|----------------|
+| `normal` | OpenAI、DeepSeek、Gemini、阿里百炼、腾讯混元 | `Authorization: Bearer` | 支持 |
+| `claude` | Anthropic Claude | `x-api-key` | 支持（OpenAI image_url 转 Anthropic image） |
+| `ollama` | Ollama | 无需认证 | 不支持 |
+| `vllm` | vLLM | 无需认证（可选） | 支持 |
+| `gpustack` | GPUStack | `Authorization: Bearer`（可选） | 支持 |
+| `xinference` | Xinference | 无需认证 | 支持 |
+| `localai` | LocalAI | 无需认证 | 支持 |
+
+> 图片输入传输由 `AdapterCapabilities.supportVisionInput` 决定。控制台或配置创建的 OpenAI 兼容适配器（generic configurable）支持传图，Ollama 兼容适配器不支持；扩展适配器（`ExtendedAdapter`）即使覆盖了其他业务能力，图片传输值也始终继承被包装的父适配器，不能单独覆写。能否选中实例还取决于 `capability.vision` 声明与 `jairouter.routing.capability.unknown-policy`，见[路由规则](routing-rules.md#vision-capability-routing)。该列只约束 chat 请求的图片块，不代表其他服务支持图片输入。
 
 ---
 

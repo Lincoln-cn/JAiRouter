@@ -213,6 +213,7 @@ Behavior:
 - **Both non-streaming and streaming paths are supported**: a non-streaming hit replays the whole cached response, while a streaming hit replays the cached value as SSE frames and adds the usage frame when requested.
 - Enabled only for requests judged deterministic (`temperature` zero or unset, and `n` not greater than 1); otherwise it would conflict with sampling. Set `allow-non-deterministic: true` to override.
 - Entries are bucketed per model with at most `max-entries-per-model` each (oldest evicted first), and expire after `ttl`, 10 minutes by default.
+- **Image-bearing requests bypass semantic caching**: when a request contains any `image_url` block, the semantic cache neither looks up nor writes an entry. Even if the same text was cached alone before, changing or adding an image cannot produce a near-match. Exact caching is unaffected but still requires an identical complete request key, including the image content.
 - Replicas keep independent caches, same as the in-process exact cache.
 
 Metrics: `jairouter.semantic.cache.hits` / `jairouter.semantic.cache.misses` (see [Monitoring Metrics Reference](../monitoring/metrics.md)).

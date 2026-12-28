@@ -170,6 +170,32 @@ JAiRouter 提供兼容 OpenAI 格式的统一 API 接口，支持多种 AI 模�
 }
 ```
 
+#### 图片输入
+
+`/v1/chat/completions` 的 `messages[].content` 可以是内容块数组，图片用 OpenAI 兼容的
+`image_url` 块表示，且只能出现在 `user` 消息中：
+
+```json
+{
+  "role": "user",
+  "content": [
+    {"type": "text", "text": "比较这两张图"},
+    {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw0KGgo..."}},
+    {"type": "image_url", "image_url": {"url": "https://example.com/cat.jpg?sign=..."}}
+  ]
+}
+```
+
+- 地址只能是 `data:<media-type>;base64,<payload>` 或绝对 `http(s)` URL。网关不下载远程图片，按原地址透传；`detail` 若提供必须是字符串。
+- data URL 的媒体类型仅支持 `image/png`、`image/jpeg`、`image/webp`、`image/gif`，payload 必须是合法 Base64。多张图片与文本按原内容块顺序送往下游。
+- 标准 JSON 请求体默认上限 **10 MiB**，超过返回 **413**；无法解析的内容块返回 **400**。自适应图片尺寸、压缩或视觉 token 计算由上游模型负责。
+- 路由会为含图片的 chat 请求自动要求 `VISION` 能力：所选适配器必须支持图片输入，且实例的 `capability.vision` 不得为 `false`（或按 `unknown-policy` 排除）。无合格实例返回 **503**，详见[路由规则配置](../configuration/routing-rules.md#vision-capability-routing)。
+- 含图请求完全旁路语义缓存（不读也不写）；精确缓存仍只在请求键相同时命中。配额估算每张图片预留 85 token，实际用量与成本以上游返回的 `usage` 为准，见[成本核算与对账](../monitoring/cost-accounting.md)。
+- 网关自身产生的错误文本及调用历史中的图片地址使用固定占位符，不记录 Base64 或 URL 查询串，见[数据脱敏](../security/data-sanitization.md#image-input-placeholders)。
+
+**Anthropic 兼容入口**：`POST /v1/messages` 的 `user` 消息也接受 `type: "image"` 内容块，网关将其转换为同样的
+OpenAI 兼容 `image_url` wire 形式并保持多图/图文顺序。`source.type` 仅支持 `base64`（`media_type` 为上述四种之一，`data` 为合法 Base64）或 `url`（绝对 `http(s)` 地址）；不支持 `file` 源、assistant 图片或 `tool_result` 内嵌图片，非法或不支持的图片块返回 **400**。图片路由与估算边界与 OpenAI 入口相同。
+
 #### 响应格式
 
 **非流式响应：**

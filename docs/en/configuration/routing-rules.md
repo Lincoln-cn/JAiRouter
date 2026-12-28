@@ -388,7 +388,7 @@ After a restart the persisted record wins; `config/router/tags-header.yml` only 
 
 `GET /api/config/routing/tags-header` reports a `source` field: `persisted` (changed in the console and stored), `default` (no persisted record, the yml default still applies), or `unreadable` (a persisted record exists but cannot be read or parsed; the response then carries this replica's in-memory value and the backend logs a warning — check the store and logs). `sync-interval-ms` values below `1000` are clamped to `1000`.
 
-> Capability isolation: since v3.11 the gateway includes capability-aware routing for `tools` (it detects tool declarations in the request and filters by instance tags; see the next section). Automatic `vision` inference is not part of v3.11. Image-modality isolation and other capabilities remain tag-based: tag instances and list the tags in the rule's `tags`.
+> Capability isolation: since v3.11 the gateway includes capability-aware routing for `tools`, and since v3.12 it also includes `vision` image input. Both detect requirements from the request and filter by instance tags; see the next section.
 
 ### Priority and Empty-Candidate Semantics
 
@@ -403,13 +403,13 @@ Pool routing (request model = pool name) is **not affected by tag selection**: p
 
 ---
 
-## Capability-Aware Routing (v3.11+, `tools` only)
+## Capability-Aware Routing (v3.11+: `tools` / `vision`) {#vision-capability-routing}
 
-Starting with v3.11, for **chat** requests the gateway automatically detects whether the caller declares tool calling (`tools`) and requires the chosen instance to declare support. The only built-in capability in v3.11 is `tools`; automatic `vision` inference is out of scope for v3.11, and image-modality isolation remains tag-based as described above.
+For **chat** requests the gateway infers the required capabilities and requires the chosen instance to pass both the declaration check and the adapter transport check. v3.11 introduced `tools` (tool calling) and v3.12 introduced `vision` (image input). A request may require both, in which case they are combined with AND.
 
-### Instance Declaration: Reserved Tag `capability.tools`
+### Instance Declaration: Reserved Tags `capability.tools` and `capability.vision`
 
-Capabilities are declared in the instance's `tags` under the reserved key `capability.tools`. Only `"true"` / `"false"` are accepted (trimmed, case-insensitive):
+Capabilities are declared in the instance's `tags` under `capability.tools` and `capability.vision`. Only `"true"` / `"false"` are accepted (trimmed, case-insensitive):
 
 ```yaml
 model:
@@ -422,27 +422,44 @@ model:
           tags:
             gpu_type: a100
             capability.tools: "true"   # explicitly supports tools
+            capability.vision: "true"  # claims image input support (the adapter must also transport it)
         - name: "qwen2.5-72b-plain"
           instance-id: "inst-plain-1"
           base-url: "http://10.0.0.2:8000"
           tags:
             capability.tools: "false"  # explicitly unsupported: requests with tools skip it
+            capability.vision: "false" # explicitly unsupported: requests with images skip it
 ```
 
-| `capability.tools` value | Verdict | Requests with `tools` (default `unknown-policy: allow`) |
+| Capability tag value | Verdict | Requests requiring that capability (default `unknown-policy: allow`) |
 |---|---|---|
 | `"true"` | supported | eligible |
 | `"false"` | unsupported | excluded |
 | missing, blank, or any other value | unknown (UNKNOWN) | eligible |
 
-> ⚠️ **To exclude an instance that does not support tools, you must explicitly set `capability.tools: "false"`.** An instance without that tag is UNKNOWN and may still be selected under the default `allow` policy. Values other than `true` / `false` are also treated as UNKNOWN and log a one-time warning per instance and key. Only `capability.tools` participates; ordinary tags such as `gpu_type` do not.
+> ⚠️ **To exclude an instance that does not support a capability, explicitly set `capability.tools: "false"` or `capability.vision: "false"`.** An instance without that tag is UNKNOWN and may still be selected under the default `allow` policy. Values other than `true` / `false` are also treated as UNKNOWN and log a one-time warning per instance and key. Only `capability.tools` and `capability.vision` participate; ordinary tags such as `gpu_type` do not.
+
+### The Second `vision` Gate: Adapter Transport
+
+`capability.vision: "true"` only declares that an **instance supports image input**; it does not prove the gateway can translate images into that upstream protocol. Even with `true`, or with a missing declaration allowed by the default policy, an instance must pass the transport check of its effective adapter (`AdapterCapabilities.supportVisionInput`):
+
+| Adapter | Image-input transport |
+|---|---|
+| `normal`, `vllm`, `gpustack`, `xinference`, `localai`, `claude` | supported |
+| Generic OpenAI-compatible adapters created from configuration | supported; the `ollama-compatible` type is not |
+| `extend` derived adapters | inherit the parent; overriding `capabilities` does not turn off the parent's image transport support |
+| `ollama`, `ollama-compatible`, `gemini`, `cohere`, unknown or unregistered adapters | unsupported |
+
+The same rule applies to a rule-selected adapter: when `TARGET_ADAPTER` names a registered adapter, its transport capability decides; otherwise the adapter resolved for the instance decides. The gateway cannot probe whether a model understands images — if the adapter can transport them but the selected model lacks vision, set `capability.vision: "false"` on that instance.
 
 ### How the Request Is Inspected
 
 - Inference runs for `chat` service requests only; embedding / rerank / tts and other services are unaffected.
 - An OpenAI-compatible chat request with a non-empty top-level `tools` array requires `tools`.
 - An Anthropic request carrying `tools`, `tool_use`, or `tool_result` blocks (the translated request keeps the tool declarations) requires `tools`.
-- The legacy `functions` parameter is not inspected. Without such tool declarations no capability constraint is applied and behavior is unchanged.
+- A normalized `wireMessages` entry whose message `content` is an array containing an object block with `type == "image_url"` requires `vision`. Image blocks from OpenAI-compatible and Anthropic entry points are normalized to this shape; only real image blocks count, not the model name or the word "image" in natural language.
+- Without the corresponding signal no constraint for that capability is applied. An empty `tools` array, empty `wireMessages`, or a non-`chat` service does not trigger inference. A request with both tools and images requires both capabilities.
+- The legacy `functions` parameter is not inspected.
 
 ### Configuration
 
@@ -450,21 +467,24 @@ model:
 jairouter:
   routing:
     capability:
-      enabled: true          # master switch (default true); false turns inference and filtering off
+      enabled: true          # master switch (default true); false disables declaration inference, declaration filtering and capability metrics
       unknown-policy: allow  # allow (default) keeps UNKNOWN; deny keeps only instances explicitly declaring true
 ```
 
-- With `enabled: true` (default) and `unknown-policy: allow` (default), **existing instances without any `capability.tools` tag are all kept as UNKNOWN**, so behavior after upgrading to v3.11 stays the same until operators start declaring tags or set `unknown-policy` to `deny`.
-- With `unknown-policy: deny`, a request that requires tools keeps only instances explicitly declaring `capability.tools: "true"`; missing or invalid values are excluded.
+- With `enabled: true` (default) and `unknown-policy: allow` (default), **existing instances without any `capability.tools` or `capability.vision` tag are all kept as UNKNOWN**; exclusions from declarations begin only when operators declare tags or set `unknown-policy` to `deny`. The adapter transport gate for `vision` is not waived: adapters that cannot transport images are still excluded.
+- With `unknown-policy: deny`, a request requiring a capability keeps only instances explicitly declaring `capability.tools: "true"` / `capability.vision: "true"` for the next gate; missing or invalid values are excluded.
+- With `enabled: false`, neither `tools` nor `vision` undergoes declaration inference or filtering, and no capability metrics are recorded; plain-text and tools-only behavior returns to the previous version. If the request still contains images, however, the `vision` adapter transport gate remains active: adapters that cannot transport images are not selected, and an empty candidate set still returns 503, so images are never sent over an unsupported protocol.
 
 ### Filtering Semantics and Precedence
 
 - Inferred capability requirements are **hard constraints** combined with explicit tag selection (`TARGET_TAGS` rule or `X-JAiRouter-Tags`) via **AND**: an instance must satisfy both the explicit tags and the capability requirement.
 - Capability filtering runs after the normal, `auto-model`, and **resource pool** candidate sets are assembled; therefore, unlike pure tag selection, **pool and `auto-model` routing are also subject to capability constraints**.
 - An instance pinned by `TARGET_INSTANCE` also goes through capability filtering; if it explicitly lacks a required capability it is excluded and the empty-candidate semantics below apply.
+- `vision` must also pass the adapter transport gate above. An instance excluded by multiple capabilities is counted once, with reason precedence `declared_false` > `unknown` > `adapter_unsupported`. Each triggered "capability + reason" pair still gets its own `excluded` metric increment.
 - Capability filtering runs after candidate sets are assembled and before load-balancer selection; health/availability handling keeps its existing logic. Retries and instance re-selection **keep the same capability requirements**, so they cannot fall back to an instance explicitly lacking the capability.
 - When no candidate remains after filtering the gateway returns `503 Service Unavailable` with a message of the form:
   `No available instances supporting required capabilities [tools] for model '<model>' (excluded by capability metadata: <n> [declared_false=<f>, unknown=<u>])`
+  When image requests are excluded by adapter transport, the message appends `; excluded by adapter transport: <t>`; if every exclusion came from transport it reads `(excluded by adapter transport: <t>)`. The message contains only counts and capability names, never image URLs, Base64 or request bodies.
 
 ### Observability
 
@@ -473,7 +493,7 @@ Capability metrics reuse `monitoring.prefix` (default `jairouter`; metric names 
 | Metric | Tags | Meaning |
 |---|---|---|
 | `<prefix>_routing_capability_requests_total` | `capability`, `outcome` (`applied` / `none`) | Requests entering routing with a capability constraint (`applied`) or without a detected capability requirement (`none`) |
-| `<prefix>_routing_capability_excluded_total` | `capability`, `reason` (`declared_false` / `unknown`) | Instances excluded by capability filtering |
+| `<prefix>_routing_capability_excluded_total` | `capability`, `reason` (`declared_false` / `unknown` / `adapter_unsupported`) | Instances excluded by capability filtering; `adapter_unsupported` applies only to the `vision` transport gate |
 | `<prefix>_routing_capability_no_candidate_total` | `capability` | Times capability filtering left no candidate and produced 503 |
 
 > The default prefix yields `jairouter_routing_capability_requests_total` and so on. Other routing errors keep their existing semantics; the capability-specific empty-candidate response is the `503` above.

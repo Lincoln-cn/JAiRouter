@@ -2,7 +2,7 @@
 
 <!-- 版本信息 -->
 > **Document Version**: 3.11.2
-> **Last Updated**: 2026-12-26
+> **Last Updated**: 2026-12-28
 > **Git Commit**: -
 > **Author**: Lincoln
 <!-- /版本信息 -->
@@ -20,6 +20,31 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 - **Patch Version**: Backward-compatible bug fixes
 
 ## Version History
+
+### [Unreleased] - v3.12.0 development complete (pending release)
+
+> These are the v3.12 theme A (vision) changes already merged to master but not yet released. The release train finalizes the version number, release date and formal release notes.
+
+#### Added
+
+- **Multi-image input**: The OpenAI-compatible and Anthropic Messages entry points accept `user` messages with interleaved text and images in their existing image-block formats: PNG/JPEG/WebP/GIF Base64 data URLs and pass-through-only `http(s)` image URLs. Multiple images and text/image order are preserved; invalid or unsupported image blocks return 400 without echoing the original image data (#2096, #2097)
+- **Vision-aware capability routing**: Added `Capability.VISION`, inferred from wire messages containing an `image_url` block. Instances declare `capability.vision`; routing supports the `tools` and `vision` intersection, `ALLOW`/`DENY` semantics for `unknown-policy`, the dual gate of capability declaration and adapter transport support, actionable 503 diagnostics, and routing metrics labeled by capability and reason (#2094)
+- **Adapter image transport and egress conversion**: Added `supportVisionInput` to adapter capabilities with an explicit built-in matrix; the OpenAI-compatible wire and Claude Messages egress preserve image-block order and structure (#2093)
+- **Deployment topology documentation**: Added a single-node deployment guide clarifying the boundary between local state and shared-state multiple replicas, and linked it from the deployment documentation index (#2099)
+
+#### Security and privacy
+
+- Image-bearing requests bypass semantic-cache reads and writes; exact-cache keys include the normalized text/image wire, so different images, or plain and image-bearing requests, do not share an entry. Upstream requests still carry the original image data (#2095)
+- Logs, call history, audits, error responses and exception fallbacks record only MIME type and character count for data URLs, and strip query, fragment and userinfo from remote image URLs. Each image reserves a conservative estimate of 85 tokens; settlement uses upstream usage (#2095)
+
+#### Fixed
+
+- Exact- and semantic-cache hit replay now verifies that a stored string is valid JSON. Invalid historical cache values are not returned to clients; they count as a miss, fall back to the upstream and are overwritten (#2109, PR #2110)
+
+#### Verification and known boundaries
+
+- The E2E suite against a real dev backend and a local fake upstream covers multi-image text/image ordering, declaration and transport filtering, the `tools` and `vision` intersection, both `unknown-policy` values, 503 and redaction, semantic-cache bypass and exact-cache isolation. It runs in the `e2e-smoke` workflow (#2098)
+- Remote image URLs are format-checked and passed through, not downloaded by the gateway. The 85-token image estimate is a conservative reservation, not a provider billing promise. The capability table is authoritative for the adapter support matrix
 
 ### [3.11.2] - 2026-12-26 - Unused configuration cleanup and stale configuration docs review
 

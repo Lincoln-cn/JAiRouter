@@ -20,6 +20,10 @@ cost_amount = round(prompt_tokens × input_per_million / 1_000_000, 8)
 - **没配价格 = 空，不是 0**。空表示「算不出来」，0 表示「这个模型免费」——聚合时两者必须区分，否则对账会得出「账单有、本地没有」的错误结论。
 - **`provider` 是实例的适配器类型名，不是供应商名**。`token_usage.provider` 写入的是被选中实例的 `adapterType`（如 `openai` / `azure` / `deepseek` / `bedrock` / `cohere`）；价格表里 `jairouter.cost.pricing.models[].provider` 必须与它逐字一致（不区分大小写），否则这次调用匹配不到价格、成本留空。
 
+### 图片输入的估算与结算
+
+实际用量和成本按上游返回的 `usage` 结算；配额预留阶段使用本地估算作保守预估。该估算对每个 `image_url` 图片块固定预留 **85 token**，不解析图片内容，也不代表模型真实消耗的视觉 token 数。因此不要用预留值代替 `prompt_tokens` 或据此核对供应商账单。图片路由必须使用支持视觉输入的适配器；详情见[路由规则配置](../configuration/routing-rules.md#vision-capability-routing)。
+
 价格按 `effective_from` 生效：改价只影响之后的记录，已有记录保留当时的单价算出的成本。
 
 ## 数据在哪里

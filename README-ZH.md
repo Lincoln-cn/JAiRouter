@@ -423,7 +423,7 @@ error 帧，**并且仍以异常终止流**——失败流绝不补 `[DONE]`，�
 
 ## 状态
 
-**最新版本：v3.10.2（2026-12-17）。** 逐版本说明、升级提示与已知边界见[更新日志](docs/zh/reference/changelog.md)；
+**最新版本：v3.11.2（2026-12-26）。** 下一版本 **v3.12.0**（开发完成，待发布）聚焦图片输入透传与 `vision` 能力路由、含图请求的缓存/记录保护、配额估算预留和部署模式说明。逐版本说明、升级提示与已知边界见[更新日志](docs/zh/reference/changelog.md)；
 下载与容器 tag 见 [Releases](https://github.com/Lincoln-cn/JAiRouter/releases)。
 
 本文件不重复发版历史。此前复制过一份，结果落后了 changelog 五个版本 —— 只有一个事实来源才不会失真。

@@ -122,6 +122,34 @@ Handles chat completion requests, supporting both streaming and non-streaming re
 }
 ```
 
+#### Image Input
+
+Under `/v1/chat/completions`, `messages[].content` may be an array of content parts. Images use OpenAI-compatible
+`image_url` parts and are allowed only in `user` messages:
+
+```json
+{
+  "role": "user",
+  "content": [
+    {"type": "text", "text": "Compare these two images"},
+    {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw0KGgo..."}},
+    {"type": "image_url", "image_url": {"url": "https://example.com/cat.jpg?sign=..."}}
+  ]
+}
+```
+
+- The URL must be either `data:<media-type>;base64,<payload>` or an absolute `http(s)` URL. The gateway does not download remote images and forwards the URL as supplied; `detail`, when present, must be a string.
+- Data URLs accept only `image/png`, `image/jpeg`, `image/webp` and `image/gif`, and the payload must be valid Base64. Multiple images and text parts keep their original order on the upstream wire.
+- The default standard JSON request body limit is **10 MiB**; an oversized body returns **413**, and a malformed content part returns **400**. Image resizing or vision token counting is the upstream model's responsibility.
+- Routing automatically requires `VISION` for a chat request containing images: the selected adapter must support image input and the instance's `capability.vision` must not be `false` (or excluded by `unknown-policy`). If no eligible instance remains, the request returns **503**. See [routing rules](../configuration/routing-rules.md#vision-capability-routing).
+- Image-bearing requests bypass semantic caching completely (neither read nor write); exact caching still requires the same request key. Quota estimation reserves 85 tokens per image, while actual usage and cost follow the upstream `usage`, as explained in [cost accounting and reconciliation](../monitoring/cost-accounting.md).
+- Gateway-generated error text and call-history records replace image locations with fixed placeholders and never record Base64 or URL query strings; see [data sanitization](../security/data-sanitization.md#image-input-placeholders).
+
+**Anthropic-compatible entry**: `POST /v1/messages` also accepts `type: "image"` parts in `user` messages. The
+gateway converts them to the same OpenAI-compatible `image_url` wire form and preserves image/text order. `source.type`
+supports only `base64` (`media_type` must be one of the four types above and `data` valid Base64) or `url` (an absolute
+`http(s)` URL). `file` sources, assistant images and images inside `tool_result` are not supported; invalid or unsupported parts return **400**. Routing and estimation boundaries match the OpenAI entry.
+
 #### Response Format
 
 **Non-streaming Response:**

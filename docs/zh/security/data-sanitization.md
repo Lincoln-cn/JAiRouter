@@ -378,6 +378,15 @@ json-paths:
 - 流式响应：请求侧照常脱敏，响应侧逐块还原。上游把一个占位符切成两块时，那一段还原不到 ——
   客户端把相邻块拼起来看到的是完整的 `[PII_1]`，真实值仍然没有出境。
 
+## 图片输入占位 {#image-input-placeholders}
+
+图片会经过模型输入原样发往上游，但网关自己的错误日志、错误响应、调用历史捕获、配额估算等**派生记录**不会保留原始图片地址。这套占位规则是 v3.12 的内置行为，不读取 `jairouter.security.sanitization` 的可逆/响应脱敏开关，也不改变发往上游的请求体和上游返回的响应：
+
+- **Base64 data URL**：只保留受支持的图片 MIME 类型和非空白的 Base64 字符数，写作 `[image data:image/png;base64 N chars]`。缺失或不安全的 MIME 会写成 `image/*`；畸形 data URL 写作 `[image data malformed]`。
+- **http(s) 图片地址**：只保留 `scheme://host[:port]/path`，写作 `[image https://example.com/photo.png]`；查询串、片段与 userinfo 一律不进入占位符。无法取得合法主机名的地址退化为 `[image url]`。
+- 同一张图片在调用历史中看到的内容，与网关错误响应、日志和估算使用的是同一套占位结果；不要依赖占位符还原或下载图片。
+- 请求的图片路由仍受 `capability.vision` 和适配器传输门槛约束；语义缓存旁路含图请求，精确缓存按完整原始请求匹配。见[路由规则配置](../configuration/routing-rules.md#vision-capability-routing)。
+
 ## 流式响应护栏（SSE）
 
 单向脱敏（`SanitizationService`）只能看到**完整的**响应体，流式响应（`stream: true`）的每个 chunk 是独立下发的，

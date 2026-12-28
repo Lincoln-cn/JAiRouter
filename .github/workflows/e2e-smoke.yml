@@ -4,14 +4,16 @@ name: 控制台 E2E（smoke）
 # 只存在于开发机的 `npm run test:e2e`。选择器改名、路由变更、权限门控失效这类问题
 # 只有 E2E 能抓；脚本长期无人执行就会腐烂，而没有任何机制会告诉维护者「它坏了」。
 #
-# 本 workflow 接入稳定子集（smoke + overview + v311）：v311 用真实 dev 后端与本地假
-# 上游覆盖成本预算控制台、成本报表与能力感知路由。慢或易 flaky 的组仍留在本地 /
-# workflow_dispatch，不放进 PR 门闩。
+# 本 workflow 接入稳定子集（smoke + overview + v311 + v312）：v311 用真实 dev 后端与
+# 本地假上游覆盖成本预算控制台、成本报表与能力感知路由；v312 使用启动精确/语义缓存的
+# 独立后端与独立 H2 文件，覆盖 vision 声明与传输双门槛、unknown-policy ALLOW/DENY 两套对照、
+# 多图图文交错上游保序、工具与视觉 AND、503 脱敏及缓存旁路。
+# 为 v312 单独启动后端，避免打开响应缓存改变既有 smoke / v311 用例对上游请求数量的断言。
+# 慢或易 flaky 的组仍留在本地 / workflow_dispatch，不放进 PR 门闩。
 #
 # 反空转：runner 的 E2E_MIN_CHECKS 要求实际执行的检查项不得低于下限 —— 后端没起来、
 # 登录失败、spec 全线中途退出时结果集为空，那种情况必须报红而不是绿。
-# 当前稳定子集实测 366 项（smoke + overview 254，v311 112）；下限设 350，若 v311 被
-# 静默漏跑只剩约 254 项就会立刻变红。
+# 原有稳定子集与 v312 各自设置 E2E_MIN_CHECKS 下限，任何一段被静默漏跑都会立即报红。
 
 permissions:
   contents: read
@@ -72,7 +74,8 @@ jobs:
         run: |
           jar=$(ls target/model-router-*.jar | grep -v original | head -1)
           echo "jar: $jar"
-          nohup java -jar "$jar" --spring.profiles.active=dev > "$RUNNER_TEMP/backend.log" 2>&1 &
+          nohup java -jar "$jar" --spring.profiles.active=dev \
+            > "$RUNNER_TEMP/backend.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/backend.pid"
           for i in $(seq 1 60); do
             if curl -sf http://127.0.0.1:8080/actuator/health > /dev/null; then
@@ -104,5 +107,114 @@ jobs:
         if: always()
         run: |
           if [ -f "$RUNNER_TEMP/backend.pid" ]; then
-            kill "$(cat "$RUNNER_TEMP/backend.pid")" 2>/dev/null || true
+            pid=$(cat "$RUNNER_TEMP/backend.pid")
+            kill "$pid" 2>/dev/null || true
+            for i in $(seq 1 20); do
+              if ! kill -0 "$pid" 2>/dev/null; then break; fi
+              sleep 0.5
+            done
+          fi
+
+      - name: 启动视觉 E2E 后端（独立 H2 + 精确/语义缓存）
+        run: |
+          jar=$(ls target/model-router-*.jar | grep -v original | head -1)
+          echo "jar: $jar"
+          export SPRING_DATASOURCE_URL="jdbc:h2:file:$RUNNER_TEMP/e2e-v312-data/jairouter;DB_CLOSE_DELAY=-1;MODE=MySQL;DATABASE_TO_UPPER=FALSE"
+          export SPRING_DATASOURCE_USERNAME=sa
+          export SPRING_DATASOURCE_PASSWORD=''
+          nohup java -jar "$jar" --spring.profiles.active=dev --server.port=18080 \
+            --jairouter.response-cache.enabled=true \
+            --jairouter.semantic-cache.enabled=true \
+            > "$RUNNER_TEMP/backend-v312.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/backend-v312.pid"
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:18080/actuator/health > /dev/null; then
+              echo "视觉后端在约 $((i * 5)) 秒后就绪"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::视觉后端 300 秒内未就绪"
+          tail -80 "$RUNNER_TEMP/backend-v312.log"
+          exit 1
+
+      - name: 跑 E2E 稳定子集（v312 vision，unknown-policy 默认 ALLOW）
+        working-directory: frontend
+        env:
+          E2E_BASE_URL: http://127.0.0.1:18080/admin
+          E2E_USER: admin
+          E2E_PASS: ChangeMeOnFirstStartup123456
+          E2E_MIN_CHECKS: '31'
+          E2E_BACKEND_LOG: ${{ runner.temp }}/backend-v312.log
+        run: node e2e/runner.mjs --only v312
+
+      - name: 失败时导出视觉 E2E 后端日志
+        if: failure()
+        run: |
+          echo "===== 视觉后端日志尾部 ====="
+          tail -150 "$RUNNER_TEMP/backend-v312.log" || true
+
+      - name: 停止视觉 E2E 后端
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/backend-v312.pid" ]; then
+            pid=$(cat "$RUNNER_TEMP/backend-v312.pid")
+            kill "$pid" 2>/dev/null || true
+            for i in $(seq 1 20); do
+              if ! kill -0 "$pid" 2>/dev/null; then break; fi
+              sleep 0.5
+            done
+          fi
+
+      - name: 启动视觉 DENY 策略 E2E 后端（独立 H2 + 精确/语义缓存）
+        run: |
+          jar=$(ls target/model-router-*.jar | grep -v original | head -1)
+          echo "jar: $jar"
+          export SPRING_DATASOURCE_URL="jdbc:h2:file:$RUNNER_TEMP/e2e-v312-deny-data/jairouter;DB_CLOSE_DELAY=-1;MODE=MySQL;DATABASE_TO_UPPER=FALSE"
+          export SPRING_DATASOURCE_USERNAME=sa
+          export SPRING_DATASOURCE_PASSWORD=''
+          nohup java -jar "$jar" --spring.profiles.active=dev --server.port=18082 \
+            --jairouter.response-cache.enabled=true \
+            --jairouter.semantic-cache.enabled=true \
+            --jairouter.routing.capability.unknown-policy=DENY \
+            > "$RUNNER_TEMP/backend-v312-deny.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/backend-v312-deny.pid"
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:18082/actuator/health > /dev/null; then
+              echo "视觉 DENY 策略后端在约 $((i * 5)) 秒后就绪"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::视觉 DENY 策略后端 300 秒内未就绪"
+          tail -80 "$RUNNER_TEMP/backend-v312-deny.log"
+          exit 1
+
+      - name: 跑 E2E 稳定子集（v312 vision，unknown-policy DENY 对照）
+        working-directory: frontend
+        env:
+          E2E_BASE_URL: http://127.0.0.1:18082/admin
+          E2E_USER: admin
+          E2E_PASS: ChangeMeOnFirstStartup123456
+          E2E_UNKNOWN_POLICY: DENY
+          E2E_MIN_CHECKS: '18'
+          E2E_BACKEND_LOG: ${{ runner.temp }}/backend-v312-deny.log
+        run: node e2e/runner.mjs --only v312
+
+      - name: 失败时导出视觉 DENY 策略后端日志
+        if: failure()
+        run: |
+          echo "===== 视觉 DENY 策略后端日志尾部 ====="
+          tail -150 "$RUNNER_TEMP/backend-v312-deny.log" || true
+
+      - name: 停止视觉 DENY 策略 E2E 后端
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/backend-v312-deny.pid" ]; then
+            pid=$(cat "$RUNNER_TEMP/backend-v312-deny.pid")
+            kill "$pid" 2>/dev/null || true
+            for i in $(seq 1 20); do
+              if ! kill -0 "$pid" 2>/dev/null; then break; fi
+              sleep 0.5
+            done
           fi
