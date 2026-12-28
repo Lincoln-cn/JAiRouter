@@ -1,7 +1,7 @@
 # Changelog
 
 <!-- 版本信息 -->
-> **Document Version**: 3.11.2
+> **Document Version**: 3.12.0
 > **Last Updated**: 2026-12-28
 > **Git Commit**: -
 > **Author**: Lincoln
@@ -21,9 +21,9 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 
 ## Version History
 
-### [Unreleased] - v3.12.0 development complete (pending release)
+### [3.12.0] - 2026-12-28 - Multi-image input passthrough and vision-aware routing: v3.12 theme A
 
-> These are the v3.12 theme A (vision) changes already merged to master but not yet released. The release train finalizes the version number, release date and formal release notes.
+> This MINOR release after v3.11.2 delivers v3.12 theme A: multi-image input passthrough, vision capability declarations and adapter transport constraints, and safeguards for caching and recording image-bearing requests. It has no breaking API changes, new database migrations or permission codes, and adds no console pages. Playground image input is not included (scheduled separately for v3.12.1, #2112).
 
 #### Added
 
@@ -41,8 +41,14 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 
 - Exact- and semantic-cache hit replay now verifies that a stored string is valid JSON. Invalid historical cache values are not returned to clients; they count as a miss, fall back to the upstream and are overwritten (#2109, PR #2110)
 
+#### Documentation and website
+
+- **v3.12 capability docs**: Expanded the capability table, three-state vision routing and exclusion reasons, image-entry limits, cache and redaction boundaries, the adapter transport matrix, and the single-node deployment guide (#2098, #2099)
+- **Website and documentation site**: Added bilingual promotional landing pages and moved the documentation site to `/docs/` and `/docs/en/`, with legacy-path redirects and a unified sitemap. GA4 and AdSense now load only after consent, with a bilingual privacy policy and a Cookie settings entry; cookie-free Cloudflare Web Analytics provides anonymous statistics
+
 #### Verification and known boundaries
 
+- Added real-path E2E coverage for the v3.11 cost-budget reports and capability routing (#2090)
 - The E2E suite against a real dev backend and a local fake upstream covers multi-image text/image ordering, declaration and transport filtering, the `tools` and `vision` intersection, both `unknown-policy` values, 503 and redaction, semantic-cache bypass and exact-cache isolation. It runs in the `e2e-smoke` workflow (#2098)
 - Remote image URLs are format-checked and passed through, not downloaded by the gateway. The 85-token image estimate is a conservative reservation, not a provider billing promise. The capability table is authoritative for the adapter support matrix
 
