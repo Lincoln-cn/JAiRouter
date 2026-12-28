@@ -11,7 +11,6 @@
  * 本 spec 只使用默认后端，不依赖响应缓存或 unknown-policy 的特定值，因此可由常规稳定子集直接运行。
  */
 import http from 'node:http'
-import path from 'node:path'
 import { BASE, api, createAuthedContext, uniq } from '../harness.mjs'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
