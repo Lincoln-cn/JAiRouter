@@ -8,8 +8,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.unreal.modelrouter.persistence.jpa.entity.ConfigSequenceEntity;
+import org.unreal.modelrouter.persistence.jpa.repository.ConfigRepository;
 import org.unreal.modelrouter.persistence.jpa.repository.ConfigSequenceRepository;
 
+import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -38,6 +41,7 @@ public class ConfigVersionAllocator {
     private static final int MAX_ATTEMPTS = 8;
 
     private final ConfigSequenceRepository repository;
+    private final ConfigRepository configRepository;
     private final TransactionTemplate transactionTemplate;
 
     /**
@@ -51,8 +55,10 @@ public class ConfigVersionAllocator {
             new java.util.concurrent.ConcurrentHashMap<>();
 
     public ConfigVersionAllocator(final ConfigSequenceRepository repository,
+                                  final ConfigRepository configRepository,
                                   final PlatformTransactionManager transactionManager) {
         this.repository = repository;
+        this.configRepository = configRepository;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         // 分配必须独立提交：调用方后续写配置失败时，已发出的版本号不回滚——
         // 版本号只增不复用，留一个空洞比复用同一个号更安全。
@@ -63,7 +69,7 @@ public class ConfigVersionAllocator {
      * 为指定配置键分配下一个版本号。
      *
      * @param configKey 配置键（{@code config_data.config_key} 的取值空间）
-     * @return 新的版本号，从 1 开始严格递增
+     * @return 新的版本号；没有历史版本且首次分配时从 1 开始，之后严格递增
      * @throws IllegalStateException 多次并发冲突仍无法分配时
      */
     public int allocate(final String configKey) {
@@ -105,7 +111,7 @@ public class ConfigVersionAllocator {
     }
 
     /**
-     * 事务内分配：CAS 自增；没有记录时插入首行。
+     * 事务内分配：CAS 自增；没有记录时从该配置键已有的历史版本推导首行。
      *
      * @param configKey 配置键
      * @return 本次分配到的版本号
@@ -121,10 +127,18 @@ public class ConfigVersionAllocator {
             }
             throw new OptimisticLockingFailureException("配置版本号被并发修改: " + configKey);
         }
+        // 迁移先于全新库的基线配置初始化执行，此时序列行尚不存在。首次分配必须从
+        // config_data 已写入的历史版本继续，否则会与基线版本 1 撞唯一约束。
+        final List<Integer> versions = configRepository.findAllVersionsByConfigKey(configKey);
+        final long next = versions.stream()
+                .filter(Objects::nonNull)
+                .mapToInt(Integer::intValue)
+                .max()
+                .orElse(0) + 1L;
         repository.saveAndFlush(ConfigSequenceEntity.builder()
                 .configKey(configKey)
-                .nextVersion(1L)
+                .nextVersion(next)
                 .build());
-        return 1;
+        return (int) next;
     }
 }
