@@ -295,7 +295,8 @@ public final class ChatDTO {
          *
          * <p>{@link #messages()} 是只含 {@code role/content/name} 的文本视图，无法表达 OpenAI 的
          * 工具调用消息；Anthropic 入口在会话中出现 {@code tool_use} / {@code tool_result} 块时填充本字段，
-         * OpenAI 兼容适配器优先用它构造下游请求体。为 {@code null} 时下游请求体与既有实现逐字节一致。</p>
+         * OpenAI 兼容入口在消息含图片或工具调用历史等字段时也由反序列化器填充；兼容适配器优先用它构造
+         * 下游请求体。为 {@code null} 时下游请求体与既有实现逐字节一致。</p>
          *
          * @return 覆盖用消息列表；未设置时返回 {@code null}
          */
