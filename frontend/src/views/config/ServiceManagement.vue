@@ -485,6 +485,7 @@ import MetricStrip from '@/components/MetricStrip.vue'
 import type { MetricStripItem } from '@/components/MetricStrip.vue'
 import { useViewport } from '@/composables/useViewport'
 import OnboardingSteps from './adapter/OnboardingSteps.vue'
+import { firstInvalidServiceRateLimitField } from './serviceRateLimitValidation'
 
 const route = useRoute()
 const router = useRouter()
@@ -1015,6 +1016,12 @@ const handleSave = async () => {
       scope: form.rateLimit.scope,
       key: form.rateLimit.key,
       clientIpEnable: form.rateLimit.clientIpEnable
+    }
+    // #2101：先拦截非法限流参数，避免通用 PUT 先落库、第二次 canonical PUT 才失败。
+    const invalidRateLimitField = firstInvalidServiceRateLimitField(rateLimitPayload)
+    if (invalidRateLimitField) {
+      submitError.value = t(`service.form.rateLimitInvalid.${invalidRateLimitField}`)
+      return
     }
     const serviceConfig: ServiceConfigEntry = {
       adapter: form.adapter || undefined,

@@ -30,6 +30,8 @@ export interface ServiceRateLimitConfig {
   key?: string
   /** 是否按客户端 IP 单独计数 */
   clientIpEnable?: boolean
+  /** 预热期（秒），仅 algorithm=warm-up 时使用 */
+  warmUpPeriod?: number
 }
 
 // 获取所有服务类型

@@ -305,7 +305,7 @@ public class ServiceTypeController {
                     .body(RouterResponse.error("无效的服务类型: " + serviceType, ErrorCode.INVALID_REQUEST.code()));
         }
 
-        // 更新配置
+        // 更新配置；非法限流配置由 ClientFacingException 交给全局异常处理器映射为 400
         configurationService.updateServiceConfigDto(serviceType, request,
                 resolveOperatorIp(httpRequest), resolveChangeReason(httpRequest));
 

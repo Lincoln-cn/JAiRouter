@@ -15,6 +15,7 @@ import org.unreal.modelrouter.config.core.ServiceConfigManager;
 import org.unreal.modelrouter.config.core.ConfigurationValidator;
 import org.unreal.modelrouter.common.controller.response.RouterResponse;
 import org.unreal.modelrouter.common.exception.ApiException;
+import org.unreal.modelrouter.common.exception.ClientFacingException;
 import org.unreal.modelrouter.config.dto.UpdateServiceConfigRequest;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -223,5 +224,42 @@ class ServiceTypeControllerTest {
         assertNotNull(response.getBody());
         assertFalse(response.getBody().isSuccess());
         assertEquals(ErrorCode.INVALID_REQUEST.code(), response.getBody().getErrorCode());
+    }
+
+    @Test
+    @DisplayName("测试 10: PUT 非法限流配置 ⇒ ClientFacingException 交给全局处理器映射 400（#2101）")
+    void testUpdateServiceConfigInvalidRateLimitSurfacesValidationError() {
+        when(configurationValidator.isValidServiceType("chat")).thenReturn(true);
+        doThrow(new ClientFacingException(ErrorCode.INVALID_REQUEST.code(),
+                "无效的限流配置: capacity"))
+                .when(configurationService).updateServiceConfigDto(eq("chat"),
+                        any(UpdateServiceConfigRequest.class), any(), any());
+        UpdateServiceConfigRequest request = new UpdateServiceConfigRequest();
+
+        ClientFacingException error = assertThrows(ClientFacingException.class,
+                () -> controller.updateServiceConfig("chat", request,
+                        org.springframework.mock.http.server.reactive.MockServerHttpRequest
+                                .put("/api/config/type/services/chat").build()));
+
+        assertEquals(ErrorCode.INVALID_REQUEST.code(), error.getErrorCode());
+        assertTrue(error.getMessage().contains("capacity"));
+        verifyNoInteractions(serviceConfigManager);
+    }
+
+    @Test
+    @DisplayName("测试 11: PUT 合法限流配置仍返回 200 成功（#2101）")
+    void testUpdateServiceConfigValidRateLimitReturnsSuccess() {
+        when(configurationValidator.isValidServiceType("chat")).thenReturn(true);
+        UpdateServiceConfigRequest request = new UpdateServiceConfigRequest();
+
+        ResponseEntity<RouterResponse<UpdateServiceConfigRequest>> response =
+                controller.updateServiceConfig("chat", request,
+                        org.springframework.mock.http.server.reactive.MockServerHttpRequest
+                                .put("/api/config/type/services/chat").build());
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().isSuccess());
+        verify(configurationService).updateServiceConfigDto(eq("chat"), eq(request), any(), any());
     }
 }

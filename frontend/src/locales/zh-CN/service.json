@@ -81,7 +81,14 @@
       "selectAdapter": "请选择适配器",
       "selectLoadBalance": "请选择负载均衡策略",
       "validationFailed": "请先补全必填项：服务类型、适配器、负载均衡策略",
-      "descriptionPlaceholder": "对该服务做简短说明，方便识别（例如：用于客服对话）"
+      "descriptionPlaceholder": "对该服务做简短说明，方便识别（例如：用于客服对话）",
+      "rateLimitInvalid": {
+        "algorithm": "限流算法无效，请选择服务端支持的算法",
+        "capacity": "启用限流时，容量必须大于 0",
+        "rate": "启用限流时，速率必须大于 0",
+        "scope": "限流作用域无效，请使用服务端支持的精确取值",
+        "warmUpPeriod": "warm-up 算法需要大于 0 的预热期（秒）"
+      }
     },
     "sticky": {
       "enable": "会话粘性",

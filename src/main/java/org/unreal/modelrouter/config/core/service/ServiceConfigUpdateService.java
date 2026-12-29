@@ -7,7 +7,10 @@ import org.unreal.modelrouter.common.dto.CircuitBreakerConfig;
 import org.unreal.modelrouter.common.dto.LoadBalanceConfig;
 import org.unreal.modelrouter.common.dto.RateLimitConfig;
 import org.unreal.modelrouter.common.dto.StickyConfig;
+import org.unreal.modelrouter.common.constants.ErrorCode;
+import org.unreal.modelrouter.common.exception.ClientFacingException;
 import org.unreal.modelrouter.config.dto.UpdateServiceConfigRequest;
+import org.unreal.modelrouter.router.ratelimit.RateLimitValidation;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -74,7 +77,10 @@ public class ServiceConfigUpdateService {
         if (rl != null) {
             final Map<String, Object> patch = buildRateLimitMap(rl);
             if (!patch.isEmpty()) {
-                newConfig.put("rateLimit", mergeBlock(newConfig.get("rateLimit"), patch));
+                final Map<String, Object> effectiveRateLimit =
+                        mergeBlock(newConfig.get("rateLimit"), patch);
+                validateEffectiveRateLimit(effectiveRateLimit);
+                newConfig.put("rateLimit", effectiveRateLimit);
             }
         }
 
@@ -142,7 +148,32 @@ public class ServiceConfigUpdateService {
         putIfPresent(rlMap, "scope", rl.getScope());
         putIfPresent(rlMap, "key", rl.getKey());
         putIfPresent(rlMap, "clientIpEnable", rl.getClientIpEnable());
+        putIfPresent(rlMap, "warmUpPeriod", rl.getWarmUpPeriod());
         return rlMap;
+    }
+
+    /**
+     * issue #2101：写入前用运行时的同一套规则校验合并后的有效配置。
+     *
+     * <p>只校验启用配置；禁用时保留用户填写的参数，方便后续重新启用。
+     * warm-up 的预热期在运行时 {@code fromMap} 会回落默认值，因此写配置时还要
+     * 显式要求该字段存在且为正数，不能把缺失的预热期落库后再依赖运行时默认值。</p>
+     */
+    private void validateEffectiveRateLimit(final Map<String, Object> effectiveRateLimit) {
+        final org.unreal.modelrouter.router.ratelimit.RateLimitConfig runtimeConfig =
+                org.unreal.modelrouter.router.ratelimit.RateLimitConfig.fromMap(effectiveRateLimit);
+        if (!runtimeConfig.isEnabled()) {
+            return;
+        }
+        String invalidField = RateLimitValidation.firstInvalidField(runtimeConfig);
+        if (invalidField == null && "warm-up".equalsIgnoreCase(runtimeConfig.getAlgorithm())
+                && !(effectiveRateLimit.get("warmUpPeriod") instanceof Number)) {
+            invalidField = "warmUpPeriod";
+        }
+        if (invalidField != null) {
+            throw new ClientFacingException(ErrorCode.INVALID_REQUEST.code(),
+                    "无效的限流配置: " + invalidField);
+        }
     }
 
     /**

@@ -81,7 +81,14 @@
       "selectAdapter": "Select an adapter",
       "selectLoadBalance": "Select a load balance strategy",
       "validationFailed": "Please complete the required fields first: service type, adapter, load balance strategy",
-      "descriptionPlaceholder": "Add a brief description for identification (e.g. used for customer service chat)"
+      "descriptionPlaceholder": "Add a brief description for identification (e.g. used for customer service chat)",
+      "rateLimitInvalid": {
+        "algorithm": "Invalid rate limit algorithm; choose one supported by the server",
+        "capacity": "Capacity must be greater than 0 when rate limiting is enabled",
+        "rate": "Rate must be greater than 0 when rate limiting is enabled",
+        "scope": "Invalid rate limit scope; use an exact scope supported by the server",
+        "warmUpPeriod": "The warm-up algorithm needs a warm-up period greater than 0 seconds"
+      }
     },
     "sticky": {
       "enable": "Session Stickiness",
