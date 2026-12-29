@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { toApiBody } from '@/api/playground'
 
 export interface StreamingOptions {
   onChunk?: (chunk: string) => void
@@ -121,6 +122,9 @@ export function useStreaming() {
     headers: Record<string, string> = {}
   ): Promise<Response> => {
     abortController.value = new AbortController()
+    // 流式请求与非流式路径共用同一套键名映射，避免测试场的 camelCase 配置
+    // 被后端 snake_case DTO 静默丢弃（#2121，同 #1505/#1540）。
+    const apiBody = toApiBody(body as Record<string, unknown>)
 
     const response = await fetch(url, {
       method: 'POST',
@@ -128,7 +132,7 @@ export function useStreaming() {
         'Content-Type': 'application/json',
         ...headers
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify(apiBody),
       signal: abortController.value.signal
     })
 
