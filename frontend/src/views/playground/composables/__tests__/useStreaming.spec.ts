@@ -160,3 +160,46 @@ describe('useStreaming 跨 chunk 残行缓冲（issue #256）', () => {
     await expect(pending).resolves.toBe('ok')
   })
 })
+
+/**
+ * Issue #2121 配套：流式请求也必须把测试场 camelCase 配置键映射成
+ * 后端 DTO 的 snake_case 字段，否则配置会被 Jackson 静默丢弃。
+ */
+describe('useStreaming 请求体键名映射（issue #2121）', () => {
+  it('发送流式聊天请求时把可选生成参数映射为 snake_case', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, body: null })
+    vi.stubGlobal('fetch', fetchMock)
+
+    try {
+      const { createStreamRequest } = useStreaming()
+      const messages = [{ role: 'user', content: 'hello' }]
+
+      await createStreamRequest('http://test.local/v1/chat/completions', {
+        model: 'vision-model',
+        messages,
+        stream: true,
+        maxTokens: 128,
+        topP: 0.8,
+        frequencyPenalty: 0.3,
+        presencePenalty: 0.4,
+        customField: 'keep-me',
+        unused: undefined
+      })
+
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      const init = fetchMock.mock.calls[0][1] as RequestInit
+      expect(JSON.parse(init.body as string)).toEqual({
+        model: 'vision-model',
+        messages,
+        stream: true,
+        max_tokens: 128,
+        top_p: 0.8,
+        frequency_penalty: 0.3,
+        presence_penalty: 0.4,
+        customField: 'keep-me'
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
