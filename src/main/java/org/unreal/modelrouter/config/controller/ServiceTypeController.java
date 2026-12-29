@@ -25,7 +25,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.unreal.modelrouter.common.constants.ErrorCode;
 import org.unreal.modelrouter.common.util.ClientIpResolver;
 import org.unreal.modelrouter.common.exception.ClientErrors;
-import org.unreal.modelrouter.common.exception.ClientFacingException;
 import org.unreal.modelrouter.config.core.ConfigurationService;
 import org.unreal.modelrouter.config.core.ServiceConfigManager;
 import org.unreal.modelrouter.config.core.dto.ServiceConfiguration;
@@ -306,16 +305,9 @@ public class ServiceTypeController {
                     .body(RouterResponse.error("无效的服务类型: " + serviceType, ErrorCode.INVALID_REQUEST.code()));
         }
 
-        // 更新配置
-        try {
-            configurationService.updateServiceConfigDto(serviceType, request,
-                    resolveOperatorIp(httpRequest), resolveChangeReason(httpRequest));
-        } catch (ClientFacingException e) {
-            logger.warn("拒绝非法服务配置更新: serviceType={}, reason={}", serviceType, e.getMessage());
-            String errorCode = e.getErrorCode() == null ? ErrorCode.INVALID_REQUEST.code() : e.getErrorCode();
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(RouterResponse.error(e.getMessage(), errorCode));
-        }
+        // 更新配置；非法限流配置由 ClientFacingException 交给全局异常处理器映射为 400
+        configurationService.updateServiceConfigDto(serviceType, request,
+                resolveOperatorIp(httpRequest), resolveChangeReason(httpRequest));
 
         return ResponseEntity.ok(RouterResponse.success(request, "服务配置更新成功"));
     }

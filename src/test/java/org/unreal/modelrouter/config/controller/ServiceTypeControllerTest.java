@@ -227,8 +227,8 @@ class ServiceTypeControllerTest {
     }
 
     @Test
-    @DisplayName("测试 10: PUT 非法限流配置 ⇒ 400 + INVALID_REQUEST（#2101）")
-    void testUpdateServiceConfigInvalidRateLimitCarriesErrorCode() {
+    @DisplayName("测试 10: PUT 非法限流配置 ⇒ ClientFacingException 交给全局处理器映射 400（#2101）")
+    void testUpdateServiceConfigInvalidRateLimitSurfacesValidationError() {
         when(configurationValidator.isValidServiceType("chat")).thenReturn(true);
         doThrow(new ClientFacingException(ErrorCode.INVALID_REQUEST.code(),
                 "无效的限流配置: capacity"))
@@ -236,16 +236,13 @@ class ServiceTypeControllerTest {
                         any(UpdateServiceConfigRequest.class), any(), any());
         UpdateServiceConfigRequest request = new UpdateServiceConfigRequest();
 
-        ResponseEntity<RouterResponse<UpdateServiceConfigRequest>> response =
-                controller.updateServiceConfig("chat", request,
+        ClientFacingException error = assertThrows(ClientFacingException.class,
+                () -> controller.updateServiceConfig("chat", request,
                         org.springframework.mock.http.server.reactive.MockServerHttpRequest
-                                .put("/api/config/type/services/chat").build());
+                                .put("/api/config/type/services/chat").build()));
 
-        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertFalse(response.getBody().isSuccess());
-        assertEquals(ErrorCode.INVALID_REQUEST.code(), response.getBody().getErrorCode());
-        assertTrue(response.getBody().getMessage().contains("capacity"));
+        assertEquals(ErrorCode.INVALID_REQUEST.code(), error.getErrorCode());
+        assertTrue(error.getMessage().contains("capacity"));
         verifyNoInteractions(serviceConfigManager);
     }
 
