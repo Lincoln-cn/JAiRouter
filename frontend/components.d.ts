@@ -13,6 +13,8 @@ declare module 'vue' {
     ConfigPageShell: typeof import('./src/components/config/ConfigPageShell.vue')['default']
     ConfigSectionCard: typeof import('./src/components/config/ConfigSectionCard.vue')['default']
     ConfirmAction: typeof import('./src/components/ConfirmAction.vue')['default']
+    CostBudgetManagementCard: typeof import('./src/components/quota/CostBudgetManagementCard.vue')['default']
+    CostBudgetStatusCard: typeof import('./src/components/quota/CostBudgetStatusCard.vue')['default']
     DetailDrawer: typeof import('./src/components/DetailDrawer.vue')['default']
     ElAlert: typeof import('element-plus/es')['ElAlert']
     ElAside: typeof import('element-plus/es')['ElAside']

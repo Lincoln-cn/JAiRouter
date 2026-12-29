@@ -27,6 +27,25 @@
       "placeholderGenerating": "Generating a response...",
       "placeholderMessage": "Type a message..."
     },
+    "images": {
+      "attach": "Add images",
+      "remove": "Remove image",
+      "previewAlt": "Attached image: {name}",
+      "dropHint": "Release to add images",
+      "processing": "Checking images...",
+      "memoryNote": "Images stay in this conversation's memory only. After a refresh or switching conversations they become placeholders and must be added again.",
+      "missingPlaceholder": "Image is no longer in this conversation's memory",
+      "missingAlt": "Image placeholder (original unavailable)",
+      "supported": "PNG, JPEG, WebP or GIF; the full request body including Base64 must not exceed 10 MiB",
+      "errors": {
+        "unsupportedType": "Only PNG, JPEG, WebP and GIF images are supported",
+        "invalidData": "The file is not a valid image or does not match its declared image type",
+        "imageTooLarge": "One image exceeds 10 MiB after encoding. Compress or crop it and try again",
+        "requestTooLarge": "The request body including Base64 images exceeds 10 MiB. Remove some images or compress them and try again",
+        "missingHistoryImage": "An image in this conversation history is no longer in memory, so it cannot be resent or regenerated. Start a new chat and add the image again",
+        "readFailed": "Could not read the image. Please try again"
+      }
+    },
     "config": {
       "stream": "Streaming response",
       "stopSequences": "Stop Sequences",

@@ -35,7 +35,8 @@ public class OpenAiRequestTransformerImpl implements OpenAiRequestTransformer {
 
             // 标准OpenAI参数
             openAiRequest.put("model", modelNameAdapter.adaptModelName(request.model()));
-            // v3.1 PR-5: Anthropic 入口可能给出含工具调用/tool 角色的消息覆盖（其余入口为 null，行为不变）
+            // Anthropic 入口与含工具调用/图片等历史字段的 OpenAI 兼容入口会给出完整消息覆盖；
+            // wireMessages 为 null 时沿用 messages 文本视图。
             final List<Map<String, Object>> wireMessages = request.wireMessages();
             openAiRequest.set("messages", objectMapper.valueToTree(
                     wireMessages != null ? wireMessages : request.messages()));

@@ -1,9 +1,9 @@
 # Web Console Operation Guide
 
 <!-- Version Info -->
-> **Doc Version**: 1.1.0
-> **Last Updated**: 2026-11-27
-> **Applicable Version**: v3.9.0
+> **Doc Version**: 1.2.0
+> **Last Updated**: 2026-12-28
+> **Applicable Version**: v3.12.1 (pending release)
 > **Author**: Lincoln
 <!-- /Version Info -->
 
@@ -174,6 +174,8 @@ After configuration, verify using these methods:
 2. Select the model matching the service type configured in Step 1;
 3. Enter a message and send it;
 4. If you receive a response, the entire pipeline (Console → Gateway → Model Service) is working.
+
+To test image input, click the image button in the composer, or drag or paste an image into it. PNG, JPEG, WebP and GIF are supported, with preview and removal before sending. The complete request body including Base64 images must not exceed 10 MiB. Both the model instance and the selected adapter must support vision input; otherwise the gateway returns 400, 413 or 503 and the page displays the error. Images remain only in the current conversation's memory; after a refresh they show placeholders. See "9.9 Playground" below for details.
 
 > 💡 Playground requires the `ai:playground:use` permission code. Both ADMIN and USER roles have this permission by default.
 
@@ -437,6 +439,10 @@ The first page for an outside team: base URL, the `X-API-Key` header, `GET /v1/m
 ### 9.9 Playground
 
 One model selector, five benches behind it: chat, embeddings, rerank, audio and images. Credentials, routing and record governance match a real client, but the request and the streamed response are rendered on the page — the fastest way to check whether a newly added instance answers correctly. Sending is disabled until a model is selected, so there is no "clicked it, nothing happened".
+
+**Image input in chat**: Click the image button in the Chat Playground composer, or drag or paste images into it. You can add several images, preview them and remove them before sending. PNG, JPEG, WebP and GIF are supported. The client validates the file content and type, and the **complete request body, including Base64 encoding, must not exceed 10 MiB**. Images are sent in the order added, before the text; subsequent messages keep the earlier text and images, and regenerating reuses the original images and text while they remain in memory. The gateway decides whether a request succeeds: both the instance's `capability.vision` declaration and the adapter's image transport support are required, together with a valid model name, path and credentials. Otherwise the page shows the gateway's 400, 413 or 503 error; a rejected request is not counted as a success.
+
+**Image storage boundary**: Image data stays only in the current conversation's in-memory session. Browser local storage keeps text, file names and other metadata, never Base64 data. Refreshing the page, switching conversations or starting a new chat releases the original images, leaving sanitized placeholders in the history. History containing such missing images cannot be sent or regenerated — the interface asks you to start a new chat. Add the images again in a new chat to continue. Copying a message copies only its text.
 
 ### 9.10 Theme and Language
 
