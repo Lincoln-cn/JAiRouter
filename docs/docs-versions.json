@@ -2,10 +2,10 @@
   "versions": {
     "README-ZH.md": {
       "FilePath": "README-ZH.md",
-      "Version": "1.0.53",
-      "LastModified": "2026-12-28T05:33:40.952999",
-      "ContentHash": "e6ded4c2b3984ea3",
-      "GitCommit": "1be68601",
+      "Version": "1.0.54",
+      "LastModified": "2026-12-29T17:02:42.775719",
+      "ContentHash": "8bdd4a04c31d1511",
+      "GitCommit": "664d88ad",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -17,10 +17,10 @@
     },
     "README.md": {
       "FilePath": "README.md",
-      "Version": "1.0.55",
-      "LastModified": "2026-12-28T05:33:40.955277",
-      "ContentHash": "cedaf274e13d979a",
-      "GitCommit": "1be68601",
+      "Version": "1.0.56",
+      "LastModified": "2026-12-29T17:02:42.777470",
+      "ContentHash": "63bea5c5a8698c31",
+      "GitCommit": "664d88ad",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -871,10 +871,10 @@
     },
     "docs/en/reference/changelog.md": {
       "FilePath": "docs/en/reference/changelog.md",
-      "Version": "1.0.57",
-      "LastModified": "2026-12-28T19:34:37.531891",
-      "ContentHash": "eb55b6bbacb2c705",
-      "GitCommit": "50d5d0ca",
+      "Version": "1.0.58",
+      "LastModified": "2026-12-29T17:02:43.323511",
+      "ContentHash": "4ee0959088cd674a",
+      "GitCommit": "664d88ad",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -928,10 +928,10 @@
     },
     "docs/en/reference/roadmap.md": {
       "FilePath": "docs/en/reference/roadmap.md",
-      "Version": "1.0.53",
-      "LastModified": "2026-12-28T19:34:37.592765",
-      "ContentHash": "939d66fad599e98a",
-      "GitCommit": "50d5d0ca",
+      "Version": "1.0.54",
+      "LastModified": "2026-12-29T17:02:43.386642",
+      "ContentHash": "1f830c33b38f8189",
+      "GitCommit": "664d88ad",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2071,10 +2071,10 @@
     },
     "docs/zh/reference/changelog.md": {
       "FilePath": "docs/zh/reference/changelog.md",
-      "Version": "1.0.57",
-      "LastModified": "2026-12-28T19:34:38.319323",
-      "ContentHash": "1fa0204d361b173d",
-      "GitCommit": "50d5d0ca",
+      "Version": "1.0.58",
+      "LastModified": "2026-12-29T17:02:44.127208",
+      "ContentHash": "814ba7c9d6dfc2f7",
+      "GitCommit": "664d88ad",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2129,10 +2129,10 @@
     },
     "docs/zh/reference/roadmap.md": {
       "FilePath": "docs/zh/reference/roadmap.md",
-      "Version": "1.0.53",
-      "LastModified": "2026-12-28T19:34:38.380443",
-      "ContentHash": "bbc91ecbbb6a7a89",
-      "GitCommit": "50d5d0ca",
+      "Version": "1.0.54",
+      "LastModified": "2026-12-29T17:02:44.190886",
+      "ContentHash": "ae4b66fcd56340df",
+      "GitCommit": "664d88ad",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -12828,7 +12828,55 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-28T19:34:38.380451",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "README-ZH.md",
+      "OldVersion": "1.0.53",
+      "NewVersion": "1.0.54",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-29T17:02:42.775728",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "README.md",
+      "OldVersion": "1.0.55",
+      "NewVersion": "1.0.56",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-29T17:02:42.777475",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/changelog.md",
+      "OldVersion": "1.0.57",
+      "NewVersion": "1.0.58",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-29T17:02:43.323526",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/roadmap.md",
+      "OldVersion": "1.0.53",
+      "NewVersion": "1.0.54",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-29T17:02:43.386653",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/changelog.md",
+      "OldVersion": "1.0.57",
+      "NewVersion": "1.0.58",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-29T17:02:44.127223",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/roadmap.md",
+      "OldVersion": "1.0.53",
+      "NewVersion": "1.0.54",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2026-12-29T17:02:44.190898",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-29T09:05:53.561886"
+  "last_updated": "2026-12-29T17:02:44.389344"
 }
