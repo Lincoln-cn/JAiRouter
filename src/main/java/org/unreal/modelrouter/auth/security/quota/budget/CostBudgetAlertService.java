@@ -24,6 +24,7 @@ import java.util.Set;
  * 成本预算越线巡检：只发事件/指标/日志，不拦截或拒绝任何请求。
  *
  * <p>多副本去重依赖 {@code cost_budget_state} 表的带条件 UPDATE（影响行数 = 1 才发布事件）；
+ * 首次状态行只做原子 INSERT，不能用 JPA merge 用旧快照覆盖另一副本已推进的级别。
  * 重启后状态仍在库中，因此同一窗口同一级别不会重发；跨窗口后重新可提醒。</p>
  */
 @Slf4j
@@ -146,12 +147,9 @@ public class CostBudgetAlertService {
             return;
         }
         try {
-            stateRepository.saveAndFlush(CostBudgetStateEntity.builder()
-                    .budgetId(budgetId)
-                    .windowStart(windowStart)
-                    .alertedLevel((short) 0)
-                    .updatedAt(now)
-                    .build());
+            // 手工赋值 @Id 的新实体走 saveAndFlush 会被 JPA 当成已存在而 merge，
+            // 并发首次初始化时可能把另一副本已推进的级别覆盖回 0。这里必须是只插入、不更新的原语。
+            stateRepository.insertInitialState(budgetId, windowStart, now);
         } catch (final DataIntegrityViolationException ex) {
             if (!stateRepository.existsById(budgetId)) {
                 throw ex;
