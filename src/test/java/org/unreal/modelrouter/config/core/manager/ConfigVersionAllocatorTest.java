@@ -8,8 +8,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 import org.unreal.modelrouter.persistence.jpa.entity.ConfigSequenceEntity;
+import org.unreal.modelrouter.persistence.jpa.repository.ConfigRepository;
 import org.unreal.modelrouter.persistence.jpa.repository.ConfigSequenceRepository;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -40,6 +43,7 @@ class ConfigVersionAllocatorTest {
     private final Map<String, Long> sequences = new ConcurrentHashMap<>();
 
     private ConfigSequenceRepository repository;
+    private ConfigRepository configRepository;
     private ConfigVersionAllocator allocator;
     private AtomicInteger saveCalls;
     private AtomicInteger casCalls;
@@ -58,6 +62,8 @@ class ConfigVersionAllocatorTest {
         collideOnFirstInsert = false;
         stealFirstCas = false;
         repository = mock(ConfigSequenceRepository.class);
+        configRepository = mock(ConfigRepository.class);
+        when(configRepository.findAllVersionsByConfigKey(anyString())).thenReturn(Collections.emptyList());
 
         when(repository.findById(anyString())).thenAnswer(inv -> {
             Long value = sequences.get(inv.getArgument(0));
@@ -99,13 +105,22 @@ class ConfigVersionAllocatorTest {
         when(transactionManager.getTransaction(any(TransactionDefinition.class)))
                 .thenAnswer(inv -> mock(TransactionStatus.class));
 
-        allocator = new ConfigVersionAllocator(repository, transactionManager);
+        allocator = new ConfigVersionAllocator(repository, configRepository, transactionManager);
     }
 
     @Test
     @DisplayName("首次分配：没有分配器记录时返回 1")
     void firstAllocationStartsAtOne() {
         assertEquals(1, allocator.allocate(KEY));
+    }
+
+    @Test
+    @DisplayName("首次分配：序列缺失但已有历史版本时从历史最大值之后开始")
+    void firstAllocationContinuesAfterExistingConfigHistory() {
+        when(configRepository.findAllVersionsByConfigKey(KEY)).thenReturn(List.of(1, 3, 2));
+
+        assertEquals(4, allocator.allocate(KEY));
+        assertEquals(4L, sequences.get(KEY));
     }
 
     @Test

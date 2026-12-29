@@ -13,8 +13,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.unreal.modelrouter.ModelRouterApplication;
+import org.unreal.modelrouter.persistence.jpa.entity.ConfigEntity;
+import org.unreal.modelrouter.persistence.jpa.repository.ConfigRepository;
 import org.unreal.modelrouter.persistence.jpa.repository.ConfigSequenceRepository;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -53,6 +56,9 @@ class ConfigVersionAllocatorIntegrationTest {
     private ConfigSequenceRepository repository;
 
     @Autowired
+    private ConfigRepository configRepository;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     private ConfigVersionAllocator allocator;
@@ -60,12 +66,14 @@ class ConfigVersionAllocatorIntegrationTest {
     @BeforeEach
     void setUp() {
         repository.deleteAll();
-        allocator = new ConfigVersionAllocator(repository, transactionManager);
+        configRepository.deleteAll();
+        allocator = new ConfigVersionAllocator(repository, configRepository, transactionManager);
     }
 
     @AfterEach
     void tearDown() {
         repository.deleteAll();
+        configRepository.deleteAll();
     }
 
     @Test
@@ -73,6 +81,23 @@ class ConfigVersionAllocatorIntegrationTest {
     void firstAllocationOnRealDatabaseStartsAtOne() {
         assertEquals(1, allocator.allocate(KEY));
         assertEquals(1L, repository.findById(KEY).orElseThrow().getNextVersion());
+    }
+
+    @Test
+    @DisplayName("真实库上序列缺失但已直接写入版本 1：首次分配返回 2，不重复使用已有版本")
+    void firstAllocationContinuesAfterDirectlySeededConfigVersion() {
+        final LocalDateTime now = LocalDateTime.now();
+        configRepository.save(ConfigEntity.builder()
+                .configKey(KEY)
+                .configValue("{}")
+                .version(1)
+                .isLatest(true)
+                .createdAt(now)
+                .updatedAt(now)
+                .build());
+
+        assertEquals(2, allocator.allocate(KEY));
+        assertEquals(2L, repository.findById(KEY).orElseThrow().getNextVersion());
     }
 
     @Test
