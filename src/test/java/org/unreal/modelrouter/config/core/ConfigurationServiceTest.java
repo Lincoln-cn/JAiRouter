@@ -17,6 +17,8 @@ import org.unreal.modelrouter.config.core.service.ConfigQueryService;
 import org.unreal.modelrouter.config.core.service.InstanceOperationService;
 import org.unreal.modelrouter.config.core.service.ServiceConfigUpdateService;
 import org.unreal.modelrouter.config.dto.UpdateServiceConfigRequest;
+import org.unreal.modelrouter.common.dto.RateLimitConfig;
+import org.unreal.modelrouter.common.exception.ClientFacingException;
 import org.unreal.modelrouter.config.event.ConfigSyncEvent;
 import org.unreal.modelrouter.config.core.ConfigSyncService;
 import org.unreal.modelrouter.auth.audit.ConfigChangeAuditService;
@@ -292,6 +294,83 @@ class ConfigurationServiceTest {
                     .<java.util.function.UnaryOperator<Map<String, Object>>>any());
             verify(configVersionManager).saveAsNewVersion(any(), anyString(), any(), eq(false));
             verify(eventPublisher).publishEvent(any(ConfigSyncEvent.class));
+        }
+
+        @Test
+        @DisplayName("CONFIG-008b: 非法限流配置在预校验被拒绝，不进入存储层写锁（#2101）")
+        @SuppressWarnings("unchecked")
+        void testInvalidRateLimitRejectedBeforeStoreUpdate() {
+            final Map<String, Object> rateLimit = new LinkedHashMap<>();
+            rateLimit.put("enabled", true);
+            rateLimit.put("algorithm", "token-bucket");
+            rateLimit.put("capacity", 10);
+            rateLimit.put("rate", 2);
+            rateLimit.put("scope", "service");
+            final Map<String, Object> chatConfig = new LinkedHashMap<>();
+            chatConfig.put("rateLimit", rateLimit);
+            final Map<String, Object> services = new LinkedHashMap<>();
+            services.put("chat", chatConfig);
+            final Map<String, Object> stored = new LinkedHashMap<>();
+            stored.put("services", services);
+            when(storeManager.getConfig("model-router-config")).thenReturn(stored);
+            ReflectionTestUtils.setField(configurationService, "serviceConfigUpdateService",
+                    new ServiceConfigUpdateService());
+            final UpdateServiceConfigRequest request = new UpdateServiceConfigRequest();
+            request.setRateLimit(RateLimitConfig.builder()
+                    .enabled(true).algorithm("token-bucket").capacity(0).rate(2).scope("service").build());
+
+            final ClientFacingException error = assertThrows(ClientFacingException.class,
+                    () -> configurationService.updateServiceConfigDto("chat", request, "127.0.0.1", "test"));
+
+            assertTrue(error.getMessage().contains("capacity"));
+            assertEquals(10, rateLimit.get("capacity"), "拒绝更新不得改变原配置对象");
+            verify(storeManager, never()).updateConfig(anyString(),
+                    org.mockito.ArgumentMatchers.<java.util.function.UnaryOperator<Map<String, Object>>>any());
+            verify(configVersionManager, never()).saveAsNewVersion(any(), anyString(), any(), anyBoolean());
+            verifyNoInteractions(configChangeAuditService);
+        }
+
+        @Test
+        @DisplayName("CONFIG-008c: 合法 canonical 限流配置继续写入并生成版本（#2101）")
+        @SuppressWarnings("unchecked")
+        void testValidRateLimitPersistsMergedConfig() {
+            final Map<String, Object> rateLimit = new LinkedHashMap<>();
+            rateLimit.put("enabled", true);
+            rateLimit.put("algorithm", "token-bucket");
+            rateLimit.put("capacity", 10);
+            rateLimit.put("rate", 2);
+            rateLimit.put("scope", "service");
+            final Map<String, Object> chatConfig = new LinkedHashMap<>();
+            chatConfig.put("rateLimit", rateLimit);
+            final Map<String, Object> services = new LinkedHashMap<>();
+            services.put("chat", chatConfig);
+            final Map<String, Object> stored = new LinkedHashMap<>();
+            stored.put("services", services);
+            when(storeManager.getConfig("model-router-config")).thenReturn(stored);
+            when(configVersionManager.saveAsNewVersion(any(), anyString(), any(), anyBoolean())).thenReturn(2);
+            doAnswer(inv -> {
+                ((java.util.function.UnaryOperator<Map<String, Object>>) inv.getArgument(1)).apply(stored);
+                return null;
+            }).when(storeManager).updateConfig(anyString(),
+                    org.mockito.ArgumentMatchers.<java.util.function.UnaryOperator<Map<String, Object>>>any());
+            ReflectionTestUtils.setField(configurationService, "serviceConfigUpdateService",
+                    new ServiceConfigUpdateService());
+            final UpdateServiceConfigRequest request = new UpdateServiceConfigRequest();
+            request.setRateLimit(RateLimitConfig.builder()
+                    .enabled(true).algorithm("token-bucket").capacity(25).rate(5).scope("model").build());
+
+            assertDoesNotThrow(() ->
+                    configurationService.updateServiceConfigDto("chat", request, "127.0.0.1", "test"));
+
+            final Map<String, Object> savedServices = (Map<String, Object>) stored.get("services");
+            final Map<String, Object> savedChat = (Map<String, Object>) savedServices.get("chat");
+            final Map<String, Object> savedRateLimit = (Map<String, Object>) savedChat.get("rateLimit");
+            assertEquals(25, savedRateLimit.get("capacity"));
+            assertEquals(5, savedRateLimit.get("rate"));
+            assertEquals("model", savedRateLimit.get("scope"));
+            verify(storeManager).updateConfig(eq("model-router-config"),
+                    org.mockito.ArgumentMatchers.<java.util.function.UnaryOperator<Map<String, Object>>>any());
+            verify(configVersionManager).saveAsNewVersion(any(), eq("更新服务配置: chat"), any(), eq(false));
         }
     }
 

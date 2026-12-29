@@ -20,12 +20,15 @@ import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 import org.unreal.modelrouter.persistence.store.StoreManager;
 import org.unreal.modelrouter.monitor.tracing.config.SamplingConfigurationValidator;
 import org.unreal.modelrouter.common.util.SecurityUtils;
+import org.unreal.modelrouter.common.constants.ErrorCode;
+import org.unreal.modelrouter.common.exception.ClientFacingException;
 import org.unreal.modelrouter.auth.audit.ConfigChangeAuditService;
 
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import org.unreal.modelrouter.config.core.manager.ConfigComparisonService;
@@ -265,6 +268,7 @@ public class ConfigurationService {
         logger.info("更新服务配置(DTO)：serviceType={}", serviceType);
 
         try {
+            validateServiceConfigUpdate(serviceType, request);
             // #1658：读-改-写放在存储层行锁内，两个管理员同时改不同服务时不会互相整份覆盖。
             final Map<String, Object>[] previousServiceConfig = new Map[1];
             final Map<String, Object>[] newServiceConfig = new Map[1];
@@ -308,10 +312,39 @@ public class ConfigurationService {
 
             logger.info("服务 {} 配置更新成功", serviceType);
 
+        } catch (ClientFacingException e) {
+            logger.warn("拒绝非法服务配置更新：serviceType={}, error={}", serviceType, e.getMessage());
+            throw e;
         } catch (Exception e) {
             logger.error("更新服务配置失败：serviceType={}, error={}", serviceType, e.getMessage(), e);
             throw new RuntimeException("更新服务配置失败：" + e.getMessage(), e);
         }
+    }
+
+    /**
+     * issue #2101：先校验合并后的有效限流配置，非法时连存储层更新都不触发。
+     *
+     * <p>这一步只读取配置并在副本上演练合并，不修改存储或任何共享对象；
+     * 真正的写入仍在 {@code updateConfig} 行锁内重新合并且再次校验，
+     * 防止校验与写入之间被并发修改。</p>
+     */
+    @SuppressWarnings("unchecked")
+    private void validateServiceConfigUpdate(final String serviceType,
+            final UpdateServiceConfigRequest request) {
+        if (request == null || request.getRateLimit() == null) {
+            return;
+        }
+        final Map<String, Object> storedConfig = storeManager.getConfig(CURRENT_CONFIG_KEY);
+        final Map<String, Object> source = storedConfig == null || storedConfig.isEmpty()
+                ? configMergeService.getDefaultConfig()
+                : storedConfig;
+        final Map<String, Object> snapshot = source == null
+                ? new LinkedHashMap<>()
+                : new LinkedHashMap<>(source);
+        final Map<String, Object> services = instanceConfigService.getServicesFromConfig(snapshot);
+        final Map<String, Object> existingServiceConfig =
+                (Map<String, Object>) services.get(serviceType);
+        serviceConfigUpdateService.buildServiceConfigUpdate(existingServiceConfig, request);
     }
 
     /**

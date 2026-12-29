@@ -111,6 +111,7 @@ interface ServiceManagementVm {
   }
   handleEdit: (row: { type: string; adapter: string; loadBalanceType: string }) => Promise<void>
   handleSave: () => Promise<void>
+  submitError: string
 }
 
 const editRow = { type: 'chat', adapter: 'openai', loadBalanceType: 'random' }
@@ -255,6 +256,49 @@ describe('ServiceManagement 服务级限流保存（#2041）', () => {
       warmUpPeriod: 3600,
       keyDimension: 'api-key'
     })
+    wrapper.unmount()
+  })
+
+  it('容量非正时在通用 PUT 之前拦截并显示错误（#2101）', async () => {
+    const { wrapper, vm } = await mountAndEdit(rateLimit)
+    vm.form.rateLimit.capacity = 0
+
+    await vm.handleSave()
+    await flushPromises()
+
+    expect(apiMock.updateServiceConfig).not.toHaveBeenCalled()
+    expect(apiMock.updateServiceRateLimit).not.toHaveBeenCalled()
+    expect(vm.submitError).toContain('容量必须大于 0')
+    wrapper.unmount()
+  })
+
+  it('warm-up 缺少正预热期时在通用 PUT 之前拦截（#2101）', async () => {
+    const { wrapper, vm } = await mountAndEdit({ ...rateLimit, algorithm: 'warm-up' })
+    expect(vm.form.rateLimit.algorithm).toBe('warm-up')
+
+    await vm.handleSave()
+    await flushPromises()
+
+    expect(apiMock.updateServiceConfig).not.toHaveBeenCalled()
+    expect(apiMock.updateServiceRateLimit).not.toHaveBeenCalled()
+    expect(vm.submitError).toContain('预热期')
+    wrapper.unmount()
+  })
+
+  it('合法 warm-up 配置携带已保存的预热期正常提交（#2101）', async () => {
+    const { wrapper, vm } = await mountAndEdit({
+      ...rateLimit,
+      algorithm: 'warm-up',
+      warmUpPeriod: 30
+    })
+
+    await vm.handleSave()
+    await flushPromises()
+
+    expect(apiMock.updateServiceConfig).toHaveBeenCalledTimes(1)
+    expect(apiMock.updateServiceRateLimit).toHaveBeenCalledTimes(1)
+    expect(lastCanonicalPayload()).toMatchObject({ algorithm: 'warm-up', warmUpPeriod: 30 })
+    expect(vm.submitError).toBe('')
     wrapper.unmount()
   })
 })

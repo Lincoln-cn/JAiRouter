@@ -22,7 +22,7 @@ public class RateLimitConfig {
     private Boolean enabled;
 
     /**
-     * 限流算法：token-bucket, sliding-window, leaky-bucket
+     * 限流算法：token-bucket, sliding-window, leaky-bucket, warm-up
      */
     private String algorithm;
 
@@ -37,7 +37,7 @@ public class RateLimitConfig {
     private Integer rate;
 
     /**
-     * 限流范围：service, instance, global
+     * 限流范围：service, model, client-ip, instance
      */
     private String scope;
 
@@ -50,4 +50,9 @@ public class RateLimitConfig {
      * 是否启用客户端IP限流
      */
     private Boolean clientIpEnable;
+
+    /**
+     * 预热期（秒），仅 algorithm=warm-up 时使用
+     */
+    private Long warmUpPeriod;
 }
