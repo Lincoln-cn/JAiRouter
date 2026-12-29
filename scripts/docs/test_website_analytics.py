@@ -4,9 +4,10 @@
 
 覆盖四件事：
 
-1. 推广站四个公开页面与文档站模板都恰好加载一次 Cloudflare Web Analytics
-   的 beacon，src / type / token 正确；
-2. beacon 是页面里的静态脚本，不由 ``consent.js`` 注入，也不受 GA4/AdSense
+1. 推广站四个公开页面与文档站模板都不再内嵌 Cloudflare Web Analytics
+   的 beacon——统计脚本改由 Cloudflare 代理在边缘自动注入（自动安装），
+   页面里不得再保留手动片段，否则会重复统计；
+2. beacon 不由 ``consent.js`` 注入，Cloudflare 统计不受 GA4 / AdSense
    的同意门控影响；
 3. 同意横幅的中英文文案如实说明「无 Cookie 的 Cloudflare 匿名统计始终启用」，
    不再笼统宣称拒绝后不加载统计脚本；
@@ -15,21 +16,19 @@
 
 用法：``python3 scripts/docs/test_website_analytics.py``；退出码 0 = 通过。
 """
-import json
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-TOKEN = "7166b563aedb40a08fad86dd6f907088"
-BEACON_SRC = "https://static.cloudflareinsights.com/beacon.min.js"
-BEACON_PAGES = [
+NO_MANUAL_BEACON_PAGES = [
     "website/index.html",
     "website/en/index.html",
     "website/privacy.html",
     "website/en/privacy.html",
     "docs/overrides/main.html",
 ]
+LEGACY_TOKEN = "7166b563aedb40a08fad86dd6f907088"
 CLOUDFLARE_PRIVACY_URL = "https://www.cloudflare.com/privacypolicy/"
 
 
@@ -54,26 +53,24 @@ def _read(rel_path):
 
 
 class WebsiteAnalyticsTest(unittest.TestCase):
-    def test_beacon_included_once_on_every_page_and_docs_template(self):
-        for rel_path in BEACON_PAGES:
+    def test_manual_beacon_is_not_embedded_in_pages_or_docs_template(self):
+        for rel_path in NO_MANUAL_BEACON_PAGES:
             with self.subTest(page=rel_path):
-                matches = [s for s in _scripts(rel_path) if s.get("src") == BEACON_SRC]
+                manual = [
+                    s
+                    for s in _scripts(rel_path)
+                    if "cloudflareinsights" in (s.get("src") or "")
+                    or s.get("data-cf-beacon")
+                ]
                 self.assertEqual(
-                    len(matches),
-                    1,
-                    "%s 必须恰好有一个 Cloudflare Web Analytics beacon" % rel_path,
+                    manual,
+                    [],
+                    "%s 不得再内嵌 Cloudflare Web Analytics 手动片段；统计由 Cloudflare 自动注入" % rel_path,
                 )
-                beacon = matches[0]
-                self.assertEqual(
-                    beacon.get("type"),
-                    "module",
-                    "%s 的 beacon 必须是 type=module" % rel_path,
-                )
-                payload = json.loads(beacon.get("data-cf-beacon", "{}"))
-                self.assertEqual(
-                    payload.get("token"),
-                    TOKEN,
-                    "%s 的 beacon token 与站点令牌不一致" % rel_path,
+                self.assertNotIn(
+                    LEGACY_TOKEN,
+                    _read(rel_path),
+                    "%s 不得再包含旧的手动站点 token" % rel_path,
                 )
 
     def test_beacon_is_not_consent_gated_in_the_shared_loader(self):
