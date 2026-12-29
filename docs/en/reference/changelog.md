@@ -1,8 +1,8 @@
 # Changelog
 
 <!-- 版本信息 -->
-> **Document Version**: 3.12.0
-> **Last Updated**: 2026-12-28
+> **Document Version**: 3.12.1
+> **Last Updated**: 2026-12-29
 > **Git Commit**: -
 > **Author**: Lincoln
 <!-- /版本信息 -->
@@ -21,15 +21,27 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 
 ## Version History
 
-### [Unreleased] - Pending release - Playground image input (v3.12.1)
+### [3.12.1] - 2026-12-29 - Playground image input, configuration validation and budget alert fixes
 
-> Console-only Playground image input; no gateway protocol, routing or persistence changes, and no new configuration keys or permission codes.
+> This PATCH release after v3.12.0 adds image input to Playground chat in the console and fixes streaming parameter mapping, OpenAI-compatible tool-call history, first-time configuration version allocation, generic-entry rate-limit validation and concurrent cost-budget alerts. It has no breaking API changes and adds no database migrations, configuration keys or permission codes; it does not include v3.13 custom alerts/business metrics or v3.14 hard cost caps (#2071).
 
 #### Added
 
-- **Playground chat image input**: Click the image button, drag images in or paste them; PNG/JPEG/WebP/GIF files are checked for type and magic bytes on the client, with multi-image preview and removal. The first send and regeneration preserve text/image order in history, and plain-text requests keep their existing shape
-- **Images stay in conversation memory only**: Browser local storage keeps only text, file names and other metadata, never image Base64. Refreshing, switching or starting a new chat releases the original images; history shows sanitized placeholders, and history missing images cannot be sent or regenerated
-- **Request limit and errors**: The complete request body including Base64 is capped at 10 MiB; invalid files or excess size are reported before sending, and gateway 400, 413 and 503 errors are shown on the page
+- **Playground chat image input**: Click the image button, drag images in or paste them; PNG/JPEG/WebP/GIF files are checked for type and magic bytes on the client, with multi-image preview and removal. The first send and regeneration preserve text/image order in history, and plain-text requests keep their existing shape (#2112)
+- **Images stay in conversation memory only**: Browser local storage keeps only text, file names and other metadata, never image Base64. Refreshing, switching or starting a new chat releases the original images; history shows sanitized placeholders, and history missing images cannot be sent or regenerated (#2112)
+- **Request limit and errors**: The complete request body including Base64 is capped at 10 MiB; invalid files or excess size are reported before sending, and gateway 400, 413 and 503 errors are shown on the page (#2112)
+
+#### Fixed
+
+- **Streaming Playground generation parameters are honored**: Streaming Playground requests previously sent camelCase fields such as `maxTokens`, `topP`, `frequencyPenalty` and `presencePenalty` that the backend silently ignored. They now reuse the same `snake_case` mapping as non-streaming requests, so `max_tokens`, `top_p`, `frequency_penalty` and `presence_penalty` reach the backend. Conversation messages, custom fields and plain-text request shapes stay unchanged (#2121)
+- **OpenAI-compatible tool-call history**: Text-only and image-bearing tool-call history no longer loses message-level fields such as `tool_calls`, `tool_call_id` and `function_call`. Ordinary plain-text requests without extra fields keep their previous forwarding shape (#2116)
+- **First configuration save on a fresh database**: When `config_data` contains historical versions but the version sequence has not been initialized, the first save no longer fails with a configuration-version conflict ("保存配置版本失败"). The allocator continues from the highest existing historical version and persists the sequence; CAS allocation for an existing sequence is unchanged (#2114)
+- **Validation when saving rate-limit settings through the generic entry point**: `PUT /api/config/type/services/{serviceType}` validates the merged effective `rateLimit` with the same rules as runtime before persisting. Invalid values return 400 without writing storage, a configuration version or an audit record; validation repeats inside the write lock. Warm Up requires an explicit positive `warmUpPeriod`. The console also rejects invalid settings before issuing any PUT and submits `warmUpPeriod` with the form (#2101)
+- **Concurrent cost-budget alert deduplication**: The initial alert-state row is now created with an insert-only statement instead of a JPA `merge` that could overwrite an `alertedLevel` already advanced by a concurrent request, which caused duplicate warnings in one budget window. A unique-constraint race is treated as success only when the state row already exists; existing CAS advancement and alert outputs stay unchanged (#2102)
+
+#### Testing and verification
+
+- **v312 semantic-cache E2E stability**: The semantic-cache "write bypass" probe text was adjusted so it cannot accidentally fall within the default SimHash threshold of the read-bypass text and hit an earlier entry. Production cache algorithms and default thresholds are unchanged (#2119)
 
 #### Documentation and website
 
