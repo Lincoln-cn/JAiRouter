@@ -10,6 +10,7 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.transaction.annotation.Propagation;
@@ -44,6 +45,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -293,6 +295,27 @@ class CostBudgetAlertIntegrationTest {
         assertEquals((short) 1, stateRepository.findById(id).orElseThrow().getAlertedLevel());
         assertEquals(90.0, registryA.get("jairouter_budget_spend_amount").tag("budget_id", String.valueOf(id)).gauge().value(), 1e-9);
         assertEquals(90.0, registryB.get("jairouter_budget_spend_amount").tag("budget_id", String.valueOf(id)).gauge().value(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("原子初始插入撞主键时不覆盖另一副本已推进的级别与更新时间（#2102 确定性回归）")
+    void initialInsertCannotOverwriteAdvancedState() {
+        final Long budgetId = 9001L;
+        final LocalDateTime dayStart = LocalDateTime.of(2026, 12, 25, 0, 0);
+        final LocalDateTime initialTime = LocalDateTime.of(2026, 12, 25, 10, 0);
+        final LocalDateTime advancedTime = LocalDateTime.of(2026, 12, 25, 10, 0, 5);
+        final LocalDateTime staleRetryTime = LocalDateTime.of(2026, 12, 25, 10, 0, 10);
+
+        assertEquals(1, stateRepository.insertInitialState(budgetId, dayStart, initialTime));
+        assertEquals(1, stateRepository.advanceAlertedLevel(budgetId, dayStart, (short) 1, advancedTime));
+
+        assertThrows(DataIntegrityViolationException.class,
+                () -> stateRepository.insertInitialState(budgetId, dayStart, staleRetryTime));
+
+        final CostBudgetStateEntity state = stateRepository.findById(budgetId).orElseThrow();
+        assertEquals((short) 1, state.getAlertedLevel(), "迟到的初始化 INSERT 不能把已提醒级别覆盖回 0");
+        assertEquals(advancedTime, state.getUpdatedAt(), "迟到的初始化 INSERT 不能改动已推进状态的时间");
+        assertEquals(dayStart, state.getWindowStart());
     }
 
     private double gauge(final String name, final Long budgetId) {

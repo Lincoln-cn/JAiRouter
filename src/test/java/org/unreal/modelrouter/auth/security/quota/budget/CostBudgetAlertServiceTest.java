@@ -8,7 +8,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
@@ -40,7 +39,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyShort;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -80,8 +78,6 @@ class CostBudgetAlertServiceTest {
 
     @BeforeEach
     void setUp() {
-        lenient().when(stateRepository.saveAndFlush(any(CostBudgetStateEntity.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
         final Clock fixedClock = Clock.fixed(NOW.atZone(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault());
         events = new ArrayList<>();
         final ApplicationEventPublisher publisher = events::add;
@@ -217,7 +213,7 @@ class CostBudgetAlertServiceTest {
         verify(metrics, never()).recordThresholdReached(any());
         verify(metrics).retainOnly(Set.of());
         verify(stateRepository, never()).findById(anyLong());
-        verify(stateRepository, never()).saveAndFlush(any());
+        verify(stateRepository, never()).insertInitialState(anyLong(), any(), any());
         assertTrue(events.isEmpty());
     }
 
@@ -261,23 +257,20 @@ class CostBudgetAlertServiceTest {
     }
 
     @Test
-    @DisplayName("首次评估：没有 state 行时插入 budget_id/window_start/alerted_level=0/updated_at")
+    @DisplayName("首次评估：没有 state 行时原子 INSERT budget_id/window_start/alerted_level=0/updated_at")
     void missingStateRowIsInserted() {
         final CostBudgetEntity budget = budget(5L, true);
         final CostBudgetStatus status = status(budget, CostBudgetLevel.WARNING);
         when(budgetRepository.findAllByOrderByIdAsc()).thenReturn(List.of(budget));
         when(stateRepository.findById(5L)).thenReturn(Optional.empty());
+        when(stateRepository.insertInitialState(5L, DAY_START, NOW)).thenReturn(1);
         when(statusService.calculate(budget, NOW)).thenReturn(status);
         when(stateRepository.advanceAlertedLevel(5L, DAY_START, (short)1, NOW)).thenReturn(1);
 
         service.evaluateEnabledBudgets();
 
-        final ArgumentCaptor<CostBudgetStateEntity> captor = ArgumentCaptor.forClass(CostBudgetStateEntity.class);
-        verify(stateRepository).saveAndFlush(captor.capture());
-        assertEquals(5L, captor.getValue().getBudgetId());
-        assertEquals(DAY_START, captor.getValue().getWindowStart());
-        assertEquals((short) 0, captor.getValue().getAlertedLevel());
-        assertEquals(NOW, captor.getValue().getUpdatedAt());
+        verify(stateRepository).insertInitialState(5L, DAY_START, NOW);
+        verify(stateRepository, never()).saveAndFlush(any(CostBudgetStateEntity.class));
         assertEquals(1, events.size());
     }
 
@@ -288,7 +281,7 @@ class CostBudgetAlertServiceTest {
         final CostBudgetStatus status = status(budget, CostBudgetLevel.WARNING);
         when(budgetRepository.findAllByOrderByIdAsc()).thenReturn(List.of(budget));
         when(stateRepository.findById(6L)).thenReturn(Optional.empty());
-        when(stateRepository.saveAndFlush(any(CostBudgetStateEntity.class)))
+        when(stateRepository.insertInitialState(6L, DAY_START, NOW))
                 .thenThrow(new DataIntegrityViolationException("state exists"));
         when(stateRepository.existsById(6L)).thenReturn(true);
         when(statusService.calculate(budget, NOW)).thenReturn(status);
@@ -297,6 +290,23 @@ class CostBudgetAlertServiceTest {
         service.evaluateEnabledBudgets();
 
         assertEquals(1, events.size());
+    }
+
+    @Test
+    @DisplayName("首次 INSERT 失败且库中仍无行：异常向上抛出，不推进状态、不发事件")
+    void initialStateInsertFailureWithoutExistingRowIsNotSwallowed() {
+        final CostBudgetEntity budget = budget(61L, true);
+        when(budgetRepository.findAllByOrderByIdAsc()).thenReturn(List.of(budget));
+        when(stateRepository.findById(61L)).thenReturn(Optional.empty());
+        when(stateRepository.insertInitialState(61L, DAY_START, NOW))
+                .thenThrow(new DataIntegrityViolationException("insert failed"));
+        when(stateRepository.existsById(61L)).thenReturn(false);
+
+        service.evaluateEnabledBudgets();
+
+        verify(stateRepository, never()).advanceAlertedLevel(anyLong(), any(), anyShort(), any());
+        verify(metrics, never()).recordThresholdReached(any());
+        assertTrue(events.isEmpty());
     }
 
     @Test
