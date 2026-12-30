@@ -153,6 +153,14 @@ plugins:
             FAQ: FAQ
             术语表: Glossary
             适配器更新: Adapter Updates
+            场景教程: Use Cases
+            "用 Ollama 提供 OpenAI 兼容 API：JAiRouter 实战": "Ollama with an OpenAI-Compatible API: JAiRouter in Practice"
+            vLLM 多实例负载均衡: vLLM Multi-Instance Load Balancing
+            "Docker Compose 一键部署 Ollama + JAiRouter": "Docker Compose: Ollama + JAiRouter"
+            Cline / Continue 接入本地模型: Cline / Continue with Local Models
+            多租户 API Key、配额与限流: Multi-Tenant API Keys, Quotas and Rate Limits
+            Prometheus + Grafana 监控: Prometheus + Grafana Monitoring
+            OpenAI SDK 迁移清单: OpenAI SDK Migration Checklist
   - git-revision-date-localized:
       type: date
       enable_creation_date: true
@@ -284,6 +292,15 @@ nav:
     - FAQ: zh/reference/faq.md
     - 术语表: zh/reference/glossary.md
     - 适配器更新: zh/reference/adapter-updates.md
+  - 场景教程:
+    - zh/use-cases/index.md
+    - "用 Ollama 提供 OpenAI 兼容 API：JAiRouter 实战": zh/use-cases/ollama-openai-gateway.md
+    - vLLM 多实例负载均衡: zh/use-cases/vllm-load-balancing.md
+    - "Docker Compose 一键部署 Ollama + JAiRouter": zh/use-cases/docker-compose-ollama.md
+    - Cline / Continue 接入本地模型: zh/use-cases/coding-assistant-integration.md
+    - 多租户 API Key、配额与限流: zh/use-cases/multi-tenant-api-keys.md
+    - Prometheus + Grafana 监控: zh/use-cases/prometheus-grafana-monitoring.md
+    - OpenAI SDK 迁移清单: zh/use-cases/openai-sdk-migration.md
 
 extra:
   # GA4 由自定义的 analytics 模板定义、/assets/consent.js 在访客同意后初始化；
