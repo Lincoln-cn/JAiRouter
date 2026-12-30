@@ -53,7 +53,7 @@ curl http://localhost:8080/actuator/health
 
 > **生产环境不要用 dev**。生产启动必须提供 `JWT_SECRET` 与 `INITIAL_ADMIN_PASSWORD`，否则启动门闩会拒绝启动，详见 [快速开始](../getting-started/quick-start.md)。
 
-Docker 网络提示：如果 JAiRouter 跑在容器里、Ollama 跑在宿主机，容器内的 `localhost` 指向容器自身。Docker Desktop（Windows / macOS）可直接用 `host.docker.internal`；Linux 可在 `docker run` 时加 `--add-host=host.docker.internal:host-gateway`，然后把下文的 `baseUrl` 改为 `http://host.docker.internal:11434`。若 JAiRouter 直接跑在宿主机，则保持 `http://localhost:11434`。
+Docker 网络提示：如果 JAiRouter 跑在容器里、Ollama 跑在宿主机，容器内的 `localhost` 指向容器自身。Docker Desktop（Windows / macOS）可直接用 `host.docker.internal`；Linux 可在 `docker run` 时加 `--add-host=host.docker.internal:host-gateway`，然后把下文的 `baseUrl` 主机名改为 `host.docker.internal`（端口保持 11434）。若 JAiRouter 直接跑在宿主机，则保持 `http://localhost:11434`。
 
 ## 第 3 步：在 JAiRouter 中登记 Ollama 实例
 

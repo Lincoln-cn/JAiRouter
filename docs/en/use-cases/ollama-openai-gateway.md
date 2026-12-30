@@ -53,7 +53,7 @@ curl http://localhost:8080/actuator/health
 
 > **Do not use dev in production.** Production startup requires `JWT_SECRET` and `INITIAL_ADMIN_PASSWORD`; otherwise the startup gate refuses to start. See [Quick Start](../getting-started/quick-start.md).
 
-Docker networking note: if JAiRouter runs in a container and Ollama on the host, `localhost` inside the container refers to the container itself. On Docker Desktop (Windows / macOS) use `host.docker.internal`; on Linux add `--add-host=host.docker.internal:host-gateway` to `docker run`, then set `baseUrl` to `http://host.docker.internal:11434`. If JAiRouter runs directly on the host, keep `http://localhost:11434`.
+Docker networking note: if JAiRouter runs in a container and Ollama on the host, `localhost` inside the container refers to the container itself. On Docker Desktop (Windows / macOS) use `host.docker.internal`; on Linux add `--add-host=host.docker.internal:host-gateway` to `docker run`, then set the `baseUrl` host to `host.docker.internal` (keep port 11434). If JAiRouter runs directly on the host, keep `http://localhost:11434`.
 
 ## Step 3: Register the Ollama instance in JAiRouter
 
