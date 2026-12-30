@@ -21,6 +21,21 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BASE_URL = "https://jairouter.com"
+
+# 已删除的旧文档路径（迁入 innerdoc 或并入现有页面后不再公开）。
+# 键为旧站点路径，值为当前公开文档路径；这些页面不在 sitemap 里，需显式登记。
+REMOVED_PAGE_REDIRECTS = {
+    "/development/knowledge-base-governance/": "/docs/development/contributing/",
+    "/en/development/knowledge-base-governance/": "/docs/en/development/contributing/",
+    "/development/doc-maintenance/": "/docs/development/contributing/",
+    "/en/development/doc-maintenance/": "/docs/en/development/contributing/",
+    "/troubleshooting/issue-fixes/": "/docs/troubleshooting/common-issues/",
+    "/en/troubleshooting/issue-fixes/": "/docs/en/troubleshooting/common-issues/",
+    "/development/deployment-testing/": "/docs/development/testing/",
+    "/en/development/deployment-testing/": "/docs/en/development/testing/",
+    "/development/performance-optimization/": "/docs/development/contributing/",
+    "/en/development/performance-optimization/": "/docs/en/development/contributing/",
+}
 SITEMAP_NS = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
 
 TEMPLATE = """<!doctype html>
@@ -96,6 +111,17 @@ def generate_redirects(project_root: Path, site_dir: Path, sitemap_path: Path) -
         out_file.write_text(build_redirect_page(new_path), encoding="utf-8")
         created += 1
 
+    for old_path, new_path in REMOVED_PAGE_REDIRECTS.items():
+        old_rel = old_path.lstrip("/")
+        out_file = site_dir / old_rel / "index.html"
+        if out_file.resolve() != site_dir.resolve() and site_dir.resolve() not in out_file.resolve().parents:
+            raise ValueError(f"refusing to write outside site dir: {out_file}")
+        if out_file.exists():
+            skipped += 1
+            continue
+        out_file.parent.mkdir(parents=True, exist_ok=True)
+        out_file.write_text(build_redirect_page(new_path), encoding="utf-8")
+        created += 1
     return created, skipped
 
 
