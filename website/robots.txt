@@ -3,6 +3,7 @@ Allow: /
 
 # Sitemap
 Sitemap: https://jairouter.com/sitemap.xml
+Sitemap: https://jairouter.com/docs/sitemap.xml
 
 # Crawl-delay for respectful crawling
 Crawl-delay: 1
