@@ -1595,6 +1595,78 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/reference/roadmap/"/>
   </url>
   <url>
+    <loc>https://jairouter.com/docs/en/use-cases/</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/use-cases/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/use-cases/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/use-cases/"/>
+  </url>
+  <url>
+    <loc>https://jairouter.com/docs/en/use-cases/coding-assistant-integration/</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/use-cases/coding-assistant-integration/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/use-cases/coding-assistant-integration/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/use-cases/coding-assistant-integration/"/>
+  </url>
+  <url>
+    <loc>https://jairouter.com/docs/en/use-cases/docker-compose-ollama/</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/use-cases/docker-compose-ollama/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/use-cases/docker-compose-ollama/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/use-cases/docker-compose-ollama/"/>
+  </url>
+  <url>
+    <loc>https://jairouter.com/docs/en/use-cases/multi-tenant-api-keys/</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/use-cases/multi-tenant-api-keys/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/use-cases/multi-tenant-api-keys/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/use-cases/multi-tenant-api-keys/"/>
+  </url>
+  <url>
+    <loc>https://jairouter.com/docs/en/use-cases/ollama-openai-gateway/</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/use-cases/ollama-openai-gateway/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/use-cases/ollama-openai-gateway/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/use-cases/ollama-openai-gateway/"/>
+  </url>
+  <url>
+    <loc>https://jairouter.com/docs/en/use-cases/openai-sdk-migration/</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/use-cases/openai-sdk-migration/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/use-cases/openai-sdk-migration/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/use-cases/openai-sdk-migration/"/>
+  </url>
+  <url>
+    <loc>https://jairouter.com/docs/en/use-cases/prometheus-grafana-monitoring/</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/use-cases/prometheus-grafana-monitoring/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/use-cases/prometheus-grafana-monitoring/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/use-cases/prometheus-grafana-monitoring/"/>
+  </url>
+  <url>
+    <loc>https://jairouter.com/docs/en/use-cases/vllm-load-balancing/</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/use-cases/vllm-load-balancing/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/use-cases/vllm-load-balancing/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/use-cases/vllm-load-balancing/"/>
+  </url>
+  <url>
     <loc>https://jairouter.com/docs/reference/</loc>
     <lastmod>2026-09-18</lastmod>
     <changefreq>monthly</changefreq>
@@ -1656,6 +1728,78 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/reference/roadmap/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/reference/roadmap/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/reference/roadmap/"/>
+  </url>
+  <url>
+    <loc>https://jairouter.com/docs/use-cases/</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/use-cases/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/use-cases/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/use-cases/"/>
+  </url>
+  <url>
+    <loc>https://jairouter.com/docs/use-cases/coding-assistant-integration/</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/use-cases/coding-assistant-integration/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/use-cases/coding-assistant-integration/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/use-cases/coding-assistant-integration/"/>
+  </url>
+  <url>
+    <loc>https://jairouter.com/docs/use-cases/docker-compose-ollama/</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/use-cases/docker-compose-ollama/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/use-cases/docker-compose-ollama/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/use-cases/docker-compose-ollama/"/>
+  </url>
+  <url>
+    <loc>https://jairouter.com/docs/use-cases/multi-tenant-api-keys/</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/use-cases/multi-tenant-api-keys/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/use-cases/multi-tenant-api-keys/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/use-cases/multi-tenant-api-keys/"/>
+  </url>
+  <url>
+    <loc>https://jairouter.com/docs/use-cases/ollama-openai-gateway/</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/use-cases/ollama-openai-gateway/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/use-cases/ollama-openai-gateway/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/use-cases/ollama-openai-gateway/"/>
+  </url>
+  <url>
+    <loc>https://jairouter.com/docs/use-cases/openai-sdk-migration/</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/use-cases/openai-sdk-migration/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/use-cases/openai-sdk-migration/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/use-cases/openai-sdk-migration/"/>
+  </url>
+  <url>
+    <loc>https://jairouter.com/docs/use-cases/prometheus-grafana-monitoring/</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/use-cases/prometheus-grafana-monitoring/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/use-cases/prometheus-grafana-monitoring/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/use-cases/prometheus-grafana-monitoring/"/>
+  </url>
+  <url>
+    <loc>https://jairouter.com/docs/use-cases/vllm-load-balancing/</loc>
+    <lastmod>2026-12-30</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/use-cases/vllm-load-balancing/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/use-cases/vllm-load-balancing/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/use-cases/vllm-load-balancing/"/>
   </url>
   <url>
     <loc>https://jairouter.com/en/privacy.html</loc>
