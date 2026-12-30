@@ -12,6 +12,7 @@ on:
       - 'scripts/docs/test_website_analytics.py'
       - 'scripts/docs/hreflang_hook.py'
       - 'scripts/docs/test_hreflang.py'
+      - 'scripts/docs/test_legacy_redirects.py'
       - 'mkdocs.yml'
       - '.github/workflows/docs.yml'
   pull_request:
@@ -24,6 +25,7 @@ on:
       - 'scripts/docs/test_website_analytics.py'
       - 'scripts/docs/hreflang_hook.py'
       - 'scripts/docs/test_hreflang.py'
+      - 'scripts/docs/test_legacy_redirects.py'
       - 'mkdocs.yml'
       - '.github/workflows/docs.yml'
 
@@ -84,6 +86,8 @@ jobs:
 
     - name: 生成旧文档路径跳转页
       run: python scripts/tools/generate_legacy_redirects.py
+    - name: 校验旧链接重定向映射
+      run: python scripts/docs/test_legacy_redirects.py
     
     - name: 上传构建产物
       uses: actions/upload-pages-artifact@v3
