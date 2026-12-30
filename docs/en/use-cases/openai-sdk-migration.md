@@ -83,7 +83,7 @@ If your app only uses Chat Completions (and Embeddings), migration is largely tr
 
 - Speech (TTS / STT): use `/api/v1/audio/speech` and `/api/v1/audio/transcriptions`, not OpenAI paths;
 - Image generation / editing: use `/api/v1/images/generations` and `/api/v1/images/edits`;
-- Platform APIs such as Files, Assistants, and Batch are not proxied by the gateway.
+- Platform APIs such as Files, Assistants, and Batch are not handled by the gateway.
 
 See [Universal API](../api-reference/universal-api.md) for full request fields.
 

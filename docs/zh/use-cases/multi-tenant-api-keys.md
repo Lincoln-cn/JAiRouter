@@ -129,14 +129,7 @@ curl -i http://localhost:8080/v1/chat/completions \
 
 ## 多副本部署的分布式限流
 
-单进程内存计数只在单个 JAiRouter 副本内有效。多副本同时对外服务时，请开启：
-
-```yaml
-jairouter:
-  ratelimit:
-    distributed:
-      enabled: true
-```
+单进程内存计数只在单个 JAiRouter 副本内有效。多副本同时对外服务时，请在配置中开启 `jairouter.ratelimit.distributed.enabled: true`。
 
 该开关依赖 Redis（应用的 Redis 连接配置）。分布式计数器超时（默认 50ms）时的失败语义由系统配置决定；升级前请先在测试环境验证 Redis 连通性与延迟。
 

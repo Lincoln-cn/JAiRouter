@@ -129,14 +129,7 @@ To verify daily token quotas, set `daily-token-limit` to a tiny value (e.g. `200
 
 ## Distributed rate limiting for multiple replicas
 
-In-memory counters only apply within one JAiRouter replica. Enable:
-
-```yaml
-jairouter:
-  ratelimit:
-    distributed:
-      enabled: true
-```
+In-memory counters only apply within one JAiRouter replica. For multiple replicas, set `jairouter.ratelimit.distributed.enabled: true` in your configuration.
 
 This depends on Redis. When the distributed counter times out (default 50ms), failure behavior follows system configuration; verify Redis connectivity and latency in a test environment first.
 
@@ -148,7 +141,7 @@ Metrics exposed on `/actuator/prometheus` for API keys:
 - `jairouter_security_api_key_daily_request_count`
 - `jairouter_security_api_key_quota_exceeded_total`
 
-Plus `jairouter_rate_limit_events_total`, `jairouter_rate_limit_remaining`, `jairouter_rate_limit_usage_ratio` for global/service rate-limit monitoring. Combine with [Prometheus + Grafana monitoring](./prometheus-grafana-monitoring.md) for a per-team usage leaderboard.
+Plus `jairouter_rate_limit_events_total`, `jairouter_rate_limit_remaining`, `jairouter_rate_limit_usage_ratio` for global/service rate-limit monitoring. Combine with [Prometheus + Grafana monitoring](./prometheus-grafana-monitoring.md) for a per-team usage ranking dashboard.
 
 ## Common issues
 
