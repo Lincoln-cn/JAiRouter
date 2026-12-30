@@ -340,3 +340,6 @@ extra_javascript:
   # AdSense 与 GA4 一样由 /assets/consent.js 在同意后加载，不再无条件写入页面。
 
 copyright: Copyright &copy; 2025 JAiRouter Team
+
+hooks:
+  - scripts/docs/hreflang_hook.py
