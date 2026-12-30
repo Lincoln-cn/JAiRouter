@@ -2626,6 +2626,286 @@
         "docs/zh/deployment/multi-replica.md",
         "docs/zh/deployment/production.md"
       ]
+    },
+    "docs/en/use-cases/coding-assistant-integration.md": {
+      "FilePath": "docs/en/use-cases/coding-assistant-integration.md",
+      "Version": "1.0.0",
+      "LastModified": "2026-12-30T11:16:22.192582",
+      "ContentHash": "ab353aa9aa5c3ddc",
+      "GitCommit": "f7c2b8e4",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": [
+        "docs/en/api-reference/universal-api.md",
+        "docs/en/use-cases/multi-tenant-api-keys.md",
+        "docs/en/use-cases/ollama-openai-gateway.md",
+        "docs/en/use-cases/prometheus-grafana-monitoring.md"
+      ]
+    },
+    "docs/en/use-cases/docker-compose-ollama.md": {
+      "FilePath": "docs/en/use-cases/docker-compose-ollama.md",
+      "Version": "1.0.0",
+      "LastModified": "2026-12-30T11:16:22.195083",
+      "ContentHash": "cb54225fa4506c16",
+      "GitCommit": "f7c2b8e4",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": [
+        "docs/en/api-reference/error-codes.md",
+        "docs/en/deployment/production.md",
+        "docs/en/security/api-key-management.md",
+        "docs/en/use-cases/coding-assistant-integration.md",
+        "docs/en/use-cases/ollama-openai-gateway.md",
+        "docs/en/use-cases/vllm-load-balancing.md"
+      ]
+    },
+    "docs/en/use-cases/index.md": {
+      "FilePath": "docs/en/use-cases/index.md",
+      "Version": "1.0.0",
+      "LastModified": "2026-12-30T11:16:22.197680",
+      "ContentHash": "34e4783c85fbc4d2",
+      "GitCommit": "f7c2b8e4",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": [
+        "docs/en/configuration/index.md",
+        "docs/en/getting-started/quick-start.md",
+        "docs/en/use-cases/coding-assistant-integration.md",
+        "docs/en/use-cases/docker-compose-ollama.md",
+        "docs/en/use-cases/multi-tenant-api-keys.md",
+        "docs/en/use-cases/ollama-openai-gateway.md",
+        "docs/en/use-cases/openai-sdk-migration.md",
+        "docs/en/use-cases/prometheus-grafana-monitoring.md",
+        "docs/en/use-cases/vllm-load-balancing.md"
+      ]
+    },
+    "docs/en/use-cases/multi-tenant-api-keys.md": {
+      "FilePath": "docs/en/use-cases/multi-tenant-api-keys.md",
+      "Version": "1.0.0",
+      "LastModified": "2026-12-30T11:16:22.200140",
+      "ContentHash": "6b2463d0bc2fc614",
+      "GitCommit": "f7c2b8e4",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": [
+        "docs/en/api-reference/error-codes.md",
+        "docs/en/configuration/quota.md",
+        "docs/en/configuration/rate-limiting.md",
+        "docs/en/security/api-key-management.md",
+        "docs/en/use-cases/coding-assistant-integration.md",
+        "docs/en/use-cases/prometheus-grafana-monitoring.md"
+      ]
+    },
+    "docs/en/use-cases/ollama-openai-gateway.md": {
+      "FilePath": "docs/en/use-cases/ollama-openai-gateway.md",
+      "Version": "1.0.0",
+      "LastModified": "2026-12-30T11:16:22.202944",
+      "ContentHash": "f6ce96ea51f15e84",
+      "GitCommit": "f7c2b8e4",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": [
+        "docs/en/api-reference/error-codes.md",
+        "docs/en/api-reference/universal-api.md",
+        "docs/en/configuration/instance-examples.md",
+        "docs/en/configuration/rate-limiting.md",
+        "docs/en/getting-started/quick-start.md",
+        "docs/en/security/api-key-management.md",
+        "docs/en/troubleshooting/common-issues.md",
+        "docs/en/use-cases/coding-assistant-integration.md",
+        "docs/en/use-cases/docker-compose-ollama.md",
+        "docs/en/use-cases/multi-tenant-api-keys.md",
+        "docs/en/use-cases/vllm-load-balancing.md"
+      ]
+    },
+    "docs/en/use-cases/openai-sdk-migration.md": {
+      "FilePath": "docs/en/use-cases/openai-sdk-migration.md",
+      "Version": "1.0.0",
+      "LastModified": "2026-12-30T11:16:22.205419",
+      "ContentHash": "fcdd5b81c2bf3b84",
+      "GitCommit": "f7c2b8e4",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": [
+        "docs/en/api-reference/error-codes.md",
+        "docs/en/api-reference/universal-api.md",
+        "docs/en/use-cases/coding-assistant-integration.md",
+        "docs/en/use-cases/multi-tenant-api-keys.md",
+        "docs/en/use-cases/prometheus-grafana-monitoring.md",
+        "docs/en/use-cases/vllm-load-balancing.md"
+      ]
+    },
+    "docs/en/use-cases/prometheus-grafana-monitoring.md": {
+      "FilePath": "docs/en/use-cases/prometheus-grafana-monitoring.md",
+      "Version": "1.0.0",
+      "LastModified": "2026-12-30T11:16:22.207877",
+      "ContentHash": "6229b03d7306c7fd",
+      "GitCommit": "f7c2b8e4",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": [
+        "docs/en/api-reference/error-codes.md",
+        "docs/en/monitoring/metrics.md",
+        "docs/en/monitoring/setup.md",
+        "docs/en/troubleshooting/common-issues.md",
+        "docs/en/use-cases/multi-tenant-api-keys.md"
+      ]
+    },
+    "docs/en/use-cases/vllm-load-balancing.md": {
+      "FilePath": "docs/en/use-cases/vllm-load-balancing.md",
+      "Version": "1.0.0",
+      "LastModified": "2026-12-30T11:16:22.210288",
+      "ContentHash": "0322013df17315ae",
+      "GitCommit": "f7c2b8e4",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": [
+        "docs/en/configuration/load-balancing.md",
+        "docs/en/configuration/rate-limiting.md",
+        "docs/en/security/api-key-management.md",
+        "docs/en/troubleshooting/common-issues.md",
+        "docs/en/use-cases/prometheus-grafana-monitoring.md"
+      ]
+    },
+    "docs/zh/use-cases/coding-assistant-integration.md": {
+      "FilePath": "docs/zh/use-cases/coding-assistant-integration.md",
+      "Version": "1.0.0",
+      "LastModified": "2026-12-30T11:16:23.316273",
+      "ContentHash": "72680c68dbb8bb5a",
+      "GitCommit": "f7c2b8e4",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": [
+        "docs/zh/api-reference/universal-api.md",
+        "docs/zh/use-cases/multi-tenant-api-keys.md",
+        "docs/zh/use-cases/ollama-openai-gateway.md",
+        "docs/zh/use-cases/prometheus-grafana-monitoring.md"
+      ]
+    },
+    "docs/zh/use-cases/docker-compose-ollama.md": {
+      "FilePath": "docs/zh/use-cases/docker-compose-ollama.md",
+      "Version": "1.0.0",
+      "LastModified": "2026-12-30T11:16:23.318790",
+      "ContentHash": "2858558727247896",
+      "GitCommit": "f7c2b8e4",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": [
+        "docs/zh/api-reference/error-codes.md",
+        "docs/zh/deployment/production.md",
+        "docs/zh/security/api-key-management.md",
+        "docs/zh/use-cases/coding-assistant-integration.md",
+        "docs/zh/use-cases/ollama-openai-gateway.md",
+        "docs/zh/use-cases/vllm-load-balancing.md"
+      ]
+    },
+    "docs/zh/use-cases/index.md": {
+      "FilePath": "docs/zh/use-cases/index.md",
+      "Version": "1.0.0",
+      "LastModified": "2026-12-30T11:16:23.321385",
+      "ContentHash": "75baf39cb31bdc4f",
+      "GitCommit": "f7c2b8e4",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": [
+        "docs/zh/configuration/index.md",
+        "docs/zh/getting-started/quick-start.md",
+        "docs/zh/use-cases/coding-assistant-integration.md",
+        "docs/zh/use-cases/docker-compose-ollama.md",
+        "docs/zh/use-cases/multi-tenant-api-keys.md",
+        "docs/zh/use-cases/ollama-openai-gateway.md",
+        "docs/zh/use-cases/openai-sdk-migration.md",
+        "docs/zh/use-cases/prometheus-grafana-monitoring.md",
+        "docs/zh/use-cases/vllm-load-balancing.md"
+      ]
+    },
+    "docs/zh/use-cases/multi-tenant-api-keys.md": {
+      "FilePath": "docs/zh/use-cases/multi-tenant-api-keys.md",
+      "Version": "1.0.0",
+      "LastModified": "2026-12-30T11:16:23.323864",
+      "ContentHash": "3551135c72d9b7bf",
+      "GitCommit": "f7c2b8e4",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": [
+        "docs/zh/api-reference/error-codes.md",
+        "docs/zh/configuration/quota.md",
+        "docs/zh/configuration/rate-limiting.md",
+        "docs/zh/security/api-key-management.md",
+        "docs/zh/use-cases/coding-assistant-integration.md",
+        "docs/zh/use-cases/prometheus-grafana-monitoring.md"
+      ]
+    },
+    "docs/zh/use-cases/ollama-openai-gateway.md": {
+      "FilePath": "docs/zh/use-cases/ollama-openai-gateway.md",
+      "Version": "1.0.0",
+      "LastModified": "2026-12-30T11:16:23.326613",
+      "ContentHash": "e98d7a7751e5aab5",
+      "GitCommit": "f7c2b8e4",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": [
+        "docs/zh/api-reference/error-codes.md",
+        "docs/zh/api-reference/universal-api.md",
+        "docs/zh/configuration/instance-examples.md",
+        "docs/zh/configuration/rate-limiting.md",
+        "docs/zh/getting-started/quick-start.md",
+        "docs/zh/security/api-key-management.md",
+        "docs/zh/troubleshooting/common-issues.md",
+        "docs/zh/use-cases/coding-assistant-integration.md",
+        "docs/zh/use-cases/docker-compose-ollama.md",
+        "docs/zh/use-cases/multi-tenant-api-keys.md",
+        "docs/zh/use-cases/vllm-load-balancing.md"
+      ]
+    },
+    "docs/zh/use-cases/openai-sdk-migration.md": {
+      "FilePath": "docs/zh/use-cases/openai-sdk-migration.md",
+      "Version": "1.0.0",
+      "LastModified": "2026-12-30T11:16:23.329142",
+      "ContentHash": "f5059d308641f63b",
+      "GitCommit": "f7c2b8e4",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": [
+        "docs/zh/api-reference/error-codes.md",
+        "docs/zh/api-reference/universal-api.md",
+        "docs/zh/use-cases/coding-assistant-integration.md",
+        "docs/zh/use-cases/multi-tenant-api-keys.md",
+        "docs/zh/use-cases/prometheus-grafana-monitoring.md",
+        "docs/zh/use-cases/vllm-load-balancing.md"
+      ]
+    },
+    "docs/zh/use-cases/prometheus-grafana-monitoring.md": {
+      "FilePath": "docs/zh/use-cases/prometheus-grafana-monitoring.md",
+      "Version": "1.0.0",
+      "LastModified": "2026-12-30T11:16:23.331589",
+      "ContentHash": "34d056833119d839",
+      "GitCommit": "f7c2b8e4",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": [
+        "docs/zh/api-reference/error-codes.md",
+        "docs/zh/monitoring/metrics.md",
+        "docs/zh/monitoring/setup.md",
+        "docs/zh/troubleshooting/common-issues.md",
+        "docs/zh/use-cases/multi-tenant-api-keys.md"
+      ]
+    },
+    "docs/zh/use-cases/vllm-load-balancing.md": {
+      "FilePath": "docs/zh/use-cases/vllm-load-balancing.md",
+      "Version": "1.0.0",
+      "LastModified": "2026-12-30T11:16:23.334088",
+      "ContentHash": "189dee17be83decf",
+      "GitCommit": "f7c2b8e4",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": [
+        "docs/zh/configuration/load-balancing.md",
+        "docs/zh/configuration/rate-limiting.md",
+        "docs/zh/security/api-key-management.md",
+        "docs/zh/troubleshooting/common-issues.md",
+        "docs/zh/use-cases/prometheus-grafana-monitoring.md"
+      ]
     }
   },
   "changes": [
@@ -12876,7 +13156,135 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2026-12-29T17:02:44.190898",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/use-cases/coding-assistant-integration.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2026-12-30T11:16:22.192594",
+      "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/en/use-cases/docker-compose-ollama.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2026-12-30T11:16:22.195090",
+      "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/en/use-cases/index.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2026-12-30T11:16:22.197685",
+      "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/en/use-cases/multi-tenant-api-keys.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2026-12-30T11:16:22.200144",
+      "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/en/use-cases/ollama-openai-gateway.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2026-12-30T11:16:22.202948",
+      "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/en/use-cases/openai-sdk-migration.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2026-12-30T11:16:22.205424",
+      "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/en/use-cases/prometheus-grafana-monitoring.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2026-12-30T11:16:22.207881",
+      "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/en/use-cases/vllm-load-balancing.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2026-12-30T11:16:22.210292",
+      "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/zh/use-cases/coding-assistant-integration.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2026-12-30T11:16:23.316284",
+      "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/zh/use-cases/docker-compose-ollama.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2026-12-30T11:16:23.318795",
+      "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/zh/use-cases/index.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2026-12-30T11:16:23.321390",
+      "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/zh/use-cases/multi-tenant-api-keys.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2026-12-30T11:16:23.323869",
+      "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/zh/use-cases/ollama-openai-gateway.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2026-12-30T11:16:23.326618",
+      "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/zh/use-cases/openai-sdk-migration.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2026-12-30T11:16:23.329146",
+      "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/zh/use-cases/prometheus-grafana-monitoring.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2026-12-30T11:16:23.331593",
+      "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/zh/use-cases/vllm-load-balancing.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2026-12-30T11:16:23.334093",
+      "Description": "文档created"
     }
   ],
-  "last_updated": "2026-12-30T09:47:24.475031"
+  "last_updated": "2026-12-30T11:16:23.334797"
 }
