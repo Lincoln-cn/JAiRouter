@@ -1,4 +1,4 @@
-﻿# Quick Start
+# Quick Start
 
 <!-- 版本信息 -->
 > **Doc Version**: 1.0.0
@@ -54,7 +54,12 @@ jairouter:
       type: "logging"
 ```
 
-#### Jaeger Export (Recommended for Production)
+#### Jaeger Compatibility Configuration (Actually Uses OTLP)
+
+`type: "jaeger"` is a compatibility entry: the implementation converts `jaeger.endpoint` to the OTLP gRPC
+port 4317 and sends via the OTLP gRPC exporter (the `http://localhost:14268/api/traces` below is rewritten
+to `http://localhost:4317`). Native Jaeger protocol has been removed; for production, use the OTLP
+configuration below directly.
 
 ```yaml
 jairouter:
@@ -117,6 +122,7 @@ After startup, you should see tracing logs similar to the following in the conso
 ```bash
 # Send API request
 curl -X POST http://localhost:8080/api/v1/chat/completions \
+  -H "X-API-Key: <your-api-key>" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "gpt-3.5-turbo",
@@ -133,7 +139,7 @@ Check tracing information in application logs:
 
 ```bash
 # View latest tracing logs
-tail -f logs/application.log | grep traceId
+tail -f logs/jairouter-all.log | grep traceId
 ```
 
 #### Jaeger UI
@@ -166,6 +172,7 @@ jairouter:
       # (condition is an attribute expression supporting >= / <= / == / !=, see
       # RuleBasedSamplingStrategy.matchesRule); the five old keys do not exist.
       # Requests matching no rule fall back to sampling.ratio.
+      strategy: "rule"
       rules:
         - condition: "http.status_code >= 500"                 # Error requests: always sample
           ratio: 1.0
@@ -230,6 +237,8 @@ It is recommended to start with a low sampling rate in production environments:
 jairouter:
   tracing:
     sampling:
+      # Adaptive sampling requires both strategy: adaptive and adaptive.enabled=true
+      strategy: "adaptive"
       adaptive:
         enabled: true
         target-spans-per-second: 50
@@ -241,7 +250,7 @@ jairouter:
 
 ### 1. Integration with Prometheus
 
-The tracing system automatically exposes monitoring metrics:
+The tracing system exposes the following monitoring metrics (only some of them are actually written in the current version; see below):
 
 ```yaml
 management:
@@ -255,14 +264,44 @@ management:
         enabled: true
 ```
 
-Visit `http://localhost:8080/actuator/prometheus` to view tracing-related metrics.
+Visit `http://localhost:8080/actuator/prometheus` to view tracing-related metrics. Under the default security
+configuration, `/actuator/prometheus` requires the `ADMIN` role (`/actuator/**` is protected by ADMIN);
+to allow anonymous scraping, set `jairouter.security.prometheus-public=true`.
 
 ### 2. Key Metrics
 
-- `jairouter_tracing_spans_created_total` - Total number of created Spans
-- `jairouter_tracing_spans_exported_total` - Total number of exported Spans
-- `jairouter_tracing_sampling_rate` - Current sampling rate
-- `jairouter_tracing_export_duration` - Export duration
+Trace metrics actually written in the current version (recorded by `TraceMetricsRecorder` when the HTTP trace is recorded):
+
+- `jairouter_trace_requests_total` - total traces (tags: `service`, `operation`, `status`)
+- `jairouter_trace_duration_seconds` - trace duration histogram (tags: `service`, `operation`; only traces with duration > 0)
+- `jairouter_trace_errors_total` - total error traces (tags: `service`, `operation`, `error_type`; only traces with an error span)
+
+Example PromQL queries (using only the metrics written above):
+
+```promql
+# Total traces and error ratio
+sum(rate(jairouter_trace_requests_total[5m]))
+sum(rate(jairouter_trace_errors_total[5m])) / sum(rate(jairouter_trace_requests_total[5m]))
+
+# Trace p95 duration (seconds)
+histogram_quantile(0.95, sum by (le) (rate(jairouter_trace_duration_seconds_bucket[5m])))
+```
+
+> **Export, sampling and processing metrics are not wired to a producer in the current version.** The
+> `TracingMetricsDelegate` metrics `jairouter_tracing_operations_total`, `jairouter_tracing_operation_duration_seconds`,
+> `jairouter_tracing_export_total`, `jairouter_tracing_export_duration_seconds`,
+> `jairouter_tracing_export_batch_size`, `jairouter_tracing_sampling_decisions_total`,
+> `jairouter_tracing_processing_total`, `jairouter_tracing_processing_duration_seconds`
+> are registered but no production caller records them: Prometheus has no samples and `/actuator/metrics/<name>` may return 404.
+> The `jairouter_tracing_operations_total` and `jairouter_tracing_operation_duration_seconds` metrics are only written on the
+> adapter error path (`operation="adapter_error"`), so they do not represent normal requests. Do not build alerts or dashboards that rely on these metrics.
+> Data-quality (`jairouter_tracing_data_quality_*`) and analysis (`jairouter_tracing_analysis_*`) metrics are likewise not wired.
+>
+> The internal Micrometer metrics of `TracingPerformanceMonitor` use `tracing.*` names without the `jairouter_` prefix:
+> `tracing.overhead` and `tracing.processing.latency` are recorded on the request path; `tracing.memory.usage` is a Gauge
+> computed on read (heap usage percentage); `tracing.performance.anomalies` is only incremented when the operation name hits the built-in
+> slow-operation threshold table (`trace.export`, `span.process`, `memory.check`, `batch.process`), which does not include the
+> operation names recorded on the request path (`http.request`, `error.handling` and the WebFilter's `METHOD /path`), so normal requests do not increase it.
 
 ## Common Issues
 

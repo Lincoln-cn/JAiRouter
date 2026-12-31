@@ -2,7 +2,7 @@
 
 <!-- 版本信息 -->
 > **Doc Version**: 1.0.0
-> **Last Updated**: 2026-06-15
+> **Last Updated**: 2027-01-01
 > **Git Commit**: 933eeadf
 > **Author**: Lincoln
 <!-- /版本信息 -->
@@ -34,11 +34,19 @@ services:
       
   otel-collector:
     image: otel/opentelemetry-collector:latest
+    # This repository has no otel-config.yaml: provide your own Collector configuration
+    # (at least an OTLP gRPC receiver on 4317 plus an exporter to your backend) and pass its
+    # path explicitly via command; flag and path must match the Collector image you use
+    command: ["--config", "/etc/otelcol/config.yaml"]
     ports:
       - "4317:4317"
     volumes:
-      - ./otel-config.yaml:/etc/config.yaml
+      - ./otel-config.yaml:/etc/otelcol/config.yaml
 ```
+
+> ⚠️ The `otel-collector` snippet above **cannot run as-is**: `otel-config.yaml` is not in this
+> repository and must be created; it needs at least an OTLP gRPC receiver (4317) and an exporter to
+> your backend, and the path in `command` must match the volume mount and how your image is invoked.
 
 ### Production Configuration
 
@@ -57,10 +65,13 @@ jairouter:
     # base-sample-rate / max-traces-per-second / error-sample-rate / slow-request-threshold have no
     # backing fields; `strategy` however became real in issue #234, with values ratio / rule / adaptive.
     sampling:
-      strategy: ratio  # Pure ratio sampling for busy production; use rule + rules to always sample errors
-      ratio: 0.01      # Global sampling ratio (v2.7.9+ default is 0.1; 1% for busy production)
+      # This example enables adaptive sampling; for pure ratio sampling set strategy: ratio
+      # (ratio is then used), or use rule plus rules to always sample matching spans.
+      # adaptive also needs adaptive.enabled: true, otherwise it falls back to the global ratio.
+      strategy: adaptive
+      ratio: 0.01      # Global sampling ratio (v2.7.9+ default is 0.1; 1% for busy production; also the adaptive starting/fallback ratio)
       
-      # Adaptive sampling (optional)
+      # Adaptive sampling (takes effect when strategy: adaptive and enabled: true)
       adaptive:
         enabled: true                 # Turn adaptive sampling on
         target-spans-per-second: 100  # Target spans per second
@@ -71,15 +82,18 @@ jairouter:
     # Export configuration (v2.7.x optimized)
     exporter:
       type: "otlp"
-      # the OTLP exporter speaks HTTP/protobuf (path /v1/traces); 4317 is the gRPC port
+      # The implementation uses OtlpGrpcSpanExporter (OTLP gRPC); the default port is 4317
+      # (tracing-base.yml default endpoint http://localhost:4317). This points at the collector's
+      # gRPC port on the same compose network.
       otlp:
-        endpoint: "http://otel-collector:4318"
+        endpoint: "http://otel-collector:4317"
         timeout: 10s
         compression: "gzip"
 
     # Performance configuration (v2.7.x optimized)
     performance:
-      # Master switch for async processing
+      # Note: async-processing is only echoed by /actuator/info and has no behavior consumer in
+      # the current code. Do not treat it as an async switch (the tracing processor always runs).
       async-processing: true
       # Async processing thread pool (issue #215: async.worker-threads / async.queue-size
       # were dead keys that never took effect; the names that match the code are thread-pool.*)
@@ -92,17 +106,19 @@ jairouter:
       buffer:
         size: 8192
       
-    # Security configuration (issue #159 follow-up: `security.enabled` and
-    # `security.sensitive-headers` do not exist; sanitization is configured under
-    # security.sanitization — see TracingSecurityConfig)
+    # Sanitization: only `sanitization.enabled` (the switch) and `logging.sensitive-fields`
+    # (extra field names on top of built-in fields/patterns — see TracingSanitizationService)
+    # actually take effect. Note: `security.sanitization.inherit-global-rules` and
+    # `sensitive-attributes` are only echoed by /actuator/info, and `additional-patterns` is loaded
+    # into tracingSanitizationRules without any reader — none of the three affects sanitization.
+    logging:
+      sensitive-fields:
+        - "authorization"
+        - "cookie"
+        - "x-api-key"
     security:
       sanitization:
         enabled: true
-        inherit-global-rules: true
-        sensitive-attributes:
-          - "authorization"
-          - "cookie"
-          - "x-api-key"
 ```
 
 #### JVM Tuning
@@ -129,6 +145,13 @@ scrape_configs:
     scrape_interval: 30s
 ```
 
+> ⚠️ The scrape job above carries no credentials, while `/actuator/prometheus` requires the ADMIN
+> role by default (`jairouter.security.prometheus-public` defaults to `false`), so scraping it
+> as-is returns `401`. Add the authentication the service requires in your scrape configuration
+> (see the Prometheus documentation), or explicitly set
+> `jairouter.security.prometheus-public=true` to allow anonymous scraping (evaluate the exposure
+> risk first).
+
 #### Key Metrics
 ```promql
 # Trace requests (one per completed trace, tagged service/operation/status)
@@ -140,41 +163,29 @@ histogram_quantile(0.95, sum by (le, service) (rate(jairouter_trace_duration_sec
 # Error traces (tagged error_type)
 rate(jairouter_trace_errors_total[5m])
 
-# Export success ratio (exporter level)
-sum(rate(jairouter_tracing_export_total{status="success"}[5m])) /
-sum(rate(jairouter_tracing_export_total[5m]))
-
-# Average exported batch size
-rate(jairouter_tracing_export_batch_size_sum[5m]) /
-rate(jairouter_tracing_export_batch_size_count[5m])
-
-# Sampling decisions
-rate(jairouter_tracing_sampling_decisions_total[5m])
-
 # Tracing heap usage ratio reported by the performance monitor, 0-100
 tracing_memory_usage
 ```
+
+> ⚠️ The following metrics have **no production writer** in the current code and cannot be used
+> to judge export or sampling health: `jairouter_tracing_export_total`,
+> `jairouter_tracing_export_duration_seconds`, `jairouter_tracing_export_batch_size` and
+> `jairouter_tracing_sampling_decisions_total` (their recording methods in `TracingMetricsDelegate`
+> are only invoked from the metric-event replay path; no production code produces those events
+> today). `jairouter_tracing_operations_total` and
+> `jairouter_tracing_operation_duration_seconds` are written only by
+> `AdapterMetricsRecorder.recordError` (`operation="adapter_error"`, `status="failure"`), not as
+> general tracing operation counters.
 
 ### Alert Rules
 
 ```yaml
 # tracing-alerts.yml
+# Note: jairouter_tracing_export_total currently has no production writer, so the export failure
+# alert is no longer provided; use the /actuator/health tracing component and logs instead.
 groups:
   - name: jairouter_tracing
     rules:
-      - alert: TracingExportFailureHigh
-        expr: |
-          sum(rate(jairouter_tracing_export_total{status="failure"}[5m]))
-            /
-          sum(rate(jairouter_tracing_export_total[5m])) > 0.05
-        for: 2m
-        labels:
-          severity: warning
-          service: jairouter
-        annotations:
-          summary: "High tracing data export failure rate"
-          description: "Tracing data export failure rate exceeded 5% in the last 5 minutes"
-          
       - alert: TracingMemoryUsageHigh
         expr: tracing_memory_usage > 85
         for: 1m
@@ -210,25 +221,14 @@ groups:
             "legendFormat": "RPS"
           }
         ]
-      },
-      {
-        "title": "Tracing Data Export Status",
-        "type": "timeseries",
-        "targets": [
-          {
-            "expr": "rate(jairouter_tracing_export_total{status=\"success\"}[5m])",
-            "legendFormat": "Export Success"
-          },
-          {
-            "expr": "rate(jairouter_tracing_export_total{status=\"failure\"}[5m])",
-            "legendFormat": "Export Failed"
-          }
-        ]
       }
     ]
   }
 }
 ```
+
+> The export status panel has been removed: `jairouter_tracing_export_total` has no production
+> writer (see "Key Metrics").
 
 ## Capacity Planning
 
@@ -324,9 +324,10 @@ kubectl create secret generic tracing-config \
 ### Real-time Performance Monitoring
 
 🔑 **Admin credentials are required**: the `/actuator/**` calls below go through the **normal authentication chain** — only
-> `/actuator/health` (including the `liveness` / `readiness` sub-paths), `/actuator/info` and
-> `/actuator/prometheus` are anonymous (for k8s probes and Prometheus scraping); everything else needs the
-> ADMIN role. **Without credentials you get `401 AUTH_MISSING`.**
+> `/actuator/health` (including the `liveness` / `readiness` sub-paths) and `/actuator/info` are anonymous (for k8s
+> probes); everything else (including `/actuator/prometheus`) needs the ADMIN role. Prometheus scraping must carry the
+> required credentials, or you can explicitly set `jairouter.security.prometheus-public=true` to allow anonymous
+> scraping (evaluate the exposure risk first). **Without credentials you get `401 AUTH_MISSING`.**
 > (Before the fix even a valid ADMIN JWT got 401: the auth chain was excluded while `hasRole("ADMIN")` was
 > still required, so the two cancelled out — see issue #340.)
 >
@@ -354,9 +355,9 @@ while true; do
     # Memory usage
     echo "Memory: $(free -m | awk 'NR==2{printf "%.1f%%", $3*100/$2}')"
     
-    # Tracing metrics
+    # Trace requests (real writer: TraceMetricsRecorder; /actuator/metrics uses the Micrometer name)
     curl -s -H "X-Jairouter-Token: $TOKEN" \
-      http://localhost:8080/actuator/metrics/jairouter_tracing_operations_total | \
+      http://localhost:8080/actuator/metrics/jairouter_trace_requests_total | \
       jq '.measurements[0].value'
     
     sleep 30

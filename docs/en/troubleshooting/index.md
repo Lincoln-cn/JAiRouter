@@ -25,9 +25,11 @@ When JAiRouter encounters issues, it is recommended to follow this systematic ap
 ### Diagnostic Tools
 - **Health Check Endpoint**: `/actuator/health`
 🔑 **Admin credentials are required**: the `/actuator/**` calls below go through the **normal authentication chain** — only
-> `/actuator/health` (including the `liveness` / `readiness` sub-paths), `/actuator/info` and
-> `/actuator/prometheus` are anonymous (for k8s probes and Prometheus scraping); everything else needs the
-> ADMIN role. **Without credentials you get `401 AUTH_MISSING`.**
+> `/actuator/health` (including the `liveness` / `readiness` sub-paths) and `/actuator/info` are anonymous
+> (for k8s probes and readiness checks). `/actuator/prometheus` is **not anonymous by default**: like other
+> non-exempt `/actuator/**` endpoints it needs the ADMIN role; only setting
+> `jairouter.security.prometheus-public=true` explicitly allows anonymous access (for direct Prometheus scraping).
+> **Without credentials you get `401 AUTH_MISSING`.**
 > (Before the fix even a valid ADMIN JWT got 401: the auth chain was excluded while `hasRole("ADMIN")` was
 > still required, so the two cancelled out — see issue #340.)
 >
@@ -40,9 +42,13 @@ When JAiRouter encounters issues, it is recommended to follow this systematic ap
 > curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics | jq
 > ```
 
-- **Monitoring Metrics Endpoint**: `/actuator/metrics`
-- **Configuration Information Endpoint**: `/actuator/configprops` — **not exposed by default** (the default `exposure.include` list is `health,info,metrics,prometheus,jairouter-metrics,error-tracking`; add it explicitly, or use the `dev` profile where `*` is exposed)
-- **Log Files**: `logs/jairouter-all.log` (all levels), `logs/jairouter-error.log` (errors only), `logs/jairouter-structured.log` (JSON) — see `logback-spring.xml`
+- **Monitoring Metrics Endpoint**: `/actuator/metrics` — exposed in the base configuration and requires the ADMIN role; the `prod` profile does **not** include `metrics` by default, so add it explicitly to `management.endpoints.web.exposure.include`
+- **Configuration Information Endpoint**: `/actuator/configprops` — **not exposed by default**. The base `management.endpoints.web.exposure.include` is
+  `health,info,metrics,prometheus`; the `dev` profile uses `*`; the `prod` profile uses `health,info,prometheus,threaddump`
+  (no `metrics`, `configprops`, `env`, or `loggers`). Add the endpoint explicitly to `include` and send ADMIN credentials
+- **Log Files**: `logs/jairouter-all.log` (main log), `logs/jairouter-error.log` (ERROR only), `logs/jairouter-structured.log`
+  (the `logback-spring.xml` `STRUCTURED_FILE` appender, a `PatternLayout` with `%msg%n` — message body only, **not JSON**).
+  The JSON structured event stream is written to standard output by `TracingLogbackAppender` (`dev`/`test`/`json-logs` profiles) and does not go to the structured file; see `logback-spring.xml`
 
 ## Issue Classification
 
@@ -111,6 +117,9 @@ Provides detailed debugging techniques and tool usage methods:
 ## Monitoring and Alerting
 
 ### Key Monitoring Metrics
+
+The `/actuator/metrics` examples below require the endpoint to be exposed (available in the base configuration; `prod` does not include `metrics` by default, so add it to `management.endpoints.web.exposure.include`) and an ADMIN JWT; see "Diagnostic Tools" above for obtaining `$TOKEN`.
+
 ```bash
 # Service health status (anonymous)
 curl http://localhost:8080/actuator/health

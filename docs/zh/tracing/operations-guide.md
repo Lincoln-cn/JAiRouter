@@ -2,7 +2,7 @@
 
 <!-- 版本信息 -->
 > **文档版本**: 1.0.0
-> **最后更新**: 2026-06-15
+> **最后更新**: 2027-01-01
 > **Git 提交**: 933eeadf
 > **作者**: Lincoln
 <!-- /版本信息 -->
@@ -34,11 +34,18 @@ services:
       
   otel-collector:
     image: otel/opentelemetry-collector:latest
+    # 本仓库不含 otel-config.yaml：需自备 Collector 配置（至少包含接收 OTLP gRPC 的 4317 接收端）
+    # 并通过 command 显式传入配置文件路径；参数与路径以所用 Collector 镜像的文档为准
+    command: ["--config", "/etc/otelcol/config.yaml"]
     ports:
       - "4317:4317"
     volumes:
-      - ./otel-config.yaml:/etc/config.yaml
+      - ./otel-config.yaml:/etc/otelcol/config.yaml
 ```
+
+> ⚠️ 上面的 `otel-collector` 片段**不能原样运行**：`otel-config.yaml` 不在本仓库内，需要自行创建，
+> 其中至少要有接收 OTLP gRPC（4317）的接收端与所选后端的导出端；`command` 中的路径也必须与
+> `volumes` 的挂载位置及所用镜像的实际参数一致。
 
 ### 生产配置
 
@@ -57,10 +64,13 @@ jairouter:
     # max-traces-per-second / error-sample-rate / slow-request-threshold **类里都没有对应字段**；
     # 而 `strategy` 这个键在 issue #234 已真实实现，取值 ratio / rule / adaptive。
     sampling:
-      strategy: ratio  # 高流量生产用纯比例采样；要按规则放行错误请求就改成 rule 并配 rules
-      ratio: 0.01      # 全局采样率（v2.7.9+ 默认 0.1，这里按 1% 的高流量生产取值）
+      # 本示例启用自适应采样；纯比例采样改成 strategy: ratio（按 ratio 生效），
+      # 按规则放行错误请求改成 strategy: rule 并配置 rules；adaptive 还需
+      # adaptive.enabled: true，否则实际回落到全局采样率 ratio。
+      strategy: adaptive
+      ratio: 0.01      # 全局采样率（v2.7.9+ 默认 0.1，这里按 1% 的高流量生产取值；也是 adaptive 的起点/回落值）
       
-      # 自适应采样（可选）
+      # 自适应采样（strategy: adaptive 且 enabled: true 时生效）
       adaptive:
         enabled: true                 # 打开自适应采样
         target-spans-per-second: 100  # 目标每秒 Span 数
@@ -71,15 +81,17 @@ jairouter:
     # 导出配置 (v2.7.x 优化)
     exporter:
       type: "otlp"
-      # OTLP 导出器走 HTTP/protobuf（路径 /v1/traces）；4317 是 gRPC 端口
+      # 实现使用 OtlpGrpcSpanExporter（OTLP gRPC），默认端口 4317（tracing-base.yml 默认端点
+      # http://localhost:4317）；这里指向同一 compose 网络内 collector 的 gRPC 端口
       otlp:
-        endpoint: "http://otel-collector:4318"
+        endpoint: "http://otel-collector:4317"
         timeout: 10s
         compression: "gzip"
 
     # 性能配置 (v2.7.x 优化)
     performance:
-      # 异步处理总开关
+      # 注意：async-processing 仅被 /actuator/info 回显，当前代码没有行为消费方，
+      # 不要把它当作异步处理开关（异步追踪处理器始终启动）
       async-processing: true
       # 异步处理线程池（issue #215：原 async.worker-threads / async.queue-size 是死键，
       # 调了不生效；与代码对齐的键名是 thread-pool.*）
@@ -92,16 +104,19 @@ jairouter:
       buffer:
         size: 8192
       
-    # 安全配置（issue #159 复核：`security.enabled`、`security.sensitive-headers` 不存在，
-    # 脱敏配置在 security.sanitization 下 —— 见 TracingSecurityConfig）
+    # 脱敏配置：真正生效的只有 `sanitization.enabled`（开关）与 `logging.sensitive-fields`
+    # （在内置敏感字段/模式之外追加字段名，见 TracingSanitizationService）。
+    # 注意：`security.sanitization.inherit-global-rules` 与 `sensitive-attributes` 目前只在
+    # /actuator/info 回显；`additional-patterns` 虽被载入 tracingSanitizationRules，但该 map
+    # 没有任何读取方 —— 三者都不影响实际脱敏。
+    logging:
+      sensitive-fields:
+        - "authorization"
+        - "cookie"
+        - "x-api-key"
     security:
       sanitization:
         enabled: true
-        inherit-global-rules: true
-        sensitive-attributes:
-          - "authorization"
-          - "cookie"
-          - "x-api-key"
 ```
 
 #### JVM 调优
@@ -128,6 +143,11 @@ scrape_configs:
     scrape_interval: 30s
 ```
 
+> ⚠️ 上面的抓取作业没有配置认证凭据，而 `/actuator/prometheus` 默认需要 ADMIN 角色凭据
+> （`jairouter.security.prometheus-public` 默认 `false`），直接按此配置抓取会得到 `401`。
+> 请在抓取配置中补充该服务要求的认证信息（见 Prometheus 文档中抓取认证的配置方式），或显式设置
+> `jairouter.security.prometheus-public=true` 允许匿名抓取（请先评估暴露风险）。
+
 #### 关键指标
 ```promql
 # 链路数（每条完成的链路计一次，标签 service/operation/status）
@@ -139,41 +159,28 @@ histogram_quantile(0.95, sum by (le, service) (rate(jairouter_trace_duration_sec
 # 异常链路数（标签 error_type）
 rate(jairouter_trace_errors_total[5m])
 
-# 导出成功率（导出器维度）
-sum(rate(jairouter_tracing_export_total{status="success"}[5m])) /
-sum(rate(jairouter_tracing_export_total[5m]))
-
-# 平均导出批次大小
-rate(jairouter_tracing_export_batch_size_sum[5m]) /
-rate(jairouter_tracing_export_batch_size_count[5m])
-
-# 采样决策数
-rate(jairouter_tracing_sampling_decisions_total[5m])
-
 # 性能监控器上报的追踪堆使用率，取值 0-100
 tracing_memory_usage
 ```
+
+> ⚠️ 以下指标在当前代码中**没有生产写入方**，不能据此判断导出或采样状态：
+> `jairouter_tracing_export_total`、`jairouter_tracing_export_duration_seconds`、
+> `jairouter_tracing_export_batch_size`、`jairouter_tracing_sampling_decisions_total`
+> （`TracingMetricsDelegate` 的导出/采样记录方法只在指标事件回放路径被调用，
+> 当前代码没有任何生产路径产生这些事件）。
+> `jairouter_tracing_operations_total` 与 `jairouter_tracing_operation_duration_seconds` 也只在
+> `AdapterMetricsRecorder.recordError` 中写入：`operation="adapter_error"`、`status="failure"`，
+> 不是通用的「追踪操作」计数。
 
 ### 告警规则
 
 ```yaml
 # tracing-alerts.yml
+# 注意：jairouter_tracing_export_total 当前没有生产写入方，不再提供导出失败率告警；
+# 导出侧问题请依赖 /actuator/health 的 tracing 组件与日志排查。
 groups:
   - name: jairouter_tracing
     rules:
-      - alert: TracingExportFailureHigh
-        expr: |
-          sum(rate(jairouter_tracing_export_total{status="failure"}[5m]))
-            /
-          sum(rate(jairouter_tracing_export_total[5m])) > 0.05
-        for: 2m
-        labels:
-          severity: warning
-          service: jairouter
-        annotations:
-          summary: "追踪数据导出失败率过高"
-          description: "过去5分钟内追踪数据导出失败率超过5%"
-          
       - alert: TracingMemoryUsageHigh
         expr: tracing_memory_usage > 85
         for: 1m
@@ -209,25 +216,13 @@ groups:
             "legendFormat": "RPS"
           }
         ]
-      },
-      {
-        "title": "追踪数据导出状态",
-        "type": "timeseries",
-        "targets": [
-          {
-            "expr": "rate(jairouter_tracing_export_total{status=\"success\"}[5m])",
-            "legendFormat": "导出成功"
-          },
-          {
-            "expr": "rate(jairouter_tracing_export_total{status=\"failure\"}[5m])",
-            "legendFormat": "导出失败"
-          }
-        ]
       }
     ]
   }
 }
 ```
+
+> 导出状态面板已移除：`jairouter_tracing_export_total` 当前没有生产写入方（见「关键指标」说明）。
 
 ## 容量规划
 
@@ -321,8 +316,9 @@ kubectl create secret generic tracing-config \
 ### 实时性能监控
 
 🔑 **这些运维端点需要管理员凭据**：下列 `/actuator/**` 调用走**正常认证链** —— 只有 `/actuator/health`（含
-> `liveness` / `readiness` 子路径）、`/actuator/info`、`/actuator/prometheus` 允许匿名（供 k8s 探针与
-> Prometheus 抓取），其余都需要 ADMIN 角色。**不带凭据会得到 `401 AUTH_MISSING`。**
+> `liveness` / `readiness` 子路径）与 `/actuator/info` 允许匿名（供 k8s 探针），其余（包括
+> `/actuator/prometheus`）都需要 ADMIN 角色；Prometheus 抓取需在抓取配置中携带认证信息，或显式设置
+> `jairouter.security.prometheus-public=true` 允许匿名抓取（请先评估暴露风险）。**不带凭据会得到 `401 AUTH_MISSING`。**
 > （修复前即使带了 ADMIN JWT 也会 401：认证链被整段排除，与 `hasRole("ADMIN")` 互相抵消，见 issue #340。）
 >
 > 取 JWT 与调用示例（本机实测通过）：
@@ -349,9 +345,9 @@ while true; do
     # 内存使用
     echo "Memory: $(free -m | awk 'NR==2{printf "%.1f%%", $3*100/$2}')"
     
-    # 追踪指标
+    # 链路数（真实写入方：TraceMetricsRecorder；/actuator/metrics 用 Micrometer 名，下划线）
     curl -s -H "X-Jairouter-Token: $TOKEN" \
-      http://localhost:8080/actuator/metrics/jairouter_tracing_operations_total | \
+      http://localhost:8080/actuator/metrics/jairouter_trace_requests_total | \
       jq '.measurements[0].value'
     
     sleep 30

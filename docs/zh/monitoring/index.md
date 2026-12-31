@@ -1,4 +1,4 @@
-﻿# 监控指南
+# 监控指南
 
 <!-- 版本信息 -->
 > **文档版本**: 1.0.3  
@@ -116,8 +116,8 @@ up{job="jairouter"}
 # 请求错误率
 sum(rate(jairouter_requests_total{status=~"5.."}[5m])) / sum(rate(jairouter_requests_total[5m]))
 
-# P95 响应时间
-histogram_quantile(0.95, sum(rate(jairouter_request_duration_seconds_bucket[5m])) by (le))
+# 平均响应时间（指标未发布直方图桶，无法计算 P95）
+sum(rate(jairouter_request_duration_seconds_sum[5m])) / sum(rate(jairouter_request_duration_seconds_count[5m]))
 ```
 
 ### 业务指标

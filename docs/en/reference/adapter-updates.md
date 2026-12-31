@@ -2,15 +2,17 @@
 
 <!-- Version Information -->
 > **Version**: 1.1.1
-> **Last Updated**: 2026-09-15
+> **Last Updated**: 2027-01-01
 > **Author**: Lincoln
 <!-- /Version Information -->
 
-This document details updates to all adapters in JAiRouter to support the latest API features.
+This document covers updates and configuration examples for 6 of the 9 built-in adapters in JAiRouter; see the [Reference index](index.md) for the full list.
 
 ## Update Overview
 
-To support the latest AI service API features, we have comprehensively updated the following adapters:
+JAiRouter provides 9 built-in adapters: `normal` (NormalOpenAiAdapter), `claude` (ClaudeAdapter), `gemini` (GeminiAdapter), `cohere` (CohereAdapter), `gpustack` (GpuStackAdapter), `ollama` (OllamaAdapter), `vllm` (VllmAdapter), `xinference` (XinferenceAdapter), and `localai` (LocalAiAdapter).
+
+This page documents parameters and configuration for the following 6 adapters:
 
 - **VllmAdapter**: Supports latest vLLM OpenAI-compatible API
 - **GpuStackAdapter**: Supports latest GPUStack API features
@@ -235,7 +237,7 @@ model:
 
 ### Unified Parameter Handling
 
-All adapters now support a unified parameter handling mechanism:
+The six adapters above support a unified parameter handling mechanism:
 
 ```java
 // Generic parameter mapping
@@ -250,7 +252,7 @@ if (request.maxTokens() != null) {
 
 ### Extended Parameter Support
 
-All adapters support passing extended parameters via `extra_body`:
+The adapters above support passing extended parameters via `extra_body`:
 
 ```json
 {
@@ -266,7 +268,7 @@ All adapters support passing extended parameters via `extra_body`:
 
 ### Response Format Standardization
 
-All adapters now return standard OpenAI format responses:
+The adapters above return standard OpenAI-format responses:
 
 ```json
 {

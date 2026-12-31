@@ -88,14 +88,14 @@
     },
     "docs/en/api-reference/openapi-spec.md": {
       "FilePath": "docs/en/api-reference/openapi-spec.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-10-30T15:55:50.938392",
-      "ContentHash": "fc5fd913c0dc5597",
-      "GitCommit": "04791c12",
+      "Version": "1.0.3",
+      "LastModified": "2027-01-01T02:43:19.094735",
+      "ContentHash": "22d2d0a1d6ddf83b",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [],
-      "ReviewedAt": "2026-12-13T01:47:17.901335"
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/en/api-reference/universal-api.md": {
       "FilePath": "docs/en/api-reference/universal-api.md",
@@ -616,7 +616,7 @@
         "docs/en/getting-started/installation.md",
         "docs/en/getting-started/quick-start.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/en/getting-started/installation.md": {
       "FilePath": "docs/en/getting-started/installation.md",
@@ -666,10 +666,10 @@
     },
     "docs/en/index.md": {
       "FilePath": "docs/en/index.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:34.077624",
-      "ContentHash": "3c1e7592c7f41074",
-      "GitCommit": "537f419c",
+      "Version": "1.0.1",
+      "LastModified": "2027-01-01T02:43:26.810270",
+      "ContentHash": "77cd952df8d31dc6",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -681,17 +681,18 @@
         "docs/en/monitoring/index.md",
         "docs/en/troubleshooting/index.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/en/monitoring/alert_rules_guide.md": {
       "FilePath": "docs/en/monitoring/alert_rules_guide.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-11-29T12:23:43.816612",
-      "ContentHash": "1b1fb34c4812af1a",
-      "GitCommit": "8875a18a",
+      "Version": "1.0.2",
+      "LastModified": "2027-01-01T02:43:26.965706",
+      "ContentHash": "96d535e412c43126",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": []
+      "Dependencies": [],
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/en/monitoring/alerts.md": {
       "FilePath": "docs/en/monitoring/alerts.md",
@@ -726,10 +727,10 @@
     },
     "docs/en/monitoring/dashboards.md": {
       "FilePath": "docs/en/monitoring/dashboards.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-11-29T12:23:43.828204",
-      "ContentHash": "ac6259e538e384c2",
-      "GitCommit": "8875a18a",
+      "Version": "1.0.3",
+      "LastModified": "2027-01-01T02:43:27.618304",
+      "ContentHash": "5e9d46082abcb9d6",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -737,7 +738,8 @@
         "docs/en/monitoring/metrics.md",
         "docs/en/monitoring/performance.md",
         "docs/en/monitoring/troubleshooting.md"
-      ]
+      ],
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/en/monitoring/error-tracking.md": {
       "FilePath": "docs/en/monitoring/error-tracking.md",
@@ -753,10 +755,10 @@
     },
     "docs/en/monitoring/index.md": {
       "FilePath": "docs/en/monitoring/index.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-11-29T12:23:43.854918",
-      "ContentHash": "adc18b117a440718",
-      "GitCommit": "8875a18a",
+      "Version": "1.0.4",
+      "LastModified": "2027-01-01T02:43:27.916948",
+      "ContentHash": "e1a6111d7c01ff66",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -765,7 +767,8 @@
         "docs/en/monitoring/dashboards.md",
         "docs/en/monitoring/setup.md",
         "docs/en/monitoring/troubleshooting.md"
-      ]
+      ],
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/en/monitoring/metrics.md": {
       "FilePath": "docs/en/monitoring/metrics.md",
@@ -800,10 +803,10 @@
     },
     "docs/en/monitoring/setup.md": {
       "FilePath": "docs/en/monitoring/setup.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-11-29T12:23:43.868755",
-      "ContentHash": "327b2a54945f83bc",
-      "GitCommit": "8875a18a",
+      "Version": "1.0.4",
+      "LastModified": "2027-01-01T02:43:28.388492",
+      "ContentHash": "29ae3d41d4df002d",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -811,7 +814,8 @@
         "docs/en/monitoring/dashboards.md",
         "docs/en/monitoring/metrics.md",
         "docs/en/monitoring/performance.md"
-      ]
+      ],
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/en/monitoring/slow-query-alerts.md": {
       "FilePath": "docs/en/monitoring/slow-query-alerts.md",
@@ -825,10 +829,10 @@
     },
     "docs/en/monitoring/testing.md": {
       "FilePath": "docs/en/monitoring/testing.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:34.831149",
-      "ContentHash": "33cea5ffee5f9478",
-      "GitCommit": "89443fc5",
+      "Version": "1.0.1",
+      "LastModified": "2027-01-01T02:43:28.683713",
+      "ContentHash": "348b954147b53899",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -837,14 +841,14 @@
         "docs/en/monitoring/setup.md",
         "docs/en/monitoring/troubleshooting.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/en/monitoring/troubleshooting.md": {
       "FilePath": "docs/en/monitoring/troubleshooting.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-11-29T11:27:37.693826",
-      "ContentHash": "ada6ef30329fd921",
-      "GitCommit": "786ef1e3",
+      "Version": "1.0.3",
+      "LastModified": "2027-01-01T02:43:28.854140",
+      "ContentHash": "ef5728140c984164",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -852,22 +856,24 @@
         "docs/en/monitoring/dashboards.md",
         "docs/en/monitoring/performance.md",
         "docs/en/monitoring/setup.md"
-      ]
+      ],
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/en/reference/adapter-updates.md": {
       "FilePath": "docs/en/reference/adapter-updates.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:34.973022",
-      "ContentHash": "51fa8c233cd6a0ef",
-      "GitCommit": "97163311",
-      "Author": "Lincoln",
+      "Version": "1.0.1",
+      "LastModified": "2027-01-01T02:43:29.034704",
+      "ContentHash": "7787a548343fa54c",
+      "GitCommit": "912ae513",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/api-reference/index.md",
         "docs/en/configuration/index.md",
+        "docs/en/reference/index.md",
         "docs/en/troubleshooting/index.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/en/reference/changelog.md": {
       "FilePath": "docs/en/reference/changelog.md",
@@ -897,34 +903,35 @@
     },
     "docs/en/reference/glossary.md": {
       "FilePath": "docs/en/reference/glossary.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:35.197839",
-      "ContentHash": "dd04726e611fac23",
-      "GitCommit": "c82b4559",
-      "Author": "Lincoln",
+      "Version": "1.0.1",
+      "LastModified": "2027-01-01T02:43:29.666803",
+      "ContentHash": "cc9aa756babd4e35",
+      "GitCommit": "912ae513",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/en/reference/index.md": {
       "FilePath": "docs/en/reference/index.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:35.272101",
-      "ContentHash": "0299ba0e86802528",
-      "GitCommit": "c82b4559",
-      "Author": "Lincoln",
+      "Version": "1.0.1",
+      "LastModified": "2027-01-01T02:43:29.905323",
+      "ContentHash": "3aee57ca0beb5423",
+      "GitCommit": "912ae513",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/api-reference/index.md",
         "docs/en/configuration/index.md",
         "docs/en/deployment/index.md",
         "docs/en/monitoring/index.md",
+        "docs/en/reference/adapter-updates.md",
         "docs/en/reference/changelog.md",
         "docs/en/reference/faq.md",
         "docs/en/reference/glossary.md",
         "docs/en/reference/roadmap.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/en/reference/roadmap.md": {
       "FilePath": "docs/en/reference/roadmap.md",
@@ -1006,10 +1013,10 @@
     },
     "docs/en/security/index.md": {
       "FilePath": "docs/en/security/index.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-10-27T16:24:26.763587",
-      "ContentHash": "2abe97aba8c3e4c6",
-      "GitCommit": "d30a09bd",
+      "Version": "1.0.3",
+      "LastModified": "2027-01-01T02:43:30.996116",
+      "ContentHash": "ff99f7f22d251d37",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1019,7 +1026,7 @@
         "docs/en/security/rbac-permissions.md",
         "docs/en/security/troubleshooting.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/en/security/jwt-authentication.md": {
       "FilePath": "docs/en/security/jwt-authentication.md",
@@ -1078,14 +1085,14 @@
     },
     "docs/en/tracing/config-reference.md": {
       "FilePath": "docs/en/tracing/config-reference.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:35.996560",
-      "ContentHash": "6a70e16b5a5d7c72",
-      "GitCommit": "88f67b49",
+      "Version": "1.0.1",
+      "LastModified": "2027-01-01T02:43:31.827277",
+      "ContentHash": "167eb58b8b538093",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/en/tracing/index.md": {
       "FilePath": "docs/en/tracing/index.md",
@@ -1104,24 +1111,25 @@
     },
     "docs/en/tracing/operations-guide.md": {
       "FilePath": "docs/en/tracing/operations-guide.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-11-29T11:27:37.850013",
-      "ContentHash": "e9f7a02c530505b9",
-      "GitCommit": "786ef1e3",
+      "Version": "1.0.3",
+      "LastModified": "2027-01-01T02:43:32.206005",
+      "ContentHash": "b47356421cc497df",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/tracing/performance-tuning.md",
         "docs/en/tracing/troubleshooting.md",
         "docs/en/tracing/usage-guide.md"
-      ]
+      ],
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/en/tracing/performance-tuning.md": {
       "FilePath": "docs/en/tracing/performance-tuning.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:36.223450",
-      "ContentHash": "fe8865cc4d432810",
-      "GitCommit": "378f8e1b",
+      "Version": "1.0.1",
+      "LastModified": "2027-01-01T02:43:32.380166",
+      "ContentHash": "8c3250599adfc8f6",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1129,14 +1137,14 @@
         "docs/en/tracing/operations-guide.md",
         "docs/en/tracing/troubleshooting.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/en/tracing/quickstart.md": {
       "FilePath": "docs/en/tracing/quickstart.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:36.291067",
-      "ContentHash": "2768d19f7b6fe57e",
-      "GitCommit": "88e606b5",
+      "Version": "1.0.1",
+      "LastModified": "2027-01-01T02:43:32.536696",
+      "ContentHash": "5bbe2daf8ce41f78",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1145,14 +1153,14 @@
         "docs/en/tracing/troubleshooting.md",
         "docs/en/tracing/usage-guide.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/en/tracing/troubleshooting.md": {
       "FilePath": "docs/en/tracing/troubleshooting.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-12-20T11:21:51.429265",
-      "ContentHash": "580f21eb3bc16ae1",
-      "GitCommit": "7796a4b1",
+      "Version": "1.0.4",
+      "LastModified": "2027-01-01T02:43:32.665380",
+      "ContentHash": "2f3ef3a777edb6de",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1160,21 +1168,23 @@
         "docs/en/tracing/config-reference.md",
         "docs/en/tracing/operations-guide.md",
         "docs/en/tracing/performance-tuning.md"
-      ]
+      ],
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/en/tracing/usage-guide.md": {
       "FilePath": "docs/en/tracing/usage-guide.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-11-29T11:27:37.885920",
-      "ContentHash": "f5a92cb0c74aa978",
-      "GitCommit": "786ef1e3",
+      "Version": "1.0.3",
+      "LastModified": "2027-01-01T02:43:32.807499",
+      "ContentHash": "8b79f2ef74adeb9e",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/tracing/operations-guide.md",
         "docs/en/tracing/performance-tuning.md",
         "docs/en/tracing/troubleshooting.md"
-      ]
+      ],
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/en/troubleshooting/common-issues.md": {
       "FilePath": "docs/en/troubleshooting/common-issues.md",
@@ -1188,21 +1198,23 @@
     },
     "docs/en/troubleshooting/debugging.md": {
       "FilePath": "docs/en/troubleshooting/debugging.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:36.564980",
-      "ContentHash": "548442799a7b18ab",
-      "GitCommit": "f5d673e2",
-      "Author": "Lincoln",
+      "Version": "1.0.1",
+      "LastModified": "2027-01-01T02:43:33.089300",
+      "ContentHash": "0449f8392b35d388",
+      "GitCommit": "912ae513",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "Dependencies": [
+        "docs/en/troubleshooting/index.md"
+      ],
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/en/troubleshooting/index.md": {
       "FilePath": "docs/en/troubleshooting/index.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-11-29T11:27:37.916094",
-      "ContentHash": "ff91de3347d5d22f",
-      "GitCommit": "786ef1e3",
+      "Version": "1.0.3",
+      "LastModified": "2027-01-01T02:43:33.240481",
+      "ContentHash": "19431bfdf21dc90f",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1212,7 +1224,8 @@
         "docs/en/troubleshooting/common-issues.md",
         "docs/en/troubleshooting/debugging.md",
         "docs/en/troubleshooting/performance.md"
-      ]
+      ],
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/en/troubleshooting/performance.md": {
       "FilePath": "docs/en/troubleshooting/performance.md",
@@ -1284,14 +1297,14 @@
     },
     "docs/zh/api-reference/openapi-spec.md": {
       "FilePath": "docs/zh/api-reference/openapi-spec.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-10-30T15:55:51.457349",
-      "ContentHash": "b9f52cd29d93d4d4",
-      "GitCommit": "04791c12",
+      "Version": "1.0.3",
+      "LastModified": "2027-01-01T02:43:34.594138",
+      "ContentHash": "a9e91e7532953227",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [],
-      "ReviewedAt": "2026-12-13T01:47:17.901335"
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/zh/api-reference/universal-api.md": {
       "FilePath": "docs/zh/api-reference/universal-api.md",
@@ -1811,7 +1824,7 @@
         "docs/zh/getting-started/installation.md",
         "docs/zh/getting-started/quick-start.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/zh/getting-started/installation.md": {
       "FilePath": "docs/zh/getting-started/installation.md",
@@ -1862,10 +1875,10 @@
     },
     "docs/zh/index.md": {
       "FilePath": "docs/zh/index.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:39.888762",
-      "ContentHash": "48c3bc1a92d47586",
-      "GitCommit": "537f419c",
+      "Version": "1.0.1",
+      "LastModified": "2027-01-01T02:43:39.787455",
+      "ContentHash": "c2f25f235466e2b2",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1877,17 +1890,18 @@
         "docs/zh/monitoring/index.md",
         "docs/zh/troubleshooting/index.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/zh/monitoring/alert_rules_guide.md": {
       "FilePath": "docs/zh/monitoring/alert_rules_guide.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-11-29T12:23:44.717993",
-      "ContentHash": "a330585eb07f72ed",
-      "GitCommit": "8875a18a",
+      "Version": "1.0.2",
+      "LastModified": "2027-01-01T02:43:39.913632",
+      "ContentHash": "4bb49f3464ffdae9",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": []
+      "Dependencies": [],
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/zh/monitoring/alerts.md": {
       "FilePath": "docs/zh/monitoring/alerts.md",
@@ -1922,10 +1936,10 @@
     },
     "docs/zh/monitoring/dashboards.md": {
       "FilePath": "docs/zh/monitoring/dashboards.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-11-29T12:23:44.730259",
-      "ContentHash": "90a961491e3ad227",
-      "GitCommit": "8875a18a",
+      "Version": "1.0.3",
+      "LastModified": "2027-01-01T02:43:40.613858",
+      "ContentHash": "78045bff6fd6460d",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1933,7 +1947,8 @@
         "docs/zh/monitoring/metrics.md",
         "docs/zh/monitoring/performance.md",
         "docs/zh/monitoring/troubleshooting.md"
-      ]
+      ],
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/zh/monitoring/error-tracking.md": {
       "FilePath": "docs/zh/monitoring/error-tracking.md",
@@ -1949,10 +1964,10 @@
     },
     "docs/zh/monitoring/index.md": {
       "FilePath": "docs/zh/monitoring/index.md",
-      "Version": "1.0.1",
-      "LastModified": "2026-11-29T11:27:38.361623",
-      "ContentHash": "acef640035af56af",
-      "GitCommit": "786ef1e3",
+      "Version": "1.0.2",
+      "LastModified": "2027-01-01T02:43:40.917773",
+      "ContentHash": "2fd925d536382ebf",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1965,7 +1980,8 @@
         "docs/zh/monitoring/setup.md",
         "docs/zh/monitoring/testing.md",
         "docs/zh/monitoring/troubleshooting.md"
-      ]
+      ],
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/zh/monitoring/metrics.md": {
       "FilePath": "docs/zh/monitoring/metrics.md",
@@ -2000,10 +2016,10 @@
     },
     "docs/zh/monitoring/setup.md": {
       "FilePath": "docs/zh/monitoring/setup.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-11-29T12:23:44.772579",
-      "ContentHash": "a2875c70afee0e78",
-      "GitCommit": "8875a18a",
+      "Version": "1.0.4",
+      "LastModified": "2027-01-01T02:43:41.315310",
+      "ContentHash": "cdb88b80af0f79a7",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2011,7 +2027,8 @@
         "docs/zh/monitoring/dashboards.md",
         "docs/zh/monitoring/metrics.md",
         "docs/zh/monitoring/performance.md"
-      ]
+      ],
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/zh/monitoring/slow-query-alerts.md": {
       "FilePath": "docs/zh/monitoring/slow-query-alerts.md",
@@ -2025,11 +2042,11 @@
     },
     "docs/zh/monitoring/testing.md": {
       "FilePath": "docs/zh/monitoring/testing.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:40.670902",
-      "ContentHash": "f9021b360f5a0458",
-      "GitCommit": "97163311",
-      "Author": "Lincoln",
+      "Version": "1.0.1",
+      "LastModified": "2027-01-01T02:43:41.596294",
+      "ContentHash": "a4c6a0ccd872effb",
+      "GitCommit": "912ae513",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/monitoring/metrics.md",
@@ -2037,14 +2054,14 @@
         "docs/zh/monitoring/setup.md",
         "docs/zh/monitoring/troubleshooting.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/zh/monitoring/troubleshooting.md": {
       "FilePath": "docs/zh/monitoring/troubleshooting.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-11-29T11:27:38.414636",
-      "ContentHash": "3adec3c232a373c0",
-      "GitCommit": "786ef1e3",
+      "Version": "1.0.3",
+      "LastModified": "2027-01-01T02:43:41.724199",
+      "ContentHash": "81d64b9b0b2d1254",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2052,22 +2069,24 @@
         "docs/zh/monitoring/dashboards.md",
         "docs/zh/monitoring/performance.md",
         "docs/zh/monitoring/setup.md"
-      ]
+      ],
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/zh/reference/adapter-updates.md": {
       "FilePath": "docs/zh/reference/adapter-updates.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:40.810036",
-      "ContentHash": "00fa72ca363f82cb",
-      "GitCommit": "97163311",
-      "Author": "Lincoln",
+      "Version": "1.0.1",
+      "LastModified": "2027-01-01T02:43:41.880377",
+      "ContentHash": "c598dbecaab6b36f",
+      "GitCommit": "912ae513",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/api-reference/index.md",
         "docs/zh/configuration/index.md",
+        "docs/zh/reference/index.md",
         "docs/zh/troubleshooting/index.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/zh/reference/changelog.md": {
       "FilePath": "docs/zh/reference/changelog.md",
@@ -2097,22 +2116,22 @@
     },
     "docs/zh/reference/glossary.md": {
       "FilePath": "docs/zh/reference/glossary.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:41.011170",
-      "ContentHash": "2c3d9359e946125f",
-      "GitCommit": "c82b4559",
-      "Author": "Lincoln",
+      "Version": "1.0.1",
+      "LastModified": "2027-01-01T02:43:42.305219",
+      "ContentHash": "113f56f91ebc73f1",
+      "GitCommit": "912ae513",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/zh/reference/index.md": {
       "FilePath": "docs/zh/reference/index.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:41.085325",
-      "ContentHash": "0d53a5244789c746",
-      "GitCommit": "c82b4559",
-      "Author": "Lincoln",
+      "Version": "1.0.1",
+      "LastModified": "2027-01-01T02:43:42.454639",
+      "ContentHash": "f06939edadcfc757",
+      "GitCommit": "912ae513",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/api-reference/index.md",
@@ -2125,7 +2144,7 @@
         "docs/zh/reference/glossary.md",
         "docs/zh/reference/roadmap.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/zh/reference/roadmap.md": {
       "FilePath": "docs/zh/reference/roadmap.md",
@@ -2207,10 +2226,10 @@
     },
     "docs/zh/security/index.md": {
       "FilePath": "docs/zh/security/index.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-10-27T16:24:27.455915",
-      "ContentHash": "55da95deb1616432",
-      "GitCommit": "d30a09bd",
+      "Version": "1.0.3",
+      "LastModified": "2027-01-01T02:43:43.142317",
+      "ContentHash": "c7e4cf6872b27f39",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2220,7 +2239,7 @@
         "docs/zh/security/rbac-permissions.md",
         "docs/zh/security/troubleshooting.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/zh/security/jwt-authentication.md": {
       "FilePath": "docs/zh/security/jwt-authentication.md",
@@ -2279,14 +2298,14 @@
     },
     "docs/zh/tracing/config-reference.md": {
       "FilePath": "docs/zh/tracing/config-reference.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:41.885729",
-      "ContentHash": "24d6e2ddf97c9772",
-      "GitCommit": "88f67b49",
+      "Version": "1.0.1",
+      "LastModified": "2027-01-01T02:43:43.717762",
+      "ContentHash": "5328e6ad365a991c",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/zh/tracing/index.md": {
       "FilePath": "docs/zh/tracing/index.md",
@@ -2305,24 +2324,25 @@
     },
     "docs/zh/tracing/operations-guide.md": {
       "FilePath": "docs/zh/tracing/operations-guide.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-11-29T11:27:38.576318",
-      "ContentHash": "7b505b7893d3362d",
-      "GitCommit": "786ef1e3",
+      "Version": "1.0.3",
+      "LastModified": "2027-01-01T02:43:43.950038",
+      "ContentHash": "e2791e8d3663c941",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/tracing/performance-tuning.md",
         "docs/zh/tracing/troubleshooting.md",
         "docs/zh/tracing/usage-guide.md"
-      ]
+      ],
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/zh/tracing/performance-tuning.md": {
       "FilePath": "docs/zh/tracing/performance-tuning.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:42.089765",
-      "ContentHash": "96eba3e57218ca86",
-      "GitCommit": "378f8e1b",
+      "Version": "1.0.1",
+      "LastModified": "2027-01-01T02:43:44.098084",
+      "ContentHash": "5e8ae64852303fcb",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2330,14 +2350,14 @@
         "docs/zh/tracing/operations-guide.md",
         "docs/zh/tracing/troubleshooting.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/zh/tracing/quickstart.md": {
       "FilePath": "docs/zh/tracing/quickstart.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:42.157416",
-      "ContentHash": "c0cf4243015a2ec9",
-      "GitCommit": "88e606b5",
+      "Version": "1.0.1",
+      "LastModified": "2027-01-01T02:43:44.228727",
+      "ContentHash": "b7aacecfcc24761b",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2346,14 +2366,14 @@
         "docs/zh/tracing/troubleshooting.md",
         "docs/zh/tracing/usage-guide.md"
       ],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/zh/tracing/troubleshooting.md": {
       "FilePath": "docs/zh/tracing/troubleshooting.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-12-20T11:21:52.431037",
-      "ContentHash": "52869a45306c2129",
-      "GitCommit": "7796a4b1",
+      "Version": "1.0.4",
+      "LastModified": "2027-01-01T02:43:44.344983",
+      "ContentHash": "02c138f6a9c30bda",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2361,21 +2381,23 @@
         "docs/zh/tracing/config-reference.md",
         "docs/zh/tracing/operations-guide.md",
         "docs/zh/tracing/performance-tuning.md"
-      ]
+      ],
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/zh/tracing/usage-guide.md": {
       "FilePath": "docs/zh/tracing/usage-guide.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-11-29T11:27:38.612961",
-      "ContentHash": "d64749dbacf9c070",
-      "GitCommit": "786ef1e3",
+      "Version": "1.0.3",
+      "LastModified": "2027-01-01T02:43:44.474327",
+      "ContentHash": "f7c952e61efaeaff",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/tracing/operations-guide.md",
         "docs/zh/tracing/performance-tuning.md",
         "docs/zh/tracing/troubleshooting.md"
-      ]
+      ],
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/zh/troubleshooting/common-issues.md": {
       "FilePath": "docs/zh/troubleshooting/common-issues.md",
@@ -2389,21 +2411,23 @@
     },
     "docs/zh/troubleshooting/debugging.md": {
       "FilePath": "docs/zh/troubleshooting/debugging.md",
-      "Version": "1.0.0",
-      "LastModified": "2026-10-22T21:05:42.428715",
-      "ContentHash": "1193044197f0c819",
-      "GitCommit": "97163311",
-      "Author": "Lincoln",
+      "Version": "1.0.1",
+      "LastModified": "2027-01-01T02:43:44.737054",
+      "ContentHash": "a8c353d36c9ff38f",
+      "GitCommit": "912ae513",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2026-11-27T19:23:43.994150"
+      "Dependencies": [
+        "docs/zh/troubleshooting/index.md"
+      ],
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/zh/troubleshooting/index.md": {
       "FilePath": "docs/zh/troubleshooting/index.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-11-29T11:27:38.635403",
-      "ContentHash": "f6df72233e7baec5",
-      "GitCommit": "786ef1e3",
+      "Version": "1.0.3",
+      "LastModified": "2027-01-01T02:43:44.861558",
+      "ContentHash": "9ce045084e3f53a4",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2413,7 +2437,8 @@
         "docs/zh/troubleshooting/common-issues.md",
         "docs/zh/troubleshooting/debugging.md",
         "docs/zh/troubleshooting/performance.md"
-      ]
+      ],
+      "ReviewedAt": "2027-01-01T02:46:54.223854"
     },
     "docs/zh/troubleshooting/performance.md": {
       "FilePath": "docs/zh/troubleshooting/performance.md",
@@ -13284,7 +13309,327 @@
       "ChangeType": "CREATED",
       "Timestamp": "2026-12-30T11:16:23.334093",
       "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/en/api-reference/openapi-spec.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:19.094735",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/index.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:26.810270",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/alert_rules_guide.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:26.965706",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/dashboards.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:27.618304",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/index.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:27.916948",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/setup.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:28.388492",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/testing.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:28.683713",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/troubleshooting.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:28.855139",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/adapter-updates.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:29.034704",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/glossary.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:29.666803",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/index.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:29.905323",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/security/index.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:30.996116",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/tracing/config-reference.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:31.827277",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/tracing/operations-guide.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:32.206005",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/tracing/performance-tuning.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:32.380166",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/tracing/quickstart.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:32.536696",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/tracing/troubleshooting.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:32.665380",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/tracing/usage-guide.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:32.807499",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/troubleshooting/debugging.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:33.089300",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/troubleshooting/index.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:33.240481",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/api-reference/openapi-spec.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:34.594138",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/index.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:39.787455",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/alert_rules_guide.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:39.913632",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/dashboards.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:40.613858",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/index.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:40.917773",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/setup.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:41.315310",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/testing.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:41.596294",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/troubleshooting.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:41.724199",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/adapter-updates.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:41.880377",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/glossary.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:42.305219",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/index.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:42.454639",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/security/index.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:43.142317",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/tracing/config-reference.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:43.717762",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/tracing/operations-guide.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:43.950038",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/tracing/performance-tuning.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:44.098084",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/tracing/quickstart.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:44.228727",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/tracing/troubleshooting.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:44.344983",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/tracing/usage-guide.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:44.474327",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/troubleshooting/debugging.md",
+      "OldVersion": "1.0.0",
+      "NewVersion": "1.0.1",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:44.737054",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/troubleshooting/index.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T02:43:44.861558",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-31T08:57:30.741523"
+  "last_updated": "2026-12-31T19:34:17.520046"
 }

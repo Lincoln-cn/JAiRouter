@@ -49,10 +49,10 @@ curl http://localhost:8080/actuator/health/liveness
 
 JAiRouter exposes metrics in multiple formats:
 
-🔑 **Admin credentials are required**: the `/actuator/**` calls below go through the **normal authentication chain** — only
-> `/actuator/health` (including the `liveness` / `readiness` sub-paths), `/actuator/info` and
-> `/actuator/prometheus` are anonymous (for k8s probes and Prometheus scraping); everything else needs the
-> ADMIN role. **Without credentials you get `401 AUTH_MISSING`.**
+🔑 **Admin credentials are required**: the `/actuator/**` calls below go through the **normal authentication chain** — by default only
+> `/actuator/health` (including the `liveness` / `readiness` sub-paths) and `/actuator/info` are anonymous (for k8s probes); everything else,
+> **including `/actuator/prometheus`**, needs the ADMIN role. `/actuator/prometheus` is anonymous only when
+> `jairouter.security.prometheus-public: true` is set (default: `false`). **Without credentials you get `401 AUTH_MISSING`.**
 > (Before the fix even a valid ADMIN JWT got 401: the auth chain was excluded while `hasRole("ADMIN")` was
 > still required, so the two cancelled out — see issue #340.)
 >
@@ -66,14 +66,15 @@ JAiRouter exposes metrics in multiple formats:
 > ```
 
 ```bash
-# Prometheus metrics
-curl http://localhost:8080/actuator/prometheus
+# Prometheus metrics (ADMIN credentials required by default; omit the header only after
+# setting jairouter.security.prometheus-public: true)
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/prometheus
 
-# JSON metrics
-curl http://localhost:8080/actuator/metrics
+# JSON metrics (ADMIN credentials required)
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics
 
-# Specific metric
-curl http://localhost:8080/actuator/metrics/http.server.requests
+# Specific metric (ADMIN credentials required)
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/http.server.requests
 ```
 
 ### Application Information
@@ -188,17 +189,24 @@ scrape_configs:
     scrape_timeout: 5s
 ```
 
+> `/actuator/prometheus` requires ADMIN credentials by default (see "Metrics Collection" above), so this
+> `scrape_configs` sample will receive `401 AUTH_MISSING`. Either set
+> `jairouter.security.prometheus-public: true` (allow anonymous scraping; restrict it to trusted internal networks),
+> or scrape through a proxy/collector that sends the ADMIN token in the `X-Jairouter-Token` header
+> (JAiRouter deliberately ignores `Authorization: Bearer` for gateway authentication).
+
 ### Grafana Data Source
 
 ```yaml
-# monitoring/grafana/provisioning/datasources/prometheus.yml
+# monitoring/grafana/provisioning/datasources/datasources.yml
 apiVersion: 1
 datasources:
   - name: Prometheus
     type: prometheus
     access: proxy
     url: http://prometheus:9090
-    isDefault: true
+    isDefault: false
+    editable: true
 ```
 
 ## Custom Metrics
@@ -232,13 +240,13 @@ Track business-specific metrics:
 
 ```bash
 # Backend (model provider) calls
-curl http://localhost:8080/actuator/metrics/jairouter_backend_calls_total
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_backend_calls_total
 
 # Backend call latency
-curl http://localhost:8080/actuator/metrics/jairouter_backend_call_duration_seconds
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_backend_call_duration_seconds
 
 # Response cache size
-curl http://localhost:8080/actuator/metrics/jairouter.cache.response.size
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter.cache.response.size
 ```
 
 ## Alerting
@@ -246,20 +254,22 @@ curl http://localhost:8080/actuator/metrics/jairouter.cache.response.size
 ### Basic Alert Rules
 
 ```yaml
-# monitoring/prometheus/rules/jairouter-alerts.yml
+# monitoring/prometheus/rules/jairouter-alerts.yml (excerpt)
 groups:
-  - name: jairouter
+  - name: jairouter.basic
+    interval: 30s
     rules:
-      - alert: JAiRouterDown
+      - alert: JAiRouterServiceDown
         expr: up{job="jairouter"} == 0
         for: 1m
         labels:
           severity: critical
+          service: jairouter
         annotations:
-          summary: "JAiRouter instance is down"
-          description: "JAiRouter instance {{ $labels.instance }} has been down for more than 1 minute."
+          summary: "JAiRouter服务不可用"
+          description: "JAiRouter服务实例 {{ $labels.instance }} 已停止响应超过1分钟"
 
-      - alert: HighErrorRate
+      - alert: JAiRouterHighErrorRate
         expr: |
           (
             sum(rate(jairouter_requests_total{status=~"4..|5.."}[5m])) by (instance) /
@@ -268,18 +278,23 @@ groups:
         for: 2m
         labels:
           severity: warning
+          service: jairouter
         annotations:
-          summary: "High error rate detected"
-          description: "Error rate on {{ $labels.instance }} is {{ $value }}%."
+          summary: "JAiRouter错误率过高"
+          description: "实例 {{ $labels.instance }} 在过去5分钟内的错误率为 {{ $value | humanizePercentage }}，超过10%阈值"
 
-      - alert: CircuitBreakerOpen
-        expr: jairouter_circuit_breaker_state == 1
+  - name: jairouter.infrastructure
+    interval: 30s
+    rules:
+      - alert: JAiRouterCircuitBreakerOpen
+        expr: jairouter_circuit_breaker_state >= 1
         for: 30s
         labels:
           severity: warning
+          service: jairouter
         annotations:
-          summary: "Circuit breaker is open"
-          description: "Circuit breaker for {{ $labels.service }} is open."
+          summary: "JAiRouter熔断器开启"
+          description: "服务 {{ $labels.service }} 的熔断器处于非关闭状态（值 {{ $value }}：1=OPEN，2=HALF_OPEN），可能存在下游服务问题"
 ```
 
 ### Notification Channels
@@ -357,13 +372,13 @@ Monitor JVM performance:
 
 ```bash
 # Heap memory usage
-curl http://localhost:8080/actuator/metrics/jvm.memory.used
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jvm.memory.used
 
 # Garbage collection
-curl http://localhost:8080/actuator/metrics/jvm.gc.pause
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jvm.gc.pause
 
 # Thread count
-curl http://localhost:8080/actuator/metrics/jvm.threads.live
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jvm.threads.live
 ```
 
 ### Application Performance
@@ -372,13 +387,13 @@ Track application-specific performance:
 
 ```bash
 # Connection pool metrics
-curl http://localhost:8080/actuator/metrics/hikaricp.connections
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/hikaricp.connections
 
 # Outbound HTTP client in-flight requests
-curl http://localhost:8080/actuator/metrics/jairouter.outbound.requests.inflight
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter.outbound.requests.inflight
 
 # Cache metrics (if using cache)
-curl http://localhost:8080/actuator/metrics/jairouter.cache.response.size
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter.cache.response.size
 ```
 
 ## Monitoring Best Practices
