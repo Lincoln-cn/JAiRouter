@@ -1,8 +1,8 @@
 # Changelog
 
 <!-- 版本信息 -->
-> **Document Version**: 3.12.1
-> **Last Updated**: 2026-12-29
+> **Document Version**: 3.12.2
+> **Last Updated**: 2027-01-01
 > **Git Commit**: -
 > **Author**: Lincoln
 <!-- /版本信息 -->
@@ -20,6 +20,27 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 - **Patch Version**: Backward-compatible bug fixes
 
 ## Version History
+
+### [3.12.2] - 2027-01-01 - Frontend dev-dependency maintenance, sanitization cleanup and documentation calibration
+
+> This PATCH maintenance release after v3.12.1 updates frontend development dependency overrides and the lockfile to clear audit advisories, removes an unused statistics value class from the sanitization rule engine, and isolates thread context in a rate-limiter tracing test. It also calibrates the Chinese and English monitoring, tracing, troubleshooting and reference documentation against current source and configuration. There are no business runtime behavior changes, breaking API changes, database migrations, configuration keys or permission codes. This entry lists only changes since v3.12.1 and does not repeat fixes already shipped in v3.12.1.
+
+#### Fixed and maintenance
+
+- **Frontend development dependency audit advisories**: Raised `glob` in `overrides` from 14.0.6 to 15.0.20 and `minimatch` from 11.0.10 to 11.0.31, and refreshed `ws`, `parse5` and `semver` within their parents' allowed ranges. `npm audit` reports no advisories, and `lint:ci`, `type-check`, the build and frontend unit tests pass. Only development dependencies and the lockfile changed; runtime dependencies and business code are untouched (#2131)
+- **Sanitization rule engine cleanup**: Removed the unreferenced nested `CacheStatistics` value class from `OptimizedSanitizationRuleEngine` without changing sanitization matching or caching behavior (#2132, PR #2133)
+- **Tracing test isolation**: `RateLimiterTracingWrapperTest` now clears the `TracingContextHolder` thread-local in `@BeforeEach` and `@AfterEach`, preventing rate-limiter tracing context from leaking between tests (#2134, PR #2135)
+
+#### Documentation and website
+
+- Calibrated 40 Chinese and English documents against current source and configuration, covering monitoring alert rules, dashboards, deployment and tests; tracing configuration, usage and troubleshooting; troubleshooting; security overview; and reference entry points. Corrections include the default authentication headers and anonymous actuator scope, Prometheus being protected by default, real configuration keys and metric names, template paths, ports and example commands, and explicit boundaries for metrics without production writers and display-only configuration (#2091, PR #2136)
+- Replaced the Chinese and English OpenAPI references with the actual dev-profile export (OpenAPI 3.1.0, about 348 paths) and removed the obsolete authentication scheme and expired endpoints (#2091, PR #2136)
+- Follow-ups registered during the documentation review are tracked separately and are not changed by this patch: monitoring setup script template paths and ports that disagree with repository resources (#2137), preset Grafana dashboard queries that disagree with exported metrics or histogram buckets (#2138), and tracing export/sampling/processing metrics without production writers plus tracing configuration that is only echoed (#2139)
+
+#### Upgrade notes
+
+- Upgrading from v3.12.1 requires no database migration, configuration-key or permission-code changes. Update the container image or application package; client compatibility is unchanged.
+- Some configuration keys, metric names and alert examples in older monitoring and tracing guides had no consuming implementation. Use the documentation updated in this release as the reference. Content already shipped in v3.12.1 is not repeated here.
 
 ### [3.12.1] - 2026-12-29 - Playground image input, configuration validation and budget alert fixes
 
