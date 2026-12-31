@@ -2,7 +2,7 @@
 
 <!-- 版本信息 -->
 > **文档版本**: 1.0.0
-> **最后更新**: 2026-06-02
+> **最后更新**: 2027-01-01
 > **Git 提交**: b305e6de
 > **作者**: Lincoln
 <!-- /版本信息 -->
@@ -44,7 +44,7 @@ spring:
 jairouter:
   tracing:
     enabled: true                    # 是否启用追踪功能，默认: true
-    service-name: "jairouter"       # 服务名称，默认: "jairouter"
+    service-name: "gateway"         # 服务名称，默认: "gateway"
     service-version: "1.0.0"        # 服务版本，默认: "1.0.0"
 ```
 
@@ -53,7 +53,7 @@ jairouter:
 | 配置项 | 类型 | 默认值 | 说明 |
 |--------|------|---------|------|
 | `enabled` | boolean | `true` | 是否启用追踪功能 |
-| `service-name` | string | `"jairouter"` | 服务名称，用于标识追踪源 |
+| `service-name` | string | `"gateway"` | 服务名称，用于标识追踪源 |
 | `service-version` | string | `"1.0.0"` | 服务版本号 |
 | `service-namespace` | string | `"production"` | 服务命名空间（**原先这张表写的 `environment` 字段不存在**，见 issue #231） |
 
@@ -130,11 +130,13 @@ jairouter:
       logging:
         # 核对（issue #231）：LoggingExporterConfig 只有 enabled / level 两个字段，
         # 原 format / include-resource 不存在，已删除。
-        enabled: false               # 是否启用该导出器，默认: false
-        level: "INFO"                # 日志级别，默认: INFO
+        # 导出器由 exporter.type 选择；下面两个键都不改变导出行为：
+        # enabled 仅被 /actuator/info 回显，level 没有消费方。
+        enabled: false               # 字段默认 false；仅回显，不是启用开关
+        level: "INFO"                # 字段默认 INFO；无消费方
 ```
 
-### Jaeger 导出器
+### Jaeger 导出器（兼容配置）
 
 ```yaml
 jairouter:
@@ -142,7 +144,10 @@ jairouter:
     exporter:
       type: "jaeger"
       jaeger:
-        endpoint: "http://localhost:14268/api/traces"  # Jaeger收集器端点
+        # 兼容配置：原 Jaeger 导出器已移除，type: jaeger 会把 endpoint 转成 OTLP gRPC 后发送
+        # （OtlpGrpcSpanExporter）。默认的 14268/api/traces 会被改写为 4317 端口，
+        # 即 http://localhost:4317；原生 Jaeger 协议不再使用。
+        endpoint: "http://localhost:14268/api/traces"  # 兼容写法，实际以 OTLP gRPC 4317 发送
         timeout: 10s                 # 连接超时，默认: 10s
         # 核对（issue #231）：JaegerConfig 只有 endpoint / timeout / headers，没有 compression
         headers:                     # 自定义请求头
@@ -217,6 +222,8 @@ jairouter:
 jairouter:
   tracing:
     performance:
+      # 注意：async-processing 目前没有行为消费方（仅被 /actuator/info 回显），
+      # 改变它不会改变异步处理行为，不要把它当作性能开关。
       async-processing: true       # 异步处理，默认: true
       # 异步处理线程池（issue #215：原文档写的 batch-size / buffer-size / max-queue-size
       # 在 performance 下都不是真实字段，照它配置不会生效）
@@ -311,9 +318,10 @@ jairouter:
       enabled: true
       sanitization:
         enabled: true
-        inherit-global-rules: true
-        additional-patterns: []
-        sensitive-attributes: []      # 参与脱敏的属性名（#224 核对：真实字段）
+        # 真正生效的脱敏字段列表在 logging.sensitive-fields（见日志配置段）；
+        # inherit-global-rules 与 sensitive-attributes 仅被 /actuator/info 回显、无消费方，
+        # additional-patterns 虽被载入 tracingSanitizationRules，但该 map 没有任何读取方 ——
+        # 三者都不影响实际脱敏，故不在此列出。
       access-control:
         # 还有 access-control.enabled（条件键，无字段）；下面两项会回显到 /actuator/info
         restrict-trace-access: true
@@ -365,7 +373,9 @@ jairouter:
 
 ## 环境配置覆盖
 
-不同环境可以通过对应的环境配置文件覆盖追踪配置：
+不同环境可以通过对应的环境配置文件覆盖追踪配置。下面两段是**示例**：当前仓库的
+`application-dev.yml` / `application-prod.yml` 并没有 tracing 覆盖段，`tracing-base.yml`
+里配置的值会直接生效。
 
 ### 开发环境 (application-dev.yml)
 

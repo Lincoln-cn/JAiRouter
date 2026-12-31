@@ -2,7 +2,7 @@
 
 <!-- 版本信息 -->
 > **文档版本**: 1.0.0
-> **最后更新**: 2026-08-15
+> **最后更新**: 2027-01-01
 > **Git 提交**: b1088a7e
 > **作者**: Lincoln
 <!-- /版本信息 -->
@@ -31,14 +31,14 @@
 | 特性 | 描述 |
 |------|------|
 | **🔌 统一 API** | OpenAI 兼容接口，无缝对接 Ollama、vLLM、GPUStack 等 |
-| **⚖️ 智能负载均衡** | 5 种策略自动分发请求，健康检查自动剔除故障节点 |
+| **⚖️ 智能负载均衡** | 8 种策略自动分发请求，健康检查自动剔除故障节点 |
 | **🛡️ 流量控制** | 限流、熔断、降级，保障服务稳定性 |
 | **🔐 双认证体系** | JWT + API Key，支持审计日志和黑名单 |
 | **📊 全链路追踪** | OpenTelemetry 集成，性能瓶颈一目了然 |
 | **💾 状态持久化** | Redis / 文件存储，支持集群高可用部署 |
-| **🎫 Token 配额与多维限流** | 多维（租户 / API Key / 用户 / 服务 / 模型）× 四窗口（分 / 时 / 日 / 月）配额账本，Redis 分布式计数与断连降级；**默认关闭** |
+| **🎫 Token 配额与限流** | 按 API Key 维度统计小时 / 日 / 月窗口的请求数与 token 配额账本，默认启用（可用 `jairouter.quota.enabled=false` 关闭）；支持可选的 Redis 分布式计数与断连降级；每分钟请求速率由独立限流器判定 |
 | **🔗 多协议入口** | OpenAI 原生 `/v1` 与 Anthropic `/v1/messages` 双协议直连，Claude Code 可直接接入（含工具调用） |
-| **⚡ 响应缓存** | 精确键与流式 SSE 缓存，命中不消耗下游配额，支持按需失效 |
+| **⚡ 响应缓存** | 精确键与流式 SSE 缓存；缓存命中不消耗上游 token，但仍计入请求数配额（超限返回 429），支持按需失效 |
 
 ![管理控制台](getting-started/images/dashboard-zh-CN.png)
 
@@ -66,7 +66,7 @@ docker run -d --name jairouter -p 8080:8080 -e SPRING_PROFILES_ACTIVE=dev sodlin
 # 生产环境请同时提供 JWT_SECRET 与 INITIAL_ADMIN_PASSWORD（各至少 32 字符 / 强密码），否则进程启动即退出
 
 # 访问控制台
-open http://localhost:8080
+open http://localhost:8080/admin/
 ```
 
 ---
@@ -90,7 +90,7 @@ open http://localhost:8080
 [![Docker Pulls](https://img.shields.io/docker/pulls/sodlinken/jairouter)](https://hub.docker.com/r/sodlinken/jairouter)
 [![License](https://img.shields.io/github/license/Lincoln-cn/JAiRouter)](https://github.com/Lincoln-cn/JAiRouter/blob/master/LICENSE)
 
-> **当前版本**: v3.3.5 (2026-10-17)
+> **当前版本**: v3.12.1 (2026-12-29)
 
 ---
 
@@ -104,6 +104,9 @@ open http://localhost:8080
 | **Xinference** | 分布式模型推理框架 |
 | **LocalAI** | OpenAI 兼容本地推理 |
 | **OpenAI** | OpenAI 官方 API |
+| **Claude** | Anthropic Claude API 协议适配 |
+| **Gemini** | Google Gemini API 协议适配 |
+| **Cohere** | Cohere API 协议适配 |
 
 ---
 

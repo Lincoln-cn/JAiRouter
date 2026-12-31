@@ -2,7 +2,7 @@
 
 <!-- 版本信息 -->
 > **Doc Version**: 1.0.2  
-> **Last Updated**: 2026-05-21  
+> **Last Updated**: 2027-01-01  
 > **Git Commit**: 61384b4a  
 > **Author**: Lincoln
 <!-- /版本信息 -->
@@ -57,6 +57,20 @@ Defines professional terms and technical concepts used in the project:
 - **Technical Terms**: Reactive programming, service discovery, configuration management, etc.
 - **Abbreviations**: Full explanations of common technical acronyms
 - **Concept Relationships**: Associations and hierarchical structures between terms
+
+### [Adapter Updates](adapter-updates.md)
+Records updates and configuration examples for adapters. JAiRouter provides 9 built-in adapters:
+- **VllmAdapter**: Supports the latest vLLM OpenAI-compatible API
+- **GpuStackAdapter**: Supports the latest GPUStack API features
+- **LocalAiAdapter**: Supports the latest LocalAI API features
+- **NormalOpenAiAdapter**: Supports the full OpenAI API
+- **OllamaAdapter**: Supports the latest Ollama API features
+- **XinferenceAdapter**: Supports the latest Xinference API features
+- **ClaudeAdapter**: Anthropic Claude protocol adapter
+- **GeminiAdapter**: Google Gemini protocol adapter
+- **CohereAdapter**: Cohere protocol adapter
+
+The Adapter Updates page currently provides detailed parameter and configuration documentation for the first 6 adapters.
 
 ## Quick Navigation
 

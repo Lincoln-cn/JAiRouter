@@ -25,10 +25,12 @@ monitoring helpers or probe the application directly:
 # Linux/macOS
 ./scripts/monitoring/run-monitoring-tests.sh
 
-# Probe the application (health and prometheus are anonymous)
+# Probe the application (health and info are anonymous; prometheus also requires ADMIN by default — see Issue 2 for obtaining $TOKEN)
 curl http://localhost:8080/actuator/health
-curl -o /dev/null -w '%{http_code}\n' http://localhost:8080/actuator/prometheus
+curl -o /dev/null -w '%{http_code}\n' -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/prometheus
 ```
+
+> `/actuator/prometheus` is anonymous only when `jairouter.security.prometheus-public: true` is explicitly set.
 
 ### Manual Check Steps
 
@@ -36,8 +38,8 @@ curl -o /dev/null -w '%{http_code}\n' http://localhost:8080/actuator/prometheus
 # 1. Check JAiRouter service status
 curl http://localhost:8080/actuator/health
 
-# 2. Check metrics endpoint
-curl http://localhost:8080/actuator/prometheus
+# 2. Check metrics endpoint (ADMIN required by default; see Issue 2 for obtaining $TOKEN)
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/prometheus
 
 # 3. Check Prometheus status
 curl http://localhost:9090/-/healthy
@@ -57,6 +59,7 @@ curl http://localhost:9093/-/healthy
 
 **Symptoms**:
 - Accessing `/actuator/prometheus` returns 404
+- Accessing it without admin credentials returns `401` (the default configuration requires `ADMIN` credentials; see Issue 2 below)
 - Prometheus targets page shows JAiRouter as down
 
 **Diagnosis Steps**:
@@ -64,8 +67,8 @@ curl http://localhost:9093/-/healthy
 # Check application status
 curl http://localhost:8080/actuator/health
 
-# Check endpoint configuration
-curl http://localhost:8080/actuator
+# Check endpoint configuration (/actuator requires ADMIN; get a token as in Issue 2 first)
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator
 
 # Check application logs
 docker logs jairouter | grep -i actuator
@@ -92,9 +95,10 @@ management:
 - Some metrics are missing
 
 **Diagnosis Steps**:
-🔑 **Admin credentials are required****: the `/actuator/**` calls below go through the **normal authentication chain** — only
-> `/actuator/health` (including the `liveness` / `readiness` sub-paths), `/actuator/info` and
-> `/actuator/prometheus` are anonymous (for k8s probes and Prometheus scraping); everything else needs the
+🔑 **Admin credentials are required**: the `/actuator/**` calls below go through the **normal authentication chain** — by default only
+> `/actuator/health` (including the `liveness` / `readiness` sub-paths) and `/actuator/info` are anonymous;
+> `/actuator/prometheus` also requires the ADMIN role by default and is anonymous only when
+> `jairouter.security.prometheus-public: true` is explicitly set (`security-base.yml` defaults to `prometheus-public: false`); all other actuator endpoints also require the
 > ADMIN role. **Without credentials you get `401 AUTH_MISSING`.**
 > (Before the fix even a valid ADMIN JWT got 401: the auth chain was excluded while `hasRole("ADMIN")` was
 > still required, so the two cancelled out — see issue #340.)
@@ -109,15 +113,16 @@ management:
 > ```
 
 ```bash
-# Check monitoring configuration (configprops is NOT exposed by default: add
-# "configprops" to management.endpoints.web.exposure.include first)
-curl http://localhost:8080/actuator/configprops | jq '.contexts.application.beans.monitoringProperties'
+# The following /actuator/** diagnostic commands require ADMIN (use $TOKEN obtained above);
+# configprops is NOT exposed by default: add "configprops" to
+# management.endpoints.web.exposure.include first (the "*" in dev only is available by default)
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/configprops | jq '.contexts.application.beans.monitoringProperties'
 
-# Check metrics registry
-curl http://localhost:8080/actuator/metrics
+# Check metrics registry (ADMIN required)
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics
 
-# Check specific metrics
-curl http://localhost:8080/actuator/metrics/jairouter_requests_total
+# Check specific metrics (ADMIN required)
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_requests_total
 ```
 
 **Possible Causes and Solutions**:
@@ -156,15 +161,16 @@ monitoring:
 
 **Diagnosis Steps**:
 ```bash
+# Obtain a JWT with the required permission and export it as $TOKEN first (see Issue 2)
 # Check time synchronization
 date
 curl -s http://localhost:9090/api/v1/query?query=time() | jq '.data.result[0].value[1]'
 
-# Check sampling configuration
-curl http://localhost:8080/api/monitoring/config
+# Check sampling configuration (/api/monitoring/config requires authentication; GET /api/monitoring/** requires the monitoring:metrics:read permission code)
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/monitoring/config
 
-# Check async processing status
-curl http://localhost:8080/api/monitoring/config/snapshot
+# Check async processing status (also requires authentication and monitoring:metrics:read)
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/monitoring/config/snapshot
 ```
 
 **Solution**:
@@ -193,7 +199,8 @@ monitoring:
 cat monitoring/prometheus/prometheus.yml | grep -A 10 jairouter
 
 # 2. Check network connectivity
-docker exec prometheus curl http://jairouter:8080/actuator/prometheus
+# (ADMIN required by default; see Issue 2 for obtaining $TOKEN)
+docker exec prometheus curl -H "X-Jairouter-Token: $TOKEN" http://jairouter:8080/actuator/prometheus
 
 # 3. Check Prometheus logs
 docker logs prometheus | grep -i error
@@ -229,6 +236,8 @@ scrape_configs:
     scrape_timeout: 5s
 ```
 
+> This scrape configuration carries no credentials; with the default `jairouter.security.prometheus-public: false`, `/actuator/prometheus` returns 401. Scrape requests need the `ADMIN` JWT in the `X-Jairouter-Token` request header (for example through a reverse proxy that injects the header; Prometheus's native `authorization` Bearer header is not recognized by this project — gateway JWT authentication reads only the `X-Jairouter-Token` header by default), or explicitly set `jairouter.security.prometheus-public: true` in JAiRouter to make the endpoint anonymous (recommended only on a controlled network).
+
 #### Issue 5: Prometheus Storage Space Insufficient
 
 **Symptoms**:
@@ -263,8 +272,8 @@ command:
 
 **Diagnosis Steps**:
 ```bash
-# 1. Check data source connection
-curl http://localhost:3001/api/datasources/proxy/1/api/v1/query?query=up
+# 1. Check data source connection (Grafana default credentials are admin/admin; replace for your environment)
+curl -u admin:admin http://localhost:3001/api/datasources/proxy/1/api/v1/query?query=up
 
 # 2. Check query syntax
 curl "http://localhost:9090/api/v1/query?query=jairouter_requests_total"
@@ -277,13 +286,15 @@ curl "http://localhost:9090/api/v1/query?query=jairouter_requests_total"
 
 **Data Source Configuration**:
 ```yaml
-# grafana/provisioning/datasources/prometheus.yml
+# monitoring/grafana/provisioning/datasources/datasources.yml
+apiVersion: 1
+
 datasources:
   - name: Prometheus
     type: prometheus
     access: proxy
     url: http://prometheus:9090
-    isDefault: true
+    isDefault: false
 ```
 
 **Query Optimization**:
@@ -420,12 +431,13 @@ route:
 
 **Diagnosis Steps**:
 ```bash
+# Obtain an ADMIN JWT and export it as $TOKEN first (see Issue 2)
 # Check monitoring overhead
-curl http://localhost:8080/actuator/metrics/jvm.gc.pause
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jvm.gc.pause
 
 # Check async processing status (no dedicated meter for the monitoring buffer;
 # inspect executor threads instead)
-curl http://localhost:8080/actuator/metrics/jvm.threads.live
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jvm.threads.live
 
 # Compare performance differences with monitoring enabled/disabled
 ```
@@ -553,11 +565,15 @@ docker-compose -f docker-compose.monitoring.yml ps >> ${LOG_DIR}/service-status.
 
 # Collect configuration information
 echo "=== Configuration Information ===" >> ${LOG_DIR}/config.log
-curl -s http://localhost:8080/actuator/configprops | jq '.contexts.application.beans.monitoringConfiguration' >> ${LOG_DIR}/config.log
+# configprops requires ADMIN; export a JWT first, for example:
+# TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/jwt/login \
+#   -H 'Content-Type: application/json' \
+#   -d '{"username":"admin","password":"<your admin password>"}' | jq -r .data.token)
+curl -s -H "X-Jairouter-Token: ${TOKEN}" http://localhost:8080/actuator/configprops | jq '.contexts.application.beans.monitoringProperties' >> ${LOG_DIR}/config.log
 
-# Collect metrics information
+# Collect metrics information (prometheus requires ADMIN by default; $TOKEN is obtained above)
 echo "=== Metrics Information ===" > ${LOG_DIR}/metrics.log
-curl -s http://localhost:8080/actuator/prometheus | head -100 >> ${LOG_DIR}/metrics.log
+curl -s -H "X-Jairouter-Token: ${TOKEN}" http://localhost:8080/actuator/prometheus | head -100 >> ${LOG_DIR}/metrics.log
 
 # Collect application logs
 docker logs jairouter > ${LOG_DIR}/jairouter.log 2>&1
@@ -630,8 +646,8 @@ docker-compose -f docker-compose.monitoring.yml up -d
 
 #### 2. Individual Service Restart
 ```bash
-# Restart JAiRouter
-docker-compose -f docker-compose.monitoring.yml restart jairouter
+# Restart JAiRouter (the jairouter service is defined in the root docker-compose.yml; the monitoring compose has no such service)
+docker-compose -f docker-compose.yml restart jairouter
 
 # Restart Prometheus
 docker-compose -f docker-compose.monitoring.yml restart prometheus
@@ -676,16 +692,13 @@ docker exec grafana tar -xzf /tmp/grafana-dashboards-backup.tar.gz -C /var/lib/g
   expr: up{job="prometheus"} == 0
   for: 1m
 
-# Monitor Grafana
-- alert: GrafanaDown
-  expr: up{job="grafana"} == 0
-  for: 1m
-
 # Monitor AlertManager
 - alert: AlertManagerDown
   expr: up{job="alertmanager"} == 0
   for: 1m
 ```
+
+> **Note**: The current `monitoring/prometheus/prometheus.yml` has no `grafana` scrape job, so do not write a `up{job="grafana"}` alert for Grafana (there is no series for that job and the rule will never fire). The jobs configured today are: `prometheus`, `jairouter`, `alertmanager`, `node-exporter`, `jairouter-health`, `jairouter-jwt-persistence`.
 
 #### 2. Monitoring Data Quality
 ```yaml

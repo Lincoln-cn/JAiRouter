@@ -2,7 +2,7 @@
 
 <!-- 版本信息 -->
 > **Doc Version**: 1.0.0
-> **Last Updated**: 2026-06-15
+> **Last Updated**: 2027-01-01
 > **Git Commit**: 933eeadf
 > **Author**: Lincoln
 <!-- /版本信息 -->
@@ -38,9 +38,10 @@ tail -f logs/jairouter-structured.log | jq 'select(.service == "jairouter" and .
 #### 3. Actuator Endpoint Query
 
 🔑 **Admin credentials are required**: the `/actuator/**` calls below go through the **normal authentication chain** — only
-> `/actuator/health` (including the `liveness` / `readiness` sub-paths), `/actuator/info` and
-> `/actuator/prometheus` are anonymous (for k8s probes and Prometheus scraping); everything else needs the
-> ADMIN role. **Without credentials you get `401 AUTH_MISSING`.**
+> `/actuator/health` (including the `liveness` / `readiness` sub-paths) and `/actuator/info` are anonymous (for k8s
+> probes); everything else (including `/actuator/prometheus`) needs the ADMIN role. Prometheus scraping must carry the
+> required credentials, or you can explicitly set `jairouter.security.prometheus-public=true` to allow anonymous
+> scraping (evaluate the exposure risk first). **Without credentials you get `401 AUTH_MISSING`.**
 > (Before the fix even a valid ADMIN JWT got 401: the auth chain was excluded while `hasRole("ADMIN")` was
 > still required, so the two cancelled out — see issue #340.)
 >
@@ -264,8 +265,10 @@ The system automatically detects requests that exceed the threshold:
 jairouter:
   tracing:
     sampling:
-      # Checked in issue #159: there is no strategy key, and slow-request-threshold /
-      # slow-request-sample-rate do not exist; adaptive sampling has only these five fields.
+      # Checked in issue #159: slow-request-threshold / slow-request-sample-rate do not exist;
+      # the strategy key exists (ratio / rule / adaptive, default ratio) — adaptive sampling only
+      # takes effect when it is explicitly set to adaptive.
+      strategy: adaptive
       adaptive:
         enabled: true
         target-spans-per-second: 1000  # Target spans per second
@@ -403,16 +406,22 @@ public class CustomErrorTracker {
 curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/prometheus \
   | grep -E "^(jairouter_trace|jairouter_tracing|tracing_)"
 
-# 链路数与状态（Micrometer 名与 Prometheus 名一致，都是下划线）
+# 链路数（Micrometer 名与 Prometheus 名一致，都是下划线）
 curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_trace_requests_total
 
-# 导出事件与批次大小
-curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_tracing_export_total
-curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_tracing_export_batch_size
+# 链路耗时直方图
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_trace_duration_seconds
 
-# 采样决策数
-curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_tracing_sampling_decisions_total
+# 异常链路数
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_trace_errors_total
 ```
+
+> ⚠️ Metrics defined by `TracingMetricsDelegate` — `jairouter_tracing_export_total`,
+> `jairouter_tracing_export_duration_seconds`, `jairouter_tracing_export_batch_size` and
+> `jairouter_tracing_sampling_decisions_total` — currently have **no production writer** and will not
+> produce usable monitoring data; do not rely on them. `jairouter_tracing_operations_total` is written
+> only by `AdapterMetricsRecorder.recordError` (`operation="adapter_error"`, `status="failure"`), not as
+> a general tracing operation counter.
 
 #### 2. Performance Monitoring Endpoints
 
@@ -527,23 +536,27 @@ public class TracingSanitizer {
 ```yaml
 jairouter:
   tracing:
+    # Only these actually drive sanitization: security.sanitization.enabled (the switch) and
+    # logging.sensitive-fields (extra field names on top of built-in fields/patterns — see
+    # TracingSanitizationService). Note: security.sanitization.inherit-global-rules and
+    # sensitive-attributes are only echoed by /actuator/info; additional-patterns is loaded into
+    # tracingSanitizationRules but nothing reads that map — none of the three affects sanitization.
+    logging:
+      sensitive-fields:
+        - "authorization"
+        - "cookie"
+        - "x-api-key"
+        - "password"
+        - "token"
     security:
       # enabled is a condition-only key (TracingSecurityAutoConfiguration @ConditionalOnProperty;
       # there is no field of that name, absent means on), so it still works.
       enabled: true
       # Checked in issues #159 / #224: sensitive-headers / sensitive-params / mask-pattern do not
-      # exist; the real field is sanitization.sensitive-attributes. An earlier revision also used
-      # tracing-rules.default-mask-character — that field had **no consumer** (the mask character
-      # is not configurable) and was deleted in #224.
+      # exist. An earlier revision also used tracing-rules.default-mask-character — that field had
+      # **no consumer** (the mask character is not configurable) and was deleted in #224.
       sanitization:
         enabled: true
-        inherit-global-rules: true
-        sensitive-attributes:
-          - "authorization"
-          - "cookie"
-          - "x-api-key"
-          - "password"
-          - "token"
 ```
 
 ### Access Control
@@ -589,9 +602,9 @@ curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
 curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/tracing/actuator/config \
   | jq '.sampling'
 
-# 3. 检查导出失败计数
+# 3. 检查异常链路计数（导出失败指标目前没有生产写入方，不能用于诊断）
 curl -s -H "X-Jairouter-Token: $TOKEN" \
-  'http://localhost:8080/actuator/metrics/jairouter_tracing_export_total?tag=status:failure'
+  'http://localhost:8080/actuator/metrics/jairouter_trace_errors_total'
 ```
 
 **Solutions:**
@@ -609,10 +622,10 @@ jairouter:
 
 ```bash
 # 查看追踪处理延迟（DistributionSummary）
-curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/tracing_processing_latency
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/tracing.processing.latency
 
 # 查看追踪自身的堆使用率（0-100）
-curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/tracing_memory_usage
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/tracing.memory.usage
 
 # 查看 JVM 内存使用情况
 curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jvm.memory.used
@@ -627,12 +640,11 @@ jairouter:
     sampling:
       ratio: 0.1
     
-    # Enable async processing
-    # Checked in issue #159: there is no async section (the switch is
-    # performance.async-processing, the pool lives under performance.thread-pool), and the real
+    # Async processing (checked in issues #159 / #224): there is no async section;
+    # performance.async-processing is only echoed by /actuator/info with no behavior consumer,
+    # so do not treat it as a switch. The pool lives under performance.thread-pool, and the real
     # path for memory is performance.memory.
     performance:
-      async-processing: true
       thread-pool:
         core-size: 4
       memory:

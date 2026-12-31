@@ -2,7 +2,7 @@
 
 <!-- 版本信息 -->
 > **文档版本**: 1.0.2  
-> **最后更新**: 2026-05-21  
+> **最后更新**: 2027-01-01  
 > **Git 提交**: 61384b4a  
 > **作者**: 
 <!-- /版本信息 -->
@@ -33,7 +33,7 @@ JAiRouter 提供了企业级的安全功能，包括身份认证、数据脱敏�
 ### 📈 安全监控
 - **性能指标**：提供详细的安全功能性能指标
 - **健康检查**：实时监控安全功能状态
-- **告警通知**：支持邮件、Webhook 等多种告警方式
+- **告警出口**：告警以 Micrometer 指标与 WARN 日志输出，外部通知由 Prometheus Alertmanager 或日志平台承担
 
 ## 快速开始
 
@@ -60,6 +60,8 @@ jairouter:
           permissions: ["admin", "read", "write"]
           expires-at: "2027-12-31T23:59:59"
 ```
+
+API Key 认证使用 `X-API-Key: <key>` 请求头（头名可通过 `jairouter.security.api-key.header-name` 配置）。JWT 认证（含管理 API）使用 `X-Jairouter-Token`（头名可通过 `jairouter.security.jwt.jwt-header` 配置，并兼容历史下划线头名）。`Authorization` 头不参与网关认证，会原样透传给下游 AI 服务。
 
 ### 3. 配置数据脱敏
 
@@ -147,7 +149,6 @@ jairouter:
     enabled: true
     api-key:
       enabled: true
-      cache-enabled: true
       keys:
         - key-id: "prod-admin"
           key-value: "${PROD_ADMIN_API_KEY}"
@@ -162,10 +163,6 @@ jairouter:
     audit:
       enabled: true
       retention-days: 365
-    performance:
-      cache:
-        redis:
-          enabled: true
 ```
 
 ## 最佳实践
@@ -206,10 +203,10 @@ export JWT_SECRET="your-jwt-secret-key-here"
 export INITIAL_ADMIN_PASSWORD="your-strong-admin-password"
 # 注：只认 JWT_SECRET（旧变量名 PROD_JWT_SECRET 已移除，#674）；配置绑定与启动门闩读的是同一个变量
 
-# Redis 配置（如果启用）
-export REDIS_HOST="localhost"
-export REDIS_PORT="6379"
-export REDIS_PASSWORD="your-redis-password"
+# Redis 配置（如果启用；Spring Boot 默认把 spring.data.redis.* 绑定到以下环境变量）
+export SPRING_DATA_REDIS_HOST="localhost"
+export SPRING_DATA_REDIS_PORT="6379"
+export SPRING_DATA_REDIS_PASSWORD="your-redis-password"
 ```
 
 ## 监控指标
@@ -222,7 +219,6 @@ export REDIS_PASSWORD="your-redis-password"
 ### 脱敏指标
 - `jairouter_security_sanitization_operations_total`: 脱敏操作总数
 - `jairouter_security_sanitization_duration_seconds`: 脱敏操作耗时
-- `jairouter_security_sanitization_patterns_matched_total`: 匹配的模式总数
 
 ## 下一步
 

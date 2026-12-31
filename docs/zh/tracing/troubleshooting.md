@@ -2,7 +2,7 @@
 
 <!-- 版本信息 -->
 > **文档版本**: 1.0.0
-> **最后更新**: 2026-06-08
+> **最后更新**: 2027-01-01
 > **Git 提交**: b9fa976b
 > **作者**: Lincoln
 <!-- /版本信息 -->
@@ -21,8 +21,9 @@
 **诊断步骤**：
 
 🔑 **这些运维端点需要管理员凭据**：下列 `/actuator/**` 调用走**正常认证链** —— 只有 `/actuator/health`（含
-> `liveness` / `readiness` 子路径）、`/actuator/info`、`/actuator/prometheus` 允许匿名（供 k8s 探针与
-> Prometheus 抓取），其余都需要 ADMIN 角色。**不带凭据会得到 `401 AUTH_MISSING`。**
+> `liveness` / `readiness` 子路径）与 `/actuator/info` 默认允许匿名（供 k8s 探针）；`/actuator/prometheus`
+> 默认**不**匿名（`jairouter.security.prometheus-public=false`），设为 `true` 才允许匿名抓取。其余端点
+> 都需要 ADMIN 角色。**不带凭据会得到 `401 AUTH_MISSING`。**
 > （修复前即使带了 ADMIN JWT 也会 401：认证链被整段排除，与 `hasRole("ADMIN")` 互相抵消，见 issue #340。）
 >
 > 取 JWT 与调用示例（本机实测通过）：
@@ -110,12 +111,11 @@ jairouter:
     sampling:
       ratio: 0.1
     
-    # 启用异步处理
-    # 核对（issue #159 / #224）：没有 async 段（总开关是 performance.async-processing，
-    # 线程池在 performance.thread-pool 下）；批处理器参数也在 performance 下，
+    # 异步处理说明：没有 async 段；performance.async-processing 仅被 /actuator/info 回显、
+    # 当前没有行为消费方，不要把它当作开关（异步追踪处理器始终启动）。
+    # 线程池在 performance.thread-pool 下；批处理器参数也在 performance 下，
     # 不在 open-telemetry 下。下面合并成同一个 performance 段。
     performance:
-      async-processing: true
       thread-pool:
         core-size: 4
       # 优化批处理
@@ -135,7 +135,7 @@ jairouter:
 
 ```bash
 # 1. 查看追踪性能监控器上报的堆使用率（取值 0-100）
-curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/tracing_memory_usage
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/tracing.memory.usage
 
 # 2. 查看异步处理器队列与丢弃计数
 curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
@@ -201,7 +201,7 @@ jairouter:
       ratio: 1.0
     exporter:
       otlp:
-        endpoint: "http://localhost:4318"
+        endpoint: "http://localhost:4317"
 ```
 
 ### 2. 动态配置更新失败
@@ -228,14 +228,11 @@ Failed to export spans to Jaeger: Connection refused
 **解决步骤**：
 
 ```bash
-# 1. 检查 Jaeger 服务状态
-curl http://localhost:14268/api/traces
+# 1. 验证 Jaeger 的 OTLP gRPC 端口（4317）网络连通性
+telnet localhost 4317
 
-# 2. 验证网络连接
-telnet localhost 14268
-
-# 3. 检查防火墙设置
-netstat -an | grep 14268
+# 2. 检查端口是否在监听
+netstat -an | grep 4317
 ```
 
 **配置调整**：
@@ -246,7 +243,8 @@ jairouter:
     exporter:
       type: "jaeger"
       jaeger:
-        endpoint: "http://jaeger:14268/api/traces"  # 使用服务名
+        # Jaeger 实际通过 OTLP gRPC（4317）导出；旧值 14268/api/traces 会被自动换算为 4317
+        endpoint: "http://jaeger:4317"  # 使用服务名
         timeout: 30s                                # 增加超时时间
         # 核对（issue #159）：没有 retry-enabled 这个旋钮
         #（JaegerConfig 只有 endpoint / timeout / headers）。
@@ -293,7 +291,19 @@ return Mono.just(data)
 public TaskExecutor tracingTaskExecutor() {
     ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
     executor.setCorePoolSize(4);
-    executor.setTaskDecorator(new TracingTaskDecorator());
+    // 没有内置 TracingTaskDecorator：用 TaskDecorator 自行捕获并恢复追踪上下文
+    executor.setTaskDecorator(runnable -> {
+        TracingContext captured = TracingContextHolder.getCurrentContext();
+        return () -> {
+            TracingContext previous = TracingContextHolder.getCurrentContext();
+            TracingContextHolder.setCurrentContext(captured);
+            try {
+                runnable.run();
+            } finally {
+                TracingContextHolder.setCurrentContext(previous);
+            }
+        };
+    });
     return executor;
 }
 ```
@@ -342,14 +352,14 @@ curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
 
 ```yaml
 # Prometheus 告警规则
+# 注意：jairouter_tracing_export_total / jairouter_tracing_sampling_decisions_total 目前没有生产写入方
+# （TracingMetricsDelegate 未被任何生产代码接线），不要基于它们配置告警。
+# 下面是 TraceMetricsRecorder 真实写入的指标。
 groups:
   - name: tracing_alerts
     rules:
-      - alert: TracingExportFailure
-        expr: |
-          sum(rate(jairouter_tracing_export_total{status="failure"}[5m]))
-            /
-          sum(rate(jairouter_tracing_export_total[5m])) > 0.1
+      - alert: TracingErrorRateHigh
+        expr: sum(rate(jairouter_trace_errors_total[5m])) > 0.1
         labels:
           severity: warning
           

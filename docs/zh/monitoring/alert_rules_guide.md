@@ -52,7 +52,7 @@
 
 #### JAiRouterHighLatency
 - **描述**: JAiRouter响应时间过高
-- **触发条件**: 95%分位响应时间超过2秒
+- **触发条件**: 5分钟窗口平均响应时间超过2秒（由 `_sum`/`_count` 计算，非 P95）
 - **持续时间**: 3分钟
 - **严重级别**: Warning
 - **处理建议**:
@@ -63,7 +63,7 @@
 
 #### JAiRouterCriticalLatency
 - **描述**: JAiRouter响应时间严重过高
-- **触发条件**: 95%分位响应时间超过5秒
+- **触发条件**: 5分钟窗口平均响应时间超过5秒（由 `_sum`/`_count` 计算，非 P95）
 - **持续时间**: 1分钟
 - **严重级别**: Critical
 - **处理建议**:
@@ -120,7 +120,7 @@
 
 #### JAiRouterBackendHighLatency
 - **描述**: JAiRouter后端服务响应慢
-- **触发条件**: 后端95%分位响应时间超过3秒
+- **触发条件**: 后端5分钟窗口平均响应时间超过3秒（由 `_sum`/`_count` 计算，非 P95）
 - **持续时间**: 2分钟
 - **严重级别**: Warning
 - **处理建议**:
@@ -144,7 +144,7 @@
 
 #### JAiRouterCircuitBreakerOpen
 - **描述**: JAiRouter熔断器开启
-- **触发条件**: `jairouter_circuit_breaker_state == 1`
+- **触发条件**: `jairouter_circuit_breaker_state >= 1`（状态 1=OPEN、2=HALF_OPEN 均会触发）
 - **持续时间**: 30秒
 - **严重级别**: Warning
 - **处理建议**:
@@ -236,7 +236,7 @@
 
 #### JAiRouterLargeRequestSize
 - **描述**: JAiRouter请求大小异常
-- **触发条件**: 95%分位请求大小超过1MB
+- **触发条件**: 5分钟窗口平均请求大小超过1MB（由 `_sum`/`_count` 计算，非 P95）
 - **持续时间**: 3分钟
 - **严重级别**: Warning
 - **处理建议**:
@@ -247,7 +247,7 @@
 
 #### JAiRouterLargeResponseSize
 - **描述**: JAiRouter响应大小异常
-- **触发条件**: 95%分位响应大小超过5MB
+- **触发条件**: 5分钟窗口平均响应大小超过5MB（由 `_sum`/`_count` 计算，非 P95）
 - **持续时间**: 3分钟
 - **严重级别**: Warning
 - **处理建议**:
@@ -256,18 +256,18 @@
   3. 考虑分页处理
   4. 检查是否有数据泄漏
 
-### 7. 安全告警 (jairouter.security)
-
-#### JAiRouterSuspiciousIPActivity
-- **描述**: JAiRouter检测到可疑IP活动
-- **触发条件**: 单个IP请求率超过100 req/s
+#### JAiRouterHighConcurrentConnections
+- **描述**: JAiRouter并发连接数过高
+- **触发条件**: `jairouter_sse_active_connections > 100`（SSE 活跃连接数超过100）
 - **持续时间**: 2分钟
 - **严重级别**: Warning
 - **处理建议**:
-  1. 分析IP访问模式
-  2. 检查是否为攻击行为
-  3. 考虑临时封禁
-  4. 加强访问控制
+  1. 检查各端点的 SSE 活跃连接数
+  2. 确认客户端连接正常释放、无连接泄漏
+  3. 评估服务端连接与线程资源
+  4. 考虑扩容或限制单端点连接数
+
+### 7. 安全告警 (jairouter.security)
 
 #### JAiRouterHighAuthFailureRate
 - **描述**: JAiRouter认证失败率高
@@ -328,17 +328,6 @@
 
 ### 9. 依赖服务告警 (jairouter.dependencies)
 
-#### JAiRouterDatabaseConnectionIssue
-- **描述**: JAiRouter数据库连接池使用率高
-- **触发条件**: 连接池使用率超过80%
-- **持续时间**: 2分钟
-- **严重级别**: Warning
-- **处理建议**:
-  1. 检查数据库状态
-  2. 分析连接泄漏
-  3. 优化连接池配置
-  4. 检查慢查询
-
 #### JAiRouterLowCacheHitRate
 - **描述**: JAiRouter缓存命中率低
 - **触发条件**: 缓存命中率低于70%
@@ -350,16 +339,109 @@
   3. 优化缓存键设计
   4. 考虑预热缓存
 
-#### JAiRouterExternalAPITimeout
-- **描述**: JAiRouter外部API调用超时频繁
-- **触发条件**: 超时频率超过5次/秒
+### 10. 异常管理告警 (jairouter.exception)
+
+> 以下规则基于 `jairouter.errors.*` 系列计数器（异常管理，v1.9.4 新增）。
+
+#### JAiRouterFrequentErrorCode
+- **描述**: JAiRouter错误代码频繁出现
+- **触发条件**: `sum(rate(jairouter_errors_by_error_code_total[5m])) by (error_code) > 10`（单个错误代码错误速率超过 10 次/秒）
 - **持续时间**: 2分钟
 - **严重级别**: Warning
 - **处理建议**:
-  1. 检查外部服务状态
-  2. 分析网络延迟
-  3. 调整超时配置
-  4. 考虑重试策略
+  1. 查看该错误代码的详细日志与上下文
+  2. 定位触发该错误代码的模块
+  3. 修复根因并观察错误速率下降
+
+#### JAiRouterFatalException
+- **描述**: JAiRouter检测到致命错误
+- **触发条件**: `jairouter_errors_by_severity_total{severity="FATAL"} > 0`
+- **持续时间**: 立即（0分钟）
+- **严重级别**: Critical
+- **处理建议**:
+  1. 立即排查 FATAL 级别错误日志
+  2. 评估服务是否受影响并止损
+  3. 修复后验证错误不再出现
+
+#### JAiRouterHighSeverityErrorRate
+- **描述**: JAiRouter严重错误率过高
+- **触发条件**: `sum(rate(jairouter_errors_by_severity_total{severity="ERROR"}[5m])) > 5`（ERROR 级别错误速率超过 5 次/秒）
+- **持续时间**: 2分钟
+- **严重级别**: Critical
+- **处理建议**:
+  1. 检查 ERROR 级别错误日志
+  2. 分析错误集中出现的模块与错误代码
+  3. 修复后验证错误速率回落
+
+#### JAiRouterModuleHighErrorRate
+- **描述**: JAiRouter适配器模块错误率高
+- **触发条件**: `sum(rate(jairouter_errors_by_module_total{module="adapter"}[5m])) > 20`（适配器模块错误速率超过 20 次/秒）
+- **持续时间**: 3分钟
+- **严重级别**: Warning
+- **处理建议**:
+  1. 检查适配器模块日志
+  2. 验证下游模型服务状态
+  3. 分析错误代码分布并修复
+
+#### JAiRouterModelErrorRate
+- **描述**: JAiRouter模型调用错误率高
+- **触发条件**: `sum(rate(jairouter_errors_by_model_total[5m])) by (model) > 10`（单个模型错误速率超过 10 次/秒）
+- **持续时间**: 2分钟
+- **严重级别**: Warning
+- **处理建议**:
+  1. 检查该模型的后端服务状态
+  2. 验证 API 密钥与模型配置
+  3. 分析错误类型并联系模型提供方
+
+#### JAiRouterAuthErrorSpike
+- **描述**: JAiRouter认证错误突增
+- **触发条件**: `sum(rate(jairouter_errors_by_error_code_total{error_code=~"AUTH_.*"}[5m])) > 50`（AUTH_ 前缀错误速率超过 50 次/秒）
+- **持续时间**: 1分钟
+- **严重级别**: Warning
+- **处理建议**:
+  1. 检查认证日志与失败来源
+  2. 确认是否存在暴力破解或凭据失效
+  3. 必要时限流或封禁异常来源
+
+#### JAiRouterDownstreamErrorSpike
+- **描述**: JAiRouter下游服务错误突增
+- **触发条件**: `sum(rate(jairouter_errors_by_error_code_total{error_code=~"DOWN_.*"}[5m])) > 30`（DOWN_ 前缀错误速率超过 30 次/秒）
+- **持续时间**: 2分钟
+- **严重级别**: Warning
+- **处理建议**:
+  1. 检查下游模型服务与网络连通性
+  2. 查看 DOWN_ 前缀错误代码的分布
+  3. 确认下游问题后与提供方或运维协同处理
+
+#### JAiRouterTimeoutErrorRate
+- **描述**: JAiRouter超时错误率高
+- **触发条件**: `sum(rate(jairouter_errors_by_error_code_total{error_code=~"TIME_.*"}[5m])) > 5`（TIME_ 前缀错误速率超过 5 次/秒）
+- **持续时间**: 3分钟
+- **严重级别**: Warning
+- **处理建议**:
+  1. 检查网络与下游服务响应延迟
+  2. 评估超时配置是否合理
+  3. 排查慢响应实例
+
+#### JAiRouterValidationErrorRate
+- **描述**: JAiRouter验证错误率高
+- **触发条件**: `sum(rate(jairouter_errors_by_error_code_total{error_code=~"VAL_.*"}[5m])) > 100`（VAL_ 前缀错误速率超过 100 次/秒）
+- **持续时间**: 5分钟
+- **严重级别**: Info
+- **处理建议**:
+  1. 检查客户端请求格式与参数
+  2. 核对 API 文档与参数校验规则
+  3. 如有误判，调整校验逻辑或提示信息
+
+#### JAiRouterSystemErrorDetected
+- **描述**: JAiRouter系统错误
+- **触发条件**: `sum(rate(jairouter_errors_by_error_code_total{error_code=~"SYS_.*"}[5m])) > 5`（SYS_ 前缀错误速率超过 5 次/秒）
+- **持续时间**: 1分钟
+- **严重级别**: Critical
+- **处理建议**:
+  1. 检查系统稳定性与关键依赖
+  2. 查看 SYS_ 前缀错误代码的日志
+  3. 修复后验证错误速率回落
 
 ## 告警处理流程
 
@@ -434,7 +516,7 @@
 
 - [Prometheus告警规则文档](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/)
 - [AlertManager配置文档](https://prometheus.io/docs/alerting/latest/configuration/)
-- [Grafana仪表板](http://localhost:3001/d/jairouter-overview)
+- [Grafana仪表板](http://localhost:3001/d/jairouter-system-overview)
 - [Prometheus Web界面](http://localhost:9090/alerts)
 
 ## 联系方式

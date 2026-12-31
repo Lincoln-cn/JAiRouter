@@ -2,7 +2,7 @@
 
 <!-- 版本信息 -->
 > **文档版本**: 1.0.0
-> **最后更新**: 2026-06-15
+> **最后更新**: 2027-01-01
 > **Git 提交**: 933eeadf
 > **作者**: Lincoln
 <!-- /版本信息 -->
@@ -34,13 +34,13 @@ tail -f logs/jairouter-structured.log | jq 'select(.traceId != null)'
 # 查询特定服务的追踪数据
 tail -f logs/jairouter-structured.log | jq 'select(.service == "jairouter" and .traceId != null)'
 ```
-```
 
 #### 3. Actuator 端点查询
 
 🔑 **这些运维端点需要管理员凭据**：下列 `/actuator/**` 调用走**正常认证链** —— 只有 `/actuator/health`（含
-> `liveness` / `readiness` 子路径）、`/actuator/info`、`/actuator/prometheus` 允许匿名（供 k8s 探针与
-> Prometheus 抓取），其余都需要 ADMIN 角色。**不带凭据会得到 `401 AUTH_MISSING`。**
+> `liveness` / `readiness` 子路径）与 `/actuator/info` 允许匿名（供 k8s 探针），其余（包括
+> `/actuator/prometheus`）都需要 ADMIN 角色；Prometheus 抓取需在抓取配置中携带认证信息，或显式设置
+> `jairouter.security.prometheus-public=true` 允许匿名抓取（请先评估暴露风险）。**不带凭据会得到 `401 AUTH_MISSING`。**
 > （修复前即使带了 ADMIN JWT 也会 401：认证链被整段排除，与 `hasRole("ADMIN")` 互相抵消，见 issue #340。）
 >
 > 取 JWT 与调用示例（本机实测通过）：
@@ -262,8 +262,9 @@ public class ReactiveProcessor {
 jairouter:
   tracing:
     sampling:
-      # 核对（issue #159）：没有 strategy 键，也没有 slow-request-threshold /
-      # slow-request-sample-rate 两个旋钮；自适应采样只有下面 5 个字段。
+      # 核对（issue #159）：slow-request-threshold / slow-request-sample-rate 两个旋钮不存在；
+      # strategy 键已存在（ratio / rule / adaptive，默认 ratio），要用自适应采样必须显式设为 adaptive。
+      strategy: adaptive
       adaptive:
         enabled: true
         target-spans-per-second: 1000  # 目标每秒 Span 数
@@ -401,16 +402,21 @@ public class CustomErrorTracker {
 curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/prometheus \
   | grep -E "^(jairouter_trace|jairouter_tracing|tracing_)"
 
-# 链路数与状态（Micrometer 名与 Prometheus 名一致，都是下划线）
+# 链路数（Micrometer 名与 Prometheus 名一致，都是下划线）
 curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_trace_requests_total
 
-# 导出事件与批次大小
-curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_tracing_export_total
-curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_tracing_export_batch_size
+# 链路耗时直方图
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_trace_duration_seconds
 
-# 采样决策数
-curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_tracing_sampling_decisions_total
+# 异常链路数
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_trace_errors_total
 ```
+
+> ⚠️ `jairouter_tracing_export_total`、`jairouter_tracing_export_duration_seconds`、
+> `jairouter_tracing_export_batch_size`、`jairouter_tracing_sampling_decisions_total` 等由
+> `TracingMetricsDelegate` 定义的指标目前**没有生产写入方**，不会产生可用的监控数据，不要作为监控依据；
+> `jairouter_tracing_operations_total` 只被 `AdapterMetricsRecorder.recordError` 写入
+> （`operation="adapter_error"`、`status="failure"`），不是通用的追踪操作计数。
 
 这些端点已存在于代码中 —— 直接调用即可，不必自己再实现一个控制器：
 
@@ -456,10 +462,6 @@ public class TracingMemoryMonitor {
                 Span span = context.getCurrentSpan();
                 span.addEvent("memory.pressure.detected");
             }
-        }
-    }
-}
-```
         }
     }
 }
@@ -526,22 +528,26 @@ public class TracingSanitizer {
 ```yaml
 jairouter:
   tracing:
+    # 真正驱动脱敏的只有 security.sanitization.enabled（开关）与 logging.sensitive-fields
+    # （在内置敏感字段/模式之外追加字段名，见 TracingSanitizationService）。
+    # 注意：security.sanitization.inherit-global-rules / sensitive-attributes 只在 /actuator/info 回显；
+    # additional-patterns 虽被载入 tracingSanitizationRules，但该 map 没有读取方 —— 三者都不参与实际脱敏。
+    logging:
+      sensitive-fields:
+        - "authorization"
+        - "cookie"
+        - "x-api-key"
+        - "password"
+        - "token"
     security:
       # enabled 是条件键（TracingSecurityAutoConfiguration 的 @ConditionalOnProperty，
       # 类里没有同名字段，缺省即开启），保留有效。
       enabled: true
       # 核对（issue #159 / #224）：没有 sensitive-headers / sensitive-params / mask-pattern 三个键；
-      # 真实字段是 sanitization.sensitive-attributes。原先还写过 tracing-rules.default-mask-character，
-      # 那是**零消费方**的字段（掩码字符目前不可配），已随 #224 删除。
+      # 原先还写过 tracing-rules.default-mask-character，那是**零消费方**的字段（掩码字符目前不可配），
+      # 已随 #224 删除。
       sanitization:
         enabled: true
-        inherit-global-rules: true
-        sensitive-attributes:
-          - "authorization"
-          - "cookie"
-          - "x-api-key"
-          - "password"
-          - "token"
 ```
 
 ### 访问控制
@@ -587,9 +593,9 @@ curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
 curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/tracing/actuator/config \
   | jq '.sampling'
 
-# 3. 检查导出失败计数
+# 3. 检查异常链路计数（导出失败指标目前没有生产写入方，不能用于诊断）
 curl -s -H "X-Jairouter-Token: $TOKEN" \
-  'http://localhost:8080/actuator/metrics/jairouter_tracing_export_total?tag=status:failure'
+  'http://localhost:8080/actuator/metrics/jairouter_trace_errors_total'
 ```
 
 **解决方案：**
@@ -609,10 +615,10 @@ jairouter:
 
 ```bash
 # 查看追踪处理延迟（DistributionSummary）
-curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/tracing_processing_latency
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/tracing.processing.latency
 
 # 查看追踪自身的堆使用率（0-100）
-curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/tracing_memory_usage
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/tracing.memory.usage
 
 # 查看 JVM 内存使用情况
 curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jvm.memory.used
@@ -627,11 +633,10 @@ jairouter:
     sampling:
       ratio: 0.1
     
-    # 启用异步处理
-    # 核对（issue #159）：没有 async 段（总开关是 performance.async-processing，
-    # 线程池在 performance.thread-pool 下），memory 的真实路径是 performance.memory。
+    # 异步处理（issue #159 / #224 核对）：没有 async 段；performance.async-processing
+    # 目前仅被 /actuator/info 回显、没有行为消费方，不要把它当开关；
+    # 线程池在 performance.thread-pool 下，memory 的真实路径是 performance.memory。
     performance:
-      async-processing: true
       thread-pool:
         core-size: 4
       memory:

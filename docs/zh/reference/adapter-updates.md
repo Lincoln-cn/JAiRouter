@@ -2,15 +2,17 @@
 
 <!-- 版本信息 -->
 > **文档版本**: 1.0.3
-> **最后更新**: 2026-09-15
+> **最后更新**: 2027-01-01
 > **作者**: Lincoln
 <!-- /版本信息 -->
 
-本文档详细记录了对 JAiRouter 中所有适配器的更新，以支持最新的 API 特性。
+本文档记录了 JAiRouter 内置适配器（共 9 个）中 6 个适配器的更新与配置示例；完整内置适配器清单见[参考资料索引](index.md)。
 
 ## 更新概述
 
-为了支持最新的 AI 服务 API 特性，我们对以下适配器进行了全面更新：
+JAiRouter 内置 9 个适配器：`normal`（NormalOpenAiAdapter）、`claude`（ClaudeAdapter）、`gemini`（GeminiAdapter）、`cohere`（CohereAdapter）、`gpustack`（GpuStackAdapter）、`ollama`（OllamaAdapter）、`vllm`（VllmAdapter）、`xinference`（XinferenceAdapter）、`localai`（LocalAiAdapter）。
+
+本页详细说明以下 6 个适配器的参数与配置：
 
 - **VllmAdapter**: 支持最新的 vLLM OpenAI 兼容 API
 - **GpuStackAdapter**: 支持最新的 GPUStack API 特性
@@ -235,7 +237,7 @@ model:
 
 ### 统一的参数处理
 
-所有适配器现在支持统一的参数处理机制：
+上述 6 个适配器支持统一的参数处理机制：
 
 ```java
 // 通用参数映射
@@ -250,7 +252,7 @@ if (request.maxTokens() != null) {
 
 ### 扩展参数支持
 
-所有适配器都支持通过 `extra_body` 传递扩展参数：
+上述适配器支持通过 `extra_body` 传递扩展参数：
 
 ```json
 {
@@ -266,7 +268,7 @@ if (request.maxTokens() != null) {
 
 ### 响应格式标准化
 
-所有适配器现在返回标准的 OpenAI 格式响应：
+上述适配器返回标准的 OpenAI 格式响应：
 
 ```json
 {

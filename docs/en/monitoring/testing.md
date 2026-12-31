@@ -1,4 +1,4 @@
-﻿# Monitoring Test Guide
+# Monitoring Test Guide
 
 <!-- 版本信息 -->
 > **Doc Version**: 1.0.2  
@@ -31,26 +31,25 @@ Create a test-specific configuration `application-test.yml`:
 ```yaml
 # Test environment monitoring configuration
 monitoring:
-  metrics:
-    enabled: true
-    prefix: "test_jairouter"
-    collection-interval: 1s  # Speed up testing
-    
-    enabled-categories:
-      - system
-      - business
-      - infrastructure
-    
-    # Test-friendly configuration
-    sampling:
-      request-metrics: 1.0
-      backend-metrics: 1.0
-      infrastructure-metrics: 1.0
-    
-    performance:
-      async-processing: false  # Simplify testing
-      batch-size: 10
-      buffer-size: 100
+  enabled: true
+  prefix: "test_jairouter"
+  collection-interval: 1s  # Speed up testing
+  
+  enabled-categories:
+    - system
+    - business
+    - infrastructure
+  
+  # Test-friendly configuration
+  sampling:
+    request-metrics: 1.0
+    backend-metrics: 1.0
+    infrastructure-metrics: 1.0
+  
+  performance:
+    async-processing: false  # Simplify testing
+    batch-size: 10
+    buffer-size: 100
 
 # Spring Actuator test configuration
 management:
@@ -68,6 +67,8 @@ spring:
   profiles:
     active: test
 ```
+
+> **Conditional registration switch**: `monitoring.metrics.enabled` (default `true`) is read only by `MonitoringEnabledCondition` and controls whether monitoring-related `@Conditional` beans are registered. It is not a field of `MonitoringProperties`.
 
 ### Test Infrastructure
 
@@ -146,7 +147,7 @@ class MetricsCollectorTest {
         String status = "200";
         
         // When
-        metricsCollector.recordRequest(service, method, status, 100L);
+        metricsCollector.recordRequest(service, method, 100L, status);
         
         // Then
         verify(counter).increment();
@@ -157,7 +158,7 @@ class MetricsCollectorTest {
     void shouldHandleNullValues() {
         // When & Then
         assertDoesNotThrow(() -> {
-            metricsCollector.recordRequest(null, null, null, 0L);
+            metricsCollector.recordRequest(null, null, 0L, null);
         });
     }
     
@@ -169,7 +170,7 @@ class MetricsCollectorTest {
         String status = "200";
         
         // When
-        metricsCollector.recordRequest(service, method, status, 50L);
+        metricsCollector.recordRequest(service, method, 50L, status);
         
         // Then
         ArgumentCaptor<Tags> tagsCaptor = ArgumentCaptor.forClass(Tags.class);
@@ -190,8 +191,8 @@ class MetricsCollectorTest {
 ```java
 @SpringBootTest
 @TestPropertySource(properties = {
-    "monitoring.metrics.performance.async-processing=true",
-    "monitoring.metrics.performance.batch-size=5"
+    "monitoring.performance.async-processing=true",
+    "monitoring.performance.batch-size=5"
 })
 class AsyncMetricsProcessorTest {
     
@@ -338,7 +339,9 @@ class RateLimiterMetricsTest {
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestPropertySource(properties = {
     "monitoring.metrics.enabled=true",
-    "management.endpoints.web.exposure.include=prometheus"
+    "management.endpoints.web.exposure.include=prometheus",
+    // Enable anonymous metrics access explicitly for this test; /actuator/prometheus requires ADMIN by default
+    "jairouter.security.prometheus-public=true"
 })
 class PrometheusEndpointIntegrationTest {
     
@@ -420,7 +423,9 @@ class PrometheusEndpointIntegrationTest {
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestPropertySource(properties = {
     "monitoring.metrics.enabled=true",
-    "monitoring.metrics.performance.async-processing=true"
+    "monitoring.performance.async-processing=true",
+    // Enable anonymous metrics access explicitly for this test; /actuator/prometheus requires ADMIN by default
+    "jairouter.security.prometheus-public=true"
 })
 class MonitoringDataFlowEndToEndTest {
     
@@ -518,13 +523,13 @@ class MonitoringPerformanceBenchmarkTest {
         
         // Warmup
         for (int i = 0; i < 1000; i++) {
-            metricsCollector.recordRequest("test", "GET", "200", 10L);
+            metricsCollector.recordRequest("test", "GET", 10L, "200");
         }
         
         // When - Measure performance with monitoring enabled
         long startTime = System.nanoTime();
         for (int i = 0; i < iterations; i++) {
-            metricsCollector.recordRequest("test", "GET", "200", 10L);
+            metricsCollector.recordRequest("test", "GET", 10L, "200");
         }
         long withMonitoringTime = System.nanoTime() - startTime;
         
@@ -555,7 +560,7 @@ class MonitoringPerformanceBenchmarkTest {
         
         // When
         for (int i = 0; i < iterations; i++) {
-            metricsCollector.recordRequest("test", "GET", "200", 10L);
+            metricsCollector.recordRequest("test", "GET", 10L, "200");
         }
         
         // Force GC and record final memory
@@ -599,8 +604,8 @@ class MonitoringConcurrencyStabilityTest {
                         metricsCollector.recordRequest(
                             "test-" + threadId, 
                             "GET", 
-                            "200", 
-                            10L
+                            10L,
+                            "200"
                         );
                     }
                 } catch (Exception e) {
@@ -630,7 +635,7 @@ class MonitoringConcurrencyStabilityTest {
             long beforeMemory = runtime.totalMemory() - runtime.freeMemory();
             
             for (int i = 0; i < iterationsPerCycle; i++) {
-                metricsCollector.recordRequest("test", "GET", "200", 10L);
+                metricsCollector.recordRequest("test", "GET", 10L, "200");
             }
             
             System.gc();
@@ -898,7 +903,7 @@ public class TestDataGenerator {
             String status = statuses[random.nextInt(statuses.length)];
             long duration = 50 + random.nextInt(200);
             
-            metricsCollector.recordRequest(service, method, status, duration);
+            metricsCollector.recordRequest(service, method, duration, status);
         }
     }
     

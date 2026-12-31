@@ -1,4 +1,4 @@
-﻿# 快速开始
+# 快速开始
 
 <!-- 版本信息 -->
 > **文档版本**: 1.0.0
@@ -54,7 +54,11 @@ jairouter:
       type: "logging"
 ```
 
-#### Jaeger 导出（推荐用于生产）
+#### Jaeger 兼容配置（实际走 OTLP）
+
+`type: "jaeger"` 是兼容入口：实现会把 `jaeger.endpoint` 转换成 OTLP gRPC 的 4317 端口，
+再用 OTLP gRPC 导出器发送（下面的 `http://localhost:14268/api/traces` 会被改写为
+`http://localhost:4317`）。原生 Jaeger 协议已移除，生产环境推荐直接使用下方的 OTLP 配置。
 
 ```yaml
 jairouter:
@@ -117,6 +121,7 @@ docker-compose up
 ```bash
 # 发送 API 请求
 curl -X POST http://localhost:8080/api/v1/chat/completions \
+  -H "X-API-Key: <your-api-key>" \
   -H "Content-Type: application/json" \
   -d '{
     "model": "gpt-3.5-turbo",
@@ -133,7 +138,7 @@ curl -X POST http://localhost:8080/api/v1/chat/completions \
 
 ```bash
 # 查看最新的追踪日志
-tail -f logs/application.log | grep traceId
+tail -f logs/jairouter-all.log | grep traceId
 ```
 
 #### Jaeger UI
@@ -165,6 +170,7 @@ jairouter:
       #（condition 是属性表达式，支持 >= / <= / == / !=，见 RuleBasedSamplingStrategy.matchesRule），
       # 原 service / operation / path-pattern / method / sample-rate 五个键都不存在。
       # 不匹配任何规则的请求走 sampling.ratio。
+      strategy: "rule"
       rules:
         - condition: "http.status_code >= 500"                 # 错误请求：全采
           ratio: 1.0
@@ -228,6 +234,8 @@ jairouter:
 jairouter:
   tracing:
     sampling:
+      # 自适应采样需要同时设置 strategy: adaptive 与 adaptive.enabled=true
+      strategy: "adaptive"
       adaptive:
         enabled: true
         target-spans-per-second: 50
@@ -239,7 +247,7 @@ jairouter:
 
 ### 1. 与 Prometheus 集成
 
-追踪系统会自动暴露监控指标：
+追踪系统会暴露以下监控指标（当前只有部分指标有真实写入，见下）：
 
 ```yaml
 management:
@@ -253,14 +261,43 @@ management:
         enabled: true
 ```
 
-访问 `http://localhost:8080/actuator/prometheus` 查看追踪相关指标。
+访问 `http://localhost:8080/actuator/prometheus` 查看追踪相关指标。默认安全配置下
+`/actuator/prometheus` 需要 `ADMIN` 权限（`/actuator/**` 受 ADMIN 保护）；需要匿名抓取时可设置
+`jairouter.security.prometheus-public=true`。
 
 ### 2. 关键指标
 
-- `jairouter_tracing_spans_created_total` - 创建的 Span 总数
-- `jairouter_tracing_spans_exported_total` - 导出的 Span 总数
-- `jairouter_tracing_sampling_rate` - 当前采样率
-- `jairouter_tracing_export_duration` - 导出耗时
+当前版本真正写入的链路指标（由 `TraceMetricsRecorder` 在 HTTP 追踪记录链路时写入）：
+
+- `jairouter_trace_requests_total` - 链路总数（标签：`service`、`operation`、`status`）
+- `jairouter_trace_duration_seconds` - 链路耗时直方图（标签：`service`、`operation`；仅记录耗时 > 0 的链路）
+- `jairouter_trace_errors_total` - 异常链路数（标签：`service`、`operation`、`error_type`；仅存在错误 span 的链路）
+
+示例 PromQL 查询（仅使用上述有写入的指标）：
+
+```promql
+# 链路总数与错误率
+sum(rate(jairouter_trace_requests_total[5m]))
+sum(rate(jairouter_trace_errors_total[5m])) / sum(rate(jairouter_trace_requests_total[5m]))
+
+# 链路 p95 耗时（秒）
+histogram_quantile(0.95, sum by (le) (rate(jairouter_trace_duration_seconds_bucket[5m])))
+```
+
+> **导出、采样与处理指标当前未接入采集。** `TracingMetricsDelegate` 中的
+> `jairouter_tracing_operations_total`、`jairouter_tracing_operation_duration_seconds`、
+> `jairouter_tracing_export_total`、`jairouter_tracing_export_duration_seconds`、
+> `jairouter_tracing_export_batch_size`、`jairouter_tracing_sampling_decisions_total`、
+> `jairouter_tracing_processing_total`、`jairouter_tracing_processing_duration_seconds`
+> 等指标目前只注册了定义、没有生产调用方写入：Prometheus 查询无样本，`/actuator/metrics/<name>` 可能返回 404。
+> 其中 `jairouter_tracing_operations_total` 与 `jairouter_tracing_operation_duration_seconds`
+> 只在适配器错误路径（`operation="adapter_error"`）有写入，不能代表正常请求。不要为这些指标配置有效的告警或看板。
+> 数据质量（`jairouter_tracing_data_quality_*`）与分析（`jairouter_tracing_analysis_*`）指标同样未接入写入。
+>
+> `TracingPerformanceMonitor` 的内部 Micrometer 指标使用 `tracing.*` 名称，不带 `jairouter_` 前缀：
+> `tracing.overhead` 与 `tracing.processing.latency` 由请求路径实际记录；`tracing.memory.usage` 是读取时计算的堆使用率（百分比）Gauge；
+> `tracing.performance.anomalies` 只在操作名命中内置慢操作阈值表（`trace.export`、`span.process`、`memory.check`、`batch.process`）时递增，
+> 当前请求路径记录的操作名（`http.request`、`error.handling` 及 WebFilter 的 `METHOD /path`）不在其中，正常请求不会使其增加。
 
 ## 常见问题
 

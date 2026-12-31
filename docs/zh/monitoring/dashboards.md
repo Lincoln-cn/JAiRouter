@@ -1,4 +1,4 @@
-﻿# Grafana 仪表板使用指南
+# Grafana 仪表板使用指南
 
 <!-- 版本信息 -->
 > **文档版本**: 1.0.3  
@@ -39,32 +39,46 @@ JAiRouter 提供以下预配置仪表板：
 
 | 仪表板名称 | 用途 | 更新频率 | 适用人群 |
 |-----------|------|----------|----------|
-| 系统概览 | 整体系统健康状态和性能 | 10秒 | 运维人员、管理者 |
-| 业务指标 | AI 模型服务使用情况 | 15秒 | 业务分析师、产品经理 |
-| 基础设施监控 | 负载均衡、限流、熔断状态 | 30秒 | 系统工程师、运维人员 |
-| 性能分析 | 详细性能指标和趋势分析 | 1分钟 | 性能工程师、开发人员 |
-| 告警概览 | 当前告警状态和历史 | 实时 | 运维人员、值班人员 |
+| 系统概览 | 整体系统健康状态和性能 | 未设置自动刷新（手动） | 运维人员、管理者 |
+| 业务指标 | AI 模型服务使用情况 | 未设置自动刷新（手动） | 业务分析师、产品经理 |
+| 基础设施监控 | 负载均衡、限流、熔断状态 | 未设置自动刷新（手动） | 系统工程师、运维人员 |
+| 性能分析 | 详细性能指标和趋势分析 | 未设置自动刷新（手动） | 性能工程师、开发人员 |
+| 告警概览 | 当前告警状态和历史 | 未设置自动刷新（手动） | 运维人员、值班人员 |
+| 异常管理 | 异常事件与错误统计 | 30 秒 | 开发人员、运维人员 |
+
+> 预置的 6 个仪表板中只有异常管理仪表板（`exception-management.json`）配置了 `refresh: 30s`；其余 5 个没有 `refresh` 字段，Grafana 不会自动刷新，可在界面右上角手动选择刷新间隔。
+>
+> 部分预置面板的查询依赖未发布的 `_bucket` 直方图桶或未注册的指标（系统概览的响应时间分布、业务指标的请求/响应大小分布、基础设施的限流器状态等），会显示 No data；下文对应章节给出基于 `_sum`/`_count` 或实际注册指标的替代查询。
+>
+> 另外，`exception-management.json` 的部分面板查询 `jairouter_errors_by_severity`、`jairouter_errors_by_error_code`、`jairouter_errors_by_module`、`jairouter_errors_by_model` 等名称（缺少 `_total` 后缀），而实际注册的是 `jairouter_errors_by_severity_total`、`jairouter_errors_by_error_code_total`、`jairouter_errors_by_module_total`、`jairouter_errors_by_model_total` 计数器，这些面板同样会显示 No data；在 Grafana 中为查询补上 `_total` 即可。
 
 ## 系统概览仪表板
 
 ### 主要面板
 
-#### 1. 系统状态概览
-- **服务状态**: 显示 JAiRouter 服务的运行状态
-- **JVM 内存使用**: 堆内存、非堆内存使用情况
-- **CPU 使用率**: 系统和进程 CPU 使用率
-- **活跃连接数**: 当前活跃的 HTTP 连接数
+预置文件 `monitoring/grafana/dashboards/system-overview.json` 包含以下 5 个面板：
 
-#### 2. 请求统计
-- **总请求率**: 每秒处理的请求数 (RPS)
-- **响应时间分布**: P50、P95、P99 响应时间
-- **状态码分布**: 2xx、4xx、5xx 状态码统计
-- **错误率**: 错误请求占总请求的百分比
+#### 1. 请求总览
+- **总请求率**: `sum(rate(jairouter_requests_total[5m]))`
+- **2xx 请求率**: `sum(rate(jairouter_requests_total{status=~"2.."}[5m]))`
+- **4xx/5xx 请求率**: `sum(rate(jairouter_requests_total{status=~"4..|5.."}[5m]))`
 
-#### 3. JVM 监控
-- **垃圾回收**: GC 频率和耗时统计
-- **线程状态**: 活跃线程、阻塞线程数量
-- **类加载**: 已加载类的数量和趋势
+#### 2. 错误率
+- **查询**: `sum(rate(jairouter_requests_total{status=~"4..|5.."}[5m])) / sum(rate(jairouter_requests_total[5m]))`
+
+#### 3. 响应时间分布
+- 预置面板查询 `histogram_quantile(0.50/0.95/0.99, rate(jairouter_request_duration_seconds_bucket[5m]))`，试图展示 P50/P95/P99
+- 但 `jairouter_request_duration_seconds` 只发布 `_sum` 与 `_count`，未开启直方图桶发布，`_bucket` 序列不存在，该面板会显示 No data
+- **可靠替代（平均响应时间）**: `sum by (service) (rate(jairouter_request_duration_seconds_sum[5m])) / sum by (service) (rate(jairouter_request_duration_seconds_count[5m]))`
+
+#### 4. 后端服务健康状态
+- **查询**: `jairouter_backend_health`（1 健康 / 0 不健康，标签含 `adapter`、`instance`）
+
+#### 5. 活跃连接数
+- 预置面板查询 `jairouter_active_connections`，该指标当前没有注册，面板会显示 No data
+- **可靠替代**: `sum(jairouter_sse_active_connections)`（SSE 活跃连接数，按 `endpoint` 分组）
+
+> JVM 内存、CPU、GC、线程与类加载面板不在系统概览仪表板中，而在性能分析仪表板的预置文件 `performance-analysis.json` 中（见下文「性能分析仪表板」）。
 
 ### 使用技巧
 
@@ -101,23 +115,27 @@ JAiRouter 提供以下预配置仪表板：
 - **其他服务**: TTS、STT、图像生成等
 
 #### 2. 模型调用成功率
-**查询**: `sum(rate(jairouter_model_calls_total{status="success"}[5m])) / sum(rate(jairouter_model_calls_total[5m])) * 100`
+**查询**: `sum(rate(jairouter_backend_calls_total{status="success"}[5m])) / sum(rate(jairouter_backend_calls_total[5m])) * 100`
 
-- 显示各个后端适配器的成功率
+- 显示各个后端适配器（模型调用）的成功率，`status` 取值为 `success` / `failure`
 - 按时间趋势显示成功率变化
 - 设置告警阈值（通常 < 95% 需要关注）
 
 #### 3. 请求大小分布
-**查询**: `histogram_quantile(0.95, rate(jairouter_request_size_bytes_bucket[5m]))`
+**查询（平均请求大小）**: `sum by (service) (rate(jairouter_request_size_bytes_sum[5m])) / sum by (service) (rate(jairouter_request_size_bytes_count[5m]))`
 
-- P50、P95、P99 请求大小
-- 按服务类型分组显示
-- 识别异常大小的请求
+> `jairouter_request_size_bytes` 与 `jairouter_response_size_bytes` 只发布 `_sum` / `_count`，未开启直方图桶发布，因此无法计算 P50/P95/P99；预置 `business-metrics.json` 的请求/响应大小分布面板使用 `_bucket`，会显示 No data。
+
+- 各服务类型的窗口平均请求大小
+- 识别平均请求大小异常升高的服务
+- 对比不同时间段的趋势
 
 #### 4. 响应时间分析
-**查询**: `histogram_quantile(0.95, rate(jairouter_request_duration_seconds_bucket[5m]))`
+**查询（平均响应时间）**: `sum by (service) (rate(jairouter_request_duration_seconds_sum[5m])) / sum by (service) (rate(jairouter_request_duration_seconds_count[5m]))`
 
-- 各服务类型的响应时间分布
+> `jairouter_request_duration_seconds` 只发布 `_sum` / `_count`，未开启直方图桶发布，无法计算 P95；预置面板中的 `_bucket` 查询会显示 No data。
+
+- 各服务类型的平均响应时间
 - 识别性能瓶颈
 - 对比不同时间段的性能表现
 
@@ -168,11 +186,11 @@ JAiRouter 提供以下预配置仪表板：
 ### 限流器监控
 
 #### 1. 限流器状态
-**查询**: `jairouter_rate_limit_tokens`
+**查询**: `jairouter_rate_limit_remaining`
 
-- 各服务的可用令牌数
-- 令牌消耗速率
-- 限流触发频率
+- 各服务的剩余可用令牌数（Gauge，标签含 `service`、`scope`、`algorithm`）
+- 结合限流事件统计观察拒绝情况
+- 预置 `infrastructure.json` 的限流器状态面板仍查询未注册的 `jairouter_rate_limit_tokens`，会显示 No data；请在 Grafana 中改为本查询
 
 #### 2. 限流事件统计
 **查询**: `sum by (result) (rate(jairouter_rate_limit_events_total[5m]))`
@@ -207,6 +225,8 @@ JAiRouter 提供以下预配置仪表板：
 - 显示响应时间的分布密度
 - 识别性能异常时间段
 - 对比不同服务的性能表现
+
+> 预置 `performance-analysis.json` 的热力图面板基于 `jairouter_request_duration_seconds_bucket`；该指标未发布直方图桶，面板会显示 No data。请改用基于 `_sum` / `_count` 的平均响应时间趋势。
 
 #### 2. 响应时间趋势
 - 长期响应时间趋势分析
@@ -284,14 +304,14 @@ JAiRouter 提供以下预配置仪表板：
 
 **自定义业务指标**:
 ```promql
-# 特定用户的请求统计
-sum by (user_id) (rate(jairouter_requests_total{user_id!=""}[5m]))
+# 各服务的请求速率
+sum by (service) (rate(jairouter_requests_total[5m]))
 
 # 特定时间段的错误率
 sum(rate(jairouter_requests_total{status=~"4..|5.."}[1h])) / sum(rate(jairouter_requests_total[1h])) * 100
 
-# 后端服务响应时间对比
-histogram_quantile(0.95, sum by (adapter, le) (rate(jairouter_backend_call_duration_seconds_bucket[5m])))
+# 各适配器后端服务平均响应时间对比（指标未发布直方图桶，只能计算均值）
+sum by (adapter) (rate(jairouter_backend_call_duration_seconds_sum[5m])) / sum by (adapter) (rate(jairouter_backend_call_duration_seconds_count[5m]))
 ```
 
 ### 仪表板模板变量

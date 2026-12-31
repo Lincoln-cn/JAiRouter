@@ -23,16 +23,9 @@ jairouter:
       strategy: ratio
       ratio: 0.1                       # 10% 采样率 (v2.7.9+ 优化: 从 1.0 降低)
       
-      # 始终采样的路径
-      always-sample:
-        - "/api/v1"
-        - "/api/security"
-      
-      # 从不采样的路径
-      never-sample:
-        - "/health"
-        - "/actuator"
-      
+      # 注意：always-sample / never-sample（以及 service-ratios）只在 strategy: rule 时读取，
+      # 且按 span 名称精确匹配（不是 URL 路径）；在 ratio 策略下它们不生效。
+
       # 自适应采样配置 (可选)
       adaptive:
         enabled: false                  # 启用自适应采样
@@ -157,7 +150,7 @@ jairouter:
         compression: "gzip"            # 启用压缩
         headers: {}
       
-      # Jaeger 导出器 (已弃用，建议使用 OTLP)
+      # Jaeger 导出器 (已弃用，建议使用 OTLP；兼容配置，endpoint 会转成 OTLP gRPC 4317 发送)
       jaeger:
         endpoint: "http://localhost:14268/api/traces"
         timeout: 10s
@@ -168,6 +161,7 @@ jairouter:
         timeout: 10s
       
       # 日志导出器 (用于调试)
+      # 注意：导出器由 exporter.type 选择；logging 下 enabled 仅回显、level 无消费方，都不改变导出行为
       logging:
         enabled: false
         level: "INFO"
@@ -194,25 +188,48 @@ jairouter:
 
 ### 关键性能指标
 
-```bash
-# CPU 使用率
-jairouter_tracing_cpu_usage
+当前版本真正写入的链路指标（由 `TraceMetricsRecorder` 在 HTTP 追踪记录链路时写入）：
 
-# 内存使用
-jairouter_tracing_memory_used_bytes
+- `jairouter_trace_requests_total{service,operation,status}` - 链路总数
+- `jairouter_trace_duration_seconds{service,operation}` - 链路耗时直方图（含 `_bucket`；仅记录耗时 > 0 的链路）
+- `jairouter_trace_errors_total{service,operation,error_type}` - 异常链路数（仅存在错误 span 的链路）
 
-# Span 处理延迟
-jairouter_tracing_span_processing_duration_seconds
+可执行的 PromQL 查询（仅使用上述有写入的指标）：
 
-# 导出成功率
-jairouter_tracing_export_success_rate
+```promql
+# 链路数与错误率
+sum(rate(jairouter_trace_requests_total[5m]))
+sum(rate(jairouter_trace_errors_total[5m])) / sum(rate(jairouter_trace_requests_total[5m]))
 
-# 队列大小
-jairouter_tracing_queue_size
+# 链路 p95 耗时（秒）
+histogram_quantile(0.95, sum by (le) (rate(jairouter_trace_duration_seconds_bucket[5m])))
 
-# 活跃 Span 数
-jairouter_tracing_active_spans
+# 进程 CPU 与 JVM 堆使用（JVM/进程指标，非 tracing 专用）
+process_cpu_usage
+sum by (id) (jvm_memory_used_bytes{area="heap"})
 ```
+
+> 不存在名为 `jairouter_tracing_cpu_usage` / `jairouter_tracing_memory_used_bytes` / `jairouter_tracing_queue_size`
+> 之类的追踪指标；CPU/内存请使用 JVM/进程指标，或查 `/actuator/info` 的
+> `tracing.runtime.memory.*`（`heapUsagePercent`、`cacheSize` 等）与
+> `tracing.runtime.processing.queueSize`（另有 `successRate`、`dropRate`）。
+>
+> `TracingPerformanceMonitor` 的内部 Micrometer 指标使用 `tracing.*` 名称，不带 `jairouter_` 前缀，不属于上面的 `jairouter_*` 指标：
+> `tracing.overhead` 与 `tracing.processing.latency` 由请求路径的 `recordOperationPerformance` 实际记录；
+> `tracing.memory.usage` 是读取时计算的堆使用率（百分比）Gauge；
+> `tracing.performance.anomalies` 只在操作名命中内置慢操作阈值表（`trace.export`、`span.process`、`memory.check`、`batch.process`）时递增，
+> 当前请求路径记录的操作名（`http.request`、`error.handling` 及 WebFilter 的 `METHOD /path`）不在其中，正常请求不会使其增加。
+>
+> **导出、采样与处理指标当前未接入采集（仅注册定义）。** `TracingMetricsDelegate` 中的
+> `jairouter_tracing_operations_total`、`jairouter_tracing_operation_duration_seconds`、
+> `jairouter_tracing_export_total`、`jairouter_tracing_export_duration_seconds`、
+> `jairouter_tracing_export_batch_size`、`jairouter_tracing_sampling_decisions_total`、
+> `jairouter_tracing_processing_total`、`jairouter_tracing_processing_duration_seconds`、
+> `jairouter_tracing_data_quality_*` 与 `jairouter_tracing_analysis_*`
+> 目前没有生产调用方写入：Prometheus 无样本，`/actuator/metrics/<name>` 可能返回 404。
+> 其中 `jairouter_tracing_operations_total` 与 `jairouter_tracing_operation_duration_seconds`
+> 只在适配器错误路径（`operation="adapter_error"`）有写入，不能代表正常请求。不要为这些指标配置有效的告警或看板；
+> 依赖 `trace.export` 操作的 `export-latency-p99` 瓶颈阈值当前同样不会触发。
 
 ### 监控配置
 
@@ -246,7 +263,7 @@ jairouter:
    - v2.7.9+ 默认为 0.1 (10%)，从 1.0 (100%) 降低
 
 2. **监控内存使用**
-   - 检查 `jairouter_tracing_memory_used_bytes`
+   - 检查 `/actuator/info` 的 `tracing.runtime.memory`（`heapUsedMb`、`heapMaxMb`、`heapUsagePercent`、`cacheSize`、`pressureLevel` 等）
    - 必要时调整 `performance.memory.max-spans-in-memory`
 
 3. **分析 GC 频率和耗时**
@@ -254,17 +271,17 @@ jairouter:
    - 如果 GC 频繁，考虑增加堆大小
 
 4. **检查导出器响应时间**
-   - 监控 `jairouter_tracing_export_success_rate`
-   - 验证到 OTLP/Jaeger 端点的网络连接
+   - 当前版本的导出指标（`jairouter_tracing_export_total`、`jairouter_tracing_export_duration_seconds`）未接入采集，不能用 PromQL 查询导出成功率与平均耗时
+   - 验证到 OTLP/Jaeger 端点的网络连接，并查看应用日志中的导出错误
 
 5. **验证队列压力**
-   - 检查 `jairouter_tracing_queue_size`
+   - 检查 `/actuator/info` 的 `tracing.runtime.processing.queueSize`（以及 `dropRate`）
    - 必要时增加 `performance.thread-pool.queue-capacity`
 
 ### 优化建议
 
 - **根据实际负载调整采样率** (v2.7.9+ 优化默认值: 10%)
-- **启用异步处理** 减少阻塞 (`async-processing: true`)
+- **异步处理**：`performance.async-processing` 目前没有行为消费方（仅回显），不要把它当作优化开关
 - **配置批处理** 提高导出效率
 - **监控系统资源使用** 使用内置指标
 - **使用 OTLP 导出器** 配合 gzip 压缩获得最佳性能
@@ -274,6 +291,10 @@ jairouter:
 
 ### HTTP 追踪
 
+`components.http` 的这些字段（`enabled` / `capture-headers` / `capture-body` / `excluded-paths`）
+目前只被 `/actuator/info` 回显，不改变采集行为（issue #224）；`capture-body: false` 也没有
+性能效果。`max-body-size` 不是配置字段，已从示例中删除。
+
 ```yaml
 jairouter:
   tracing:
@@ -281,9 +302,8 @@ jairouter:
       http:
         enabled: true
         capture-headers: true
-        capture-body: false           # 禁用以提高性能
-        max-body-size: 1024
-        excluded-paths:               # 排除高流量路径
+        capture-body: false
+        excluded-paths:
           - "/health"
           - "/metrics"
 ```

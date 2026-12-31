@@ -2,7 +2,7 @@
 
 <!-- 版本信息 -->
 > **Doc Version**: 1.0.0
-> **Last Updated**: 2026-06-02
+> **Last Updated**: 2027-01-01
 > **Git Commit**: b305e6de
 > **Author**: Lincoln
 <!-- /版本信息 -->
@@ -46,7 +46,7 @@ spring:
 jairouter:
   tracing:
     enabled: true                    # Whether to enable tracing, default: true
-    service-name: "jairouter"       # Service name, default: "jairouter"
+    service-name: "gateway"         # Service name, default: "gateway"
     service-version: "1.0.0"        # Service version, default: "1.0.0"
 ```
 
@@ -55,7 +55,7 @@ jairouter:
 | Configuration Item | Type | Default Value | Description |
 |--------|------|---------|------|
 | `enabled` | boolean | `true` | Whether to enable tracing |
-| `service-name` | string | `"jairouter"` | Service name for identifying the tracing source |
+| `service-name` | string | `"gateway"` | Service name for identifying the tracing source |
 | `service-version` | string | `"1.0.0"` | Service version number |
 | `service-namespace` | string | `"production"` | Service namespace (**the `environment` field this table used to show does not exist**, see issue #231) |
 
@@ -137,11 +137,13 @@ jairouter:
       logging:
         # Checked in issue #231: LoggingExporterConfig only has enabled / level; the former
         # format / include-resource keys do not exist and were removed.
-        enabled: false               # Whether to enable this exporter, default: false
-        level: "INFO"                # Log level, default: INFO
+        # The exporter is selected by exporter.type; neither key below changes export behavior:
+        # enabled is only echoed by /actuator/info, and level has no consumer.
+        enabled: false               # Field default false; echoed only, not an enable switch
+        level: "INFO"                # Field default INFO; no consumer
 ```
 
-### Jaeger Exporter
+### Jaeger Exporter (Compatibility Configuration)
 
 ```yaml
 jairouter:
@@ -149,7 +151,10 @@ jairouter:
     exporter:
       type: "jaeger"
       jaeger:
-        endpoint: "http://localhost:14268/api/traces"  # Jaeger collector endpoint
+        # Compatibility only: the native Jaeger exporter was removed; type: jaeger converts the
+        # endpoint to OTLP gRPC and sends via OtlpGrpcSpanExporter. The default 14268/api/traces
+        # endpoint is rewritten to port 4317 (http://localhost:4317); native Jaeger protocol is unused.
+        endpoint: "http://localhost:14268/api/traces"  # Compatibility form; actually sent as OTLP gRPC on 4317
         timeout: 10s                 # Connection timeout, default: 10s
         # Checked in issue #231: JaegerConfig only has endpoint / timeout / headers — no compression
         headers:                     # Custom request headers
@@ -224,6 +229,8 @@ jairouter:
 jairouter:
   tracing:
     performance:
+      # Note: async-processing currently has no behavior consumer (only echoed by /actuator/info);
+      # changing it does not change async processing behavior, so do not treat it as a tuning switch.
       async-processing: true       # Asynchronous processing, default: true
       # Async processing thread pool (issue #215: batch-size / buffer-size /
       # max-queue-size are not fields under performance, so configuring them had no effect)
@@ -322,9 +329,11 @@ jairouter:
       enabled: true
       sanitization:
         enabled: true
-        inherit-global-rules: true
-        additional-patterns: []
-        sensitive-attributes: []      # Attribute names to sanitize (real field, checked in #224)
+        # The fields that actually take effect come from logging.sensitive-fields (see the
+        # logging section). inherit-global-rules and sensitive-attributes are only echoed by
+        # /actuator/info with no consumer, and additional-patterns is loaded into
+        # tracingSanitizationRules without any reader — none of the three affects actual
+        # sanitization, so they are not listed here.
       access-control:
         # There is also access-control.enabled (a condition-only key); the two below are echoed by
         # /actuator/info
@@ -381,7 +390,9 @@ jairouter:
 
 ## Environment Configuration Overrides
 
-Different environments can override tracing configuration through corresponding environment configuration files:
+Different environments can override tracing configuration through corresponding environment configuration files.
+The below snippets are **examples**: the repository's `application-dev.yml` / `application-prod.yml`
+currently contain no tracing overrides, and the values from `tracing-base.yml` apply directly.
 
 ### Development Environment (application-dev.yml)
 

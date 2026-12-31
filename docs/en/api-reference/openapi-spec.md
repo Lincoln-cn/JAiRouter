@@ -1,365 +1,116 @@
 # OpenAPI Specification Document
 
 <!-- 版本信息 -->
-> **Doc Version**: 1.0.2  
-> **Last Updated**: 2026-05-21  
-> **Git Commit**: 61384b4a  
+> **Doc Version**: 1.1.0  
+> **Last Updated**: 2027-01-01  
 > **Author**: Lincoln
 <!-- /版本信息 -->
 
+JAiRouter uses SpringDoc OpenAPI 3 to generate an OpenAPI specification from controller and model annotations and exposes Swagger UI for local API exploration.
 
+## Entry Points
 
-JAiRouter uses SpringDoc OpenAPI 3 to automatically generate API documentation, providing an interactive API exploration and testing experience.
+After starting with the `dev` profile, the default endpoints are:
 
-## Access Methods
+| Entry | URL | Purpose |
+|-------|-----|---------|
+| Swagger UI | `http://localhost:8080/swagger-ui.html` | Browse operations and parameters interactively |
+| OpenAPI JSON | `http://localhost:8080/v3/api-docs` | Client generation, API review, and automated imports |
+| OpenAPI YAML | `http://localhost:8080/v3/api-docs.yaml` | Toolchains that prefer YAML |
 
-### Swagger UI Interface
-When the JAiRouter service is running, you can access the interactive API documentation at the following address:
+> **Public access is disabled by default.** `jairouter.security.docs-public` defaults to `false`; with the default configuration, unauthenticated requests to all three endpoints above returned `401` in our check. Authenticate through the console flow, or use a trusted local debugging client with an authorized management credential.
+>
+> For local development only, `--jairouter.security.docs-public=true` or `jairouter.security.docs-public: true` permits anonymous reads. This exposes route, parameter, and model structure; do not enable it directly on a public production deployment.
 
+## What Is Generated
+
+The following sample was observed on 2027-01-01 from `/v3/api-docs` on the v3.12 code baseline using the `dev` profile and `jairouter.security.docs-public=true`:
+
+- `openapi` is **3.1.0**; the default `info.title` is `OpenAPI definition`, and `info.version` is `v0`.
+- **348** paths, **402** operations, and **323** schemas; the JSON is about 292 KB.
+- Operations by method: GET 209, POST 119, PUT 43, DELETE 28, PATCH 3.
+- `servers` is derived from the request and was `http://127.0.0.1:18084` in this sample; check the actual public entry when using a reverse proxy.
+- The response currently declares no `securitySchemes`, so Swagger UI has no **Authorize** control that injects credentials automatically.
+
+Paths, tags, and schemas evolve with controllers, configuration switches, and API changes. Treat these counts as a version snapshot, not a permanent contract. To inspect the current instance, export the document and count its contents:
+
+```bash
+TOKEN='<administrator-token>'
+curl -sS -H "X-Jairouter-Token: $TOKEN" \
+  http://localhost:8080/v3/api-docs -o openapi.json
+python -c "import json; d=json.load(open('openapi.json', encoding='utf-8')); ops=[(p,m.upper()) for p,v in d['paths'].items() for m in v if m.lower() in {'get','post','put','delete','patch','head','options','trace'}]; print(d.get('openapi'), len(d['paths']), len(ops), len(d.get('components',{}).get('schemas',{})))"
 ```
-http://localhost:8080/swagger-ui.html
-```
 
-### OpenAPI JSON Specification
-Get the complete OpenAPI 3.0 JSON specification document:
+With the default security configuration, obtain a valid token through an authorized console login or script first. A request without credentials returns `401`, so the specification cannot be exported that way.
 
-```
-http://localhost:8080/v3/api-docs
-```
+## SpringDoc Configuration
 
-### OpenAPI YAML Specification
-Get the YAML format OpenAPI specification document:
-
-```
-http://localhost:8080/v3/api-docs.yaml
-```
-
-## Configuration Instructions
-
-JAiRouter's OpenAPI configuration is located in the `application-dev.yml` file:
+The development configuration in `src/main/resources/application-dev.yml` is:
 
 ```yaml
 springdoc:
   swagger-ui:
-    path: /swagger-ui.html          # Swagger UI access path
-    tags-sorter: alpha              # Sort tags alphabetically
-    operations-sorter: method       # Sort operations by HTTP method
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: method
   api-docs:
-    path: /v3/api-docs             # OpenAPI JSON document path
-  packages-to-scan: org.unreal.modelrouter  # Package path to scan (must exist and contain controllers)
-  show-actuator: true             # Show Actuator endpoints
+    path: /v3/api-docs
+  packages-to-scan: org.unreal.modelrouter
+  show-actuator: true
   cache:
-    disabled: true                 # Disable cache in development environment
+    disabled: true
 ```
 
-> ⚠️ **`packages-to-scan` must name a package that really exists and really contains controllers.** This
-> value was once `org.unreal.modelrouter.controller` — a package that does not exist in this codebase (every
-> controller lives under `router/`, `monitor/`, `auth/`, `config/` or `persistence/`, each with its own
-> `controller` sub-package). springdoc then scanned an empty package and `/v3/api-docs` answered
-> `{"paths":{},"components":{}}` (180 bytes, **0 paths**) while still returning `200` — the Swagger UI opened
-> with nothing in it. With the root namespace above the spec is **312 paths / 34 tags / 270 schemas**.
-> The failure mode is silent, so after changing this key always check the **path count**, not just the status
-> code:
->
-> ```bash
-> curl -s -H "X-Jairouter-Token: <ADMIN JWT>" http://localhost:8080/v3/api-docs | jq '.paths | length'
-> ```
->
-> `/v3/api-docs` is **not** anonymous by default — it needs a credential unless
-> `jairouter.security.docs-public=true` (see `ApiDocsAccessPolicy`).
+`packages-to-scan` must name an existing parent package containing controllers. If it mistakenly points to an empty package, the document can return `200` with no paths, and Swagger UI shows no operations.
 
-## API Grouping
+## API Coverage
 
-JAiRouter's APIs are divided into the following main groups by function:
+The specification covers the main HTTP surfaces, not just model-call protocols:
 
-### 1. Universal Model Interface (Universal API)
-- **Tag**: `统一模型接口` — the tag literal is Chinese in code (`UniversalController.java:52`)
-- **Description**: Provides unified model service interfaces compatible with OpenAI format
-- **Path Prefix**: `/api/v1` (class-level mapping of `UniversalController`)
-- **Included Interfaces**:
-  - Chat Completion (`POST /api/v1/chat/completions`)
-  - Text Embedding (`POST /api/v1/embeddings`)
-  - Reranking (`POST /api/v1/rerank`)
-  - Text-to-Speech (`POST /api/v1/audio/speech`)
-  - Speech-to-Text (`POST /api/v1/audio/transcriptions`)
-  - Image Generation (`POST /api/v1/images/generations`)
-  - Image Editing (`POST /api/v1/images/edits`)
+| Path prefix | Representative content |
+|-------------|------------------------|
+| `/v1/**` | Native model protocols such as OpenAI-compatible chat, models, embeddings, rerank, Anthropic messages, images, and audio |
+| `/api/v1/**` | Versioned APIs used by the console |
+| `/api/config/**` | Provider, instance, routing, policy, and related configuration |
+| `/api/monitoring/**`, `/api/tracing/**` | Monitoring, tracing, and operational visibility |
+| `/api/security/**`, `/api/auth/**` | Security, audit, and authentication management |
+| `/api/call-history/**`, `/api/model-stats/**` | Call records and model statistics |
+| `/api/state-persistence/**`, `/api/exceptions/**` | State persistence and exception queries |
+| `/api/loadbalancer/**`, `/api/rate-limiter/**`, `/api/token-usage/**` | Load balancing, rate limiting, and usage |
+| `/api/models/**`, `/api/services/**`, `/api/cluster/**`, `/api/dashboard/**`, `/api/health-status/**` | Models, services, cluster, dashboard, and health |
+| `/actuator/**` | Actuator health and metrics endpoints, included when `show-actuator: true` |
 
-#### Comparison of the two HTTP surfaces
+In this version, the sampled top-level `tags` contain more than forty entries. Some are explicit groups such as `统一模型接口`, `OpenAI 原生接口`, `Anthropic 原生接口`, and `API Key Management`; others fall back to controller class names. Use the exported specification as the source of truth for the current groups rather than assuming a fixed tag count.
 
-| Capability | OpenAI-native surface (`/v1`, usable as an SDK `base_url`) | Console surface (`/api/v1`, `RouterResponse` envelope) |
-| --- | --- | --- |
-| Model list | `GET /v1/models` | — |
-| Chat completions | `POST /v1/chat/completions` (native SSE for `stream=true`) | `POST /api/v1/chat/completions` |
-| Embeddings | `POST /v1/embeddings` | `POST /api/v1/embeddings` |
-| Rerank | `POST /v1/rerank` | `POST /api/v1/rerank` |
-| Text to speech | `POST /v1/audio/speech` (returns the audio bytes, forwarding the downstream `Content-Type`) | `POST /api/v1/audio/speech` |
-| Speech to text | `POST /v1/audio/transcriptions` (`multipart/form-data`) | `POST /api/v1/audio/transcriptions` |
-| Image generation | `POST /v1/images/generations` | `POST /api/v1/images/generations` |
-| Image edits | `POST /v1/images/edits` (`multipart/form-data`) | `POST /api/v1/images/edits` |
+## Using the Specification
 
-> All four media capabilities are available on both surfaces: `/v1` returns the downstream native response
-> (audio bytes for speech, native JSON otherwise), while the console surface wraps it in `RouterResponse.data`.
-> Media paths that are still unmapped under `/v1` (for example `/v1/audio/translations`) return **501**,
-> and the error `message` names the corresponding `/api/v1/...` path instead of a bare 404.
-
-### 2. Service Type Management
-- **Tag**: `服务类型管理` — the tag literal is Chinese in code (`ServiceTypeController.java:47`)
-- **Description**: Provides CRUD interfaces for service types and related configuration management
-- **Path Prefix**: `/api/config/type`
-
-### 3. Service Instance Management
-- **Tag**: this controller declares no `@Tag`, so SpringDoc falls back to the class name `ServiceTypeInstanceController`
-- **Description**: Provides CRUD interfaces for service instances
-- **Path Prefix**: `/api/config/instance`
-
-### 4. Monitoring Management
-- **Tag**: this controller declares no `@Tag`, so SpringDoc falls back to the class name `MonitoringController`
-- **Description**: Provides query and dynamic update functions for monitoring configurations
-- **Path Prefix**: `/api/monitoring`
-
-### 5. Model Information Interface
-- **Tag**: `模型信息接口` — the tag literal is Chinese in code (`ModelInfoController.java:29`)
-- **Description**: Provides model information query interfaces
-- **Path Prefix**: `/api/models`
-
-### 6. Configuration Version Management
-- **Tag**: `配置版本管理` — the tag literal is Chinese in code (`ConfigurationVersionController.java:40`)
-- **Description**: Provides management interfaces for querying, rolling back, and deleting configuration versions
-- **Path Prefix**: `/api/config/version`
-
-### 7. Metric Registration Management
-- **Tag**: `Metric Registration`
-- **Description**: Dynamic metric registration and management API
-- **Path Prefix**: `/api/monitoring/metrics`
-
-## Using Swagger UI
-
-### 1. Interface Exploration
-- Visit `http://localhost:8080/swagger-ui.html`
-- Browse different API groups and interfaces
-- View detailed request parameters and response formats
-
-### 2. Online Testing
-- Click the "Try it out" button for any interface
-- Fill in the required parameters
-- Click "Execute" to run the request
-- View the actual response results
-
-### 3. Authentication Configuration
-For interfaces requiring authentication, you can configure authentication information in Swagger UI:
-
-1. Click the "Authorize" button in the top right corner of the page
-2. Enter the Bearer Token in the "Authorization" field:
-   ```
-   Bearer your-api-key
-   ```
-3. Click "Authorize" to confirm
-
-### 4. Models and Examples
-Swagger UI automatically displays:
-- Request and response data models
-- Example JSON data
-- Parameter types and constraints
-- Error response formats
-
-## Custom OpenAPI Configuration
-
-### 1. Global Configuration
-You can customize OpenAPI information through Java configuration classes:
-
-```java
-@Configuration
-public class OpenApiConfig {
-
-    @Bean
-    public OpenAPI customOpenAPI() {
-        return new OpenAPI()
-                .info(new Info()
-                        .title("JAiRouter API")
-                        .version("3.1.1")
-                        .description("AI Model Service Routing and Load Balancing Gateway API Documentation")
-                        .contact(new Contact()
-                                .name("JAiRouter Team")
-                                .email("support@jairouter.com")
-                                .url("https://github.com/Lincoln-cn/JAiRouter"))
-                        .license(new License()
-                                .name("Apache 2.0")
-                                .url("https://www.apache.org/licenses/LICENSE-2.0")))
-                .servers(Arrays.asList(
-                        new Server().url("http://localhost:8080").description("Development Environment"),
-                        new Server().url("https://api.jairouter.com").description("Production Environment")
-                ))
-                .components(new Components()
-                        .addSecuritySchemes("bearerAuth",
-                                new SecurityScheme()
-                                        .type(SecurityScheme.Type.HTTP)
-                                        .scheme("bearer")
-                                        .bearerFormat("JWT")));
-    }
-}
-```
-
-### 2. Interface-Level Annotations
-Use OpenAPI annotations to enhance interface documentation:
-
-```java
-@Operation(
-    summary = "Chat Completion Interface",
-    description = "Process chat completion requests, compatible with OpenAI format",
-    tags = {"Universal Model Interface"}
-)
-@ApiResponses({
-    @ApiResponse(
-        responseCode = "200",
-        description = "Request processed successfully",
-        content = @Content(
-            mediaType = "application/json",
-            schema = @Schema(implementation = ChatDTO.Response.class)
-        )
-    ),
-    @ApiResponse(
-        responseCode = "400",
-        description = "Request parameter error",
-        content = @Content(
-            mediaType = "application/json",
-            schema = @Schema(implementation = ErrorResponse.class)
-        )
-    )
-})
-@SecurityRequirement(name = "bearerAuth")
-public Mono<ResponseEntity<?>> chatCompletions(
-    @Parameter(description = "Authentication Token", required = false)
-    @RequestHeader(value = "Authorization", required = false) String authorization,
-    
-    @io.swagger.v3.oas.annotations.parameters.RequestBody(
-        description = "Chat Request Parameters",
-        required = true,
-        content = @Content(
-            mediaType = "application/json",
-            schema = @Schema(implementation = ChatDTO.Request.class)
-        )
-    )
-    @RequestBody ChatDTO.Request request
-) {
-    // Implementation logic
-}
-```
-
-## Export and Integration
-
-### 1. Exporting OpenAPI Specification
-You can export OpenAPI specification files in the following ways:
-
-```bash
-# Export JSON format
-curl http://localhost:8080/v3/api-docs > jairouter-openapi.json
-
-# Export YAML format
-curl http://localhost:8080/v3/api-docs.yaml > jairouter-openapi.yaml
-```
-
-### 2. Integration with Documentation Sites
-Integrate OpenAPI specification into MkDocs documentation sites:
-
-#### Install Plugin
-```bash
-pip install mkdocs-swagger-ui-tag
-```
-
-#### Configure mkdocs.yml
-```yaml
-plugins:
-  - swagger-ui-tag
-
-markdown_extensions:
-  - swagger-ui-tag
-```
-
-#### Embed in Documentation
-```markdown
-# API Documentation
-
-{% swagger_ui_tag url="http://localhost:8080/v3/api-docs" %}
-```
-
-### 3. Generate Client SDKs
-Use OpenAPI Generator to generate client SDKs in various languages:
-
-```bash
-# Install OpenAPI Generator
-npm install @openapitools/openapi-generator-cli -g
-
-# Generate Python client
-openapi-generator-cli generate \
-  -i http://localhost:8080/v3/api-docs \
-  -g python \
-  -o ./clients/python \
-  --package-name jairouter_client
-
-# Generate JavaScript client
-openapi-generator-cli generate \
-  -i http://localhost:8080/v3/api-docs \
-  -g javascript \
-  -o ./clients/javascript
-
-# Generate Java client
-openapi-generator-cli generate \
-  -i http://localhost:8080/v3/api-docs \
-  -g java \
-  -o ./clients/java \
-  --package-name com.jairouter.client
-```
-
-## Best Practices
-
-### 1. Documentation Quality
-- Add detailed `@Operation` annotations for all public interfaces
-- Use `@Parameter` to describe all parameters
-- Provide complete `@ApiResponse` definitions
-- Add meaningful example data
-
-### 2. Security
-- Add `@SecurityRequirement` for interfaces requiring authentication
-- Define security schemes in global configuration
-- Do not expose sensitive information in documentation
-
-### 3. Version Management
-- Use semantic versioning
-- Update version for major changes
-- Maintain backward compatibility
-
-### 4. Performance Optimization
-- Enable caching in production environment
-- Restrict documentation access permissions
-- Consider using CDN acceleration
+- **Browse operations:** open Swagger UI in a local development setup. With default security, a direct unauthenticated request receives `401`; public mode is for local development only.
+- **Call protected APIs:** the generated document declares no security schemes, and Swagger UI's **Try it out** does not automatically attach JAiRouter credentials. Prefer `curl`, Postman, Insomnia, or generated clients, adding `X-Jairouter-Token` or `Authorization` and other headers required by the endpoint.
+- **Generate clients:** export `openapi.json` first, then use OpenAPI Generator or another compatible tool. Before using generated code, check that `servers`, paths, and credential headers match your deployment.
+- **Review API changes:** after changing a controller or DTO, export the document again and compare paths, methods, required fields, and response schemas. Do not treat a reachable UI as evidence that the API surface is complete.
 
 ## Troubleshooting
 
-### 1. Common Issues
+| Symptom | What to check |
+|---------|---------------|
+| `/swagger-ui.html` or `/v3/api-docs` returns `401` | `docs-public=false` is the default; authenticate first, or allow anonymous access only for local development |
+| Swagger UI opens but has no operations | Check whether `springdoc.api-docs.packages-to-scan` covers the real controllers and whether the active profile loads the SpringDoc configuration |
+| Old endpoints or fields appear | Development configuration disables SpringDoc caching; confirm you hit the current instance and rebuild or restart before refreshing or exporting again |
+| `servers` is not the public hostname | It is request-derived; configure gateway prefixes and forwarded headers, or adjust the server entry after export |
+| No Authorize button and online calls return `401`/`403` | The generated document currently declares no `securitySchemes`; send credentials through your client instead of relying on UI authorization |
+| The security policy rejects an API call | `/api/**` and console APIs are protected by authentication and permission rules. Confirm that the credential and role carry the required permission; do not use `docs-public` to bypass business authorization |
 
-**Issue**: Swagger UI fails to load
-**Solution**: Check if `springdoc.swagger-ui.path` configuration is correct
+To debug SpringDoc generation locally, temporarily enable:
 
-**Issue**: API interfaces not showing in documentation
-**Solution**: Confirm that controller classes are under the package path specified by `packages-to-scan`
-
-**Issue**: Parameters or response models display incorrectly
-**Solution**: Check DTO class annotations and field definitions
-
-### 2. Debugging Tips
-- Enable SpringDoc debug logging:
-  ```yaml
-  logging:
-    level:
-      org.springdoc: DEBUG
-  ```
-- Check the raw JSON output of the `/v3/api-docs` endpoint
-- Use browser developer tools to inspect network requests
+```yaml
+logging:
+  level:
+    org.springdoc: DEBUG
+```
 
 ## Related Links
 
-- [SpringDoc OpenAPI Official Documentation](https://springdoc.org/)
-- [OpenAPI 3.0 Specification](https://swagger.io/specification/)
+- [SpringDoc OpenAPI Documentation](https://springdoc.org/)
+- [OpenAPI Specification](https://spec.openapis.org/oas/v3.1.0)
 - [Swagger UI Documentation](https://swagger.io/tools/swagger-ui/)
 - [OpenAPI Generator](https://openapi-generator.tech/)

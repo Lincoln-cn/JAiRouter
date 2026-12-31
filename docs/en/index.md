@@ -2,7 +2,7 @@
 
 <!-- 版本信息 -->
 > **Doc Version**: 1.0.0
-> **Last Updated**: 2026-08-15
+> **Last Updated**: 2027-01-01
 > **Git Commit**: b1088a7e
 > **Author**: Lincoln
 <!-- /版本信息 -->
@@ -31,14 +31,14 @@
 | Feature | Description |
 |---------|-------------|
 | **🔌 Unified API** | OpenAI-compatible interface, seamlessly connect to Ollama, vLLM, GPUStack, etc. |
-| **⚖️ Smart Load Balancing** | 5 strategies for automatic request distribution, health checks to remove failed nodes |
+| **⚖️ Smart Load Balancing** | 8 strategies for automatic request distribution, health checks to remove failed nodes |
 | **🛡️ Traffic Control** | Rate limiting, circuit breaking, degradation for service stability |
 | **🔐 Dual Authentication** | JWT + API Key with audit logs and blacklist support |
 | **📊 Full-chain Tracing** | OpenTelemetry integration, performance bottlenecks at a glance |
 | **💾 State Persistence** | Redis / file storage, supports high-availability cluster deployment |
-| **🎫 Token Quota & Multi-dimensional Limiting** | Ledger across dimensions (tenant / API Key / user / service / model) × four windows (minute / hour / day / month), with Redis distributed counting and failover; **disabled by default** |
+| **🎫 Token Quota & Rate Limiting** | Per-API-Key request and token quota ledger over hour / day / month windows, enabled by default (disable with `jairouter.quota.enabled=false`), with optional Redis distributed counting and failover; per-minute request rate is enforced by a separate rate limiter |
 | **🔗 Multi-protocol Entry** | OpenAI-native `/v1` and Anthropic `/v1/messages` served directly, so Claude Code can connect as-is (including tool calls) |
-| **⚡ Response Cache** | Exact-key and streaming SSE caching; cache hits do not consume downstream quota and can be invalidated on demand |
+| **⚡ Response Cache** | Exact-key and streaming SSE caching; cache hits consume no upstream tokens but still count toward request quotas (over-limit requests return 429), and can be invalidated on demand |
 
 ![Management Console](getting-started/images/dashboard-en-US.png)
 
@@ -66,7 +66,7 @@ docker run -d --name jairouter -p 8080:8080 -e SPRING_PROFILES_ACTIVE=dev sodlin
 # For production, also provide JWT_SECRET and INITIAL_ADMIN_PASSWORD (at least 32 characters / a strong password), otherwise the process exits at startup
 
 # Access the console
-open http://localhost:8080
+open http://localhost:8080/admin/
 ```
 
 ---
@@ -90,7 +90,7 @@ open http://localhost:8080
 [![Docker Pulls](https://img.shields.io/docker/pulls/sodlinken/jairouter)](https://hub.docker.com/r/sodlinken/jairouter)
 [![License](https://img.shields.io/github/license/Lincoln-cn/JAiRouter)](https://github.com/Lincoln-cn/JAiRouter/blob/master/LICENSE)
 
-> **Current Release**: v3.3.5 (2026-10-17)
+> **Current Release**: v3.12.1 (2026-12-29)
 
 ---
 
@@ -104,6 +104,9 @@ open http://localhost:8080
 | **Xinference** | Distributed model inference framework |
 | **LocalAI** | OpenAI-compatible local inference |
 | **OpenAI** | Official OpenAI API |
+| **Claude** | Anthropic Claude API protocol adapter |
+| **Gemini** | Google Gemini API protocol adapter |
+| **Cohere** | Cohere API protocol adapter |
 
 ---
 

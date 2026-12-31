@@ -1,363 +1,116 @@
 # OpenAPI 规范文档
 
 <!-- 版本信息 -->
-> **文档版本**: 1.0.3  
-> **最后更新**: 2026-09-15  
-> **Git 提交**: 61384b4a  
+> **文档版本**: 1.1.0  
+> **最后更新**: 2027-01-01  
 > **作者**: Lincoln
 <!-- /版本信息 -->
 
+JAiRouter 使用 SpringDoc OpenAPI 3 根据控制器与模型注解生成 OpenAPI 规范，并提供 Swagger UI 供本地开发时查看接口。
 
+## 访问入口
 
-JAiRouter 使用 SpringDoc OpenAPI 3 自动生成 API 文档，提供交互式的 API 探索和测试体验。
+以 `dev` profile 启动后，默认入口如下：
 
-## 访问方式
+| 入口 | 地址 | 用途 |
+|------|------|------|
+| Swagger UI | `http://localhost:8080/swagger-ui.html` | 交互式查看接口与参数 |
+| OpenAPI JSON | `http://localhost:8080/v3/api-docs` | 客户端生成、接口核对、自动化导入 |
+| OpenAPI YAML | `http://localhost:8080/v3/api-docs.yaml` | 偏好 YAML 的工具链 |
 
-### Swagger UI 界面
-当 JAiRouter 服务运行时，可以通过以下地址访问交互式 API 文档：
+> **认证默认关闭公开访问。** `jairouter.security.docs-public` 默认是 `false`；实测在默认配置下，以上三个入口在未认证时均返回 `401`。通过控制台的登录与授权后，或由受信任的本地调试客户端携带管理凭证访问。
+>
+> 仅本地开发调试时可临时设置 `--jairouter.security.docs-public=true` 或配置 `jairouter.security.docs-public: true` 允许匿名读取。该设置会公开路由、参数和模型结构，不应直接用于公网生产环境。
 
+## 实际生成内容
+
+以下是在 v3.12 代码基线上，以 `dev` profile、`jairouter.security.docs-public=true` 读取 `/v3/api-docs` 的实测样本（2027-01-01）：
+
+- `openapi` 为 **3.1.0**；默认 `info.title` 为 `OpenAPI definition`，`info.version` 为 `v0`。
+- **348** 个路径、**402** 个操作、**323** 个 schema，JSON 约 292 KB。
+- 按 HTTP 方法：GET 209、POST 119、PUT 43、DELETE 28、PATCH 3。
+- `servers` 由请求生成，样本中为 `http://127.0.0.1:18084`；经反向代理访问时请结合实际入口核对。
+- 当前响应没有声明 `securitySchemes`，因此 Swagger UI 不提供自动注入凭证的 **Authorize** 控件。
+
+路径、标签和 schema 会随控制器、配置开关和接口演进变化，上表是版本快照而非永久契约。核对当前实例时，可先获取规范再统计：
+
+```bash
+TOKEN='<管理员令牌>'
+curl -sS -H "X-Jairouter-Token: $TOKEN" \
+  http://localhost:8080/v3/api-docs -o openapi.json
+python -c "import json; d=json.load(open('openapi.json', encoding='utf-8')); ops=[(p,m.upper()) for p,v in d['paths'].items() for m in v if m.lower() in {'get','post','put','delete','patch','head','options','trace'}]; print(d.get('openapi'), len(d['paths']), len(ops), len(d.get('components',{}).get('schemas',{})))"
 ```
-http://localhost:8080/swagger-ui.html
-```
 
-### OpenAPI JSON 规范
-获取完整的 OpenAPI 3.0 JSON 规范文档：
+在默认安全配置下，应先用控制台登录或授权的脚本获取有效令牌，再执行上述请求；不带凭证会得到 `401`，无法导出规范。
 
-```
-http://localhost:8080/v3/api-docs
-```
+## SpringDoc 配置
 
-### OpenAPI YAML 规范
-获取 YAML 格式的 OpenAPI 规范文档：
-
-```
-http://localhost:8080/v3/api-docs.yaml
-```
-
-## 配置说明
-
-JAiRouter 的 OpenAPI 配置位于 `application-dev.yml` 文件中：
+`src/main/resources/application-dev.yml` 中的开发配置：
 
 ```yaml
 springdoc:
   swagger-ui:
-    path: /swagger-ui.html          # Swagger UI 访问路径
-    tags-sorter: alpha              # 标签按字母排序
-    operations-sorter: method       # 操作按 HTTP 方法排序
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: method
   api-docs:
-    path: /v3/api-docs             # OpenAPI JSON 文档路径
-  packages-to-scan: org.unreal.modelrouter  # 扫描的包路径（必须真实存在且真的含控制器）
-  show-actuator: true             # 显示 Actuator 端点
+    path: /v3/api-docs
+  packages-to-scan: org.unreal.modelrouter
+  show-actuator: true
   cache:
-    disabled: true                 # 开发环境禁用缓存
+    disabled: true
 ```
 
-> ⚠️ **`packages-to-scan` 必须指向真实存在、且真的包含控制器的包**。这个值曾经是
-> `org.unreal.modelrouter.controller` —— 该包在本代码库里**不存在**（控制器都在 `router/`、`monitor/`、
-> `auth/`、`config/`、`persistence/` 各自的 `controller` 子包下）。于是 springdoc 扫了个空包，
-> `/v3/api-docs` 返回 `{"paths":{},"components":{}}`（180 字节、**0 个路径**）却**照样返回 `200`**，
-> Swagger UI 打开后没有任何接口。改成命名空间根包后实测 **312 个路径 / 34 个 tag / 270 个 schema**。
-> 这个失败是**静默**的，所以改动该键之后一定要看**路径数量**，不能只看状态码：
->
-> ```bash
-> curl -s -H "X-Jairouter-Token: <ADMIN JWT>" http://localhost:8080/v3/api-docs | jq '.paths | length'
-> ```
->
-> `/v3/api-docs` **默认不是匿名可访问的** —— 需要凭据，除非设了
-> `jairouter.security.docs-public=true`（见 `ApiDocsAccessPolicy`）。
+其中 `packages-to-scan` 必须包含实际存在控制器的父包；如果误填为空包，规范可能返回 `200` 但 `paths` 为空，Swagger UI 也看不到接口。
 
-## API 分组
+## 接口范围
 
-JAiRouter 的 API 按功能分为以下几个主要分组：
+规范覆盖主要 HTTP 面，而不是只有模型调用协议：
 
-### 1. 统一模型接口 (Universal API)
-- **标签**: `统一模型接口`
-- **描述**: 提供兼容 OpenAI 格式的统一模型服务接口
-- **路径前缀**: `/api/v1`（`UniversalController` 的类级映射）
-- **包含接口**:
-  - 聊天完成 (`POST /api/v1/chat/completions`)
-  - 文本嵌入 (`POST /api/v1/embeddings`)
-  - 重排序 (`POST /api/v1/rerank`)
-  - 文本转语音 (`POST /api/v1/audio/speech`)
-  - 语音转文本 (`POST /api/v1/audio/transcriptions`)
-  - 图像生成 (`POST /api/v1/images/generations`)
-  - 图像编辑 (`POST /api/v1/images/edits`)
+| 路径前缀 | 代表内容 |
+|----------|----------|
+| `/v1/**` | 原生模型协议，如 OpenAI 兼容聊天、模型列表、嵌入、重排、Anthropic 消息、图像、音频等 |
+| `/api/v1/**` | 控制台使用的版本化 API |
+| `/api/config/**` | 供应商、实例、路由、策略等配置接口 |
+| `/api/monitoring/**`、`/api/tracing/**` | 监控、追踪与运行观测接口 |
+| `/api/security/**`、`/api/auth/**` | 安全、审计与认证管理接口 |
+| `/api/call-history/**`、`/api/model-stats/**` | 调用记录与模型统计接口 |
+| `/api/state-persistence/**`、`/api/exceptions/**` | 状态持久化与异常查询接口 |
+| `/api/loadbalancer/**`、`/api/rate-limiter/**`、`/api/token-usage/**` | 负载均衡、限流与用量接口 |
+| `/api/models/**`、`/api/services/**`、`/api/cluster/**`、`/api/dashboard/**`、`/api/health-status/**` | 模型、服务、集群、概览与健康状态 |
+| `/actuator/**` | actuator 健康与指标端点；`show-actuator: true` 时一并生成 |
 
-#### 两个 HTTP 面的对照
+本版本实测顶层 `tags` 有四十余项，既有 `统一模型接口`、`OpenAI 原生接口`、`Anthropic 原生接口`、`API Key Management` 等明确分组，也有从控制器类名回退生成的标签。具体分组以导入的规范为准，不要把某个固定标签数量当作版本契约。
 
-| 能力 | OpenAI 原生面（`/v1`，可直接作为 SDK 的 `base_url`） | 控制台面（`/api/v1`，响应为 `RouterResponse`） |
-| --- | --- | --- |
-| 模型列表 | `GET /v1/models` | — |
-| 聊天完成 | `POST /v1/chat/completions`（含 `stream=true` 的原生 SSE） | `POST /api/v1/chat/completions` |
-| 文本嵌入 | `POST /v1/embeddings` | `POST /api/v1/embeddings` |
-| 重排序 | `POST /v1/rerank` | `POST /api/v1/rerank` |
-| 文本转语音 | `POST /v1/audio/speech`（直接返回音频字节，透传下游 `Content-Type`） | `POST /api/v1/audio/speech` |
-| 语音转文本 | `POST /v1/audio/transcriptions`（`multipart/form-data`） | `POST /api/v1/audio/transcriptions` |
-| 图像生成 | `POST /v1/images/generations` | `POST /api/v1/images/generations` |
-| 图像编辑 | `POST /v1/images/edits`（`multipart/form-data`） | `POST /api/v1/images/edits` |
+## 使用方式
 
-> 四类媒体能力在两个面都可用：`/v1` 返回下游原生响应（音频直出字节、其余为原生 JSON），
-> 控制台面则包裹在 `RouterResponse` 的 `data` 字段里。
-> `/v1` 下仍未映射的媒体路径（例如 `/v1/audio/translations`）会得到 **501**，
-> 错误体的 `message` 直接给出对应的 `/api/v1/...` 路径，而不是一个没有线索的 404。
-
-### 2. 服务类型管理
-- **标签**: `服务类型管理`
-- **描述**: 提供服务类型的增删改查及相关配置管理接口
-- **路径前缀**: `/api/config/type`
-
-### 3. 服务实例管理
-- **标签**: 该控制器未声明 `@Tag`，SpringDoc 会回退用类名 `ServiceTypeInstanceController`
-- **描述**: 提供服务实例的增删改查相关接口
-- **路径前缀**: `/api/config/instance`
-
-### 4. 监控管理
-- **标签**: 该控制器未声明 `@Tag`，SpringDoc 会回退用类名 `MonitoringController`
-- **描述**: 提供监控配置的查询和动态更新功能
-- **路径前缀**: `/api/monitoring`
-
-### 5. 模型信息接口
-- **标签**: `模型信息接口`
-- **描述**: 提供模型信息查询相关接口
-- **路径前缀**: `/api/models`
-
-### 6. 配置版本管理
-- **标签**: `配置版本管理`
-- **描述**: 提供配置版本的查询、回滚和删除等管理接口
-- **路径前缀**: `/api/config/version`
-
-### 7. 指标注册管理
-- **标签**: `Metric Registration`
-- **描述**: 动态指标注册和管理 API
-- **路径前缀**: `/api/monitoring/metrics`
-
-## 使用 Swagger UI
-
-### 1. 接口探索
-- 访问 `http://localhost:8080/swagger-ui.html`
-- 浏览不同的 API 分组和接口
-- 查看详细的请求参数和响应格式
-
-### 2. 在线测试
-- 点击任意接口的 "Try it out" 按钮
-- 填写必需的参数
-- 点击 "Execute" 执行请求
-- 查看实际的响应结果
-
-### 3. 认证配置
-对于需要认证的接口，可以在 Swagger UI 中配置认证信息：
-
-1. 点击页面右上角的 "Authorize" 按钮
-2. 在 "Authorization" 字段中输入 Bearer Token：
-   ```
-   Bearer your-api-key
-   ```
-3. 点击 "Authorize" 确认
-
-### 4. 模型和示例
-Swagger UI 会自动显示：
-- 请求和响应的数据模型
-- 示例 JSON 数据
-- 参数的类型和约束
-- 错误响应格式
-
-## 自定义 OpenAPI 配置
-
-### 1. 全局配置
-可以通过 Java 配置类自定义 OpenAPI 信息：
-
-```java
-@Configuration
-public class OpenApiConfig {
-
-    @Bean
-    public OpenAPI customOpenAPI() {
-        return new OpenAPI()
-                .info(new Info()
-                        .title("JAiRouter API")
-                        .version("3.1.1")
-                        .description("AI 模型服务路由和负载均衡网关 API 文档")
-                        .contact(new Contact()
-                                .name("JAiRouter Team")
-                                .email("support@jairouter.com")
-                                .url("https://github.com/Lincoln-cn/JAiRouter"))
-                        .license(new License()
-                                .name("Apache 2.0")
-                                .url("https://www.apache.org/licenses/LICENSE-2.0")))
-                .servers(Arrays.asList(
-                        new Server().url("http://localhost:8080").description("开发环境"),
-                        new Server().url("https://api.jairouter.com").description("生产环境")
-                ))
-                .components(new Components()
-                        .addSecuritySchemes("bearerAuth",
-                                new SecurityScheme()
-                                        .type(SecurityScheme.Type.HTTP)
-                                        .scheme("bearer")
-                                        .bearerFormat("JWT")));
-    }
-}
-```
-
-### 2. 接口级别注解
-使用 OpenAPI 注解增强接口文档：
-
-```java
-@Operation(
-    summary = "聊天完成接口",
-    description = "处理聊天完成请求，兼容OpenAI格式",
-    tags = {"统一模型接口"}
-)
-@ApiResponses({
-    @ApiResponse(
-        responseCode = "200",
-        description = "请求处理成功",
-        content = @Content(
-            mediaType = "application/json",
-            schema = @Schema(implementation = ChatDTO.Response.class)
-        )
-    ),
-    @ApiResponse(
-        responseCode = "400",
-        description = "请求参数错误",
-        content = @Content(
-            mediaType = "application/json",
-            schema = @Schema(implementation = ErrorResponse.class)
-        )
-    )
-})
-@SecurityRequirement(name = "bearerAuth")
-public Mono<ResponseEntity<?>> chatCompletions(
-    @Parameter(description = "认证令牌", required = false)
-    @RequestHeader(value = "Authorization", required = false) String authorization,
-    
-    @io.swagger.v3.oas.annotations.parameters.RequestBody(
-        description = "聊天请求参数",
-        required = true,
-        content = @Content(
-            mediaType = "application/json",
-            schema = @Schema(implementation = ChatDTO.Request.class)
-        )
-    )
-    @RequestBody ChatDTO.Request request
-) {
-    // 实现逻辑
-}
-```
-
-## 导出和集成
-
-### 1. 导出 OpenAPI 规范
-可以通过以下方式导出 OpenAPI 规范文件：
-
-```bash
-# 导出 JSON 格式
-curl http://localhost:8080/v3/api-docs > jairouter-openapi.json
-
-# 导出 YAML 格式
-curl http://localhost:8080/v3/api-docs.yaml > jairouter-openapi.yaml
-```
-
-### 2. 集成到文档站点
-将 OpenAPI 规范集成到 MkDocs 文档站点：
-
-#### 安装插件
-```bash
-pip install mkdocs-swagger-ui-tag
-```
-
-#### 配置 mkdocs.yml
-```yaml
-plugins:
-  - swagger-ui-tag
-
-markdown_extensions:
-  - swagger-ui-tag
-```
-
-#### 在文档中嵌入
-```markdown
-# API 文档
-
-{% swagger_ui_tag url="http://localhost:8080/v3/api-docs" %}
-```
-
-### 3. 生成客户端 SDK
-使用 OpenAPI Generator 生成各种语言的客户端 SDK：
-
-```bash
-# 安装 OpenAPI Generator
-npm install @openapitools/openapi-generator-cli -g
-
-# 生成 Python 客户端
-openapi-generator-cli generate \
-  -i http://localhost:8080/v3/api-docs \
-  -g python \
-  -o ./clients/python \
-  --package-name jairouter_client
-
-# 生成 JavaScript 客户端
-openapi-generator-cli generate \
-  -i http://localhost:8080/v3/api-docs \
-  -g javascript \
-  -o ./clients/javascript
-
-# 生成 Java 客户端
-openapi-generator-cli generate \
-  -i http://localhost:8080/v3/api-docs \
-  -g java \
-  -o ./clients/java \
-  --package-name com.jairouter.client
-```
-
-## 最佳实践
-
-### 1. 文档质量
-- 为所有公开接口添加详细的 `@Operation` 注解
-- 使用 `@Parameter` 描述所有参数
-- 提供完整的 `@ApiResponse` 定义
-- 添加有意义的示例数据
-
-### 2. 安全性
-- 为需要认证的接口添加 `@SecurityRequirement`
-- 在全局配置中定义安全方案
-- 不要在文档中暴露敏感信息
-
-### 3. 版本管理
-- 使用语义化版本号
-- 在重大变更时更新版本
-- 保持向后兼容性
-
-### 4. 性能优化
-- 在生产环境启用缓存
-- 限制文档访问权限
-- 考虑使用 CDN 加速
+- **查看接口**：登录控制台后打开 Swagger UI；在默认安全配置下直接访问会得到 `401`。公开模式只用于本地开发。
+- **调用受保护接口**：当前生成的规范没有声明安全方案，Swagger UI 的 **Try it out** 不会自动附加 JAiRouter 凭证。推荐使用 `curl`、Postman、Insomnia 或生成的客户端，并按接口认证要求添加 `X-Jairouter-Token` 或 `Authorization` 等请求头。
+- **生成客户端**：先将规范导出为 `openapi.json`，再按需使用 OpenAPI Generator 等工具。生成前确认 `servers`、接口路径和凭证头符合实际部署方式。
+- **纳入变更检查**：接口或 DTO 改动后，可重新拉取规范并比较路径、方法、必填字段和响应 schema。不要只靠页面是否能打开判断接口是否完整。
 
 ## 故障排查
 
-### 1. 常见问题
+| 现象 | 排查方向 |
+|------|----------|
+| `/swagger-ui.html`、`/v3/api-docs` 返回 `401` | 默认 `docs-public=false`；先完成认证，或仅在本地开发时显式放行 |
+| Swagger UI 打开但没有接口 | 检查 `springdoc.api-docs.packages-to-scan` 是否覆盖实际控制器包，以及当前 profile 是否加载了 SpringDoc 配置 |
+| 看到旧接口或字段 | 开发配置已禁用 SpringDoc 缓存；确认访问的是当前运行实例，并在重新构建、重启后刷新或重新导出 |
+| 返回的 `servers` 不是公网域名 | 该字段来自请求；为外部访问准备网关前缀、代理转发头或导入后修改规范 |
+| 页面看不到 Authorize 按钮，在线调用返回 `401`/`403` | 当前生成的规范未声明 `securitySchemes`；改用客户端携带凭证调用，不要依赖页面自动授权 |
+| 接口被安全策略拒绝 | `/api/**` 与控制台接口受认证及权限规则保护；确认所用凭证和角色具有对应权限，不要通过 `docs-public` 绕过业务鉴权 |
 
-**问题**: Swagger UI 无法加载
-**解决**: 检查 `springdoc.swagger-ui.path` 配置是否正确
+调试 SpringDoc 生成过程时，可在本地临时开启日志：
 
-**问题**: API 接口未显示在文档中
-**解决**: 确认控制器类在 `packages-to-scan` 指定的包路径下
-
-**问题**: 参数或响应模型显示不正确
-**解决**: 检查 DTO 类的注解和字段定义
-
-### 2. 调试技巧
-- 启用 SpringDoc 调试日志：
-  ```yaml
-  logging:
-    level:
-      org.springdoc: DEBUG
-  ```
-- 检查 `/v3/api-docs` 端点的原始 JSON 输出
-- 使用浏览器开发者工具检查网络请求
+```yaml
+logging:
+  level:
+    org.springdoc: DEBUG
+```
 
 ## 相关链接
 
 - [SpringDoc OpenAPI 官方文档](https://springdoc.org/)
-- [OpenAPI 3.0 规范](https://swagger.io/specification/)
+- [OpenAPI 规范](https://spec.openapis.org/oas/v3.1.0)
 - [Swagger UI 文档](https://swagger.io/tools/swagger-ui/)
 - [OpenAPI Generator](https://openapi-generator.tech/)

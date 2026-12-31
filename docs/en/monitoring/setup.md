@@ -21,22 +21,29 @@ This document describes how to set up and configure the monitoring features of J
 - **Disk**: At least 10GB available space
 
 ### Network Ports
-- **JAiRouter**: 8080 (application port), 8081 (management port)
+- **JAiRouter**: 8080 (application port; actuator and management endpoints use the same port, 8080)
 - **Prometheus**: 9090
 - **Grafana**: 3001
 - **AlertManager**: 9093
 
 ## Quick Deployment
 
-### Method 1: One-click Deployment Script
+### Method 1: One-click Deployment Script (current limitation)
+
+> **Note**: The current `scripts/monitoring/setup-monitoring.ps1` / `setup-monitoring.sh` require
+> `monitoring/grafana/provisioning/datasources/prometheus.yml` and
+> `monitoring/grafana/provisioning/dashboards/jairouter-dashboards.yml` during configuration validation,
+> but the repository ships `datasources.yml` and `dashboards.yml`. Running the script without options
+> therefore fails at configuration validation and exits with a non-zero status. Use "Method 2: Manual
+> Deployment" below until the script is fixed.
 
 #### Windows PowerShell
 ```powershell
-# Run deployment script
-.\scripts\monitoring\setup-monitoring.ps1
+# The script only supports -Help / -Clean / -Status
+.\scripts\monitoring\setup-monitoring.ps1 -Status
 
-# Run with parameters
-.\scripts\monitoring\setup-monitoring.ps1 -Environment prod -EnableAlerts
+# Show help
+.\scripts\monitoring\setup-monitoring.ps1 -Help
 ```
 
 #### Linux/macOS
@@ -44,30 +51,42 @@ This document describes how to set up and configure the monitoring features of J
 # Give execution permission to script
 chmod +x scripts/monitoring/setup-monitoring.sh
 
-# Run deployment script
-./scripts/monitoring/setup-monitoring.sh
+# The script only supports --help/-h, --clean, --status
+./scripts/monitoring/setup-monitoring.sh --status
 
-# Run with parameters
-./scripts/monitoring/setup-monitoring.sh --environment prod --enable-alerts
+# Show help
+./scripts/monitoring/setup-monitoring.sh --help
 ```
 
 ### Method 2: Manual Deployment
 
-#### 1. Create necessary directories
+The monitoring stack `docker-compose.monitoring.yml` **does not include a `jairouter` service**; `jairouter` is defined in the root `docker-compose.yml` (service name and container name are both `jairouter`). The monitoring stack reaches the main stack through the external network `jairouter-network`, which must already exist.
+
+#### 1. Start the main application stack (creates the network)
 ```bash
-mkdir -p monitoring/data/{prometheus,grafana,alertmanager}
+# The main stack requires these two environment variables (see docker-compose.yml comments)
+export JWT_SECRET="<a JWT secret of at least 32 characters>"
+export INITIAL_ADMIN_PASSWORD="<admin password>"
+
+docker-compose -f docker-compose.yml up -d
 ```
 
-#### 2. Start monitoring stack
+#### 2. Set the network name created by the main stack
 ```bash
-# Start complete monitoring stack
+# List the network created by the main stack (Compose prefixes it with the project name)
+docker network ls --filter name=jairouter-network
+
+# The monitoring stack looks for the unprefixed jairouter-network by default; set the actual name explicitly
+export JAIROUTER_NETWORK_NAME="<main project name>_jairouter-network"
+```
+In Windows PowerShell use `$env:JAIROUTER_NETWORK_NAME = "<main project name>_jairouter-network"`.
+
+#### 3. Start the monitoring stack
+```bash
 docker-compose -f docker-compose.monitoring.yml up -d
-
-# Or use Make command
-make compose-up-monitoring
 ```
 
-#### 3. Verify service status
+#### 4. Verify service status
 ```bash
 # Check service status
 docker-compose -f docker-compose.monitoring.yml ps
@@ -85,26 +104,25 @@ Enable monitoring in `application.yml`:
 ```yaml
 # Monitoring metrics configuration
 monitoring:
-  metrics:
-    # Enable monitoring
-    enabled: true
-    
-    # Metric prefix
-    prefix: "jairouter"
-    
-    # Metric collection interval
-    collection-interval: 10s
-    
-    # Enabled metric categories
-    enabled-categories:
-      - system      # System metrics
-      - business    # Business metrics
-      - infrastructure  # Infrastructure metrics
-    
-    # Custom tags
-    custom-tags:
-      environment: "${spring.profiles.active:default}"
-      version: "@project.version@"
+  # Enable monitoring configuration (bound to MonitoringProperties)
+  enabled: true
+  
+  # Metric prefix
+  prefix: "jairouter"
+  
+  # Metric collection interval
+  collection-interval: 10s
+  
+  # Enabled metric categories
+  enabled-categories:
+    - system      # System metrics
+    - business    # Business metrics
+    - infrastructure  # Infrastructure metrics
+  
+  # Custom tags
+  custom-tags:
+    environment: "${spring.profiles.active:default}"
+    version: "@project.version@"
 
 # Spring Actuator configuration
 management:
@@ -129,9 +147,11 @@ management:
         step: 10s
 ```
 
+> **Conditional registration switch**: `monitoring.metrics.enabled` (default `true`) is read only by `MonitoringEnabledCondition` and controls whether monitoring-related `@Conditional` beans are registered. It is not a field of `MonitoringProperties` and is separate from `monitoring.enabled` above.
+
 ### Prometheus Configuration
 
-Create `monitoring/prometheus/prometheus.yml`:
+The repository ships `monitoring/prometheus/prometheus.yml`; the core scrape configuration is:
 
 ```yaml
 global:
@@ -157,10 +177,13 @@ alerting:
           - alertmanager:9093
 ```
 
+> Scrape authentication: with the default `jairouter.security.prometheus-public: false`, `/actuator/prometheus` requires ADMIN credentials, and the `jairouter` job above sends no credentials, so scraping returns 401. To make scraping work, either explicitly set `jairouter.security.prometheus-public: true` in JAiRouter to make the endpoint anonymous (metric labels may expose sensitive information, so use this only on a controlled network), or send the `ADMIN` JWT in the `X-Jairouter-Token` request header on scrape requests (for example through a reverse proxy that injects the header; Prometheus's native `authorization` Bearer header is not recognized by this project — gateway JWT authentication reads only the `X-Jairouter-Token` header by default).
+
 ### Grafana Configuration
 
 #### Data Source Auto Configuration
-Create `monitoring/grafana/provisioning/datasources/prometheus.yml`:
+
+The repository uses `monitoring/grafana/provisioning/datasources/datasources.yml`:
 
 ```yaml
 apiVersion: 1
@@ -170,116 +193,47 @@ datasources:
     type: prometheus
     access: proxy
     url: http://prometheus:9090
-    isDefault: true
+    isDefault: false
     editable: true
 ```
 
 #### Dashboard Auto Import
-Create `monitoring/grafana/provisioning/dashboards/jairouter-dashboards.yml`:
+
+The repository uses `monitoring/grafana/provisioning/dashboards/dashboards.yml`:
 
 ```yaml
 apiVersion: 1
 
 providers:
-  - name: 'jairouter'
+  - name: 'JAiRouter Dashboards'
     orgId: 1
     folder: 'JAiRouter'
+    folderUid: 'jairouter'
     type: file
     disableDeletion: false
-    updateIntervalSeconds: 10
+    updateIntervalSeconds: 30
     allowUiUpdates: true
     options:
-      path: /etc/grafana/provisioning/dashboards
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false
 ```
 
 ## Docker Compose Configuration
 
-### Complete Monitoring Stack Configuration
+### Actual Deployment Structure
 
-Create `docker-compose.monitoring.yml`:
+The repository's `docker-compose.monitoring.yml` contains only monitoring components (`prometheus`, `grafana`, `alertmanager`, `loki`, `promtail`, `tempo`, `node-exporter`, `redis`, `mysqld-exporter`, `blackbox-exporter`); it **does not include a `jairouter` service**. `jairouter` is defined in the main `docker-compose.yml`.
+
+The monitoring stack's network configuration is:
 
 ```yaml
-version: '3.8'
-
-services:
-  jairouter:
-    image: sodlinken/jairouter:latest
-    ports:
-      - "8080:8080"
-    environment:
-      - SPRING_PROFILES_ACTIVE=prod
-      - JWT_SECRET=${JWT_SECRET:?set a strong jwt secret}
-      - INITIAL_ADMIN_PASSWORD=${INITIAL_ADMIN_PASSWORD:?set a strong password}
-      - MONITORING_METRICS_ENABLED=true
-    volumes:
-      - ./config:/app/config
-    networks:
-      - monitoring
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health/liveness"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-
-  prometheus:
-    image: prom/prometheus:latest
-    ports:
-      - "9090:9090"
-    volumes:
-      - ./monitoring/prometheus:/etc/prometheus
-      - prometheus_data:/prometheus
-    command:
-      - '--config.file=/etc/prometheus/prometheus.yml'
-      - '--storage.tsdb.path=/prometheus'
-      - '--storage.tsdb.retention.time=30d'
-      - '--storage.tsdb.retention.size=10GB'
-      - '--web.enable-lifecycle'
-      - '--web.enable-admin-api'
-    networks:
-      - monitoring
-    depends_on:
-      - jairouter
-
-  grafana:
-    image: grafana/grafana:latest
-    ports:
-      - "3001:3000"
-    environment:
-      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
-      - GF_USERS_ALLOW_SIGN_UP=false
-      - GF_INSTALL_PLUGINS=grafana-piechart-panel
-    volumes:
-      - grafana_data:/var/lib/grafana
-      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning
-      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
-    networks:
-      - monitoring
-    depends_on:
-      - prometheus
-
-  alertmanager:
-    image: prom/alertmanager:latest
-    ports:
-      - "9093:9093"
-    volumes:
-      - ./monitoring/alertmanager:/etc/alertmanager
-      - alertmanager_data:/alertmanager
-    command:
-      - '--config.file=/etc/alertmanager/alertmanager.yml'
-      - '--storage.path=/alertmanager'
-      - '--web.external-url=http://localhost:9093'
-    networks:
-      - monitoring
-
-volumes:
-  prometheus_data:
-  grafana_data:
-  alertmanager_data:
-
 networks:
-  monitoring:
-    driver: bridge
+  jairouter-network:
+    external: true
+    name: ${JAIROUTER_NETWORK_NAME:-jairouter-network}
 ```
+
+Therefore `jairouter-network` must be created by the main stack first (or created manually). The main `docker-compose.yml` defines `jairouter-network` without a fixed `name`, so Compose prefixes it with the project name; use `docker network ls --filter name=jairouter-network` to find the actual name and set `JAIROUTER_NETWORK_NAME` before starting the monitoring stack. See "Method 2: Manual Deployment" above for the startup order.
 
 ## Verify Installation
 
@@ -298,9 +252,10 @@ curl http://localhost:9090/api/v1/targets
 
 ### 2. Verify Metrics Collection
 
-🔑 **Admin credentials are required****: the `/actuator/**` calls below go through the **normal authentication chain** — only
-> `/actuator/health` (including the `liveness` / `readiness` sub-paths), `/actuator/info` and
-> `/actuator/prometheus` are anonymous (for k8s probes and Prometheus scraping); everything else needs the
+🔑 **Admin credentials are required**: the `/actuator/**` calls below go through the **normal authentication chain** — by default only
+> `/actuator/health` (including the `liveness` / `readiness` sub-paths) and `/actuator/info` are anonymous;
+> `/actuator/prometheus` also needs the ADMIN role by default and is anonymous only when
+> `jairouter.security.prometheus-public: true` is explicitly set (`security-base.yml` defaults to `prometheus-public: false`); all other actuator endpoints also need the
 > ADMIN role. **Without credentials you get `401 AUTH_MISSING`.**
 > (Before the fix even a valid ADMIN JWT got 401: the auth chain was excluded while `hasRole("ADMIN")` was
 > still required, so the two cancelled out — see issue #340.)
@@ -315,11 +270,12 @@ curl http://localhost:9090/api/v1/targets
 > ```
 
 ```bash
-# Check metrics endpoint
-curl http://localhost:8080/actuator/prometheus
+# Check metrics endpoint (ADMIN required by default, using the $TOKEN obtained above;
+# anonymous only when jairouter.security.prometheus-public: true is explicitly set)
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/prometheus
 
-# Check specific metrics
-curl http://localhost:8080/actuator/metrics/jairouter.requests.total
+# Check a specific metric (ADMIN required, using the $TOKEN obtained above)
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_requests_total
 ```
 
 ### 3. Verify Grafana Dashboard
@@ -336,13 +292,12 @@ curl http://localhost:8080/actuator/metrics/jairouter.requests.total
 ```yaml
 # application-dev.yml
 monitoring:
-  metrics:
-    enabled: true
-    sampling:
-      request-metrics: 1.0
-      backend-metrics: 1.0
-    performance:
-      async-processing: false
+  enabled: true
+  sampling:
+    request-metrics: 1.0
+    backend-metrics: 1.0
+  performance:
+    async-processing: false
 
 management:
   endpoints:
@@ -356,24 +311,19 @@ management:
 ```yaml
 # application-prod.yml
 monitoring:
-  metrics:
-    enabled: true
-    sampling:
-      request-metrics: 0.1
-      backend-metrics: 0.5
-    performance:
-      async-processing: true
-      batch-size: 500
-    security:
-      data-masking: true
+  enabled: true
+  sampling:
+    request-metrics: 0.1
+    backend-metrics: 0.5
+  performance:
+    async-processing: true
+    batch-size: 500
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info,metrics,prometheus
-  security:
-    enabled: true
 ```
 
 ### Test Environment
@@ -381,6 +331,8 @@ management:
 ```yaml
 # application-test.yml
 monitoring:
+  enabled: false
+  # Conditional registration switch (default true): not a MonitoringProperties field
   metrics:
     enabled: false
 
@@ -395,25 +347,9 @@ management:
 
 ### Endpoint Security
 
-```yaml
-management:
-  server:
-    port: 8081
-    address: 127.0.0.1
-  endpoints:
-    web:
-      path-mapping:
-        prometheus: /metrics
-  security:
-    enabled: true
-
-spring:
-  security:
-    user:
-      name: admin
-      password: ${ACTUATOR_PASSWORD:admin}
-      roles: ACTUATOR
-```
+- Actuator uses the same port as the application, `8080`: `monitoring-base.yml` does not set `management.server.port`, and Prometheus scrapes `jairouter:8080/actuator/prometheus`.
+- Do not set `management.server.port: 8081`, `management.endpoints.web.path-mapping.prometheus: /metrics`, or `management.security.enabled`: they move actuator away from the `8080` port and default path used by the docs and Prometheus, breaking scraping and health checks. `management.security.enabled` has been removed since Spring Boot 2, and the `spring.security.user.*` Basic-auth example does not apply to this project's current security configuration.
+- Current authentication: by default only `/actuator/health` (including the `liveness`/`readiness` sub-paths) and `/actuator/info` are anonymous; `/actuator/prometheus` and all other actuator endpoints require an `ADMIN` JWT (via the `X-Jairouter-Token` header). `/actuator/prometheus` is anonymous only when `jairouter.security.prometheus-public: true` is explicitly set (`security-base.yml` defaults to `prometheus-public: false`). `/api/**` requires a JWT or API Key and is checked against the permission rules.
 
 ### Network Security
 
@@ -433,37 +369,20 @@ networks:
 
 ```yaml
 monitoring:
-  metrics:
-    sampling:
-      request-metrics: 0.1    # 10% sampling
-      backend-metrics: 0.5    # 50% sampling
-      infrastructure-metrics: 0.1
-      system-metrics: 0.5
+  sampling:
+    request-metrics: 0.1    # 10% sampling
+    backend-metrics: 0.5    # 50% sampling
+    infrastructure-metrics: 0.1
 ```
 
 ### Asynchronous Processing Configuration
 
 ```yaml
 monitoring:
-  metrics:
-    performance:
-      async-processing: true
-      async-thread-pool-size: 4
-      batch-size: 100
-      buffer-size: 1000
-      processing-timeout: 5s
-```
-
-### Memory Optimization Configuration
-
-```yaml
-monitoring:
-  metrics:
-    memory:
-      cache-size: 10000
-      cache-expiry: 5m
-      memory-threshold: 80
-      low-memory-sampling-rate: 0.1
+  performance:
+    async-processing: true
+    batch-size: 100
+    buffer-size: 1000
 ```
 
 ## Troubleshooting
@@ -500,12 +419,11 @@ docker exec prometheus cat /etc/prometheus/prometheus.yml
 **Solution**:
 ```yaml
 monitoring:
-  metrics:
-    enabled: true
-    enabled-categories:
-      - system
-      - business
-      - infrastructure
+  enabled: true
+  enabled-categories:
+    - system
+    - business
+    - infrastructure
 ```
 
 ### Log Checking
