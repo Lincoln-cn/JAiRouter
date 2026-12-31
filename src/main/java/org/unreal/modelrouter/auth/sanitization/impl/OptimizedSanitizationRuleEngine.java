@@ -548,35 +548,4 @@ public class OptimizedSanitizationRuleEngine implements SanitizationRuleEngine {
             return pattern;
         }
     }
-    
-    /**
-     * 缓存统计信息
-     */
-    public static final class CacheStatistics {
-        private final int compiledRulesCount;
-        private final int contentTypeCacheCount;
-        private final long totalMatches;
-        
-        public CacheStatistics(final int compiledRulesCount, final int contentTypeCacheCount, final long totalMatches) {
-            this.compiledRulesCount = compiledRulesCount;
-            this.contentTypeCacheCount = contentTypeCacheCount;
-            this.totalMatches = totalMatches;
-        }
-        
-        public int getCompiledRulesCount() {
-        return compiledRulesCount;
-    }
-        public int getContentTypeCacheCount() {
-        return contentTypeCacheCount;
-    }
-        public long getTotalMatches() {
-        return totalMatches;
-    }
-        
-        @Override
-        public String toString() {
-            return String.format("CacheStatistics{compiledRules=%d, contentTypeCache=%d, totalMatches=%d}", 
-                    compiledRulesCount, contentTypeCacheCount, totalMatches);
-        }
-    }
 }
