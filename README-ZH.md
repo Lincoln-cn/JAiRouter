@@ -46,8 +46,8 @@ product:         JAiRouter
 repository:      Lincoln-cn/JAiRouter
 checkout_dir:    model-router            # 本地/仓库目录名与产品名不同
 artifact:        model-router            # Maven artifactId
-project_version: 3.12.1                   # pom.xml
-latest_release:  v3.12.1 (2026-12-29)
+project_version: 3.12.2                   # pom.xml
+latest_release:  v3.12.2 (2027-01-01)
 stack:
   backend:  Java 17 + Spring Boot 4.1.4（WebFlux / 响应式）
   frontend: Vue 3 + TypeScript + Vite，中英双语（zh-CN / en-US）
@@ -423,7 +423,7 @@ error 帧，**并且仍以异常终止流**——失败流绝不补 `[DONE]`，�
 
 ## 状态
 
-**最新版本：v3.12.1（2026-12-29）。** 本版为演练场对话增加图片输入（PNG/JPEG/WebP/GIF，支持点击、拖拽或粘贴，预览与移除，完整请求体上限 10 MiB，刷新或切换会话后显示脱敏占位），并修复 Playground 流式生成参数、OpenAI 兼容入口工具调用历史、全新数据库首次配置保存、通用入口限流配置校验和成本预算并发告警。下一版本 **v3.13**（规划中）聚焦自定义告警与业务指标分析。逐版本说明、升级提示与已知边界见[更新日志](docs/zh/reference/changelog.md)；
+**最新版本：v3.12.2（2027-01-01）。** 本版为维护更新：消除前端开发依赖审计告警、删除脱敏规则引擎中未使用的统计值类，并隔离限流追踪单测的线程上下文；同时校准 40 篇中英文档中的认证、配置、指标与排障口径。业务运行时行为不变。下一版本 **v3.13**（规划中）聚焦自定义告警与业务指标分析。逐版本说明、升级提示与已知边界见[更新日志](docs/zh/reference/changelog.md)；
 下载与容器 tag 见 [Releases](https://github.com/Lincoln-cn/JAiRouter/releases)。
 
 本文件不重复发版历史。此前复制过一份，结果落后了 changelog 五个版本 —— 只有一个事实来源才不会失真。

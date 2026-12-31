@@ -2,11 +2,11 @@
   "versions": {
     "README-ZH.md": {
       "FilePath": "README-ZH.md",
-      "Version": "1.0.54",
-      "LastModified": "2026-12-29T17:02:42.775719",
-      "ContentHash": "8bdd4a04c31d1511",
-      "GitCommit": "664d88ad",
-      "Author": "Leo Lin",
+      "Version": "1.0.55",
+      "LastModified": "2027-01-01T03:35:32.222591",
+      "ContentHash": "a9598e8ed63b74d2",
+      "GitCommit": "84efc624",
+      "Author": "Lincoln",
       "ChangeSummary": "",
       "Dependencies": [
         "SECURITY.md",
@@ -17,11 +17,11 @@
     },
     "README.md": {
       "FilePath": "README.md",
-      "Version": "1.0.56",
-      "LastModified": "2026-12-29T17:02:42.777470",
-      "ContentHash": "63bea5c5a8698c31",
-      "GitCommit": "664d88ad",
-      "Author": "Leo Lin",
+      "Version": "1.0.57",
+      "LastModified": "2027-01-01T03:35:32.361669",
+      "ContentHash": "77f967683395b900",
+      "GitCommit": "84efc624",
+      "Author": "Lincoln",
       "ChangeSummary": "",
       "Dependencies": [
         "SECURITY.md",
@@ -877,15 +877,16 @@
     },
     "docs/en/reference/changelog.md": {
       "FilePath": "docs/en/reference/changelog.md",
-      "Version": "1.0.58",
-      "LastModified": "2026-12-29T17:02:43.323511",
-      "ContentHash": "4ee0959088cd674a",
-      "GitCommit": "664d88ad",
-      "Author": "Leo Lin",
+      "Version": "1.0.59",
+      "LastModified": "2027-01-01T03:35:38.191600",
+      "ContentHash": "f7107dac789a139e",
+      "GitCommit": "84efc624",
+      "Author": "Lincoln",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/configuration/routing-rules.md"
-      ]
+      ],
+      "ReviewedAt": "2027-01-01T00:00:00"
     },
     "docs/en/reference/faq.md": {
       "FilePath": "docs/en/reference/faq.md",
@@ -935,11 +936,11 @@
     },
     "docs/en/reference/roadmap.md": {
       "FilePath": "docs/en/reference/roadmap.md",
-      "Version": "1.0.54",
-      "LastModified": "2026-12-29T17:02:43.386642",
-      "ContentHash": "1f830c33b38f8189",
-      "GitCommit": "664d88ad",
-      "Author": "Leo Lin",
+      "Version": "1.0.55",
+      "LastModified": "2027-01-01T03:35:38.507297",
+      "ContentHash": "9086857214b74c79",
+      "GitCommit": "84efc624",
+      "Author": "Lincoln",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/configuration/routing-rules.md",
@@ -947,7 +948,8 @@
         "docs/en/monitoring/cost-accounting.md",
         "docs/en/monitoring/cost-budget.md",
         "docs/en/reference/changelog.md"
-      ]
+      ],
+      "ReviewedAt": "2027-01-01T00:00:00"
     },
     "docs/en/security/api-key-management.md": {
       "FilePath": "docs/en/security/api-key-management.md",
@@ -2090,15 +2092,16 @@
     },
     "docs/zh/reference/changelog.md": {
       "FilePath": "docs/zh/reference/changelog.md",
-      "Version": "1.0.58",
-      "LastModified": "2026-12-29T17:02:44.127208",
-      "ContentHash": "814ba7c9d6dfc2f7",
-      "GitCommit": "664d88ad",
-      "Author": "Leo Lin",
+      "Version": "1.0.59",
+      "LastModified": "2027-01-01T03:35:46.086661",
+      "ContentHash": "4d56017cdff66c1f",
+      "GitCommit": "84efc624",
+      "Author": "Lincoln",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/configuration/routing-rules.md"
-      ]
+      ],
+      "ReviewedAt": "2027-01-01T00:00:00"
     },
     "docs/zh/reference/faq.md": {
       "FilePath": "docs/zh/reference/faq.md",
@@ -2148,11 +2151,11 @@
     },
     "docs/zh/reference/roadmap.md": {
       "FilePath": "docs/zh/reference/roadmap.md",
-      "Version": "1.0.54",
-      "LastModified": "2026-12-29T17:02:44.190886",
-      "ContentHash": "ae4b66fcd56340df",
-      "GitCommit": "664d88ad",
-      "Author": "Leo Lin",
+      "Version": "1.0.55",
+      "LastModified": "2027-01-01T03:35:46.409111",
+      "ContentHash": "ab467687cf2645ce",
+      "GitCommit": "84efc624",
+      "Author": "Lincoln",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/configuration/routing-rules.md",
@@ -2160,7 +2163,8 @@
         "docs/zh/monitoring/cost-accounting.md",
         "docs/zh/monitoring/cost-budget.md",
         "docs/zh/reference/changelog.md"
-      ]
+      ],
+      "ReviewedAt": "2027-01-01T00:00:00"
     },
     "docs/zh/security/api-key-management.md": {
       "FilePath": "docs/zh/security/api-key-management.md",
@@ -13629,7 +13633,55 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2027-01-01T02:43:44.861558",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "README-ZH.md",
+      "OldVersion": "1.0.54",
+      "NewVersion": "1.0.55",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T03:35:32.222591",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "README.md",
+      "OldVersion": "1.0.56",
+      "NewVersion": "1.0.57",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T03:35:32.361669",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/changelog.md",
+      "OldVersion": "1.0.58",
+      "NewVersion": "1.0.59",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T03:35:38.191600",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/roadmap.md",
+      "OldVersion": "1.0.54",
+      "NewVersion": "1.0.55",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T03:35:38.507297",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/changelog.md",
+      "OldVersion": "1.0.58",
+      "NewVersion": "1.0.59",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T03:35:46.086661",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/roadmap.md",
+      "OldVersion": "1.0.54",
+      "NewVersion": "1.0.55",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T03:35:46.409111",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-31T19:34:17.520046"
+  "last_updated": "2027-01-01T03:35:49.055028"
 }

@@ -2,8 +2,8 @@
 
 <!-- 版本信息 -->
 > **Doc Version**: 2.7.0
-> **Last Updated**: 2026-12-28
-> **Git Tag**: v3.12.1
+> **Last Updated**: 2027-01-01
+> **Git Tag**: v3.12.2
 > **Author**: Lincoln
 <!-- /版本信息 -->
 
@@ -24,7 +24,7 @@ JAiRouter aims to become the best open-source AI model service routing gateway, 
 
 ## Current Version Status
 
-**Latest release: v3.12.1 (2026-12-29).** Per-release notes, upgrade notes and known limits live in the
+**Latest release: v3.12.2 (2027-01-01).** Per-release notes, upgrade notes and known limits live in the
 [changelog](changelog.md); downloads and container tags are on
 [Releases](https://github.com/Lincoln-cn/JAiRouter/releases).
 
@@ -319,6 +319,10 @@ JAiRouter will continue to uphold the open-source spirit and is committed to pro
 - Known boundaries: image capability is inferred only for chat requests; the Anthropic entry point does not accept assistant images, images inside `tool_result`, or `file` image sources; an image-bearing request must pass the adapter transport gate; estimates do not represent provider-billed tokens (upstream usage remains authoritative)
 - 3.12 does not include 3.13 custom alerts/business metrics analysis, 3.14 hard cost caps (#2071), or any 4.0 breaking change
 
+### v3.12.2 (released 2027-01-01)
+- ✅ **Maintenance and documentation calibration**: Cleared frontend development dependency audit advisories (no runtime dependency changes); removed an unused statistics value class from the sanitization rule engine; isolated thread context in a rate-limiter tracing test; calibrated monitoring, tracing, troubleshooting, authentication and reference guidance across 40 Chinese and English documents and rewrote the OpenAPI references
+- Known boundaries: no business runtime behavior changes. The follow-ups registered during the documentation review (monitoring setup script/preset dashboards/tracing metrics without production writers, #2137, #2138 and #2139) remain tracked separately and are not changed by this patch. v3.13 custom alerts/business metrics analysis and v3.14 hard cost caps are not included
+
 ### v3.12.1 (released 2026-12-29)
 - ✅ **Playground image input**: Console Playground chat accepts PNG/JPEG/WebP/GIF images through click, drag or paste, with client-side checks for type, magic bytes and the 10 MiB complete-request cap. The first send and regeneration preserve text/image order; gateway errors are visible on the page without showing raw images. Images stay in session memory only: a refresh, session switch or new chat releases Base64 and shows sanitized placeholders, and histories missing images cannot be resent
 - ✅ **Compatibility and configuration fixes**: Playground streaming requests map `max_tokens`, `top_p`, `frequency_penalty` and `presence_penalty` correctly; the OpenAI-compatible entry preserves tool-call history; first-time configuration saving on a fresh database allocates versions correctly; generic-entry rate-limit settings are validated before saving and Warm Up requires its period; concurrent cost-budget alerts are deduplicated
@@ -332,6 +336,6 @@ JAiRouter will continue to uphold the open-source spirit and is committed to pro
 
 ---
 
-**Last Updated**: December 29, 2026
+**Last Updated**: January 1, 2027
 
 For any suggestions or ideas, feel free to communicate with us via [GitHub Discussions](https://github.com/Lincoln-cn/JAiRouter/discussions).
