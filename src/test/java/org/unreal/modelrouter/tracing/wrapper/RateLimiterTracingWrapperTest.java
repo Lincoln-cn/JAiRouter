@@ -1,10 +1,12 @@
 package org.unreal.modelrouter.monitor.tracing.wrapper;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.unreal.modelrouter.monitor.tracing.TracingContextHolder;
 import org.unreal.modelrouter.monitor.tracing.logger.StructuredLogger;
 import org.unreal.modelrouter.router.model.ModelServiceRegistry;
 import org.unreal.modelrouter.router.ratelimit.RateLimitConfig;
@@ -49,7 +51,14 @@ class RateLimiterTracingWrapperTest {
 
     @BeforeEach
     void setUp() {
+        // 前序测试可能残留 mock 的 TracingContext；包装器在无请求上下文时不应读取它
+        TracingContextHolder.clearCurrentContext();
         wrapper = new RateLimiterTracingWrapper(delegate, structuredLogger);
+    }
+
+    @AfterEach
+    void tearDown() {
+        TracingContextHolder.clearCurrentContext();
     }
 
     @Test
