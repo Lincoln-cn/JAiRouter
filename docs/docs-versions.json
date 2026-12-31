@@ -5,8 +5,8 @@
       "Version": "1.0.55",
       "LastModified": "2027-01-01T03:35:32.222591",
       "ContentHash": "a9598e8ed63b74d2",
-      "GitCommit": "84efc624",
-      "Author": "Lincoln",
+      "GitCommit": "b8f7c277",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "SECURITY.md",
@@ -20,8 +20,8 @@
       "Version": "1.0.57",
       "LastModified": "2027-01-01T03:35:32.361669",
       "ContentHash": "77f967683395b900",
-      "GitCommit": "84efc624",
-      "Author": "Lincoln",
+      "GitCommit": "b8f7c277",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "SECURITY.md",
@@ -880,8 +880,8 @@
       "Version": "1.0.59",
       "LastModified": "2027-01-01T03:35:38.191600",
       "ContentHash": "f7107dac789a139e",
-      "GitCommit": "84efc624",
-      "Author": "Lincoln",
+      "GitCommit": "b8f7c277",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/configuration/routing-rules.md"
@@ -939,8 +939,8 @@
       "Version": "1.0.55",
       "LastModified": "2027-01-01T03:35:38.507297",
       "ContentHash": "9086857214b74c79",
-      "GitCommit": "84efc624",
-      "Author": "Lincoln",
+      "GitCommit": "b8f7c277",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/configuration/routing-rules.md",
@@ -2095,8 +2095,8 @@
       "Version": "1.0.59",
       "LastModified": "2027-01-01T03:35:46.086661",
       "ContentHash": "4d56017cdff66c1f",
-      "GitCommit": "84efc624",
-      "Author": "Lincoln",
+      "GitCommit": "b8f7c277",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/configuration/routing-rules.md"
@@ -2154,8 +2154,8 @@
       "Version": "1.0.55",
       "LastModified": "2027-01-01T03:35:46.409111",
       "ContentHash": "ab467687cf2645ce",
-      "GitCommit": "84efc624",
-      "Author": "Lincoln",
+      "GitCommit": "b8f7c277",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/configuration/routing-rules.md",
@@ -13683,5 +13683,5 @@
       "Description": "文档modified"
     }
   ],
-  "last_updated": "2027-01-01T03:35:49.055028"
+  "last_updated": "2026-12-31T19:49:49.327630"
 }
