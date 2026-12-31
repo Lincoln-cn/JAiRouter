@@ -91,7 +91,7 @@
       "Version": "1.0.3",
       "LastModified": "2027-01-01T02:43:19.094735",
       "ContentHash": "22d2d0a1d6ddf83b",
-      "GitCommit": "04791c12",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [],
@@ -669,7 +669,7 @@
       "Version": "1.0.1",
       "LastModified": "2027-01-01T02:43:26.810270",
       "ContentHash": "77cd952df8d31dc6",
-      "GitCommit": "537f419c",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -688,7 +688,7 @@
       "Version": "1.0.2",
       "LastModified": "2027-01-01T02:43:26.965706",
       "ContentHash": "96d535e412c43126",
-      "GitCommit": "8875a18a",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [],
@@ -730,7 +730,7 @@
       "Version": "1.0.3",
       "LastModified": "2027-01-01T02:43:27.618304",
       "ContentHash": "5e9d46082abcb9d6",
-      "GitCommit": "8875a18a",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -758,7 +758,7 @@
       "Version": "1.0.4",
       "LastModified": "2027-01-01T02:43:27.916948",
       "ContentHash": "e1a6111d7c01ff66",
-      "GitCommit": "8875a18a",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -806,7 +806,7 @@
       "Version": "1.0.4",
       "LastModified": "2027-01-01T02:43:28.388492",
       "ContentHash": "29ae3d41d4df002d",
-      "GitCommit": "8875a18a",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -832,7 +832,7 @@
       "Version": "1.0.1",
       "LastModified": "2027-01-01T02:43:28.683713",
       "ContentHash": "348b954147b53899",
-      "GitCommit": "89443fc5",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -848,7 +848,7 @@
       "Version": "1.0.3",
       "LastModified": "2027-01-01T02:43:28.854140",
       "ContentHash": "ef5728140c984164",
-      "GitCommit": "786ef1e3",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -864,8 +864,8 @@
       "Version": "1.0.1",
       "LastModified": "2027-01-01T02:43:29.034704",
       "ContentHash": "7787a548343fa54c",
-      "GitCommit": "97163311",
-      "Author": "Lincoln",
+      "GitCommit": "912ae513",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/api-reference/index.md",
@@ -906,8 +906,8 @@
       "Version": "1.0.1",
       "LastModified": "2027-01-01T02:43:29.666803",
       "ContentHash": "cc9aa756babd4e35",
-      "GitCommit": "c82b4559",
-      "Author": "Lincoln",
+      "GitCommit": "912ae513",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [],
       "ReviewedAt": "2027-01-01T02:46:54.223854"
@@ -917,8 +917,8 @@
       "Version": "1.0.1",
       "LastModified": "2027-01-01T02:43:29.905323",
       "ContentHash": "3aee57ca0beb5423",
-      "GitCommit": "c82b4559",
-      "Author": "Lincoln",
+      "GitCommit": "912ae513",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/api-reference/index.md",
@@ -1016,7 +1016,7 @@
       "Version": "1.0.3",
       "LastModified": "2027-01-01T02:43:30.996116",
       "ContentHash": "ff99f7f22d251d37",
-      "GitCommit": "d30a09bd",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1088,7 +1088,7 @@
       "Version": "1.0.1",
       "LastModified": "2027-01-01T02:43:31.827277",
       "ContentHash": "167eb58b8b538093",
-      "GitCommit": "88f67b49",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [],
@@ -1114,7 +1114,7 @@
       "Version": "1.0.3",
       "LastModified": "2027-01-01T02:43:32.206005",
       "ContentHash": "b47356421cc497df",
-      "GitCommit": "786ef1e3",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1129,7 +1129,7 @@
       "Version": "1.0.1",
       "LastModified": "2027-01-01T02:43:32.380166",
       "ContentHash": "8c3250599adfc8f6",
-      "GitCommit": "378f8e1b",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1144,7 +1144,7 @@
       "Version": "1.0.1",
       "LastModified": "2027-01-01T02:43:32.536696",
       "ContentHash": "5bbe2daf8ce41f78",
-      "GitCommit": "88e606b5",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1160,7 +1160,7 @@
       "Version": "1.0.4",
       "LastModified": "2027-01-01T02:43:32.665380",
       "ContentHash": "2f3ef3a777edb6de",
-      "GitCommit": "7796a4b1",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1176,7 +1176,7 @@
       "Version": "1.0.3",
       "LastModified": "2027-01-01T02:43:32.807499",
       "ContentHash": "8b79f2ef74adeb9e",
-      "GitCommit": "786ef1e3",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1201,8 +1201,8 @@
       "Version": "1.0.1",
       "LastModified": "2027-01-01T02:43:33.089300",
       "ContentHash": "0449f8392b35d388",
-      "GitCommit": "f5d673e2",
-      "Author": "Lincoln",
+      "GitCommit": "912ae513",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/troubleshooting/index.md"
@@ -1214,7 +1214,7 @@
       "Version": "1.0.3",
       "LastModified": "2027-01-01T02:43:33.240481",
       "ContentHash": "19431bfdf21dc90f",
-      "GitCommit": "786ef1e3",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1300,7 +1300,7 @@
       "Version": "1.0.3",
       "LastModified": "2027-01-01T02:43:34.594138",
       "ContentHash": "a9e91e7532953227",
-      "GitCommit": "04791c12",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [],
@@ -1878,7 +1878,7 @@
       "Version": "1.0.1",
       "LastModified": "2027-01-01T02:43:39.787455",
       "ContentHash": "c2f25f235466e2b2",
-      "GitCommit": "537f419c",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1897,7 +1897,7 @@
       "Version": "1.0.2",
       "LastModified": "2027-01-01T02:43:39.913632",
       "ContentHash": "4bb49f3464ffdae9",
-      "GitCommit": "8875a18a",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [],
@@ -1939,7 +1939,7 @@
       "Version": "1.0.3",
       "LastModified": "2027-01-01T02:43:40.613858",
       "ContentHash": "78045bff6fd6460d",
-      "GitCommit": "8875a18a",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1967,7 +1967,7 @@
       "Version": "1.0.2",
       "LastModified": "2027-01-01T02:43:40.917773",
       "ContentHash": "2fd925d536382ebf",
-      "GitCommit": "786ef1e3",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2019,7 +2019,7 @@
       "Version": "1.0.4",
       "LastModified": "2027-01-01T02:43:41.315310",
       "ContentHash": "cdb88b80af0f79a7",
-      "GitCommit": "8875a18a",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2045,8 +2045,8 @@
       "Version": "1.0.1",
       "LastModified": "2027-01-01T02:43:41.596294",
       "ContentHash": "a4c6a0ccd872effb",
-      "GitCommit": "97163311",
-      "Author": "Lincoln",
+      "GitCommit": "912ae513",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/monitoring/metrics.md",
@@ -2061,7 +2061,7 @@
       "Version": "1.0.3",
       "LastModified": "2027-01-01T02:43:41.724199",
       "ContentHash": "81d64b9b0b2d1254",
-      "GitCommit": "786ef1e3",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2077,8 +2077,8 @@
       "Version": "1.0.1",
       "LastModified": "2027-01-01T02:43:41.880377",
       "ContentHash": "c598dbecaab6b36f",
-      "GitCommit": "97163311",
-      "Author": "Lincoln",
+      "GitCommit": "912ae513",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/api-reference/index.md",
@@ -2119,8 +2119,8 @@
       "Version": "1.0.1",
       "LastModified": "2027-01-01T02:43:42.305219",
       "ContentHash": "113f56f91ebc73f1",
-      "GitCommit": "c82b4559",
-      "Author": "Lincoln",
+      "GitCommit": "912ae513",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [],
       "ReviewedAt": "2027-01-01T02:46:54.223854"
@@ -2130,8 +2130,8 @@
       "Version": "1.0.1",
       "LastModified": "2027-01-01T02:43:42.454639",
       "ContentHash": "f06939edadcfc757",
-      "GitCommit": "c82b4559",
-      "Author": "Lincoln",
+      "GitCommit": "912ae513",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/api-reference/index.md",
@@ -2229,7 +2229,7 @@
       "Version": "1.0.3",
       "LastModified": "2027-01-01T02:43:43.142317",
       "ContentHash": "c7e4cf6872b27f39",
-      "GitCommit": "d30a09bd",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2301,7 +2301,7 @@
       "Version": "1.0.1",
       "LastModified": "2027-01-01T02:43:43.717762",
       "ContentHash": "5328e6ad365a991c",
-      "GitCommit": "88f67b49",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [],
@@ -2327,7 +2327,7 @@
       "Version": "1.0.3",
       "LastModified": "2027-01-01T02:43:43.950038",
       "ContentHash": "e2791e8d3663c941",
-      "GitCommit": "786ef1e3",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2342,7 +2342,7 @@
       "Version": "1.0.1",
       "LastModified": "2027-01-01T02:43:44.098084",
       "ContentHash": "5e8ae64852303fcb",
-      "GitCommit": "378f8e1b",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2357,7 +2357,7 @@
       "Version": "1.0.1",
       "LastModified": "2027-01-01T02:43:44.228727",
       "ContentHash": "b7aacecfcc24761b",
-      "GitCommit": "88e606b5",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2373,7 +2373,7 @@
       "Version": "1.0.4",
       "LastModified": "2027-01-01T02:43:44.344983",
       "ContentHash": "02c138f6a9c30bda",
-      "GitCommit": "7796a4b1",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2389,7 +2389,7 @@
       "Version": "1.0.3",
       "LastModified": "2027-01-01T02:43:44.474327",
       "ContentHash": "f7c952e61efaeaff",
-      "GitCommit": "786ef1e3",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2414,8 +2414,8 @@
       "Version": "1.0.1",
       "LastModified": "2027-01-01T02:43:44.737054",
       "ContentHash": "a8c353d36c9ff38f",
-      "GitCommit": "97163311",
-      "Author": "Lincoln",
+      "GitCommit": "912ae513",
+      "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/troubleshooting/index.md"
@@ -2427,7 +2427,7 @@
       "Version": "1.0.3",
       "LastModified": "2027-01-01T02:43:44.861558",
       "ContentHash": "9ce045084e3f53a4",
-      "GitCommit": "786ef1e3",
+      "GitCommit": "912ae513",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -13631,5 +13631,5 @@
       "Description": "文档modified"
     }
   ],
-  "last_updated": "2027-01-01T02:46:54.224854"
+  "last_updated": "2026-12-31T19:34:17.520046"
 }
