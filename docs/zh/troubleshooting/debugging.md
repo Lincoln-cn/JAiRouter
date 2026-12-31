@@ -1,4 +1,4 @@
-﻿# 调试指南
+# 调试指南
 
 <!-- 版本信息 -->
 > **文档版本**: 1.0.3  
@@ -17,18 +17,21 @@
 
 #### 启用调试模式
 ```yaml
-# application-dev.yml
+# application.yml（或使用环境变量 SPRING_PROFILES_ACTIVE=dev）
+spring:
+  profiles:
+    active: dev
+```
+
+```yaml
+# application-dev.yml（日志级别；debug 可选设为 true 以开启 Spring Boot 自动配置调试报告）
 logging:
   level:
     org.unreal.modelrouter: DEBUG
     org.springframework.web: DEBUG
     reactor.netty: DEBUG
-    
-debug: true
 
-spring:
-  profiles:
-    active: dev
+debug: true
 ```
 
 #### IDE 调试配置
@@ -95,26 +98,28 @@ logging:
     org.unreal.modelrouter: DEBUG
     org.springframework: INFO
     reactor: DEBUG
-    
-  pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{traceId}] %logger{36} - %msg%n"
-    file: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{traceId}] %logger{36} - %msg%n"
-    
-  file:
-    name: logs/jairouter-debug.log
-    max-size: 100MB
-    max-history: 30
 ```
 
+日志文件、滚动策略和输出格式由 `src/main/resources/logback-spring.xml` 固定，`logging.pattern.*` / `logging.file.*` 不会改变本项目的日志输出。当前配置写出的文件：
+
+- `logs/jairouter-all.log`（主日志）
+- `logs/jairouter-error.log`（仅 ERROR）
+- `logs/jairouter-structured.log`（`PatternLayout` 的 `%msg%n`，仅消息正文，**不是 JSON**）
+- JSON 结构化事件流由 `TracingLogbackAppender` 写到标准输出（`dev`/`test`/`json-logs` profile）
+
 #### 动态调整日志级别
+
+`/actuator/loggers` **默认不在暴露列表**（基础配置的 `management.endpoints.web.exposure.include` 只有 `health,info,metrics,prometheus`）。`dev` profile 默认 `include: "*"`；其他环境需把 `loggers` 加入 `management.endpoints.web.exposure.include`。该端点位于 `/actuator/**` 下，还需携带 ADMIN 角色的 JWT（`$TOKEN` 的取法见 [故障排查索引](index.md)）。
+
 ```bash
-# 运行时调整日志级别
+# 运行时调整日志级别（先按索引取得 ADMIN JWT 并导出 TOKEN）
 curl -X POST http://localhost:8080/actuator/loggers/org.unreal.modelrouter \
+  -H "X-Jairouter-Token: $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"configuredLevel": "DEBUG"}'
 
 # 查看当前日志级别
-curl http://localhost:8080/actuator/loggers/org.unreal.modelrouter
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/loggers/org.unreal.modelrouter
 ```
 
 ### 结构化日志
@@ -160,52 +165,17 @@ public class LoadBalancerService {
 
 #### 实时日志监控
 ```bash
-# 实时查看日志
-tail -f logs/jairouter-debug.log
+# 实时查看主日志
+tail -f logs/jairouter-all.log
 
-# 过滤特定内容
-tail -f logs/jairouter-debug.log | grep -i "error\|exception"
+# 过滤错误/异常
+tail -f logs/jairouter-all.log | grep -i "error\|exception"
 
 # 统计错误数量
-grep -c "ERROR" logs/jairouter-debug.log
+grep -c "ERROR" logs/jairouter-all.log
 
-# 查看最近的错误
-grep "ERROR" logs/jairouter-debug.log | tail -10
-```
-
-#### 日志分析脚本
-```bash
-#!/bin/bash
-# log-analyzer.sh
-
-LOG_FILE="logs/jairouter-debug.log"
-REPORT_FILE="log-analysis-report.txt"
-
-echo "=== JAiRouter 日志分析报告 ===" > $REPORT_FILE
-echo "分析时间: $(date)" >> $REPORT_FILE
-echo "" >> $REPORT_FILE
-
-# 错误统计
-echo "=== 错误统计 ===" >> $REPORT_FILE
-echo "ERROR 数量: $(grep -c 'ERROR' $LOG_FILE)" >> $REPORT_FILE
-echo "WARN 数量: $(grep -c 'WARN' $LOG_FILE)" >> $REPORT_FILE
-echo "" >> $REPORT_FILE
-
-# 最频繁的错误
-echo "=== 最频繁的错误 ===" >> $REPORT_FILE
-grep "ERROR" $LOG_FILE | cut -d'-' -f4- | sort | uniq -c | sort -nr | head -5 >> $REPORT_FILE
-echo "" >> $REPORT_FILE
-
-# 性能相关日志
-echo "=== 性能相关 ===" >> $REPORT_FILE
-grep -i "timeout\|slow\|performance" $LOG_FILE | tail -5 >> $REPORT_FILE
-echo "" >> $REPORT_FILE
-
-# 连接问题
-echo "=== 连接问题 ===" >> $REPORT_FILE
-grep -i "connection\|refused\|unreachable" $LOG_FILE | tail -5 >> $REPORT_FILE
-
-echo "日志分析完成，报告保存到: $REPORT_FILE"
+# 查看最近的错误（jairouter-error.log 仅记录 ERROR）
+tail -n 10 logs/jairouter-error.log
 ```
 
 ## 网络调试
@@ -213,17 +183,21 @@ echo "日志分析完成，报告保存到: $REPORT_FILE"
 ### HTTP 请求调试
 
 #### 使用 curl 调试
+
+`/v1/**` 需要 API Key，默认头名 `X-API-Key`；`Authorization` 不参与网关认证（原样透传给下游）。下面的示例把 `<your-api-key>` 换成你的 API Key。
+
 ```bash
 # 详细输出模式
 curl -v -X POST http://localhost:8080/v1/chat/completions \
+  -H "X-API-Key: <your-api-key>" \
   -H "Content-Type: application/json" \
   -d '{"model":"test","messages":[{"role":"user","content":"hello"}]}'
 
 # 显示响应头
 curl -I http://localhost:8080/actuator/health
 
-# 测试连接时间
-curl -w "@curl-format.txt" -o /dev/null -s http://localhost:8080/v1/chat/completions
+# 测试连接时间（匿名健康端点）
+curl -w "@curl-format.txt" -o /dev/null -s http://localhost:8080/actuator/health
 
 # curl-format.txt
 #      time_namelookup:  %{time_namelookup}s\n
@@ -243,12 +217,14 @@ pip install httpie
 
 # 发送请求
 http POST localhost:8080/v1/chat/completions \
+  'X-API-Key: <your-api-key>' \
   Content-Type:application/json \
   model=test \
   messages:='[{"role":"user","content":"hello"}]'
 
 # 显示详细信息
 http --print=HhBb POST localhost:8080/v1/chat/completions \
+  'X-API-Key: <your-api-key>' \
   Content-Type:application/json \
   model=test \
   messages:='[{"role":"user","content":"hello"}]'
@@ -300,8 +276,7 @@ jstat -gc <pid>
 jmap -dump:format=b,file=heap.hprof <pid>
 
 # 分析堆转储
-jhat heap.hprof
-# 或使用 Eclipse MAT
+# 使用 VisualVM 或 Eclipse MAT（jhat 自 JDK 9 起已移除）
 
 # 查看对象统计
 jmap -histo <pid> | head -20
@@ -312,9 +287,7 @@ jmap -histo <pid> | head -20
 # 启用内存泄漏检测
 java -XX:+HeapDumpOnOutOfMemoryError \
      -XX:HeapDumpPath=/tmp/heapdump.hprof \
-     -XX:+PrintGCDetails \
-     -XX:+PrintGCTimeStamps \
-     -Xloggc:gc.log \
+     -Xlog:gc:gc.log \
      -jar target/model-router-*.jar
 
 # 分析 GC 日志
@@ -487,15 +460,18 @@ public class BackpressureMonitor {
 ### 配置验证
 
 #### 配置属性检查
+
+`/actuator/configprops` 与 `/actuator/env` **默认不在暴露列表**（基础配置的 `management.endpoints.web.exposure.include` 只有 `health,info,metrics,prometheus`）；需先把它们加入 `management.endpoints.web.exposure.include`（`dev` profile 的 `*` 已包含），并携带 ADMIN 角色的 JWT（`$TOKEN` 的取法见 [故障排查索引](index.md)）。
+
 ```bash
 # 查看所有配置属性
-curl http://localhost:8080/actuator/configprops | jq
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/configprops | jq
 
 # 查看环境变量
-curl http://localhost:8080/actuator/env | jq
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/env | jq
 
 # 查看特定配置
-curl http://localhost:8080/actuator/env/model.services | jq
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/env/model.services | jq
 ```
 
 #### 配置绑定调试
@@ -588,14 +564,18 @@ public class BackendHealthIndicator implements HealthIndicator {
 ### 外部调试工具
 
 #### Zipkin 链路追踪
+
+项目使用 OpenTelemetry 导出追踪数据，不依赖 Spring Cloud Sleuth。在 `config/tracing/tracing-base.yml` 中通过 `jairouter.tracing.*` 配置（下例开启 Zipkin 导出并全采样）：
+
 ```yaml
-# 添加依赖
-spring:
-  zipkin:
-    base-url: http://zipkin:9411
-  sleuth:
-    sampler:
-      probability: 1.0  # 开发环境全采样
+jairouter:
+  tracing:
+    sampling:
+      ratio: 1.0   # 开发环境可按需调高；仓库默认值 0.1
+    exporter:
+      type: zipkin
+      zipkin:
+        endpoint: http://zipkin:9411/api/v2/spans
 ```
 
 #### Prometheus 监控
@@ -669,12 +649,9 @@ management:
     web:
       exposure:
         include: "*"
-        
-spring:
-  webflux:
-    netty:
-      access-log: true
 ```
+
+Reactor Netty 访问日志不是 Spring YAML 配置键，而是 JVM 系统属性：在启动参数加 `-Dreactor.netty.http.server.accessLogEnabled=true`（Docker 场景可放进 `JAVA_OPTS`）。
 
 #### 测试环境
 ```yaml
@@ -701,7 +678,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: "health,info"
+        include: "health,info,prometheus,threaddump"
 ```
 
 ### 4. 调试工具箱

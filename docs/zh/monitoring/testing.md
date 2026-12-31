@@ -1,4 +1,4 @@
-﻿# 监控测试指南
+# 监控测试指南
 
 <!-- 版本信息 -->
 > **文档版本**: 1.0.3  
@@ -31,26 +31,25 @@ JAiRouter 监控系统测试分为以下几个层次：
 ```yaml
 # 测试环境监控配置
 monitoring:
-  metrics:
-    enabled: true
-    prefix: "test_jairouter"
-    collection-interval: 1s  # 加快测试速度
-    
-    enabled-categories:
-      - system
-      - business
-      - infrastructure
-    
-    # 测试友好的配置
-    sampling:
-      request-metrics: 1.0
-      backend-metrics: 1.0
-      infrastructure-metrics: 1.0
-    
-    performance:
-      async-processing: false  # 简化测试
-      batch-size: 10
-      buffer-size: 100
+  enabled: true
+  prefix: "test_jairouter"
+  collection-interval: 1s  # 加快测试速度
+  
+  enabled-categories:
+    - system
+    - business
+    - infrastructure
+  
+  # 测试友好的配置
+  sampling:
+    request-metrics: 1.0
+    backend-metrics: 1.0
+    infrastructure-metrics: 1.0
+  
+  performance:
+    async-processing: false  # 简化测试
+    batch-size: 10
+    buffer-size: 100
 
 # Spring Actuator 测试配置
 management:
@@ -68,6 +67,8 @@ spring:
   profiles:
     active: test
 ```
+
+> **条件装配开关**：`monitoring.metrics.enabled`（默认 `true`）只由 `MonitoringEnabledCondition` 读取，用于决定监控相关 `@Conditional` beans 是否注册；它不是 `MonitoringProperties` 的字段。
 
 ### 测试基础设施
 
@@ -146,7 +147,7 @@ class MetricsCollectorTest {
         String status = "200";
         
         // When
-        metricsCollector.recordRequest(service, method, status, 100L);
+        metricsCollector.recordRequest(service, method, 100L, status);
         
         // Then
         verify(counter).increment();
@@ -157,7 +158,7 @@ class MetricsCollectorTest {
     void shouldHandleNullValues() {
         // When & Then
         assertDoesNotThrow(() -> {
-            metricsCollector.recordRequest(null, null, null, 0L);
+            metricsCollector.recordRequest(null, null, 0L, null);
         });
     }
     
@@ -169,11 +170,11 @@ class MetricsCollectorTest {
         String status = "200";
         
         // When
-        metricsCollector.recordRequest(service, method, status, 50L);
+        metricsCollector.recordRequest(service, method, 50L, status);
         
         // Then
         ArgumentCaptor<Tags> tagsCaptor = ArgumentCaptor.forClass(Tags.class);
-        verify(meterRegistry).counter(eq("jairouter.requests.total"), tagsCaptor.capture());
+        verify(meterRegistry).counter(eq("jairouter_requests_total"), tagsCaptor.capture());
         
         Tags capturedTags = tagsCaptor.getValue();
         assertEquals(service, capturedTags.stream()
@@ -190,8 +191,8 @@ class MetricsCollectorTest {
 ```java
 @SpringBootTest
 @TestPropertySource(properties = {
-    "monitoring.metrics.performance.async-processing=true",
-    "monitoring.metrics.performance.batch-size=5"
+    "monitoring.performance.async-processing=true",
+    "monitoring.performance.batch-size=5"
 })
 class AsyncMetricsProcessorTest {
     
@@ -338,7 +339,9 @@ class RateLimiterMetricsTest {
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestPropertySource(properties = {
     "monitoring.metrics.enabled=true",
-    "management.endpoints.web.exposure.include=prometheus"
+    "management.endpoints.web.exposure.include=prometheus",
+    // 测试显式开启指标端点匿名，避免无凭据请求默认需要 ADMIN 的 /actuator/prometheus
+    "jairouter.security.prometheus-public=true"
 })
 class PrometheusEndpointIntegrationTest {
     
@@ -420,7 +423,9 @@ class PrometheusEndpointIntegrationTest {
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestPropertySource(properties = {
     "monitoring.metrics.enabled=true",
-    "monitoring.metrics.performance.async-processing=true"
+    "monitoring.performance.async-processing=true",
+    // 测试显式开启指标端点匿名，避免无凭据请求默认需要 ADMIN 的 /actuator/prometheus
+    "jairouter.security.prometheus-public=true"
 })
 class MonitoringDataFlowEndToEndTest {
     
@@ -451,7 +456,7 @@ class MonitoringDataFlowEndToEndTest {
         assertEquals(HttpStatus.OK, response.getStatusCode());
         
         // 验证指标记录
-        Counter requestCounter = meterRegistry.find("jairouter.requests.total")
+        Counter requestCounter = meterRegistry.find("jairouter_requests_total")
             .tag("method", "GET")
             .tag("status", "200")
             .counter();
@@ -493,7 +498,7 @@ class MonitoringDataFlowEndToEndTest {
         Thread.sleep(3000); // 等待异步处理
         
         // Then
-        Counter requestCounter = meterRegistry.find("jairouter.requests.total").counter();
+        Counter requestCounter = meterRegistry.find("jairouter_requests_total").counter();
         assertNotNull(requestCounter);
         assertTrue(requestCounter.count() >= concurrentRequests);
     }
@@ -518,13 +523,13 @@ class MonitoringPerformanceBenchmarkTest {
         
         // Warmup
         for (int i = 0; i < 1000; i++) {
-            metricsCollector.recordRequest("test", "GET", "200", 10L);
+            metricsCollector.recordRequest("test", "GET", 10L, "200");
         }
         
         // When - 测量启用监控的性能
         long startTime = System.nanoTime();
         for (int i = 0; i < iterations; i++) {
-            metricsCollector.recordRequest("test", "GET", "200", 10L);
+            metricsCollector.recordRequest("test", "GET", 10L, "200");
         }
         long withMonitoringTime = System.nanoTime() - startTime;
         
@@ -555,7 +560,7 @@ class MonitoringPerformanceBenchmarkTest {
         
         // When
         for (int i = 0; i < iterations; i++) {
-            metricsCollector.recordRequest("test", "GET", "200", 10L);
+            metricsCollector.recordRequest("test", "GET", 10L, "200");
         }
         
         // 强制 GC 并记录最终内存
@@ -599,8 +604,8 @@ class MonitoringConcurrencyStabilityTest {
                         metricsCollector.recordRequest(
                             "test-" + threadId, 
                             "GET", 
-                            "200", 
-                            10L
+                            10L,
+                            "200"
                         );
                     }
                 } catch (Exception e) {
@@ -630,7 +635,7 @@ class MonitoringConcurrencyStabilityTest {
             long beforeMemory = runtime.totalMemory() - runtime.freeMemory();
             
             for (int i = 0; i < iterationsPerCycle; i++) {
-                metricsCollector.recordRequest("test", "GET", "200", 10L);
+                metricsCollector.recordRequest("test", "GET", 10L, "200");
             }
             
             System.gc();
@@ -898,7 +903,7 @@ public class TestDataGenerator {
             String status = statuses[random.nextInt(statuses.length)];
             long duration = 50 + random.nextInt(200);
             
-            metricsCollector.recordRequest(service, method, status, duration);
+            metricsCollector.recordRequest(service, method, duration, status);
         }
     }
     

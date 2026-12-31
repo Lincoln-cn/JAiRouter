@@ -1,4 +1,4 @@
-﻿# Debugging Guide
+# Debugging Guide
 
 <!-- 版本信息 -->
 > **Doc Version**: 1.0.2  
@@ -17,18 +17,21 @@ This document provides debugging techniques, tool usage, and problem localizatio
 
 #### Enable Debug Mode
 ```yaml
-# application-dev.yml
+# application.yml (or use the SPRING_PROFILES_ACTIVE=dev environment variable)
+spring:
+  profiles:
+    active: dev
+```
+
+```yaml
+# application-dev.yml (log levels; optionally set debug to true to enable Spring Boot's auto-configuration debug report)
 logging:
   level:
     org.unreal.modelrouter: DEBUG
     org.springframework.web: DEBUG
     reactor.netty: DEBUG
-    
-debug: true
 
-spring:
-  profiles:
-    active: dev
+debug: true
 ```
 
 #### IDE Debug Configuration
@@ -95,26 +98,28 @@ logging:
     org.unreal.modelrouter: DEBUG
     org.springframework: INFO
     reactor: DEBUG
-    
-  pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{traceId}] %logger{36} - %msg%n"
-    file: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{traceId}] %logger{36} - %msg%n"
-    
-  file:
-    name: logs/jairouter-debug.log
-    max-size: 100MB
-    max-history: 30
 ```
 
+Log files, rolling policy, and output format are fixed by `src/main/resources/logback-spring.xml`; `logging.pattern.*` / `logging.file.*` do not change this project's log output. The current configuration writes:
+
+- `logs/jairouter-all.log` (main log)
+- `logs/jairouter-error.log` (ERROR only)
+- `logs/jairouter-structured.log` (a `PatternLayout` with `%msg%n` — message body only, **not JSON**)
+- JSON structured events are written to standard output by `TracingLogbackAppender` (`dev`/`test`/`json-logs` profiles)
+
 #### Dynamic Log Level Adjustment
+
+`/actuator/loggers` is **not in the default exposure list** (the base `management.endpoints.web.exposure.include` has only `health,info,metrics,prometheus`). The `dev` profile defaults to `include: "*"`; other environments must add `loggers` to `management.endpoints.web.exposure.include`. The endpoint is under `/actuator/**` and also requires a JWT with the ADMIN role (see the [troubleshooting index](index.md) for obtaining `$TOKEN`).
+
 ```bash
-# Adjust log level at runtime
+# Adjust log level at runtime (obtain an ADMIN JWT from the index and export TOKEN first)
 curl -X POST http://localhost:8080/actuator/loggers/org.unreal.modelrouter \
+  -H "X-Jairouter-Token: $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"configuredLevel": "DEBUG"}'
 
 # View current log level
-curl http://localhost:8080/actuator/loggers/org.unreal.modelrouter
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/loggers/org.unreal.modelrouter
 ```
 
 ### Structured Logging
@@ -160,52 +165,17 @@ public class LoadBalancerService {
 
 #### Real-time Log Monitoring
 ```bash
-# View logs in real-time
-tail -f logs/jairouter-debug.log
+# Tail the main log
+tail -f logs/jairouter-all.log
 
-# Filter specific content
-tail -f logs/jairouter-debug.log | grep -i "error\|exception"
+# Filter errors/exceptions
+tail -f logs/jairouter-all.log | grep -i "error\|exception"
 
 # Count error occurrences
-grep -c "ERROR" logs/jairouter-debug.log
+grep -c "ERROR" logs/jairouter-all.log
 
-# View recent errors
-grep "ERROR" logs/jairouter-debug.log | tail -10
-```
-
-#### Log Analysis Script
-```bash
-#!/bin/bash
-# log-analyzer.sh
-
-LOG_FILE="logs/jairouter-debug.log"
-REPORT_FILE="log-analysis-report.txt"
-
-echo "=== JAiRouter Log Analysis Report ===" > $REPORT_FILE
-echo "Analysis time: $(date)" >> $REPORT_FILE
-echo "" >> $REPORT_FILE
-
-# Error statistics
-echo "=== Error Statistics ===" >> $REPORT_FILE
-echo "ERROR count: $(grep -c 'ERROR' $LOG_FILE)" >> $REPORT_FILE
-echo "WARN count: $(grep -c 'WARN' $LOG_FILE)" >> $REPORT_FILE
-echo "" >> $REPORT_FILE
-
-# Most frequent errors
-echo "=== Most Frequent Errors ===" >> $REPORT_FILE
-grep "ERROR" $LOG_FILE | cut -d'-' -f4- | sort | uniq -c | sort -nr | head -5 >> $REPORT_FILE
-echo "" >> $REPORT_FILE
-
-# Performance-related logs
-echo "=== Performance Related ===" >> $REPORT_FILE
-grep -i "timeout\|slow\|performance" $LOG_FILE | tail -5 >> $REPORT_FILE
-echo "" >> $REPORT_FILE
-
-# Connection issues
-echo "=== Connection Issues ===" >> $REPORT_FILE
-grep -i "connection\|refused\|unreachable" $LOG_FILE | tail -5 >> $REPORT_FILE
-
-echo "Log analysis completed, report saved to: $REPORT_FILE"
+# View recent errors (jairouter-error.log records ERROR only)
+tail -n 10 logs/jairouter-error.log
 ```
 
 ## Network Debugging
@@ -213,17 +183,21 @@ echo "Log analysis completed, report saved to: $REPORT_FILE"
 ### HTTP Request Debugging
 
 #### Using curl for Debugging
+
+`/v1/**` requires an API key; the default header name is `X-API-Key`. `Authorization` does not take part in gateway authentication (it is passed through to downstream as-is). In the examples below, replace `<your-api-key>` with your API key.
+
 ```bash
 # Verbose output mode
 curl -v -X POST http://localhost:8080/v1/chat/completions \
+  -H "X-API-Key: <your-api-key>" \
   -H "Content-Type: application/json" \
   -d '{"model":"test","messages":[{"role":"user","content":"hello"}]}'
 
 # Show response headers
 curl -I http://localhost:8080/actuator/health
 
-# Test connection time
-curl -w "@curl-format.txt" -o /dev/null -s http://localhost:8080/v1/chat/completions
+# Test connection time (anonymous health endpoint)
+curl -w "@curl-format.txt" -o /dev/null -s http://localhost:8080/actuator/health
 
 # curl-format.txt
 #      time_namelookup:  %{time_namelookup}s\n
@@ -243,12 +217,14 @@ pip install httpie
 
 # Send request
 http POST localhost:8080/v1/chat/completions \
+  'X-API-Key: <your-api-key>' \
   Content-Type:application/json \
   model=test \
   messages:='[{"role":"user","content":"hello"}]'
 
 # Show detailed information
 http --print=HhBb POST localhost:8080/v1/chat/completions \
+  'X-API-Key: <your-api-key>' \
   Content-Type:application/json \
   model=test \
   messages:='[{"role":"user","content":"hello"}]'
@@ -300,8 +276,7 @@ jstat -gc <pid>
 jmap -dump:format=b,file=heap.hprof <pid>
 
 # Analyze heap dump
-jhat heap.hprof
-# Or use Eclipse MAT
+# Use VisualVM or Eclipse MAT (jhat was removed in JDK 9)
 
 # View object statistics
 jmap -histo <pid> | head -20
@@ -312,9 +287,7 @@ jmap -histo <pid> | head -20
 # Enable memory leak detection
 java -XX:+HeapDumpOnOutOfMemoryError \
      -XX:HeapDumpPath=/tmp/heapdump.hprof \
-     -XX:+PrintGCDetails \
-     -XX:+PrintGCTimeStamps \
-     -Xloggc:gc.log \
+     -Xlog:gc:gc.log \
      -jar target/model-router-*.jar
 
 # Analyze GC logs
@@ -487,15 +460,18 @@ public class BackpressureMonitor {
 ### Configuration Validation
 
 #### Configuration Property Checking
+
+`/actuator/configprops` and `/actuator/env` are **not in the default exposure list** (the base `management.endpoints.web.exposure.include` has only `health,info,metrics,prometheus`). Add them to `management.endpoints.web.exposure.include` first (the `dev` profile's `*` already includes them) and send a JWT with the ADMIN role (see the [troubleshooting index](index.md) for obtaining `$TOKEN`).
+
 ```bash
 # View all configuration properties
-curl http://localhost:8080/actuator/configprops | jq
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/configprops | jq
 
 # View environment variables
-curl http://localhost:8080/actuator/env | jq
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/env | jq
 
 # View specific configuration
-curl http://localhost:8080/actuator/env/model.services | jq
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/env/model.services | jq
 ```
 
 #### Configuration Binding Debugging
@@ -588,14 +564,18 @@ public class BackendHealthIndicator implements HealthIndicator {
 ### External Debugging Tools
 
 #### Zipkin Distributed Tracing
+
+The project exports tracing data with OpenTelemetry and does not depend on Spring Cloud Sleuth. Configure it through `jairouter.tracing.*` in `config/tracing/tracing-base.yml` (the example below enables the Zipkin exporter with full sampling):
+
 ```yaml
-# Add dependencies
-spring:
-  zipkin:
-    base-url: http://zipkin:9411
-  sleuth:
-    sampler:
-      probability: 1.0  # Full sampling in development environment
+jairouter:
+  tracing:
+    sampling:
+      ratio: 1.0   # Raise as needed in development; repository default is 0.1
+    exporter:
+      type: zipkin
+      zipkin:
+        endpoint: http://zipkin:9411/api/v2/spans
 ```
 
 #### Prometheus Monitoring
@@ -669,12 +649,9 @@ management:
     web:
       exposure:
         include: "*"
-        
-spring:
-  webflux:
-    netty:
-      access-log: true
 ```
+
+Reactor Netty access logging is not a Spring YAML configuration key but a JVM system property: add `-Dreactor.netty.http.server.accessLogEnabled=true` to the startup arguments (in Docker, put it in `JAVA_OPTS`).
 
 #### Test Environment
 ```yaml
@@ -701,7 +678,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: "health,info"
+        include: "health,info,prometheus,threaddump"
 ```
 
 ### 4. Debugging Toolbox

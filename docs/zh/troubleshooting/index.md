@@ -25,8 +25,10 @@
 ### 诊断工具
 - **健康检查端点**: `/actuator/health`
 🔑 **这些运维端点需要管理员凭据**：下列 `/actuator/**` 调用走**正常认证链** —— 只有 `/actuator/health`（含
-> `liveness` / `readiness` 子路径）、`/actuator/info`、`/actuator/prometheus` 允许匿名（供 k8s 探针与
-> Prometheus 抓取），其余都需要 ADMIN 角色。**不带凭据会得到 `401 AUTH_MISSING`。**
+> `liveness` / `readiness` 子路径）和 `/actuator/info` 允许匿名（供 k8s 探针与就绪检查）。
+> `/actuator/prometheus` **默认不匿名**：它和其他未豁免的 `/actuator/**` 一样需要 ADMIN 角色；只有显式设置
+> `jairouter.security.prometheus-public=true` 才允许匿名（供 Prometheus 直接抓取）。
+> **不带凭据会得到 `401 AUTH_MISSING`。**
 > （修复前即使带了 ADMIN JWT 也会 401：认证链被整段排除，与 `hasRole("ADMIN")` 互相抵消，见 issue #340。）
 >
 > 取 JWT 与调用示例（本机实测通过）：
@@ -38,9 +40,13 @@
 > curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics | jq
 > ```
 
-- **监控指标端点**: `/actuator/metrics`
-- **配置信息端点**: `/actuator/configprops` —— **默认不暴露**（默认 `exposure.include` 是 `health,info,metrics,prometheus,jairouter-metrics,error-tracking`，需显式加入，或使用 `dev` profile —— 那里是 `*`）
-- **日志文件**: `logs/jairouter-all.log`（全量）、`logs/jairouter-error.log`（仅错误）、`logs/jairouter-structured.log`（JSON），见 `logback-spring.xml`
+- **监控指标端点**: `/actuator/metrics` —— 基础配置已暴露，需 ADMIN 角色；`prod` profile 默认**不含** `metrics`，需显式加入 `management.endpoints.web.exposure.include`
+- **配置信息端点**: `/actuator/configprops` —— **默认不暴露**。基础配置的 `management.endpoints.web.exposure.include` 是
+  `health,info,metrics,prometheus`；`dev` profile 是 `*`；`prod` profile 是 `health,info,prometheus,threaddump`
+  （不含 `metrics`、`configprops`、`env`、`loggers`）。需显式加入 `include` 并携带 ADMIN 凭据
+- **日志文件**: `logs/jairouter-all.log`（主日志）、`logs/jairouter-error.log`（仅 ERROR）、`logs/jairouter-structured.log`
+  （`logback-spring.xml` 的 `STRUCTURED_FILE` appender，`PatternLayout` 的 `%msg%n`，仅消息正文、**不是 JSON**）。
+  JSON 结构化事件流由 `TracingLogbackAppender` 写到标准输出（`dev`/`test`/`json-logs` profile），不写上述 structured 文件；见 `logback-spring.xml`
 
 ## 问题分类
 
@@ -109,6 +115,9 @@
 ## 监控和告警
 
 ### 关键监控指标
+
+以下 `/actuator/metrics` 示例要求该端点已暴露（基础配置可用；`prod` 默认不含 `metrics`，需先把它加入 `management.endpoints.web.exposure.include`）且携带 ADMIN JWT；`$TOKEN` 的取法见上文“诊断工具”。
+
 ```bash
 # 服务健康状态（匿名）
 curl http://localhost:8080/actuator/health

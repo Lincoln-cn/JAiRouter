@@ -2,7 +2,7 @@
 
 <!-- 版本信息 -->
 > **Doc Version**: 1.0.0
-> **Last Updated**: 2026-06-08
+> **Last Updated**: 2027-01-01
 > **Git Commit**: b9fa976b
 > **Author**: Lincoln
 <!-- /版本信息 -->
@@ -20,10 +20,10 @@ This document provides diagnosis and solutions for common issues with the JAiRou
 
 **Diagnosis Steps**:
 
-🔑 **Admin credentials are required**: the `/actuator/**` calls below go through the **normal authentication chain** — only
-> `/actuator/health` (including the `liveness` / `readiness` sub-paths), `/actuator/info` and
-> `/actuator/prometheus` are anonymous (for k8s probes and Prometheus scraping); everything else needs the
-> ADMIN role. **Without credentials you get `401 AUTH_MISSING`.**
+🔑 **Admin credentials are required**: the `/actuator/**` calls below go through the **normal authentication chain** — by default only
+> `/actuator/health` (including the `liveness` / `readiness` sub-paths) and `/actuator/info` are anonymous (for k8s probes);
+> `/actuator/prometheus` is **not** anonymous by default (`jairouter.security.prometheus-public=false`) — set it to `true`
+> to allow anonymous scraping. Everything else needs the ADMIN role. **Without credentials you get `401 AUTH_MISSING`.**
 > (Before the fix even a valid ADMIN JWT got 401: the auth chain was excluded while `hasRole("ADMIN")` was
 > still required, so the two cancelled out — see issue #340.)
 >
@@ -112,13 +112,12 @@ jairouter:
     sampling:
       ratio: 0.1
     
-    # Enable async processing
-    # Checked in issues #159 / #224: there is no async section (the switch is
-    # performance.async-processing, the pool lives under performance.thread-pool); the batch
-    # processor knobs also live under performance, not under open-telemetry. Merged into one
-    # performance mapping below.
+    # Note on async processing: there is no async section; performance.async-processing is only
+    # echoed by /actuator/info and has no behavior consumer today, so do not treat it as a switch
+    # (the async tracing processor always runs). The pool lives under performance.thread-pool;
+    # the batch processor knobs also live under performance, not under open-telemetry. Merged
+    # into one performance mapping below.
     performance:
-      async-processing: true
       thread-pool:
         core-size: 4
       # Optimize batch processing
@@ -138,7 +137,7 @@ jairouter:
 
 ```bash
 # 1. Check the heap usage ratio reported by the tracing performance monitor (0-100)
-curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/tracing_memory_usage
+curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/tracing.memory.usage
 
 # 2. Check the async processor queue and drop counters
 curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
@@ -205,7 +204,7 @@ jairouter:
       ratio: 1.0
     exporter:
       otlp:
-        endpoint: "http://localhost:4318"
+        endpoint: "http://localhost:4317"
 ```
 
 ### 2. Dynamic Configuration Update Failure
@@ -232,14 +231,11 @@ Failed to export spans to Jaeger: Connection refused
 **Resolution Steps**:
 
 ```bash
-# 1. Check Jaeger service status
-curl http://localhost:14268/api/traces
+# 1. Verify network connectivity to Jaeger's OTLP gRPC port (4317)
+telnet localhost 4317
 
-# 2. Verify network connection
-telnet localhost 14268
-
-# 3. Check firewall settings
-netstat -an | grep 14268
+# 2. Check that the port is listening
+netstat -an | grep 4317
 ```
 
 **Configuration Adjustment**:
@@ -250,7 +246,8 @@ jairouter:
     exporter:
       type: "jaeger"
       jaeger:
-        endpoint: "http://jaeger:14268/api/traces"  # Use service name
+        # Jaeger is actually exported over OTLP gRPC (4317); the legacy 14268/api/traces value is converted to 4317
+        endpoint: "http://jaeger:4317"  # Use service name
         timeout: 30s                                # Increase timeout
         # Checked in issue #159: there is no retry-enabled knob
         # (JaegerConfig only has endpoint / timeout / headers).
@@ -297,7 +294,19 @@ return Mono.just(data)
 public TaskExecutor tracingTaskExecutor() {
     ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
     executor.setCorePoolSize(4);
-    executor.setTaskDecorator(new TracingTaskDecorator());
+    // There is no built-in TracingTaskDecorator: capture and restore the tracing context yourself
+    executor.setTaskDecorator(runnable -> {
+        TracingContext captured = TracingContextHolder.getCurrentContext();
+        return () -> {
+            TracingContext previous = TracingContextHolder.getCurrentContext();
+            TracingContextHolder.setCurrentContext(captured);
+            try {
+                runnable.run();
+            } finally {
+                TracingContextHolder.setCurrentContext(previous);
+            }
+        };
+    });
     return executor;
 }
 ```
@@ -346,14 +355,14 @@ curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
 
 ```yaml
 # Prometheus alert rules
+# Note: jairouter_tracing_export_total / jairouter_tracing_sampling_decisions_total have no
+# production writer today (TracingMetricsDelegate is not wired into any production code), so
+# do not build alerts on them. The rules below use the metrics TraceMetricsRecorder really writes.
 groups:
   - name: tracing_alerts
     rules:
-      - alert: TracingExportFailure
-        expr: |
-          sum(rate(jairouter_tracing_export_total{status="failure"}[5m]))
-            /
-          sum(rate(jairouter_tracing_export_total[5m])) > 0.1
+      - alert: TracingErrorRateHigh
+        expr: sum(rate(jairouter_trace_errors_total[5m])) > 0.1
         labels:
           severity: warning
           

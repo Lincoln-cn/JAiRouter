@@ -2,7 +2,7 @@
 
 <!-- 版本信息 -->
 > **Doc Version**: 1.0.2  
-> **Last Updated**: 2026-05-21  
+> **Last Updated**: 2027-01-01  
 > **Git Commit**: 61384b4a  
 > **Author**: Lincoln
 <!-- /版本信息 -->
@@ -43,7 +43,7 @@ A fault protection mechanism that automatically cuts off requests when service f
 The IP address of the client initiating the request, used for IP-based load balancing and rate limiting.
 
 ### Configuration Store
-A storage backend for persisting configuration data, supporting both in-memory storage and file storage.
+A storage backend for persisting configuration data. The current version uses JPA storage by default; in-memory and file storage implementations are not wired in.
 
 ## D
 
@@ -159,7 +159,7 @@ A component that manages information about all backend service instances, respon
 A rate-limiting algorithm that limits the number of requests within a fixed time window, with the window sliding over time.
 
 ### Spring Boot
-A Java application framework. JAiRouter is built on Spring Boot 3.5.x.
+A Java application framework. JAiRouter is built on Spring Boot 4.1.4.
 
 ### Spring WebFlux
 Spring framework's reactive web module that supports non-blocking I/O and high-concurrency processing.

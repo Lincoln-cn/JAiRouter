@@ -2,7 +2,7 @@
 
 <!-- 版本信息 -->
 > **Doc Version**: 1.0.2  
-> **Last Updated**: 2026-05-21  
+> **Last Updated**: 2027-01-01  
 > **Git Commit**: 61384b4a  
 > **Author**: 
 <!-- /版本信息 -->
@@ -33,7 +33,7 @@ JAiRouter provides enterprise-grade security features, including authentication,
 ### 📈 Security Monitoring
 - **Performance Metrics**: Provides detailed performance metrics for security functions
 - **Health Checks**: Real-time monitoring of security function status
-- **Alert Notifications**: Supports multiple alert methods including email and Webhook
+- **Alert Output**: Alerts are emitted as Micrometer metrics and WARN logs; external notifications are handled by Prometheus Alertmanager or log platforms
 
 ## Quick Start
 
@@ -60,6 +60,8 @@ jairouter:
           permissions: ["admin", "read", "write"]
           expires-at: "2027-12-31T23:59:59"
 ```
+
+API Key authentication uses the `X-API-Key: <key>` request header (configurable via `jairouter.security.api-key.header-name`). JWT authentication (including the management API) uses `X-Jairouter-Token` (configurable via `jairouter.security.jwt.jwt-header`, with legacy underscore-separated header names still accepted). The `Authorization` header is not used for gateway authentication and is passed through unchanged to downstream AI services.
 
 ### 3. Configure Data Sanitization
 
@@ -147,7 +149,6 @@ jairouter:
     enabled: true
     api-key:
       enabled: true
-      cache-enabled: true
       keys:
         - key-id: "prod-admin"
           key-value: "${PROD_ADMIN_API_KEY}"
@@ -197,10 +198,10 @@ export JWT_SECRET="your-jwt-secret-key-here"
 export INITIAL_ADMIN_PASSWORD="your-strong-admin-password"
 # Note: only JWT_SECRET is read (the legacy PROD_JWT_SECRET name was removed, #674); binding and gate agree
 
-# Redis Configuration (if enabled)
-export REDIS_HOST="localhost"
-export REDIS_PORT="6379"
-export REDIS_PASSWORD="your-redis-password"
+# Redis Configuration (if enabled; Spring Boot binds spring.data.redis.* to the following environment variables by default)
+export SPRING_DATA_REDIS_HOST="localhost"
+export SPRING_DATA_REDIS_PORT="6379"
+export SPRING_DATA_REDIS_PASSWORD="your-redis-password"
 ```
 
 ## Monitoring Metrics
@@ -213,7 +214,6 @@ export REDIS_PASSWORD="your-redis-password"
 ### Sanitization Metrics
 - `jairouter_security_sanitization_operations_total`: Total sanitization operations
 - `jairouter_security_sanitization_duration_seconds`: Sanitization operation duration
-- `jairouter_security_sanitization_patterns_matched_total`: Total matched patterns
 
 ## Next Steps
 

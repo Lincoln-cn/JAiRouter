@@ -24,16 +24,10 @@ jairouter:
       strategy: ratio
       ratio: 0.1                       # 10% sampling rate (v2.7.9+ optimization: reduced from 1.0)
       
-      # Paths that should always be sampled
-      always-sample:
-        - "/api/v1"
-        - "/api/security"
-      
-      # Paths that should never be sampled
-      never-sample:
-        - "/health"
-        - "/actuator"
-      
+      # Note: always-sample / never-sample (and service-ratios) are only read when
+      # strategy: rule, and always-sample / never-sample match span names exactly (not URL paths);
+      # they have no effect under the ratio strategy.
+
       # Adaptive sampling configuration (optional)
       adaptive:
         enabled: false                  # Enable adaptive sampling
@@ -160,7 +154,7 @@ jairouter:
         compression: "gzip"            # Enable compression
         headers: {}
       
-      # Jaeger exporter (deprecated, use OTLP instead)
+      # Jaeger exporter (deprecated; compatibility configuration — endpoint is converted to OTLP gRPC 4317)
       jaeger:
         endpoint: "http://localhost:14268/api/traces"
         timeout: 10s
@@ -171,6 +165,8 @@ jairouter:
         timeout: 10s
       
       # Logging exporter (for debugging)
+      # Note: the exporter is selected by exporter.type; logging.enabled is only echoed and level
+      # has no consumer — neither changes export behavior
       logging:
         enabled: false
         level: "INFO"
@@ -197,25 +193,47 @@ jairouter:
 
 ### Key Performance Metrics
 
-```bash
-# CPU usage
-jairouter_tracing_cpu_usage
+Trace metrics actually written in the current version (recorded by `TraceMetricsRecorder` when the HTTP trace is recorded):
 
-# Memory usage
-jairouter_tracing_memory_used_bytes
+- `jairouter_trace_requests_total{service,operation,status}` - Total traces
+- `jairouter_trace_duration_seconds{service,operation}` - Trace duration histogram (with `_bucket`; only traces with duration > 0)
+- `jairouter_trace_errors_total{service,operation,error_type}` - Error traces (only traces with an error span)
 
-# Span processing latency
-jairouter_tracing_span_processing_duration_seconds
+Executable PromQL queries (using only the metrics written above):
 
-# Export success rate
-jairouter_tracing_export_success_rate
+```promql
+# Trace count and error rate
+sum(rate(jairouter_trace_requests_total[5m]))
+sum(rate(jairouter_trace_errors_total[5m])) / sum(rate(jairouter_trace_requests_total[5m]))
 
-# Queue size
-jairouter_tracing_queue_size
+# Trace p95 latency (seconds)
+histogram_quantile(0.95, sum by (le) (rate(jairouter_trace_duration_seconds_bucket[5m])))
 
-# Active spans
-jairouter_tracing_active_spans
+# Process CPU and JVM heap usage (JVM/process metrics, not tracing-specific)
+process_cpu_usage
+sum by (id) (jvm_memory_used_bytes{area="heap"})
 ```
+
+> There are no tracing metrics named `jairouter_tracing_cpu_usage` / `jairouter_tracing_memory_used_bytes` /
+> `jairouter_tracing_queue_size`. Use JVM/process metrics for CPU and memory, or check
+> `/actuator/info` for `tracing.runtime.memory.*` (`heapUsagePercent`, `cacheSize`, ...) and
+> `tracing.runtime.processing.queueSize` (also `successRate`, `dropRate`).
+>
+> `TracingPerformanceMonitor`'s internal Micrometer metrics use `tracing.*` names without the `jairouter_` prefix and are not part of the `jairouter_*` metrics above:
+> `tracing.overhead` and `tracing.processing.latency` are recorded on the request path by `recordOperationPerformance`;
+> `tracing.memory.usage` is a Gauge computed on read (heap usage percentage);
+> `tracing.performance.anomalies` is only incremented when the operation name hits the built-in slow-operation threshold table (`trace.export`, `span.process`, `memory.check`, `batch.process`),
+> which does not include the operation names recorded on the request path (`http.request`, `error.handling` and the WebFilter's `METHOD /path`), so normal requests do not increase it.
+>
+> **Export, sampling and processing metrics are not wired in the current version (registered only).** The `TracingMetricsDelegate` metrics
+> `jairouter_tracing_operations_total`, `jairouter_tracing_operation_duration_seconds`,
+> `jairouter_tracing_export_total`, `jairouter_tracing_export_duration_seconds`,
+> `jairouter_tracing_export_batch_size`, `jairouter_tracing_sampling_decisions_total`,
+> `jairouter_tracing_processing_total`, `jairouter_tracing_processing_duration_seconds`,
+> `jairouter_tracing_data_quality_*` and `jairouter_tracing_analysis_*`
+> have no production caller recording them: Prometheus has no samples and `/actuator/metrics/<name>` may return 404.
+> The `jairouter_tracing_operations_total` and `jairouter_tracing_operation_duration_seconds` metrics are only written on the adapter error path (`operation="adapter_error"`), so they do not represent normal requests. Do not build alerts or dashboards that rely on these metrics;
+> the `export-latency-p99` bottleneck threshold that depends on the `trace.export` operation also does not trigger in the current version.
 
 ### Monitoring Configuration
 
@@ -250,7 +268,7 @@ jairouter:
    - v2.7.9+ default is 0.1 (10%), reduced from 1.0 (100%)
 
 2. **Monitor memory usage**
-   - Check `jairouter_tracing_memory_used_bytes`
+   - Check `tracing.runtime.memory` on `/actuator/info` (`heapUsedMb`, `heapMaxMb`, `heapUsagePercent`, `cacheSize`, `pressureLevel`, ...)
    - Adjust `performance.memory.max-spans-in-memory` if needed
 
 3. **Analyze GC frequency and duration**
@@ -258,17 +276,17 @@ jairouter:
    - Consider increasing heap size if GC is frequent
 
 4. **Check exporter response time**
-   - Monitor `jairouter_tracing_export_success_rate`
-   - Verify network connectivity to OTLP/Jaeger endpoint
+   - Export metrics (`jairouter_tracing_export_total`, `jairouter_tracing_export_duration_seconds`) are not wired in the current version, so export success rate and average duration cannot be queried with PromQL
+   - Verify network connectivity to the OTLP/Jaeger endpoint and check application logs for export errors
 
 5. **Verify queue pressure**
-   - Check `jairouter_tracing_queue_size`
+   - Check `tracing.runtime.processing.queueSize` (and `dropRate`) on `/actuator/info`
    - Increase `performance.thread-pool.queue-capacity` if needed
 
 ### Optimization Suggestions
 
 - **Adjust sampling rate** based on actual load (v2.7.9+ optimized default: 10%)
-- **Enable async processing** to reduce blocking (`async-processing: true`)
+- **Async processing**: `performance.async-processing` currently has no behavior consumer (echo only); do not rely on it as a tuning switch
 - **Configure batch processing** for efficient export
 - **Monitor system resource usage** with built-in metrics
 - **Use OTLP exporter** with gzip compression for best performance
@@ -278,6 +296,11 @@ jairouter:
 
 ### HTTP Tracing
 
+The fields under `components.http` (`enabled` / `capture-headers` / `capture-body` / `excluded-paths`)
+are currently only echoed by `/actuator/info` and do not change collection behavior (issue #224);
+`capture-body: false` has no performance effect either. `max-body-size` is not a configuration
+field and has been removed from the example.
+
 ```yaml
 jairouter:
   tracing:
@@ -285,9 +308,8 @@ jairouter:
       http:
         enabled: true
         capture-headers: true
-        capture-body: false           # Disable for performance
-        max-body-size: 1024
-        excluded-paths:               # Exclude high-traffic paths
+        capture-body: false
+        excluded-paths:
           - "/health"
           - "/metrics"
 ```

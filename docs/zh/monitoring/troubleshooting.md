@@ -24,10 +24,12 @@
 # Linux/macOS
 ./scripts/monitoring/run-monitoring-tests.sh
 
-# 直接探测应用（health 与 prometheus 为匿名端点）
+# 直接探测应用（health 与 info 为匿名端点；prometheus 默认也需要 ADMIN，$TOKEN 获取方式见下文问题 2）
 curl http://localhost:8080/actuator/health
-curl -o /dev/null -w '%{http_code}\n' http://localhost:8080/actuator/prometheus
+curl -o /dev/null -w '%{http_code}\n' -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/prometheus
 ```
+
+> 仅当显式设置 `jairouter.security.prometheus-public: true` 时，`/actuator/prometheus` 才无需凭据。
 
 ### 手动检查步骤
 
@@ -35,8 +37,8 @@ curl -o /dev/null -w '%{http_code}\n' http://localhost:8080/actuator/prometheus
 # 1. 检查 JAiRouter 服务状态
 curl http://localhost:8080/actuator/health
 
-# 2. 检查指标端点
-curl http://localhost:8080/actuator/prometheus
+# 2. 检查指标端点（默认需要 ADMIN，$TOKEN 获取方式见问题 2）
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/prometheus
 
 # 3. 检查 Prometheus 状态
 curl http://localhost:9090/-/healthy
@@ -56,6 +58,7 @@ curl http://localhost:9093/-/healthy
 
 **症状**:
 - 访问 `/actuator/prometheus` 返回 404
+- 未带管理员凭据访问时返回 `401`（默认配置需要 `ADMIN` 凭据，见下文问题 2）
 - Prometheus targets 页面显示 JAiRouter 为 down 状态
 
 **诊断步骤**:
@@ -63,8 +66,8 @@ curl http://localhost:9093/-/healthy
 # 检查应用状态
 curl http://localhost:8080/actuator/health
 
-# 检查端点配置
-curl http://localhost:8080/actuator
+# 检查端点配置（/actuator 需要 ADMIN 权限，先按问题 2 获取令牌）
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator
 
 # 检查应用日志
 docker logs jairouter | grep -i actuator
@@ -91,9 +94,9 @@ management:
 - 某些指标缺失
 
 **诊断步骤**:
-🔑 **这些运维端点需要管理员凭据**：下列 `/actuator/**` 调用走**正常认证链** —— 只有 `/actuator/health`（含
-> `liveness` / `readiness` 子路径）、`/actuator/info`、`/actuator/prometheus` 允许匿名（供 k8s 探针与
-> Prometheus 抓取），其余都需要 ADMIN 角色。**不带凭据会得到 `401 AUTH_MISSING`。**
+🔑 **这些运维端点需要管理员凭据**：下列 `/actuator/**` 调用走**正常认证链** —— 默认只有 `/actuator/health`（含
+> `liveness` / `readiness` 子路径）与 `/actuator/info` 允许匿名；`/actuator/prometheus` 默认同样需要 ADMIN 角色，
+> 只有显式设置 `jairouter.security.prometheus-public: true` 才匿名（`security-base.yml` 默认 `prometheus-public: false`），其余 actuator 端点也都需要 ADMIN 角色。**不带凭据会得到 `401 AUTH_MISSING`。**
 > （修复前即使带了 ADMIN JWT 也会 401：认证链被整段排除，与 `hasRole("ADMIN")` 互相抵消，见 issue #340。）
 >
 > 取 JWT 与调用示例（本机实测通过）：
@@ -106,15 +109,16 @@ management:
 > ```
 
 ```bash
-# 检查监控配置（configprops 默认未暴露，需先加入
-# management.endpoints.web.exposure.include；仅 dev 的 "*" 默认可用）
-curl http://localhost:8080/actuator/configprops | jq '.contexts.application.beans.monitoringProperties'
+# 以下 /actuator/** 诊断命令需要 ADMIN（使用上面获取的 $TOKEN）；
+# configprops 默认未暴露，需先加入 management.endpoints.web.exposure.include
+# （仅 dev 的 "*" 默认可用）
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/configprops | jq '.contexts.application.beans.monitoringProperties'
 
-# 检查指标注册表
-curl http://localhost:8080/actuator/metrics
+# 检查指标注册表（需要 ADMIN）
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics
 
-# 检查特定指标
-curl http://localhost:8080/actuator/metrics/jairouter_requests_total
+# 检查特定指标（需要 ADMIN）
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_requests_total
 ```
 
 **可能原因和解决方案**:
@@ -153,15 +157,16 @@ monitoring:
 
 **诊断步骤**:
 ```bash
+# 需先按「问题 2」获取具备所需权限的 JWT 并导出为 $TOKEN
 # 检查时间同步
 date
 curl -s http://localhost:9090/api/v1/query?query=time() | jq '.data.result[0].value[1]'
 
-# 检查采样配置
-curl http://localhost:8080/api/monitoring/config
+# 检查采样配置（/api/monitoring/config 需要认证；GET /api/monitoring/** 需要 monitoring:metrics:read 权限码）
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/monitoring/config
 
-# 检查异步处理状态
-curl http://localhost:8080/api/monitoring/config/snapshot
+# 检查异步处理状态（同样需要认证与 monitoring:metrics:read）
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/monitoring/config/snapshot
 ```
 
 **解决方案**:
@@ -190,7 +195,8 @@ monitoring:
 cat monitoring/prometheus/prometheus.yml | grep -A 10 jairouter
 
 # 2. 检查网络连通性
-docker exec prometheus curl http://jairouter:8080/actuator/prometheus
+# （默认需要 ADMIN；$TOKEN 获取方式见问题 2）
+docker exec prometheus curl -H "X-Jairouter-Token: $TOKEN" http://jairouter:8080/actuator/prometheus
 
 # 3. 检查 Prometheus 日志
 docker logs prometheus | grep -i error
@@ -226,6 +232,8 @@ scrape_configs:
     scrape_timeout: 5s
 ```
 
+> 上面这个抓取配置没有携带认证信息；默认 `jairouter.security.prometheus-public: false` 时 `/actuator/prometheus` 会返回 401。需要让抓取请求携带 `ADMIN` 角色 JWT 的 `X-Jairouter-Token` 请求头（例如经能注入该请求头的反向代理；Prometheus 原生的 `authorization` Bearer 头不被本项目识别，网关 JWT 认证默认只读取 `X-Jairouter-Token` 请求头），或在 JAiRouter 中显式设置 `jairouter.security.prometheus-public: true` 使该端点匿名（仅建议在受控网络内使用）。
+
 #### 问题 5: Prometheus 存储空间不足
 
 **症状**:
@@ -260,8 +268,8 @@ command:
 
 **诊断步骤**:
 ```bash
-# 1. 检查数据源连接
-curl http://localhost:3001/api/datasources/proxy/1/api/v1/query?query=up
+# 1. 检查数据源连接（Grafana 默认账号 admin/admin，按实际环境替换）
+curl -u admin:admin http://localhost:3001/api/datasources/proxy/1/api/v1/query?query=up
 
 # 2. 检查查询语法
 curl "http://localhost:9090/api/v1/query?query=jairouter_requests_total"
@@ -274,13 +282,15 @@ curl "http://localhost:9090/api/v1/query?query=jairouter_requests_total"
 
 **数据源配置**:
 ```yaml
-# grafana/provisioning/datasources/prometheus.yml
+# monitoring/grafana/provisioning/datasources/datasources.yml
+apiVersion: 1
+
 datasources:
   - name: Prometheus
     type: prometheus
     access: proxy
     url: http://prometheus:9090
-    isDefault: true
+    isDefault: false
 ```
 
 **查询优化**:
@@ -417,11 +427,12 @@ route:
 
 **诊断步骤**:
 ```bash
+# 需先按「问题 2」获取 ADMIN JWT 并导出为 $TOKEN
 # 检查监控开销
-curl http://localhost:8080/actuator/metrics/jvm.gc.pause
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jvm.gc.pause
 
 # 检查异步处理状态（监控缓冲区没有专用指标，改看执行器线程数）
-curl http://localhost:8080/actuator/metrics/jvm.threads.live
+curl -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jvm.threads.live
 
 # 对比启用/禁用监控的性能差异
 ```
@@ -549,11 +560,15 @@ docker-compose -f docker-compose.monitoring.yml ps >> ${LOG_DIR}/service-status.
 
 # 收集配置信息
 echo "=== 配置信息 ===" >> ${LOG_DIR}/config.log
-curl -s http://localhost:8080/actuator/configprops | jq '.contexts.application.beans.monitoringProperties' >> ${LOG_DIR}/config.log
+# configprops 需要 ADMIN；先导出 JWT，例如：
+# TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/jwt/login \
+#   -H 'Content-Type: application/json' \
+#   -d '{"username":"admin","password":"<你的管理员密码>"}' | jq -r .data.token)
+curl -s -H "X-Jairouter-Token: ${TOKEN}" http://localhost:8080/actuator/configprops | jq '.contexts.application.beans.monitoringProperties' >> ${LOG_DIR}/config.log
 
-# 收集指标信息
+# 收集指标信息（prometheus 默认需要 ADMIN，$TOKEN 获取方式见上）
 echo "=== 指标信息 ===" > ${LOG_DIR}/metrics.log
-curl -s http://localhost:8080/actuator/prometheus | head -100 >> ${LOG_DIR}/metrics.log
+curl -s -H "X-Jairouter-Token: ${TOKEN}" http://localhost:8080/actuator/prometheus | head -100 >> ${LOG_DIR}/metrics.log
 
 # 收集应用日志
 docker logs jairouter > ${LOG_DIR}/jairouter.log 2>&1
@@ -626,8 +641,8 @@ docker-compose -f docker-compose.monitoring.yml up -d
 
 #### 2. 单个服务重启
 ```bash
-# 重启 JAiRouter
-docker-compose -f docker-compose.monitoring.yml restart jairouter
+# 重启 JAiRouter（jairouter 服务在根目录 docker-compose.yml 中定义，监控 compose 没有该服务）
+docker-compose -f docker-compose.yml restart jairouter
 
 # 重启 Prometheus
 docker-compose -f docker-compose.monitoring.yml restart prometheus
@@ -672,16 +687,13 @@ docker exec grafana tar -xzf /tmp/grafana-dashboards-backup.tar.gz -C /var/lib/g
   expr: up{job="prometheus"} == 0
   for: 1m
 
-# 监控 Grafana
-- alert: GrafanaDown
-  expr: up{job="grafana"} == 0
-  for: 1m
-
 # 监控 AlertManager
 - alert: AlertManagerDown
   expr: up{job="alertmanager"} == 0
   for: 1m
 ```
+
+> **注意**：当前 `monitoring/prometheus/prometheus.yml` 没有 `grafana` 抓取 job，不要为 Grafana 编写 `up{job="grafana"}` 告警（没有该 job 的时序，规则不会触发）。当前配置的 job 为：`prometheus`、`jairouter`、`alertmanager`、`node-exporter`、`jairouter-health`、`jairouter-jwt-persistence`。
 
 #### 2. 监控数据质量
 ```yaml

@@ -53,7 +53,7 @@ This document details the Prometheus alert rules configuration for the JAiRouter
 
 #### JAiRouterHighLatency
 - **Description**: JAiRouter response time too high
-- **Trigger Condition**: 95th percentile response time exceeds 2 seconds
+- **Trigger Condition**: 5-minute average response time exceeds 2 seconds (computed from `_sum`/`_count`, not P95)
 - **Duration**: 3 minutes
 - **Severity**: Warning
 - **Handling Recommendations**:
@@ -64,7 +64,7 @@ This document details the Prometheus alert rules configuration for the JAiRouter
 
 #### JAiRouterCriticalLatency
 - **Description**: JAiRouter response time critically high
-- **Trigger Condition**: 95th percentile response time exceeds 5 seconds
+- **Trigger Condition**: 5-minute average response time exceeds 5 seconds (computed from `_sum`/`_count`, not P95)
 - **Duration**: 1 minute
 - **Severity**: Critical
 - **Handling Recommendations**:
@@ -121,7 +121,7 @@ This document details the Prometheus alert rules configuration for the JAiRouter
 
 #### JAiRouterBackendHighLatency
 - **Description**: JAiRouter backend service responding slowly
-- **Trigger Condition**: Backend 95th percentile response time exceeds 3 seconds
+- **Trigger Condition**: Backend 5-minute average response time exceeds 3 seconds (computed from `_sum`/`_count`, not P95)
 - **Duration**: 2 minutes
 - **Severity**: Warning
 - **Handling Recommendations**:
@@ -145,7 +145,7 @@ This document details the Prometheus alert rules configuration for the JAiRouter
 
 #### JAiRouterCircuitBreakerOpen
 - **Description**: JAiRouter circuit breaker opened
-- **Trigger Condition**: `jairouter_circuit_breaker_state == 1`
+- **Trigger Condition**: `jairouter_circuit_breaker_state >= 1` (triggers for both 1=OPEN and 2=HALF_OPEN)
 - **Duration**: 30 seconds
 - **Severity**: Warning
 - **Handling Recommendations**:
@@ -237,7 +237,7 @@ This document details the Prometheus alert rules configuration for the JAiRouter
 
 #### JAiRouterLargeRequestSize
 - **Description**: JAiRouter request size abnormal
-- **Trigger Condition**: 95th percentile request size exceeds 1MB
+- **Trigger Condition**: 5-minute average request size exceeds 1MB (computed from `_sum`/`_count`, not P95)
 - **Duration**: 3 minutes
 - **Severity**: Warning
 - **Handling Recommendations**:
@@ -248,7 +248,7 @@ This document details the Prometheus alert rules configuration for the JAiRouter
 
 #### JAiRouterLargeResponseSize
 - **Description**: JAiRouter response size abnormal
-- **Trigger Condition**: 95th percentile response size exceeds 5MB
+- **Trigger Condition**: 5-minute average response size exceeds 5MB (computed from `_sum`/`_count`, not P95)
 - **Duration**: 3 minutes
 - **Severity**: Warning
 - **Handling Recommendations**:
@@ -257,18 +257,18 @@ This document details the Prometheus alert rules configuration for the JAiRouter
   3. Consider pagination handling
   4. Check for data leaks
 
-### 7. Security Alerts (jairouter.security)
-
-#### JAiRouterSuspiciousIPActivity
-- **Description**: JAiRouter detected suspicious IP activity
-- **Trigger Condition**: Single IP request rate exceeds 100 req/s
+#### JAiRouterHighConcurrentConnections
+- **Description**: JAiRouter concurrent connections too high
+- **Trigger Condition**: `jairouter_sse_active_connections > 100` (active SSE connections exceed 100)
 - **Duration**: 2 minutes
 - **Severity**: Warning
 - **Handling Recommendations**:
-  1. Analyze IP access patterns
-  2. Check if it's attack behavior
-  3. Consider temporary blocking
-  4. Strengthen access controls
+  1. Check active SSE connections per endpoint
+  2. Confirm client connections are released properly without leaks
+  3. Evaluate server connection and thread resources
+  4. Consider scaling or limiting connections per endpoint
+
+### 7. Security Alerts (jairouter.security)
 
 #### JAiRouterHighAuthFailureRate
 - **Description**: JAiRouter authentication failure rate high
@@ -329,17 +329,6 @@ This document details the Prometheus alert rules configuration for the JAiRouter
 
 ### 9. Dependency Service Alerts (jairouter.dependencies)
 
-#### JAiRouterDatabaseConnectionIssue
-- **Description**: JAiRouter database connection pool usage high
-- **Trigger Condition**: Connection pool usage exceeds 80%
-- **Duration**: 2 minutes
-- **Severity**: Warning
-- **Handling Recommendations**:
-  1. Check database status
-  2. Analyze connection leaks
-  3. Optimize connection pool configuration
-  4. Check slow queries
-
 #### JAiRouterLowCacheHitRate
 - **Description**: JAiRouter cache hit rate low
 - **Trigger Condition**: Cache hit rate below 70%
@@ -351,16 +340,109 @@ This document details the Prometheus alert rules configuration for the JAiRouter
   3. Optimize cache key design
   4. Consider cache warming
 
-#### JAiRouterExternalAPITimeout
-- **Description**: JAiRouter external API call timeout frequent
-- **Trigger Condition**: Timeout frequency exceeds 5/second
+### 10. Exception Management Alerts (jairouter.exception)
+
+> These rules use the `jairouter.errors.*` counters (exception management, added in v1.9.4).
+
+#### JAiRouterFrequentErrorCode
+- **Description**: JAiRouter error code appearing frequently
+- **Trigger Condition**: `sum(rate(jairouter_errors_by_error_code_total[5m])) by (error_code) > 10` (error rate for a single error code exceeds 10/s)
 - **Duration**: 2 minutes
 - **Severity**: Warning
 - **Handling Recommendations**:
-  1. Check external service status
-  2. Analyze network latency
-  3. Adjust timeout configuration
-  4. Consider retry strategy
+  1. Review detailed logs and context for the error code
+  2. Locate the module raising this error code
+  3. Fix the root cause and confirm the error rate drops
+
+#### JAiRouterFatalException
+- **Description**: JAiRouter detected a fatal error
+- **Trigger Condition**: `jairouter_errors_by_severity_total{severity="FATAL"} > 0`
+- **Duration**: Immediate (0 minutes)
+- **Severity**: Critical
+- **Handling Recommendations**:
+  1. Investigate FATAL-level error logs immediately
+  2. Assess service impact and contain the issue
+  3. Verify the error no longer occurs after the fix
+
+#### JAiRouterHighSeverityErrorRate
+- **Description**: JAiRouter high severity error rate too high
+- **Trigger Condition**: `sum(rate(jairouter_errors_by_severity_total{severity="ERROR"}[5m])) > 5` (ERROR-level error rate exceeds 5/s)
+- **Duration**: 2 minutes
+- **Severity**: Critical
+- **Handling Recommendations**:
+  1. Check ERROR-level error logs
+  2. Analyze the modules and error codes where errors concentrate
+  3. Verify the error rate drops after the fix
+
+#### JAiRouterModuleHighErrorRate
+- **Description**: JAiRouter adapter module error rate high
+- **Trigger Condition**: `sum(rate(jairouter_errors_by_module_total{module="adapter"}[5m])) > 20` (adapter module error rate exceeds 20/s)
+- **Duration**: 3 minutes
+- **Severity**: Warning
+- **Handling Recommendations**:
+  1. Check adapter module logs
+  2. Verify downstream model service status
+  3. Analyze error code distribution and fix
+
+#### JAiRouterModelErrorRate
+- **Description**: JAiRouter model call error rate high
+- **Trigger Condition**: `sum(rate(jairouter_errors_by_model_total[5m])) by (model) > 10` (error rate for a single model exceeds 10/s)
+- **Duration**: 2 minutes
+- **Severity**: Warning
+- **Handling Recommendations**:
+  1. Check the backend service status for the model
+  2. Verify API keys and model configuration
+  3. Analyze error types and contact the model provider
+
+#### JAiRouterAuthErrorSpike
+- **Description**: JAiRouter authentication error spike
+- **Trigger Condition**: `sum(rate(jairouter_errors_by_error_code_total{error_code=~"AUTH_.*"}[5m])) > 50` (AUTH_ prefixed error rate exceeds 50/s)
+- **Duration**: 1 minute
+- **Severity**: Warning
+- **Handling Recommendations**:
+  1. Check authentication logs and failure sources
+  2. Determine whether brute force attempts or expired credentials are involved
+  3. Rate-limit or block suspicious sources if necessary
+
+#### JAiRouterDownstreamErrorSpike
+- **Description**: JAiRouter downstream service error spike
+- **Trigger Condition**: `sum(rate(jairouter_errors_by_error_code_total{error_code=~"DOWN_.*"}[5m])) > 30` (DOWN_ prefixed error rate exceeds 30/s)
+- **Duration**: 2 minutes
+- **Severity**: Warning
+- **Handling Recommendations**:
+  1. Check downstream model services and network connectivity
+  2. Inspect the distribution of DOWN_ prefixed error codes
+  3. Work with the provider or operations team after confirming the downstream issue
+
+#### JAiRouterTimeoutErrorRate
+- **Description**: JAiRouter timeout error rate high
+- **Trigger Condition**: `sum(rate(jairouter_errors_by_error_code_total{error_code=~"TIME_.*"}[5m])) > 5` (TIME_ prefixed error rate exceeds 5/s)
+- **Duration**: 3 minutes
+- **Severity**: Warning
+- **Handling Recommendations**:
+  1. Check network and downstream service latency
+  2. Evaluate whether timeout configuration is appropriate
+  3. Investigate slow-responding instances
+
+#### JAiRouterValidationErrorRate
+- **Description**: JAiRouter validation error rate high
+- **Trigger Condition**: `sum(rate(jairouter_errors_by_error_code_total{error_code=~"VAL_.*"}[5m])) > 100` (VAL_ prefixed error rate exceeds 100/s)
+- **Duration**: 5 minutes
+- **Severity**: Info
+- **Handling Recommendations**:
+  1. Check client request format and parameters
+  2. Compare API documentation with parameter validation rules
+  3. Adjust validation logic or error messages if the rule misjudges
+
+#### JAiRouterSystemErrorDetected
+- **Description**: JAiRouter system errors
+- **Trigger Condition**: `sum(rate(jairouter_errors_by_error_code_total{error_code=~"SYS_.*"}[5m])) > 5` (SYS_ prefixed error rate exceeds 5/s)
+- **Duration**: 1 minute
+- **Severity**: Critical
+- **Handling Recommendations**:
+  1. Check system stability and key dependencies
+  2. Review logs for SYS_ prefixed error codes
+  3. Verify the error rate drops after the fix
 
 ## Alert Handling Process
 
@@ -435,7 +517,7 @@ This document details the Prometheus alert rules configuration for the JAiRouter
 
 - [Prometheus Alert Rules Documentation](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/)
 - [AlertManager Configuration Documentation](https://prometheus.io/docs/alerting/latest/configuration/)
-- [Grafana Dashboards](http://localhost:3001/d/jairouter-overview)
+- [Grafana Dashboards](http://localhost:3001/d/jairouter-system-overview)
 - [Prometheus Web Interface](http://localhost:9090/alerts)
 
 ## Contact Information

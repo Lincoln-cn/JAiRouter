@@ -1,8 +1,8 @@
-﻿# 参考资料
+# 参考资料
 
 <!-- 版本信息 -->
 > **文档版本**: 1.0.3  
-> **最后更新**: 2026-09-15  
+> **最后更新**: 2027-01-01  
 > **Git 提交**: 61384b4a  
 > **作者**: Lincoln
 <!-- /版本信息 -->
@@ -59,13 +59,18 @@
 - **概念关系**: 术语间的关联和层次结构
 
 ### [适配器更新文档](adapter-updates.md)
-记录了对所有适配器的最新更新，以支持最新的 API 特性：
+记录了适配器的更新与配置示例。JAiRouter 内置 9 个适配器：
 - **VllmAdapter**: 支持最新的 vLLM OpenAI 兼容 API
 - **GpuStackAdapter**: 支持最新的 GPUStack API 特性
 - **LocalAiAdapter**: 支持最新的 LocalAI API 特性
 - **NormalOpenAiAdapter**: 支持完整的 OpenAI API 特性
 - **OllamaAdapter**: 支持最新的 Ollama API 特性
 - **XinferenceAdapter**: 支持最新的 Xinference API 特性
+- **ClaudeAdapter**: Anthropic Claude 协议适配
+- **GeminiAdapter**: Google Gemini 协议适配
+- **CohereAdapter**: Cohere 协议适配
+
+更新文档目前提供前 6 个适配器的详细参数与配置说明。
 
 ## 快速导航
 
