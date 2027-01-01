@@ -1701,7 +1701,7 @@ public class StreamingRequestProcessor {
                     }
                 }
             }
-        } catch (Exception e) {
+        } catch (JacksonException e) {
             logger.trace("Failed to inspect finish_reason from chunk: {}", e.getMessage());
         }
         return false;
