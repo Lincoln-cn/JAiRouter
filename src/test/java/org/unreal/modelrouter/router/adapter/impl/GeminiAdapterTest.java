@@ -104,6 +104,7 @@ class GeminiAdapterTest {
         }
         public Map<String, String> getAdditionalHeadersPublic() { return getAdditionalHeaders(); }
         public String transformStreamChunkPublic(String chunk) { return transformStreamChunk(chunk); }
+        public String adaptStreamingPathPublic(String path) { return adaptStreamingPath(path); }
     }
 
     // ========== 基本能力测试 ==========
@@ -523,9 +524,57 @@ class GeminiAdapterTest {
 
         @Test
         @DisplayName("非 JSON 原样返回")
-        void nonJsonPassesThrough() {
+    void nonJsonPassesThrough() {
             String plain = "not-json";
             assertEquals(plain, adapter.transformStreamChunkPublic(plain));
+        }
+    }
+
+    // ========== 流式端点路径改写（issue #2145） ==========
+
+    @Nested
+    @DisplayName("Gemini 流式端点路径改写（#2145）")
+    class StreamingPathAdaptation {
+
+        @Test
+        @DisplayName(":generateContent 在流式请求中改写为 :streamGenerateContent?alt=sse")
+        void generateContentRewrittenForStreaming() {
+            assertEquals(
+                    "/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse",
+                    adapter.adaptStreamingPathPublic(
+                            "/v1beta/models/gemini-2.5-flash:generateContent"));
+        }
+
+        @Test
+        @DisplayName("已有查询参数时用 & 追加 alt=sse")
+        void existingQueryParamsUseAmpersand() {
+            assertEquals(
+                    "/v1beta/models/gemini-2.5-flash:streamGenerateContent?key=abc&alt=sse",
+                    adapter.adaptStreamingPathPublic(
+                            "/v1beta/models/gemini-2.5-flash:generateContent?key=abc"));
+        }
+
+        @Test
+        @DisplayName("已配置流式路径且带 alt=sse 时保持不变")
+        void existingStreamingPathWithSseIsKept() {
+            final String path = "/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse";
+            assertEquals(path, adapter.adaptStreamingPathPublic(path));
+        }
+
+        @Test
+        @DisplayName("已配置流式路径但缺 alt=sse 时只补查询参数")
+        void existingStreamingPathGetsAltSseOnly() {
+            assertEquals(
+                    "/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse",
+                    adapter.adaptStreamingPathPublic(
+                            "/v1beta/models/gemini-2.5-flash:streamGenerateContent"));
+        }
+
+        @Test
+        @DisplayName("非 Gemini 生成路径与 null 原样返回")
+        void unrelatedPathAndNullUnchanged() {
+            assertEquals("/v1/chat/completions", adapter.adaptStreamingPathPublic("/v1/chat/completions"));
+            assertNull(adapter.adaptStreamingPathPublic(null));
         }
     }
 }

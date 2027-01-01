@@ -62,6 +62,27 @@ public class GeminiAdapter extends BaseAdapter {
         return "gemini";
     }
 
+    /**
+     * #2145：Gemini 的流式与非流式生成使用不同端点动词。实例里通常配置
+     * {@code /v1beta/models/{model}:generateContent}；流式请求必须走
+     * {@code :streamGenerateContent}，并加 {@code alt=sse} 才会返回 SSE 帧
+     * （否则 Gemini 返回 JSON 数组流，按 SSE 解析拿不到数据）。
+     */
+    @Override
+    protected String adaptStreamingPath(final String path) {
+        if (path == null) {
+            return null;
+        }
+        String streamingPath = path;
+        if (streamingPath.contains(":generateContent")) {
+            streamingPath = streamingPath.replace(":generateContent", ":streamGenerateContent");
+        }
+        if (streamingPath.contains(":streamGenerateContent") && !streamingPath.contains("alt=sse")) {
+            streamingPath = streamingPath + (streamingPath.contains("?") ? "&" : "?") + "alt=sse";
+        }
+        return streamingPath;
+    }
+
     @Override
     protected Map<String, String> getAdditionalHeaders() {
         // Gemini 不需要额外头部，API Key 通过 x-goog-api-key 头传递

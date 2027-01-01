@@ -568,7 +568,7 @@ public abstract class BaseAdapter implements ServiceCapability {
                     org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR, "流式请求处理器未配置"));
         }
         String adapterType = getAdapterType();
-        String finalPath = adaptModelName(path);
+        String finalPath = adaptStreamingPath(adaptModelName(path));
         String finalAuth = getAuthorizationHeader(adaptModelName(authorization), adapterType);
         // #720：上游可能是任意形状（OpenAI 原生即 ChatDTO.Request，其它面由翻译器构造），
         // 因此在这里、拿原始请求判定 switch，再以请求属性传给处理器（处理器只读属性，不依赖 DTO 形状）。
@@ -764,6 +764,18 @@ public abstract class BaseAdapter implements ServiceCapability {
 
     protected String adaptModelName(final String originalModelName) {
         return requestSupport.getResponseTransformer().adaptModelName(originalModelName);
+    }
+
+    /**
+     * #2145：流式请求路径改写钩子。默认保持入参不变；个别上游（如 Gemini）的流式与
+     * 非流式端点使用不同的动词后缀（{@code :generateContent} / {@code :streamGenerateContent}），
+     * 由子类覆盖按流式语义改写。
+     *
+     * @param path 已按模型名适配后的路径
+     * @return 实际用于流式请求的路径
+     */
+    protected String adaptStreamingPath(final String path) {
+        return path;
     }
 
     protected Object transformResponse(final Object responseData, final String adapterType) {

@@ -115,6 +115,19 @@ class BaseAdapterAnthropicPassthroughTest {
         assertNotEquals(chunk, fn.apply(chunk));
     }
 
+    @Test
+    @DisplayName("#2145 流式请求：适配器改写后的路径被交给 StreamingRequestProcessor")
+    void streamingPathHookIsApplied() {
+        adapter.setRewriteStreamingPath(true);
+        adapter.processStreamingRequestPublic(chatRequest(), "Bearer key", null,
+                "/v1beta/models/gemini:generateContent", instance(),
+                ModelServiceRegistry.ServiceType.chat, requestWithAttributes(new HashMap<>()));
+
+        verify(processor).processStreamingRequest(any(), anyString(), any(),
+                org.mockito.ArgumentMatchers.eq("/v1beta/models/gemini:streamGenerateContent"),
+                any(), any(), anyString(), any(), any());
+    }
+
     @SuppressWarnings("unchecked")
     private Function<String, String> captureTransformFn() {
         final ArgumentCaptor<Function<String, String>> captor = ArgumentCaptor.forClass(Function.class);
@@ -170,6 +183,19 @@ class BaseAdapterAnthropicPassthroughTest {
         @Override
         protected Function<String, String> createStreamTransform() {
             return chunk -> "adapter:" + chunk;
+        }
+
+        private boolean rewriteStreamingPath;
+
+        void setRewriteStreamingPath(final boolean rewriteStreamingPath) {
+            this.rewriteStreamingPath = rewriteStreamingPath;
+        }
+
+        @Override
+        protected String adaptStreamingPath(final String path) {
+            return rewriteStreamingPath
+                    ? path.replace(":generateContent", ":streamGenerateContent")
+                    : path;
         }
 
         Mono<? extends org.springframework.http.ResponseEntity<?>> processStreamingRequestPublic(
