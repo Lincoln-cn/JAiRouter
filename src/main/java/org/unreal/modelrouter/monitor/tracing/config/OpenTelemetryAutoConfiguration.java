@@ -15,12 +15,15 @@ import io.opentelemetry.semconv.ResourceAttributes;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
+import org.unreal.modelrouter.monitor.monitoring.collector.MetricsCollector;
 import org.unreal.modelrouter.monitor.tracing.sampler.DelegatingSampler;
+import org.unreal.modelrouter.monitor.tracing.sampler.MetricsRecordingSampler;
 import org.unreal.modelrouter.monitor.tracing.sampler.SamplingStrategyManager;
 
 import java.util.HashMap;
@@ -49,6 +52,10 @@ public class OpenTelemetryAutoConfiguration {
     private final TracingConfiguration tracingConfig;
     private final SamplingStrategyManager samplingStrategyManager;
     private final Environment environment;
+
+    /** 指标收集器（监控关闭时不存在；此时不包装采样器） */
+    @Autowired(required = false)
+    private MetricsCollector metricsCollector;
     
     /**
      * 初始化OpenTelemetry配置
@@ -135,7 +142,13 @@ public class OpenTelemetryAutoConfiguration {
         // 用委托壳包一层（issue #234）：provider 只在启动时取一次 Sampler，而策略允许运行时切换
         // （PUT /api/tracing/actuator/config → updateSamplingConfiguration）。parentBased 的语义保持不变：
         // 有父 span 时沿用父级决策，无父 span 时才落到当前策略。
-        return Sampler.parentBased(new DelegatingSampler(samplingStrategyManager::getCurrentStrategy));
+        Sampler baseSampler = Sampler.parentBased(new DelegatingSampler(samplingStrategyManager::getCurrentStrategy));
+        if (metricsCollector == null) {
+            return baseSampler;
+        }
+        // issue #2139：在最外层记录每次采样决策（有父 span 的沿用决策也会被记录一次）
+        return new MetricsRecordingSampler(
+                baseSampler, samplingStrategyManager::getCurrentSamplingRate, metricsCollector);
     }
     
     /**

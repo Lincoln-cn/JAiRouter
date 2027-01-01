@@ -90,8 +90,7 @@ jairouter:
 
     # 性能配置 (v2.7.x 优化)
     performance:
-      # 注意：async-processing 仅被 /actuator/info 回显，当前代码没有行为消费方，
-      # 不要把它当作异步处理开关（异步追踪处理器始终启动）
+      # true（默认）走异步队列与批处理；false 时在调用线程同步处理单条追踪数据（issue #2139）
       async-processing: true
       # 异步处理线程池（issue #215：原 async.worker-threads / async.queue-size 是死键，
       # 调了不生效；与代码对齐的键名是 thread-pool.*）
@@ -104,11 +103,9 @@ jairouter:
       buffer:
         size: 8192
       
-    # 脱敏配置：真正生效的只有 `sanitization.enabled`（开关）与 `logging.sensitive-fields`
-    # （在内置敏感字段/模式之外追加字段名，见 TracingSanitizationService）。
-    # 注意：`security.sanitization.inherit-global-rules` 与 `sensitive-attributes` 目前只在
-    # /actuator/info 回显；`additional-patterns` 虽被载入 tracingSanitizationRules，但该 map
-    # 没有任何读取方 —— 三者都不影响实际脱敏。
+    # 脱敏配置（issue #2139）：sanitization.enabled 是总开关；
+    # logging.sensitive-fields 追加敏感字段名；inherit-global-rules 控制是否委托全局脱敏服务；
+    # additional-patterns（正则）与 sensitive-attributes（显式属性名）都会实际参与脱敏。
     logging:
       sensitive-fields:
         - "authorization"
@@ -163,21 +160,21 @@ rate(jairouter_trace_errors_total[5m])
 tracing_memory_usage
 ```
 
-> ⚠️ 以下指标在当前代码中**没有生产写入方**，不能据此判断导出或采样状态：
-> `jairouter_tracing_export_total`、`jairouter_tracing_export_duration_seconds`、
-> `jairouter_tracing_export_batch_size`、`jairouter_tracing_sampling_decisions_total`
-> （`TracingMetricsDelegate` 的导出/采样记录方法只在指标事件回放路径被调用，
-> 当前代码没有任何生产路径产生这些事件）。
-> `jairouter_tracing_operations_total` 与 `jairouter_tracing_operation_duration_seconds` 也只在
-> `AdapterMetricsRecorder.recordError` 中写入：`operation="adapter_error"`、`status="failure"`，
+> 以下指标已接入真实生产路径（issue #2139）：`jairouter_tracing_export_total`（span 导出器装饰）、
+> `jairouter_tracing_export_duration_seconds`、`jairouter_tracing_export_batch_size`、
+> `jairouter_tracing_sampling_decisions_total`（OTel 根采样器）、
+> `jairouter_tracing_processing_*`（异步/同步处理器）、`jairouter_tracing_data_quality_*`（保存追踪时）、
+> `jairouter_tracing_analysis_*`（统计计算时）。可在 `/actuator/prometheus` 查询样本。
+> 仍有限制：`jairouter_tracing_operations_total` 与 `jairouter_tracing_operation_duration_seconds` 只在
+> `AdapterMetricsRecorder.recordError` 中写入（`operation="adapter_error"`、`status="failure"`），
 > 不是通用的「追踪操作」计数。
 
 ### 告警规则
 
 ```yaml
 # tracing-alerts.yml
-# 注意：jairouter_tracing_export_total 当前没有生产写入方，不再提供导出失败率告警；
-# 导出侧问题请依赖 /actuator/health 的 tracing 组件与日志排查。
+# 导出失败率告警可使用 jairouter_tracing_export_total{status="failure"}（issue #2139 起已接线）；
+# 导出器健康仍可结合 /actuator/health 的 tracing 组件与日志排查。
 groups:
   - name: jairouter_tracing
     rules:
@@ -222,7 +219,8 @@ groups:
 }
 ```
 
-> 导出状态面板已移除：`jairouter_tracing_export_total` 当前没有生产写入方（见「关键指标」说明）。
+> 导出状态面板可基于 `jairouter_tracing_export_total`（按 `status` 分组）与
+> `jairouter_tracing_export_duration_seconds` 构建（issue #2139 起已接线）。
 
 ## 容量规划
 

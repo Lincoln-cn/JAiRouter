@@ -111,8 +111,8 @@ jairouter:
     sampling:
       ratio: 0.1
     
-    # 异步处理说明：没有 async 段；performance.async-processing 仅被 /actuator/info 回显、
-    # 当前没有行为消费方，不要把它当作开关（异步追踪处理器始终启动）。
+    # 异步处理说明：没有 async 段；performance.async-processing（默认 true）为 true 走异步队列与批处理，
+    # false 时在调用线程同步处理单条追踪数据（issue #2139）。
     # 线程池在 performance.thread-pool 下；批处理器参数也在 performance 下，
     # 不在 open-telemetry 下。下面合并成同一个 performance 段。
     performance:
@@ -352,8 +352,8 @@ curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
 
 ```yaml
 # Prometheus 告警规则
-# 注意：jairouter_tracing_export_total / jairouter_tracing_sampling_decisions_total 目前没有生产写入方
-# （TracingMetricsDelegate 未被任何生产代码接线），不要基于它们配置告警。
+# 注意：jairouter_tracing_export_total / jairouter_tracing_sampling_decisions_total 已接入生产路径
+# （issue #2139），可基于它们配置导出失败率与采样率告警。
 # 下面是 TraceMetricsRecorder 真实写入的指标。
 groups:
   - name: tracing_alerts

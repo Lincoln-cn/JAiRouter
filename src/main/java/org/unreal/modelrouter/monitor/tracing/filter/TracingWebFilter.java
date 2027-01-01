@@ -4,11 +4,13 @@ import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.StatusCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.core.Ordered;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.stereotype.Component;
+import org.springframework.util.AntPathMatcher;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
@@ -17,6 +19,8 @@ import org.unreal.modelrouter.monitor.tracing.TracingConstants;
 import org.unreal.modelrouter.monitor.tracing.TracingContext;
 import org.unreal.modelrouter.monitor.tracing.TracingContextHolder;
 import org.unreal.modelrouter.monitor.tracing.TracingService;
+import org.unreal.modelrouter.monitor.tracing.config.TracingComponentConfig;
+import org.unreal.modelrouter.monitor.tracing.config.TracingConfiguration;
 import org.unreal.modelrouter.monitor.tracing.logger.StructuredLogger;
 import org.unreal.modelrouter.monitor.tracing.performance.TracingPerformanceMonitor;
 import reactor.core.publisher.Mono;
@@ -47,6 +51,10 @@ public class TracingWebFilter implements WebFilter, Ordered {
     private final TracingService tracingService;
     private final @Lazy StructuredLogger structuredLogger;
     private final TracingPerformanceMonitor performanceMonitor;
+
+    /** 追踪配置（单测直接 new 时为空；issue #2139） */
+    @Autowired(required = false)
+    private TracingConfiguration tracingConfiguration;
     
     /**
      * 设置过滤器优先级，确保在缓存body过滤器之后、安全过滤器之前执行
@@ -141,6 +149,23 @@ public class TracingWebFilter implements WebFilter, Ordered {
      */
     private boolean shouldSkipTracing(final ServerWebExchange exchange) {
         String path = exchange.getRequest().getPath().value();
+        
+        // 配置驱动：components.http.enabled 与 excluded-paths（issue #2139）
+        if (tracingConfiguration != null && tracingConfiguration.getComponents() != null
+                && tracingConfiguration.getComponents().getHttp() != null) {
+            TracingComponentConfig.HttpConfig httpConfig = tracingConfiguration.getComponents().getHttp();
+            if (!httpConfig.isEnabled()) {
+                return true;
+            }
+            if (httpConfig.getExcludedPaths() != null) {
+                AntPathMatcher pathMatcher = new AntPathMatcher();
+                for (String pattern : httpConfig.getExcludedPaths()) {
+                    if (pattern != null && !pattern.isEmpty() && pathMatcher.match(pattern, path)) {
+                        return true;
+                    }
+                }
+            }
+        }
         
         // 跳过健康检查和监控端点
         if (path.startsWith("/actuator/health")

@@ -300,7 +300,6 @@ public class TracingConfiguration {
         @Data
         public static class LoggingExporterConfig {
             private boolean enabled = false;
-            private String level = "INFO";
         }
     }
     

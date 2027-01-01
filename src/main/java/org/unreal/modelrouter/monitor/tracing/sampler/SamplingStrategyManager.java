@@ -101,6 +101,17 @@ public class SamplingStrategyManager {
     }
 
     /**
+     * 获取当前配置的全局采样率（供采样指标使用，issue #2139）。
+     *
+     * <p>策略为 {@code rule} / {@code adaptive} 时，单次决策的实际比例还受规则或自适应逻辑影响，
+     * 这里记录的是配置的全局 {@code sampling.ratio}，单位与配置一致（0~1）。</p>
+     */
+    public double getCurrentSamplingRate() {
+        final TracingConfiguration.SamplingConfig samplingConfig = tracingConfig.getSampling();
+        return samplingConfig != null ? samplingConfig.getRatio() : 0.0;
+    }
+
+    /**
      * 运行时切换采样策略
      *
      * @param strategyName 策略名称（{@code ratio} / {@code rule} / {@code adaptive}）

@@ -3,6 +3,7 @@ package org.unreal.modelrouter.monitor.tracing.statistics;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.unreal.modelrouter.monitor.monitoring.collector.MetricsCollector;
 import org.unreal.modelrouter.monitor.tracing.config.TracingConfiguration;
 import org.unreal.modelrouter.monitor.tracing.query.TraceQueryService.SpanRecord;
 import org.unreal.modelrouter.monitor.tracing.query.TraceQueryService.TraceChainStats;
@@ -13,6 +14,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -42,6 +44,10 @@ public class TraceStatisticsCalculator {
     @Autowired(required = false)
     private TracingConfiguration tracingConfiguration;
 
+    /** 指标收集器；监控关闭或单测直接 new 时为空（issue #2139） */
+    @Autowired(required = false)
+    private MetricsCollector metricsCollector;
+
     /**
      * 获取追踪统计信息
      *
@@ -52,6 +58,21 @@ public class TraceStatisticsCalculator {
      */
     public TraceStatistics getTraceStatistics(final Map<String, TraceRecord> traces,
                                               final long startTime, final long endTime) {
+        final long startNanos = System.nanoTime();
+        boolean success = false;
+        long totalSpans = 0;
+        try {
+            TraceStatistics statistics = computeTraceStatistics(traces, startTime, endTime);
+            totalSpans = statistics.getTotalSpans();
+            success = true;
+            return statistics;
+        } finally {
+            recordTraceAnalysis(totalSpans, System.nanoTime() - startNanos, success);
+        }
+    }
+
+    private TraceStatistics computeTraceStatistics(final Map<String, TraceRecord> traces,
+                                                   final long startTime, final long endTime) {
         Instant start = Instant.ofEpochMilli(startTime);
         Instant end = Instant.ofEpochMilli(endTime);
 
@@ -120,6 +141,25 @@ public class TraceStatisticsCalculator {
             serviceStats, operationStats, statusStats,
             start, end, samplingRate()
         );
+    }
+
+    /**
+     * 记录一次统计分析的指标（issue #2139：在真实分析入口写入）。
+     */
+    private void recordTraceAnalysis(final long totalSpans, final long durationNanos, final boolean success) {
+        if (metricsCollector == null) {
+            return;
+        }
+        try {
+            int spanCount = (int) Math.min(Integer.MAX_VALUE, Math.max(0L, totalSpans));
+            metricsCollector.recordTraceAnalysis(
+                    "trace-statistics",
+                    spanCount,
+                    TimeUnit.NANOSECONDS.toMillis(durationNanos),
+                    success);
+        } catch (Exception e) {
+            log.debug("记录追踪分析指标失败", e);
+        }
     }
 
     /**

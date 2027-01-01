@@ -15,22 +15,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 /**
- * {@code /actuator/info} 的 tracing 回显契约（issue #224）。
+ * {@code /actuator/info} 的 tracing 回显契约（issue #224 / #2139）。
  *
- * <p>背景：tracing 配置里有一批字段**没有任何行为消费方**，只被 {@link TracingInfoContributor} 回显。
- * #224 对它们做了「保留 + 文档标注」而不是删除，前提就是这条回显真实存在。本测试把该前提钉住：
- * 回显一旦被删掉，这些字段就真的成了死配置，届时应连同字段一起删除 —— 那时本测试会先红，
- * 提醒维护者做那个决定，而不是让字段继续悄悄躺着。</p>
+ * <p>#2139 起，配置诚实性原则从「保留 + 回显 + 文档标注」收紧为「能接线就接线、不能接线就删」：
+ * 只被回显的零消费字段（thread-pool.max-size、components.http.capture-headers/capture-body、
+ * 三个组件的 capture-*、access-control.restrict-trace-access/enable-role-based-filtering、
+ * encryption.algorithm/key-size/key-management.auto-rotation）已随字段一起删除，不再回显。</p>
  *
- * <p>与之相对，「零消费方」的那批字段（{@code components.database/cache/messaging}、
- * {@code open-telemetry.sdk.trace.processors.batch.*}、{@code logging.custom-fields} 等）已直接删除，
- * 因此不在这里出现。</p>
+ * <p>仍有回显的值要么有真实行为消费方（threadPool.coreSize/queueCapacity、components.*.enabled、
+ * security.sanitization.*、encryption.enabled 的 Bean 注册条件），要么有独立运行时消费者，
+ * 本测试保证回显字段与配置类保持一致。</p>
  */
-@DisplayName("/actuator/info 的 tracing 回显契约（issue #224）")
+@DisplayName("/actuator/info 的 tracing 回显契约（issue #224 / #2139）")
 class TracingInfoContributorReportContractTest {
 
     @Test
-    @DisplayName("「只被回显」的字段确实出现在 info 输出里")
+    @DisplayName("回显只包含仍存在的配置字段，不再包含已删除的回显字段")
     void reportOnlyFieldsAreEchoed() {
         TracingConfiguration configuration = new TracingConfiguration();
         configuration.setEnabled(false);   // 跳过需要真实依赖的运行时统计段
@@ -48,26 +48,48 @@ class TracingInfoContributorReportContractTest {
         assertFalse(tracing.containsKey("error"),
                 "contribute 不应走异常分支，实际错误：" + tracing.get("error"));
 
-        // ThreadPoolConfig.maxSize：boundedElastic 只有一个上限（core-size），maxSize 只被这里回显
-        assertTrue(nested(tracing, "performance", "threadPool").containsKey("maxSize"),
-                "performance.threadPool.maxSize 应当被回显");
+        // threadPool.maxSize 已随 issue #2139 删除：boundedElastic 只读 coreSize
+        Map<String, Object> threadPool = nested(tracing, "performance", "threadPool");
+        assertTrue(threadPool.containsKey("coreSize"));
+        assertTrue(threadPool.containsKey("queueCapacity"));
+        assertFalse(threadPool.containsKey("maxSize"),
+                "performance.threadPool.maxSize 已删除，不应再回显");
 
-        // components.http 的四个字段：只被这里回显，不改变采集行为
+        // components.http：只保留真正生效的 enabled 与 excludedPathsCount
         Map<String, Object> http = nested(tracing, "components", "http");
-        for (String key : new String[] {"enabled", "captureHeaders", "captureBody", "excludedPathsCount"}) {
-            assertTrue(http.containsKey(key), "components.http." + key + " 应当被回显");
+        assertTrue(http.containsKey("enabled"));
+        assertTrue(http.containsKey("excludedPathsCount"));
+        assertFalse(http.containsKey("captureHeaders"), "components.http.captureHeaders 已删除");
+        assertFalse(http.containsKey("captureBody"), "components.http.captureBody 已删除");
+
+        for (String component : new String[] {"loadBalancer", "rateLimiter", "circuitBreaker"}) {
+            Map<String, Object> section = nested(tracing, "components", component);
+            assertTrue(section.containsKey("enabled"), component + " 的 enabled 为真开关");
+            assertFalse(section.containsKey("captureStrategy"));
+            assertFalse(section.containsKey("captureStatistics"));
+            assertFalse(section.containsKey("captureAlgorithm"));
+            assertFalse(section.containsKey("captureState"));
         }
 
-        // security.encryption.enabled：字段默认 false，而 @ConditionalOnProperty 是「缺省即开启」，
-        // 两者语义相反 ⇒ 该字段只作回显保留
-        assertTrue(nested(tracing, "security", "encryption").containsKey("enabled"),
-                "security.encryption.enabled 应当被回显");
+        // security.encryption：只剩 enabled 这个 Bean 注册条件字段
+        Map<String, Object> encryption = nested(tracing, "security", "encryption");
+        assertTrue(encryption.containsKey("enabled"));
+        assertFalse(encryption.containsKey("algorithm"));
+        assertFalse(encryption.containsKey("keySize"));
+        assertFalse(encryption.containsKey("autoRotation"));
 
-        // sanitization / accessControl 里同样只有回显的字段
-        assertTrue(nested(tracing, "security", "sanitization").containsKey("inheritGlobalRules"),
-                "security.sanitization.inheritGlobalRules 应当被回显");
-        assertTrue(nested(tracing, "security", "accessControl").containsKey("enableRoleBasedFiltering"),
-                "security.accessControl.enableRoleBasedFiltering 应当被回显");
+        // security.sanitization：全部字段已接线并回显
+        Map<String, Object> sanitization = nested(tracing, "security", "sanitization");
+        for (String key : new String[] {"enabled", "inheritGlobalRules", "additionalPatternsCount",
+                "sensitiveAttributesCount"}) {
+            assertTrue(sanitization.containsKey(key), "security.sanitization." + key + " 应当被回显");
+        }
+
+        // security.accessControl：只剩被 TracingSecurityManager 消费的 allowed-roles 计数
+        Map<String, Object> accessControl = nested(tracing, "security", "accessControl");
+        assertTrue(accessControl.containsKey("allowedRolesCount"));
+        assertFalse(accessControl.containsKey("restrictTraceAccess"));
+        assertFalse(accessControl.containsKey("enableRoleBasedFiltering"));
     }
 
     @SuppressWarnings("unchecked")

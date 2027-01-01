@@ -284,15 +284,13 @@ sum(rate(jairouter_trace_errors_total[5m])) / sum(rate(jairouter_trace_requests_
 histogram_quantile(0.95, sum by (le) (rate(jairouter_trace_duration_seconds_bucket[5m])))
 ```
 
-> **导出、采样与处理指标当前未接入采集。** `TracingMetricsDelegate` 中的
-> `jairouter_tracing_operations_total`、`jairouter_tracing_operation_duration_seconds`、
-> `jairouter_tracing_export_total`、`jairouter_tracing_export_duration_seconds`、
-> `jairouter_tracing_export_batch_size`、`jairouter_tracing_sampling_decisions_total`、
-> `jairouter_tracing_processing_total`、`jairouter_tracing_processing_duration_seconds`
-> 等指标目前只注册了定义、没有生产调用方写入：Prometheus 查询无样本，`/actuator/metrics/<name>` 可能返回 404。
-> 其中 `jairouter_tracing_operations_total` 与 `jairouter_tracing_operation_duration_seconds`
-> 只在适配器错误路径（`operation="adapter_error"`）有写入，不能代表正常请求。不要为这些指标配置有效的告警或看板。
-> 数据质量（`jairouter_tracing_data_quality_*`）与分析（`jairouter_tracing_analysis_*`）指标同样未接入写入。
+> 以下指标已接入真实生产路径（issue #2139）：`jairouter_tracing_export_total`（span 导出器装饰）、
+> `jairouter_tracing_export_duration_seconds`、`jairouter_tracing_export_batch_size`、
+> `jairouter_tracing_sampling_decisions_total`（OTel 根采样器）、
+> `jairouter_tracing_processing_*`（异步/同步处理器）、`jairouter_tracing_data_quality_*`（保存追踪时）、
+> `jairouter_tracing_analysis_*`（统计计算时）。可在 `/actuator/prometheus` 查询样本。
+> 仍有限制：`jairouter_tracing_operations_total` 与 `jairouter_tracing_operation_duration_seconds` 只在
+> 适配器错误路径（`operation="adapter_error"`）有写入，不能代表正常请求。
 >
 > `TracingPerformanceMonitor` 的内部 Micrometer 指标使用 `tracing.*` 名称，不带 `jairouter_` 前缀：
 > `tracing.overhead` 与 `tracing.processing.latency` 由请求路径实际记录；`tracing.memory.usage` 是读取时计算的堆使用率（百分比）Gauge；

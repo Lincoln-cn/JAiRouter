@@ -128,12 +128,10 @@ jairouter:
     exporter:
       type: "logging"
       logging:
-        # 核对（issue #231）：LoggingExporterConfig 只有 enabled / level 两个字段，
-        # 原 format / include-resource 不存在，已删除。
-        # 导出器由 exporter.type 选择；下面两个键都不改变导出行为：
-        # enabled 仅被 /actuator/info 回显，level 没有消费方。
-        enabled: false               # 字段默认 false；仅回显，不是启用开关
-        level: "INFO"                # 字段默认 INFO；无消费方
+        # 导出器由 exporter.type 选择；type=logging 且 enabled=false 时导出为空操作
+        # （不写 span 日志、导出结果直接成功，issue #2139）。
+        enabled: false               # 字段默认 false；logging 导出器是否真正输出日志
+        # 核对（issue #2139）：原 level 字段无消费方，已删除。
 ```
 
 ### Jaeger 导出器（兼容配置）
@@ -222,8 +220,8 @@ jairouter:
 jairouter:
   tracing:
     performance:
-      # 注意：async-processing 目前没有行为消费方（仅被 /actuator/info 回显），
-      # 改变它不会改变异步处理行为，不要把它当作性能开关。
+      # true（默认）走内部异步队列与批处理；false 时在当前调用线程同步处理单条追踪数据
+      # （不经过 queue/batch，也不占用异步队列容量，issue #2139）。
       async-processing: true       # 异步处理，默认: true
       # 异步处理线程池（issue #215：原文档写的 batch-size / buffer-size / max-queue-size
       # 在 performance 下都不是真实字段，照它配置不会生效）
@@ -237,7 +235,7 @@ jairouter:
         queue-capacity: 8192       # 队列上限，默认: 1000
         keep-alive: 60s            # 空闲线程存活时间（TTL），默认: 60s（#220 才接上消费方）
         thread-name-prefix: "tracing-"  # 线程名前缀，默认: "tracing-"
-        # 注意：类里还有 max-size，但 boundedElastic 只有一个上限，它只被 /actuator/info 回显
+        # 注意：原 max-size 字段无消费方，已在 issue #2139 删除；boundedElastic 只有 core-size 一个上限
       batch:
         size: 2048                 # 批大小，默认: 2048
         timeout: 30s               # 批超时，默认: 30s
@@ -257,11 +255,10 @@ jairouter:
   tracing:
     components:
       http:
-        enabled: true
-        # 以下四个字段目前只被 /actuator/info 回显，不改变采集行为（issue #224）
-        capture-headers: true
-        capture-body: false
-        excluded-paths: []
+        enabled: true              # false 时 TracingWebFilter 不创建 HTTP span（issue #2139）
+        excluded-paths: []         # Ant 风格忽略路径，命中时跳过追踪
+        # 核对（issue #2139）：capture-headers / capture-body 无消费方，已删除；
+        # 请求/响应头日志由 logging.capture-headers 控制（见「日志配置」）。
 ```
 
 > 核对（issue #231 / #224）：原先这里的 **WebFlux / WebClient / 数据库 / Redis 四段配置在
@@ -275,11 +272,9 @@ jairouter:
   tracing:
     components:
       rate-limiter:
-        # enabled 是真正的行为开关（TracingWrapperFactory 读它）；capture-* 只被 /actuator/info 回显，
-        # 调它们不改变行为（issue #224）。原 capture-quota / capture-decision 连回显都没有，已删除。
+        # enabled 是行为开关（TracingWrapperFactory 读它）。
+        # 核对（issue #2139）：capture-algorithm / capture-statistics 无消费方，已删除。
         enabled: true
-        capture-algorithm: true
-        capture-statistics: true
 ```
 
 ### 熔断器配置
@@ -289,10 +284,8 @@ jairouter:
   tracing:
     components:
       circuit-breaker:
-        # 同上；原 capture-state-changes / capture-failure-rate 连回显都没有，已删除。
+        # 同上；capture-state / capture-statistics 无消费方，已在 issue #2139 删除。
         enabled: true
-        capture-state: true
-        capture-statistics: true
 ```
 
 ### 负载均衡器配置
@@ -302,10 +295,8 @@ jairouter:
   tracing:
     components:
       load-balancer:
-        # 同上；原 capture-selection 与 capture-candidates（后者连 yml 键都没有）已删除。
+        # 同上；capture-strategy / capture-statistics 无消费方，已在 issue #2139 删除。
         enabled: true
-        capture-strategy: true
-        capture-statistics: true
 ```
 
 ## 安全配置
@@ -318,19 +309,18 @@ jairouter:
       enabled: true
       sanitization:
         enabled: true
-        # 真正生效的脱敏字段列表在 logging.sensitive-fields（见日志配置段）；
-        # inherit-global-rules 与 sensitive-attributes 仅被 /actuator/info 回显、无消费方，
-        # additional-patterns 虽被载入 tracingSanitizationRules，但该 map 没有任何读取方 ——
-        # 三者都不影响实际脱敏，故不在此列出。
+        inherit-global-rules: true   # true 委托全局 SanitizationService；false 时只做本地固定掩码
+        additional-patterns: []      # 正则列表，同时匹配属性/字段名与字符串值（issue #2139）
+        sensitive-attributes: []     # 显式敏感属性/字段名，大小写不敏感完整匹配
+        # 另：logging.sensitive-fields（见日志配置段）在内置敏感键名之外追加字段名。
       access-control:
-        # 还有 access-control.enabled（条件键，无字段）；下面两项会回显到 /actuator/info
-        restrict-trace-access: true
+        # 还有 access-control.enabled（条件键，无字段）。
+        # allowed-roles 由 TracingSecurityManager 实际读取（issue #2139 起只保留这一项）。
         allowed-roles: []
-      # 核对（issue #231 / #224 批 B）：audit.* 整段（含 storage）以及 encryption 的
-      # encrypt-sensitive-spans / encrypt-sensitive-logs / key-management.{rotation-interval,
-      # key-store-path,use-hardware-security-module} / data-retention.* **零消费方，已删除**。
-      # encryption 只剩 enabled / algorithm / key-size / key-management.auto-rotation，
-      # 且它们仅被 /actuator/info 回显，故不在此登记。
+        # 核对（issue #2139）：restrict-trace-access / enable-role-based-filtering 无消费方，已删除。
+      # 核对（issue #231 / #224 / #2139）：audit.* 整段（含 storage）、encryption 的
+      # encrypt-sensitive-spans / encrypt-sensitive-logs / key-management.* / data-retention.*
+      # 以及 algorithm / key-size 均无消费方，已删除；encryption 只剩 enabled（条件键）。
 ```
 
 ## 监控配置

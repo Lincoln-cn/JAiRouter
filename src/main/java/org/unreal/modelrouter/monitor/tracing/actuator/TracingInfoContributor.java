@@ -99,7 +99,6 @@ public class TracingInfoContributor implements InfoContributor {
             
             Map<String, Object> threadPool = new HashMap<>();
             threadPool.put("coreSize", perfConfig.getThreadPool().getCoreSize());
-            threadPool.put("maxSize", perfConfig.getThreadPool().getMaxSize());
             threadPool.put("queueCapacity", perfConfig.getThreadPool().getQueueCapacity());
             performance.put("threadPool", threadPool);
             
@@ -169,27 +168,19 @@ public class TracingInfoContributor implements InfoContributor {
             
             components.put("http", Map.of(
                 "enabled", componentsConfig.getHttp().isEnabled(),
-                "captureHeaders", componentsConfig.getHttp().isCaptureHeaders(),
-                "captureBody", componentsConfig.getHttp().isCaptureBody(),
                 "excludedPathsCount", componentsConfig.getHttp().getExcludedPaths().size()
             ));
             
             components.put("loadBalancer", Map.of(
-                "enabled", componentsConfig.getLoadBalancer().isEnabled(),
-                "captureStrategy", componentsConfig.getLoadBalancer().isCaptureStrategy(),
-                "captureStatistics", componentsConfig.getLoadBalancer().isCaptureStatistics()
+                "enabled", componentsConfig.getLoadBalancer().isEnabled()
             ));
             
             components.put("rateLimiter", Map.of(
-                "enabled", componentsConfig.getRateLimiter().isEnabled(),
-                "captureAlgorithm", componentsConfig.getRateLimiter().isCaptureAlgorithm(),
-                "captureStatistics", componentsConfig.getRateLimiter().isCaptureStatistics()
+                "enabled", componentsConfig.getRateLimiter().isEnabled()
             ));
             
             components.put("circuitBreaker", Map.of(
-                "enabled", componentsConfig.getCircuitBreaker().isEnabled(),
-                "captureState", componentsConfig.getCircuitBreaker().isCaptureState(),
-                "captureStatistics", componentsConfig.getCircuitBreaker().isCaptureStatistics()
+                "enabled", componentsConfig.getCircuitBreaker().isEnabled()
             ));
             
             tracingInfo.put("components", components);
@@ -206,16 +197,11 @@ public class TracingInfoContributor implements InfoContributor {
             ));
             
             security.put("accessControl", Map.of(
-                "restrictTraceAccess", securityConfig.getAccessControl().isRestrictTraceAccess(),
-                "allowedRolesCount", securityConfig.getAccessControl().getAllowedRoles().size(),
-                "enableRoleBasedFiltering", securityConfig.getAccessControl().isEnableRoleBasedFiltering()
+                "allowedRolesCount", securityConfig.getAccessControl().getAllowedRoles().size()
             ));
             
             security.put("encryption", Map.of(
-                "enabled", securityConfig.getEncryption().isEnabled(),
-                "algorithm", securityConfig.getEncryption().getAlgorithm(),
-                "keySize", securityConfig.getEncryption().getKeySize(),
-                "autoRotation", securityConfig.getEncryption().getKeyManagement().isAutoRotation()
+                "enabled", securityConfig.getEncryption().isEnabled()
             ));
             
             tracingInfo.put("security", security);

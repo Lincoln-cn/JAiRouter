@@ -287,15 +287,16 @@ sum(rate(jairouter_trace_errors_total[5m])) / sum(rate(jairouter_trace_requests_
 histogram_quantile(0.95, sum by (le) (rate(jairouter_trace_duration_seconds_bucket[5m])))
 ```
 
-> **Export, sampling and processing metrics are not wired to a producer in the current version.** The
-> `TracingMetricsDelegate` metrics `jairouter_tracing_operations_total`, `jairouter_tracing_operation_duration_seconds`,
-> `jairouter_tracing_export_total`, `jairouter_tracing_export_duration_seconds`,
-> `jairouter_tracing_export_batch_size`, `jairouter_tracing_sampling_decisions_total`,
-> `jairouter_tracing_processing_total`, `jairouter_tracing_processing_duration_seconds`
-> are registered but no production caller records them: Prometheus has no samples and `/actuator/metrics/<name>` may return 404.
-> The `jairouter_tracing_operations_total` and `jairouter_tracing_operation_duration_seconds` metrics are only written on the
-> adapter error path (`operation="adapter_error"`), so they do not represent normal requests. Do not build alerts or dashboards that rely on these metrics.
-> Data-quality (`jairouter_tracing_data_quality_*`) and analysis (`jairouter_tracing_analysis_*`) metrics are likewise not wired.
+> The following metrics are now wired into real production paths (issue #2139):
+> `jairouter_tracing_export_total` (span exporter decorator),
+> `jairouter_tracing_export_duration_seconds`, `jairouter_tracing_export_batch_size`,
+> `jairouter_tracing_sampling_decisions_total` (OTel root sampler),
+> `jairouter_tracing_processing_*` (async/sync processor), `jairouter_tracing_data_quality_*`
+> (when a trace is recorded) and `jairouter_tracing_analysis_*` (statistics calculation).
+> Samples are available at `/actuator/prometheus` after requests and exports occur.
+> Still limited: `jairouter_tracing_operations_total` and
+> `jairouter_tracing_operation_duration_seconds` are written only on the adapter error path
+> (`operation="adapter_error"`), so they do not represent normal requests.
 >
 > The internal Micrometer metrics of `TracingPerformanceMonitor` use `tracing.*` names without the `jairouter_` prefix:
 > `tracing.overhead` and `tracing.processing.latency` are recorded on the request path; `tracing.memory.usage` is a Gauge

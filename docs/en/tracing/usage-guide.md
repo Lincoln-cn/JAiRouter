@@ -416,11 +416,12 @@ curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/ja
 curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_trace_errors_total
 ```
 
-> ⚠️ Metrics defined by `TracingMetricsDelegate` — `jairouter_tracing_export_total`,
+> Metrics defined by `TracingMetricsDelegate` — export, sampling, processing, data quality and
+> analysis — are now wired into real production paths (issue #2139): `jairouter_tracing_export_total`,
 > `jairouter_tracing_export_duration_seconds`, `jairouter_tracing_export_batch_size` and
-> `jairouter_tracing_sampling_decisions_total` — currently have **no production writer** and will not
-> produce usable monitoring data; do not rely on them. `jairouter_tracing_operations_total` is written
-> only by `AdapterMetricsRecorder.recordError` (`operation="adapter_error"`, `status="failure"`), not as
+> `jairouter_tracing_sampling_decisions_total` produce samples as requests and exports occur.
+> `jairouter_tracing_operations_total` is still written only by
+> `AdapterMetricsRecorder.recordError` (`operation="adapter_error"`, `status="failure"`), not as
 > a general tracing operation counter.
 
 #### 2. Performance Monitoring Endpoints
@@ -536,11 +537,10 @@ public class TracingSanitizer {
 ```yaml
 jairouter:
   tracing:
-    # Only these actually drive sanitization: security.sanitization.enabled (the switch) and
-    # logging.sensitive-fields (extra field names on top of built-in fields/patterns — see
-    # TracingSanitizationService). Note: security.sanitization.inherit-global-rules and
-    # sensitive-attributes are only echoed by /actuator/info; additional-patterns is loaded into
-    # tracingSanitizationRules but nothing reads that map — none of the three affects sanitization.
+    # Sanitization (issue #2139): security.sanitization.enabled is the master switch;
+    # logging.sensitive-fields adds field names on top of built-in fields/patterns;
+    # inherit-global-rules controls whether the global SanitizationService is delegated to;
+    # additional-patterns (regex) and sensitive-attributes (explicit names) both take effect.
     logging:
       sensitive-fields:
         - "authorization"
@@ -602,7 +602,7 @@ curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
 curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/tracing/actuator/config \
   | jq '.sampling'
 
-# 3. 检查异常链路计数（导出失败指标目前没有生产写入方，不能用于诊断）
+# 3. 检查异常链路计数
 curl -s -H "X-Jairouter-Token: $TOKEN" \
   'http://localhost:8080/actuator/metrics/jairouter_trace_errors_total'
 ```
@@ -640,10 +640,10 @@ jairouter:
     sampling:
       ratio: 0.1
     
-    # Async processing (checked in issues #159 / #224): there is no async section;
-    # performance.async-processing is only echoed by /actuator/info with no behavior consumer,
-    # so do not treat it as a switch. The pool lives under performance.thread-pool, and the real
-    # path for memory is performance.memory.
+    # Async processing: there is no async section; performance.async-processing (default true)
+    # uses the async queue and batching when true, and processes each trace synchronously on the
+    # calling thread when false (issue #2139). The pool lives under performance.thread-pool, and
+    # the real path for memory is performance.memory.
     performance:
       thread-pool:
         core-size: 4

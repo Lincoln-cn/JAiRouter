@@ -112,8 +112,9 @@ jairouter:
 ```
 
 > This pool is Reactor's `Schedulers.newBoundedElastic(threadCap, queuedTaskCap, prefix, ttlSeconds)`,
-> which has **no separate core/max**: `core-size` *is* the cap. `thread-pool.max-size` is therefore only
-> echoed by `/actuator/info` and **has no effect**; `tracing-base.yml` no longer lists it (issue #220).
+> which has **no separate core/max**: `core-size` *is* the cap. The former `thread-pool.max-size`
+> field had no consumer and was removed from the configuration class and `/actuator/info` echo
+> in issue #2139.
 
 ### Batch Processing Configuration
 
@@ -165,11 +166,10 @@ jairouter:
         timeout: 10s
       
       # Logging exporter (for debugging)
-      # Note: the exporter is selected by exporter.type; logging.enabled is only echoed and level
-      # has no consumer — neither changes export behavior
+      # The exporter is selected by exporter.type; with type=logging, enabled=false makes the
+      # exporter a no-op (issue #2139)
       logging:
         enabled: false
-        level: "INFO"
 ```
 
 ## JVM Tuning
@@ -225,15 +225,16 @@ sum by (id) (jvm_memory_used_bytes{area="heap"})
 > `tracing.performance.anomalies` is only incremented when the operation name hits the built-in slow-operation threshold table (`trace.export`, `span.process`, `memory.check`, `batch.process`),
 > which does not include the operation names recorded on the request path (`http.request`, `error.handling` and the WebFilter's `METHOD /path`), so normal requests do not increase it.
 >
-> **Export, sampling and processing metrics are not wired in the current version (registered only).** The `TracingMetricsDelegate` metrics
-> `jairouter_tracing_operations_total`, `jairouter_tracing_operation_duration_seconds`,
-> `jairouter_tracing_export_total`, `jairouter_tracing_export_duration_seconds`,
-> `jairouter_tracing_export_batch_size`, `jairouter_tracing_sampling_decisions_total`,
-> `jairouter_tracing_processing_total`, `jairouter_tracing_processing_duration_seconds`,
-> `jairouter_tracing_data_quality_*` and `jairouter_tracing_analysis_*`
-> have no production caller recording them: Prometheus has no samples and `/actuator/metrics/<name>` may return 404.
-> The `jairouter_tracing_operations_total` and `jairouter_tracing_operation_duration_seconds` metrics are only written on the adapter error path (`operation="adapter_error"`), so they do not represent normal requests. Do not build alerts or dashboards that rely on these metrics;
-> the `export-latency-p99` bottleneck threshold that depends on the `trace.export` operation also does not trigger in the current version.
+> **Tracing metric production writers (issue #2139):** `jairouter_tracing_export_*` (span exporter
+> decorator), `jairouter_tracing_sampling_decisions_total` (OTel root sampler),
+> `jairouter_tracing_processing_*` (async/sync processor), `jairouter_tracing_data_quality_*`
+> (when a trace is recorded) and `jairouter_tracing_analysis_*` (statistics calculation) are now
+> wired into real production call sites, so samples appear at `/actuator/prometheus` after
+> requests/exports occur. The `jairouter_tracing_operations_total` and
+> `jairouter_tracing_operation_duration_seconds` metrics are still only written on the adapter
+> error path (`operation="adapter_error"`), so they do not represent normal requests.
+> The `export-latency-p99` bottleneck threshold that depends on the `trace.export` operation still
+> does not trigger (that operation name has no production writer).
 
 ### Monitoring Configuration
 
@@ -276,7 +277,7 @@ jairouter:
    - Consider increasing heap size if GC is frequent
 
 4. **Check exporter response time**
-   - Export metrics (`jairouter_tracing_export_total`, `jairouter_tracing_export_duration_seconds`) are not wired in the current version, so export success rate and average duration cannot be queried with PromQL
+   - Query `jairouter_tracing_export_total{status="success"}` and `jairouter_tracing_export_duration_seconds` for export success rate and average duration (wired in issue #2139)
    - Verify network connectivity to the OTLP/Jaeger endpoint and check application logs for export errors
 
 5. **Verify queue pressure**
@@ -286,7 +287,7 @@ jairouter:
 ### Optimization Suggestions
 
 - **Adjust sampling rate** based on actual load (v2.7.9+ optimized default: 10%)
-- **Async processing**: `performance.async-processing` currently has no behavior consumer (echo only); do not rely on it as a tuning switch
+- **Async processing**: `performance.async-processing=true` (default) uses the async queue and batching; `false` processes each trace synchronously on the request thread (lower throughput; issue #2139)
 - **Configure batch processing** for efficient export
 - **Monitor system resource usage** with built-in metrics
 - **Use OTLP exporter** with gzip compression for best performance
@@ -296,10 +297,11 @@ jairouter:
 
 ### HTTP Tracing
 
-The fields under `components.http` (`enabled` / `capture-headers` / `capture-body` / `excluded-paths`)
-are currently only echoed by `/actuator/info` and do not change collection behavior (issue #224);
-`capture-body: false` has no performance effect either. `max-body-size` is not a configuration
-field and has been removed from the example.
+`components.http.enabled=false` disables HTTP tracing (the WebFilter creates no spans, saving
+tracing overhead); `excluded-paths` supports Ant-style ignored paths (for example `/health`,
+`/metrics`, `/api/**`). `capture-headers` / `capture-body` had no consumer and were removed in
+#2139; request/response header logging is controlled by `logging.capture-headers`.
+`max-body-size` is not a configuration field and has been removed from the example.
 
 ```yaml
 jairouter:
@@ -307,8 +309,6 @@ jairouter:
     components:
       http:
         enabled: true
-        capture-headers: true
-        capture-body: false
         excluded-paths:
           - "/health"
           - "/metrics"
@@ -329,20 +329,16 @@ jairouter:
     components:
       rate-limiter:
         enabled: true
-        capture-algorithm: true
-        capture-statistics: true
-      
+
       circuit-breaker:
         enabled: true
-        capture-state: true
-        capture-statistics: true
 ```
 
-> Deleted (issue #224): `capture-quota` / `capture-decision` (rate limiter),
-> `capture-state-changes` / `capture-failure-rate` (circuit breaker),
-> `capture-selection` / `capture-candidates` (load balancer). These fields have no consumer and are not
-> even echoed to `/actuator/info` — changing them has no observable effect. The `capture-*` flags that
-> remain exist only so that echo can be produced; they do not change collection behavior either.
+> Deleted (issues #224 / #2139): `capture-quota` / `capture-decision` / `capture-algorithm` /
+> `capture-statistics` (rate limiter), `capture-state-changes` / `capture-failure-rate` /
+> `capture-state` / `capture-statistics` (circuit breaker), `capture-selection` / `capture-candidates` /
+> `capture-strategy` / `capture-statistics` (load balancer). None had a consumer; only the
+> `enabled` switches that actually change behavior remain.
 
 ## Next Steps
 

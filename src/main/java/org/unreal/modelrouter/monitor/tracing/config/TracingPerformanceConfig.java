@@ -37,7 +37,6 @@ public class TracingPerformanceConfig {
     @Data
     public static class ThreadPoolConfig {
         private int coreSize = 2;
-        private int maxSize = 8;
         private int queueCapacity = 1000;
         private Duration keepAlive = Duration.ofSeconds(60);
         private String threadNamePrefix = "tracing-";

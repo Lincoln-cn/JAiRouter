@@ -4,7 +4,9 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.unreal.modelrouter.monitor.monitoring.collector.MetricsCollector;
 import org.unreal.modelrouter.monitor.tracing.exporter.TraceExporter;
 import org.unreal.modelrouter.monitor.tracing.helper.ServiceNameResolver;
 import org.unreal.modelrouter.monitor.tracing.memory.TracingMemoryManager;
@@ -42,6 +44,10 @@ public class TraceQueryService {
     private final TraceExporter traceExporter;
     private final TraceArchiveService traceArchiveService;
     private final TraceMetricsRecorder traceMetricsRecorder;
+
+    /** 指标收集器（监控关闭或单测直接 new 时为空；issue #2139） */
+    @Autowired(required = false)
+    private MetricsCollector metricsCollector;
 
     private final Map<String, TraceRecord> traceStore = new ConcurrentHashMap<>();
     private final Queue<TraceRecord> recentTraces = new ConcurrentLinkedQueue<>();
@@ -264,6 +270,8 @@ public class TraceQueryService {
         }
         // 指标出口（#1156）：入口 span 到达后记一次，内部按 traceId 去重
         traceMetricsRecorder.record(trace);
+        // 数据质量指标（issue #2139）：每次合并后按当前链路统计写入
+        recordTraceDataQuality(trace);
         if (traceStore.size() > MAX_STORED_TRACES) {
             // 淘汰最旧的普通链路；异常链路已进保留区，不参与本次淘汰（#1155）
             String oldestTraceId = traceStore.values().stream()
@@ -282,6 +290,35 @@ public class TraceQueryService {
     /** 链路上任一 span 失败即视为异常链路（#1155）。 */
     private static boolean hasErrorSpan(final TraceRecord trace) {
         return trace.getSpans().stream().anyMatch(SpanRecord::isError);
+    }
+
+    /**
+     * 记录数据质量指标：span 数、属性总数、错误 span 数（issue #2139）。
+     */
+    private void recordTraceDataQuality(final TraceRecord trace) {
+        if (metricsCollector == null) {
+            return;
+        }
+        try {
+            int spanCount = 0;
+            int attributeCount = 0;
+            int errorCount = 0;
+            if (trace.getSpans() != null) {
+                spanCount = trace.getSpans().size();
+                for (SpanRecord span : trace.getSpans()) {
+                    if (span.isError()) {
+                        errorCount++;
+                    }
+                    if (span.getAttributes() != null) {
+                        attributeCount += span.getAttributes().size();
+                    }
+                }
+            }
+            metricsCollector.recordTraceDataQuality(
+                    trace.getTraceId(), spanCount, attributeCount, errorCount);
+        } catch (Exception e) {
+            log.debug("记录追踪数据质量指标失败: traceId={}", trace.getTraceId(), e);
+        }
     }
 
     public Mono<List<Map<String, Object>>> getServiceStatistics() {

@@ -92,8 +92,8 @@ jairouter:
 
     # Performance configuration (v2.7.x optimized)
     performance:
-      # Note: async-processing is only echoed by /actuator/info and has no behavior consumer in
-      # the current code. Do not treat it as an async switch (the tracing processor always runs).
+      # true (default) uses the async queue and batching; false processes each trace synchronously
+      # on the calling thread (issue #2139).
       async-processing: true
       # Async processing thread pool (issue #215: async.worker-threads / async.queue-size
       # were dead keys that never took effect; the names that match the code are thread-pool.*)
@@ -106,11 +106,10 @@ jairouter:
       buffer:
         size: 8192
       
-    # Sanitization: only `sanitization.enabled` (the switch) and `logging.sensitive-fields`
-    # (extra field names on top of built-in fields/patterns — see TracingSanitizationService)
-    # actually take effect. Note: `security.sanitization.inherit-global-rules` and
-    # `sensitive-attributes` are only echoed by /actuator/info, and `additional-patterns` is loaded
-    # into tracingSanitizationRules without any reader — none of the three affects sanitization.
+    # Sanitization (issue #2139): sanitization.enabled is the master switch;
+    # logging.sensitive-fields adds sensitive field names; inherit-global-rules controls whether
+    # the global SanitizationService is delegated to; additional-patterns (regex) and
+    # sensitive-attributes (explicit names) both take effect.
     logging:
       sensitive-fields:
         - "authorization"
@@ -167,12 +166,14 @@ rate(jairouter_trace_errors_total[5m])
 tracing_memory_usage
 ```
 
-> ⚠️ The following metrics have **no production writer** in the current code and cannot be used
-> to judge export or sampling health: `jairouter_tracing_export_total`,
-> `jairouter_tracing_export_duration_seconds`, `jairouter_tracing_export_batch_size` and
-> `jairouter_tracing_sampling_decisions_total` (their recording methods in `TracingMetricsDelegate`
-> are only invoked from the metric-event replay path; no production code produces those events
-> today). `jairouter_tracing_operations_total` and
+> The following metrics are now wired into real production paths (issue #2139):
+> `jairouter_tracing_export_total` (span exporter decorator),
+> `jairouter_tracing_export_duration_seconds`, `jairouter_tracing_export_batch_size`,
+> `jairouter_tracing_sampling_decisions_total` (OTel root sampler),
+> `jairouter_tracing_processing_*` (async/sync processor), `jairouter_tracing_data_quality_*`
+> (when a trace is recorded) and `jairouter_tracing_analysis_*` (statistics calculation).
+> Samples are available at `/actuator/prometheus` after requests/exports occur.
+> Still limited: `jairouter_tracing_operations_total` and
 > `jairouter_tracing_operation_duration_seconds` are written only by
 > `AdapterMetricsRecorder.recordError` (`operation="adapter_error"`, `status="failure"`), not as
 > general tracing operation counters.
@@ -181,8 +182,8 @@ tracing_memory_usage
 
 ```yaml
 # tracing-alerts.yml
-# Note: jairouter_tracing_export_total currently has no production writer, so the export failure
-# alert is no longer provided; use the /actuator/health tracing component and logs instead.
+# Export failure alerts can use jairouter_tracing_export_total{status="failure"} (wired since #2139);
+# exporter health can still be checked via the /actuator/health tracing component and logs.
 groups:
   - name: jairouter_tracing
     rules:
@@ -227,8 +228,8 @@ groups:
 }
 ```
 
-> The export status panel has been removed: `jairouter_tracing_export_total` has no production
-> writer (see "Key Metrics").
+> An export status panel can be built from `jairouter_tracing_export_total` (grouped by `status`)
+> and `jairouter_tracing_export_duration_seconds` (wired since issue #2139).
 
 ## Capacity Planning
 
