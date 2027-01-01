@@ -580,7 +580,7 @@
         "docs/en/getting-started/quick-start.md",
         "docs/en/security/api-key-management.md"
       ],
-      "ReviewedAt": "2026-12-02T00:00:00"
+      "ReviewedAt": "2027-01-01T00:00:00"
     },
     "docs/en/getting-started/first-steps.md": {
       "FilePath": "docs/en/getting-started/first-steps.md",
@@ -1785,7 +1785,7 @@
         "docs/zh/getting-started/quick-start.md",
         "docs/zh/security/api-key-management.md"
       ],
-      "ReviewedAt": "2026-12-02T00:00:00"
+      "ReviewedAt": "2027-01-01T00:00:00"
     },
     "docs/zh/getting-started/first-steps.md": {
       "FilePath": "docs/zh/getting-started/first-steps.md",
@@ -13801,5 +13801,5 @@
       "Description": "文档modified"
     }
   ],
-  "last_updated": "2027-01-01T09:34:39.851780"
+  "last_updated": "2027-01-01T17:38:03.801676"
 }
