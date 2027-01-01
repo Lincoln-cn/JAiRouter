@@ -208,6 +208,18 @@ public class AdapterTracingEnhancer {
             case "localai":
                 enhanceLocalAIAdapter(span, instance);
                 break;
+            case "nvidia":
+                enhanceNvidiaAdapter(span, instance);
+                break;
+            case "lmstudio":
+                enhanceLmStudioAdapter(span, instance);
+                break;
+            case "llamacpp":
+                enhanceLlamaCppAdapter(span, instance);
+                break;
+            case "strata":
+                enhanceStrataAdapter(span, instance);
+                break;
             default:
                 enhanceGenericAdapter(span, instance);
                 break;
@@ -271,6 +283,46 @@ public class AdapterTracingEnhancer {
         span.setAttribute(ADAPTER_VERSION, "v1");
         span.setAttribute(ADAPTER_CAPABILITIES, "chat,embedding,tts,stt");
         span.setAttribute("api.provider", "localai");
+        span.setAttribute("deployment.type", "local");
+    }
+    
+    /**
+     * 增强NVIDIA适配器
+     */
+    private void enhanceNvidiaAdapter(final Span span, final ModelRouterProperties.ModelInstance instance) {
+        span.setAttribute(ADAPTER_VERSION, "v1");
+        span.setAttribute(ADAPTER_CAPABILITIES, "chat,embedding,image");
+        span.setAttribute("api.provider", "nvidia");
+        span.setAttribute("deployment.type", "cloud");
+    }
+    
+    /**
+     * 增强LM Studio适配器
+     */
+    private void enhanceLmStudioAdapter(final Span span, final ModelRouterProperties.ModelInstance instance) {
+        span.setAttribute(ADAPTER_VERSION, "v1");
+        span.setAttribute(ADAPTER_CAPABILITIES, "chat,embedding");
+        span.setAttribute("api.provider", "lmstudio");
+        span.setAttribute("deployment.type", "local");
+    }
+    
+    /**
+     * 增强llama.cpp适配器
+     */
+    private void enhanceLlamaCppAdapter(final Span span, final ModelRouterProperties.ModelInstance instance) {
+        span.setAttribute(ADAPTER_VERSION, "v1");
+        span.setAttribute(ADAPTER_CAPABILITIES, "chat,embedding,rerank");
+        span.setAttribute("api.provider", "llamacpp");
+        span.setAttribute("deployment.type", "local");
+    }
+    
+    /**
+     * 增强Strata适配器
+     */
+    private void enhanceStrataAdapter(final Span span, final ModelRouterProperties.ModelInstance instance) {
+        span.setAttribute(ADAPTER_VERSION, "v1");
+        span.setAttribute(ADAPTER_CAPABILITIES, "chat,image");
+        span.setAttribute("api.provider", "strata");
         span.setAttribute("deployment.type", "local");
     }
     

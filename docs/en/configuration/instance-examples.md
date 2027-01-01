@@ -253,6 +253,10 @@ Headers:      None required
 | `gpustack` | GPUStack | `Authorization: Bearer` (optional) | Supported |
 | `xinference` | Xinference | None | Supported |
 | `localai` | LocalAI | None | Supported |
+| `nvidia` | NVIDIA NIM / API Catalog | `Authorization: Bearer` | Supported |
+| `lmstudio` | LM Studio | None (optional Bearer) | Supported |
+| `llamacpp` | llama.cpp | None (optional Bearer) | Supported |
+| `strata` | Strata | Optional Bearer | Supported |
 
 > Image-input transport is governed by `AdapterCapabilities.supportVisionInput`. OpenAI-compatible adapters (generic configurable) created in the console or configuration support images; Ollama-compatible adapters do not. An extension adapter (`ExtendedAdapter`) always inherits image transport from its wrapped parent even when overriding other business capabilities; that value cannot be overridden on its own. Whether an instance is selected also depends on its `capability.vision` declaration and `jairouter.routing.capability.unknown-policy`; see [routing rules](routing-rules.md#vision-capability-routing). This column constrains image blocks only for chat requests and does not claim image support for other services.
 

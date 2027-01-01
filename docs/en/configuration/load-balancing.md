@@ -65,7 +65,7 @@ model:
     hash-algorithm: "md5"       # Hash algorithm for IP Hash strategy
 
   # Global adapter configuration - used if service doesn't specify adapter
-  adapter: gpustack # Supports: normal, gpustack, ollama, vllm, xinference, localai
+  adapter: gpustack # Supports: normal, gpustack, ollama, vllm, xinference, localai, nvidia, lmstudio, llamacpp, strata
 
   # Global rate limiting configuration
   rate-limit:

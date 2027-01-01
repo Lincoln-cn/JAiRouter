@@ -276,6 +276,10 @@ public final class TracingConstants {
         public static final String LOCALAI = "localai";
         public static final String OPENAI = "openai";
         public static final String NORMAL = "normal";
+        public static final String NVIDIA = "nvidia";
+        public static final String LMSTUDIO = "lmstudio";
+        public static final String LLAMACPP = "llamacpp";
+        public static final String STRATA = "strata";
         
         private AdapterTypes() { }
     }

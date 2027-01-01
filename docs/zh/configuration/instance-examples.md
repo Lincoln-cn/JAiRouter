@@ -268,6 +268,10 @@ Gemini 兼容 OpenAI API 格式，使用 `normal` 适配器。
 | `gpustack` | GPUStack | `Authorization: Bearer`（可选） | 支持 |
 | `xinference` | Xinference | 无需认证 | 支持 |
 | `localai` | LocalAI | 无需认证 | 支持 |
+| `nvidia` | NVIDIA NIM / API Catalog | `Authorization: Bearer` | 支持 |
+| `lmstudio` | LM Studio | 无需认证（可选 Bearer） | 支持 |
+| `llamacpp` | llama.cpp | 无需认证（可选 Bearer） | 支持 |
+| `strata` | Strata | 可选 Bearer | 支持 |
 
 > 图片输入传输由 `AdapterCapabilities.supportVisionInput` 决定。控制台或配置创建的 OpenAI 兼容适配器（generic configurable）支持传图，Ollama 兼容适配器不支持；扩展适配器（`ExtendedAdapter`）即使覆盖了其他业务能力，图片传输值也始终继承被包装的父适配器，不能单独覆写。能否选中实例还取决于 `capability.vision` 声明与 `jairouter.routing.capability.unknown-policy`，见[路由规则](routing-rules.md#vision-capability-routing)。该列只约束 chat 请求的图片块，不代表其他服务支持图片输入。
 

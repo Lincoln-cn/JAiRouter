@@ -1,16 +1,16 @@
 # 适配器更新文档
 
 <!-- 版本信息 -->
-> **文档版本**: 1.0.3
+> **文档版本**: 1.0.4
 > **最后更新**: 2027-01-01
 > **作者**: Lincoln
 <!-- /版本信息 -->
 
-本文档记录了 JAiRouter 内置适配器（共 9 个）中 6 个适配器的更新与配置示例；完整内置适配器清单见[参考资料索引](index.md)。
+本文档记录了 JAiRouter 内置适配器（共 13 个）中 6 个适配器的更新与配置示例，并给出新增 4 个 OpenAI 兼容适配器的能力与配置说明；完整内置适配器清单见[参考资料索引](index.md)。
 
 ## 更新概述
 
-JAiRouter 内置 9 个适配器：`normal`（NormalOpenAiAdapter）、`claude`（ClaudeAdapter）、`gemini`（GeminiAdapter）、`cohere`（CohereAdapter）、`gpustack`（GpuStackAdapter）、`ollama`（OllamaAdapter）、`vllm`（VllmAdapter）、`xinference`（XinferenceAdapter）、`localai`（LocalAiAdapter）。
+JAiRouter 内置 13 个适配器：`normal`（NormalOpenAiAdapter）、`claude`（ClaudeAdapter）、`gemini`（GeminiAdapter）、`cohere`（CohereAdapter）、`gpustack`（GpuStackAdapter）、`ollama`（OllamaAdapter）、`vllm`（VllmAdapter）、`xinference`（XinferenceAdapter）、`localai`（LocalAiAdapter）、`nvidia`（NvidiaAdapter）、`lmstudio`（LmStudioAdapter）、`llamacpp`（LlamaCppAdapter）、`strata`（StrataAdapter）。
 
 本页详细说明以下 6 个适配器的参数与配置：
 
@@ -20,6 +20,34 @@ JAiRouter 内置 9 个适配器：`normal`（NormalOpenAiAdapter）、`claude`�
 - **NormalOpenAiAdapter**: 支持完整的 OpenAI API 特性
 - **OllamaAdapter**: 支持最新的 Ollama API 特性
 - **XinferenceAdapter**: 支持最新的 Xinference API 特性
+
+## 新增 OpenAI 兼容适配器
+
+以下 4 个适配器复用 `normal` 适配器的请求/响应转换与流式处理逻辑，在实例配置中按名称声明即可选用：
+
+| 适配器 | 面向服务 | 支持能力 |
+|--------|----------|----------|
+| `nvidia` | NVIDIA NIM / API Catalog（云端 `integrate.api.nvidia.com` 或自托管 NIM） | chat、embedding、imageGenerate、流式、visionInput |
+| `lmstudio` | LM Studio 本地服务（默认 `http://localhost:1234/v1`） | chat、embedding、流式、visionInput |
+| `llamacpp` | llama.cpp `llama-server`（默认 `http://localhost:8080/v1`） | chat、embedding、rerank、流式、visionInput |
+| `strata` | Strata 终端服务（默认 `http://localhost:8000`） | chat、imageGenerate、流式、visionInput |
+
+配置示例（以 NVIDIA 为例）：
+
+```yaml
+model:
+  services:
+    chat:
+      adapter: nvidia
+      instances:
+        - name: "meta/llama-3.1-8b-instruct"
+          base-url: "https://integrate.api.nvidia.com"
+          path: "/v1/chat/completions"
+          headers:
+            Authorization: "Bearer ${NVIDIA_API_KEY}"
+```
+
+> 说明：`imageGenerate` 通过 `/v1/images/generations` 提供；`visionInput` 表示 chat 请求中的图片块可透传到上游。部分能力取决于上游部署参数：Strata 的视觉能力需启动时开启 `--vision`，图像生成需开启 `--images`；llama.cpp 的 rerank 需开启 `--rerank` 或 `--reranking`。网关不会自动探测上游是否开启这些开关，路由过滤仍以实例上的 `capability.vision` / `capability.tools` 声明为准。
 
 ## VllmAdapter 更新
 
