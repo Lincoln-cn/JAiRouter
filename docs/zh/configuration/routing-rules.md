@@ -445,7 +445,7 @@ model:
 
 | 适配器 | 图片输入传输 |
 |---|---|
-| `normal`、`vllm`、`gpustack`、`xinference`、`localai`、`claude` | 支持 |
+| `normal`、`vllm`、`gpustack`、`xinference`、`localai`、`claude`、`nvidia`、`lmstudio`、`llamacpp`、`strata` | 支持 |
 | 通过配置创建的通用 OpenAI 兼容适配器 | 支持；但 `ollama-compatible` 类型不支持 |
 | `extend` 继承扩展适配器 | 沿用父适配器；覆盖 `capabilities` 不会把父适配器的图片传输能力关掉 |
 | `ollama`、`ollama-compatible`、`gemini`、`cohere`、未知或未注册的适配器 | 不支持 |

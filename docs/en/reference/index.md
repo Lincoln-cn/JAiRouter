@@ -59,7 +59,7 @@ Defines professional terms and technical concepts used in the project:
 - **Concept Relationships**: Associations and hierarchical structures between terms
 
 ### [Adapter Updates](adapter-updates.md)
-Records updates and configuration examples for adapters. JAiRouter provides 9 built-in adapters:
+Records updates and configuration examples for adapters. JAiRouter provides 13 built-in adapters:
 - **VllmAdapter**: Supports the latest vLLM OpenAI-compatible API
 - **GpuStackAdapter**: Supports the latest GPUStack API features
 - **LocalAiAdapter**: Supports the latest LocalAI API features
@@ -69,8 +69,12 @@ Records updates and configuration examples for adapters. JAiRouter provides 9 bu
 - **ClaudeAdapter**: Anthropic Claude protocol adapter
 - **GeminiAdapter**: Google Gemini protocol adapter
 - **CohereAdapter**: Cohere protocol adapter
+- **NvidiaAdapter**: NVIDIA NIM OpenAI-compatible API adapter
+- **LmStudioAdapter**: LM Studio local OpenAI-compatible API adapter
+- **LlamaCppAdapter**: llama.cpp `llama-server` OpenAI-compatible API adapter
+- **StrataAdapter**: Strata terminal server OpenAI-compatible API adapter
 
-The Adapter Updates page currently provides detailed parameter and configuration documentation for the first 6 adapters.
+The Adapter Updates page currently provides detailed parameter and configuration documentation for the first 6 adapters, plus capability and configuration examples for the 4 newly added OpenAI-compatible adapters.
 
 ## Quick Navigation
 

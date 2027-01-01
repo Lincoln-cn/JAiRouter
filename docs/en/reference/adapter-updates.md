@@ -1,16 +1,16 @@
 # Adapter Updates Documentation
 
 <!-- Version Information -->
-> **Version**: 1.1.1
+> **Version**: 1.1.2
 > **Last Updated**: 2027-01-01
 > **Author**: Lincoln
 <!-- /Version Information -->
 
-This document covers updates and configuration examples for 6 of the 9 built-in adapters in JAiRouter; see the [Reference index](index.md) for the full list.
+This document covers updates and configuration examples for 6 of the 13 built-in adapters in JAiRouter, plus capability and configuration notes for the 4 newly added OpenAI-compatible adapters; see the [Reference index](index.md) for the full list.
 
 ## Update Overview
 
-JAiRouter provides 9 built-in adapters: `normal` (NormalOpenAiAdapter), `claude` (ClaudeAdapter), `gemini` (GeminiAdapter), `cohere` (CohereAdapter), `gpustack` (GpuStackAdapter), `ollama` (OllamaAdapter), `vllm` (VllmAdapter), `xinference` (XinferenceAdapter), and `localai` (LocalAiAdapter).
+JAiRouter provides 13 built-in adapters: `normal` (NormalOpenAiAdapter), `claude` (ClaudeAdapter), `gemini` (GeminiAdapter), `cohere` (CohereAdapter), `gpustack` (GpuStackAdapter), `ollama` (OllamaAdapter), `vllm` (VllmAdapter), `xinference` (XinferenceAdapter), `localai` (LocalAiAdapter), `nvidia` (NvidiaAdapter), `lmstudio` (LmStudioAdapter), `llamacpp` (LlamaCppAdapter), and `strata` (StrataAdapter).
 
 This page documents parameters and configuration for the following 6 adapters:
 
@@ -20,6 +20,34 @@ This page documents parameters and configuration for the following 6 adapters:
 - **NormalOpenAiAdapter**: Supports complete OpenAI API features
 - **OllamaAdapter**: Supports latest Ollama API features
 - **XinferenceAdapter**: Supports latest Xinference API features
+
+## New OpenAI-Compatible Adapters
+
+The following 4 adapters reuse the request/response translation and streaming handling of the `normal` adapter and are selected by name in the instance configuration:
+
+| Adapter | Target service | Supported capabilities |
+|---------|----------------|------------------------|
+| `nvidia` | NVIDIA NIM / API Catalog (cloud `integrate.api.nvidia.com` or self-hosted NIM) | chat, embedding, imageGenerate, streaming, visionInput |
+| `lmstudio` | Local LM Studio server (default `http://localhost:1234/v1`) | chat, embedding, streaming, visionInput |
+| `llamacpp` | llama.cpp `llama-server` (default `http://localhost:8080/v1`) | chat, embedding, rerank, streaming, visionInput |
+| `strata` | Strata terminal server (default `http://localhost:8000`) | chat, imageGenerate, streaming, visionInput |
+
+Configuration example (NVIDIA):
+
+```yaml
+model:
+  services:
+    chat:
+      adapter: nvidia
+      instances:
+        - name: "meta/llama-3.1-8b-instruct"
+          base-url: "https://integrate.api.nvidia.com"
+          path: "/v1/chat/completions"
+          headers:
+            Authorization: "Bearer ${NVIDIA_API_KEY}"
+```
+
+> Notes: `imageGenerate` is served through `/v1/images/generations`; `visionInput` means image blocks in chat requests can be passed through to the upstream. Some capabilities depend on upstream launch flags: Strata vision requires `--vision` and image generation requires `--images`; llama.cpp rerank requires `--rerank` or `--reranking`. The gateway does not probe these switches; routing filters still follow the instance declarations `capability.vision` / `capability.tools`.
 
 ## VllmAdapter Updates
 

@@ -52,6 +52,47 @@ class AdapterRegistryCapabilityLookupTest {
         assertThat(registry.getAdapterCapabilities("ollama").isSupportVisionInput()).isFalse();
         assertThat(registry.getAdapterCapabilities("gemini").isSupportVisionInput()).isFalse();
         assertThat(registry.getAdapterCapabilities("cohere").isSupportVisionInput()).isFalse();
+        assertThat(registry.getAdapterCapabilities("nvidia").isSupportVisionInput()).isTrue();
+        assertThat(registry.getAdapterCapabilities("lmstudio").isSupportVisionInput()).isTrue();
+        assertThat(registry.getAdapterCapabilities("llamacpp").isSupportVisionInput()).isTrue();
+        assertThat(registry.getAdapterCapabilities("strata").isSupportVisionInput()).isTrue();
+    }
+
+    @Test
+    @DisplayName("新增 OpenAI 兼容内置适配器已登记，能力按各自上游端点收敛")
+    void newOpenAiCompatibleAdaptersAreRegisteredAsBuiltIns() {
+        final AdapterRegistry registry = newRegistry(new ModelRouterProperties());
+
+        assertThat(registry.getBuiltinAdapterNames())
+                .contains("nvidia", "lmstudio", "llamacpp", "strata");
+        assertThat(registry.isBuiltinAdapter("nvidia")).isTrue();
+        assertThat(registry.isBuiltinAdapter("lmstudio")).isTrue();
+        assertThat(registry.isBuiltinAdapter("llamacpp")).isTrue();
+        assertThat(registry.isBuiltinAdapter("strata")).isTrue();
+
+        final AdapterCapabilities nvidia = registry.getAdapterCapabilities("nvidia");
+        assertThat(nvidia.isSupportChat()).isTrue();
+        assertThat(nvidia.isSupportEmbedding()).isTrue();
+        assertThat(nvidia.isSupportImageGenerate()).isTrue();
+        assertThat(nvidia.isSupportRerank()).isFalse();
+        assertThat(nvidia.isSupportImageEdit()).isFalse();
+
+        final AdapterCapabilities lmStudio = registry.getAdapterCapabilities("lmstudio");
+        assertThat(lmStudio.isSupportChat()).isTrue();
+        assertThat(lmStudio.isSupportEmbedding()).isTrue();
+        assertThat(lmStudio.isSupportImageGenerate()).isFalse();
+        assertThat(lmStudio.isSupportRerank()).isFalse();
+
+        final AdapterCapabilities llamaCpp = registry.getAdapterCapabilities("llamacpp");
+        assertThat(llamaCpp.isSupportRerank()).isTrue();
+        assertThat(llamaCpp.isSupportEmbedding()).isTrue();
+        assertThat(llamaCpp.isSupportImageGenerate()).isFalse();
+
+        final AdapterCapabilities strata = registry.getAdapterCapabilities("strata");
+        assertThat(strata.isSupportChat()).isTrue();
+        assertThat(strata.isSupportImageGenerate()).isTrue();
+        assertThat(strata.isSupportEmbedding()).isFalse();
+        assertThat(strata.isSupportRerank()).isFalse();
     }
 
     @Test

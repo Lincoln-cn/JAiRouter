@@ -52,6 +52,10 @@ JAiRouter 致力于成为最优秀的开源 AI 模型服务路由网关，为用
 | 百度智能云 | Chat | ✅ |
 | Google Gemini | Chat/Embedding | ✅ |
 | Cohere | Chat | ✅ |
+| NVIDIA NIM | Chat/Embedding/ImageGenerate | ✅ |
+| LM Studio | Chat/Embedding | ✅ |
+| llama.cpp | Chat/Embedding/Rerank | ✅ |
+| Strata | Chat/ImageGenerate | ✅ |
 
 #### 计划支持 📋
 - 📋 AWS Bedrock（版本待定）

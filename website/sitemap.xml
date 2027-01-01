@@ -264,7 +264,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/configuration/instance-examples/</loc>
-    <lastmod>2026-12-28</lastmod>
+    <lastmod>2027-01-01</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/configuration/instance-examples/"/>
@@ -291,7 +291,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/configuration/load-balancing/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2027-01-01</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/configuration/load-balancing/"/>
@@ -345,7 +345,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/configuration/routing-rules/</loc>
-    <lastmod>2026-12-28</lastmod>
+    <lastmod>2027-01-01</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/configuration/routing-rules/"/>
@@ -597,7 +597,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/configuration/instance-examples/</loc>
-    <lastmod>2026-12-28</lastmod>
+    <lastmod>2027-01-01</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/configuration/instance-examples/"/>
@@ -624,7 +624,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/configuration/load-balancing/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2027-01-01</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/configuration/load-balancing/"/>
@@ -678,7 +678,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/configuration/routing-rules/</loc>
-    <lastmod>2026-12-28</lastmod>
+    <lastmod>2027-01-01</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/configuration/routing-rules/"/>
