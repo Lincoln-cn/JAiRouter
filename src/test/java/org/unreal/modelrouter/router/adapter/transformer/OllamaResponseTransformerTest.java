@@ -364,4 +364,74 @@ class OllamaResponseTransformerTest {
             return instance;
         }
     }
+
+    // ==================== 非流式原生 chat 响应（issue #2141） ====================
+
+    @Nested
+    @DisplayName("非流式原生 /api/chat 响应（issue #2141）")
+    class NativeChatResponseTests {
+
+        @Test
+        @DisplayName("原生 message 形状：转换为 chat.completion，带 choices 与 usage")
+        void nativeMessageResponse_shouldConvertToOpenAiCompletion() {
+            final String body = "{\"model\":\"qwen\",\"created_at\":\"2026-01-02T03:04:05.000Z\","
+                + "\"message\":{\"role\":\"assistant\",\"content\":\"你好\"},\"done\":true,"
+                + "\"done_reason\":\"stop\",\"prompt_eval_count\":16,\"eval_count\":8}";
+
+            final JsonNode json = asJson(transformer.transformResponseJson(objectMapper.readTree(body)));
+
+            assertEquals("chat.completion", json.path("object").asText());
+            assertEquals("qwen", json.path("model").asText());
+            assertTrue(json.path("id").asText().startsWith("chatcmpl-ollama-"),
+                "id 形状应与流式一致，实际: " + json.path("id").asText());
+            assertEquals(1767323045L, json.path("created").asLong(), "created 应解析 created_at 为 epoch 秒");
+            assertEquals("assistant", json.path("choices").path(0).path("message").path("role").asText());
+            assertEquals("你好", json.path("choices").path(0).path("message").path("content").asText());
+            assertEquals("stop", json.path("choices").path(0).path("finish_reason").asText());
+            assertEquals(16, json.path("usage").path("prompt_tokens").asInt());
+            assertEquals(8, json.path("usage").path("completion_tokens").asInt());
+            assertEquals(24, json.path("usage").path("total_tokens").asInt());
+        }
+
+        @Test
+        @DisplayName("done_reason=length：finish_reason 映射为 length")
+        void doneReasonLength_shouldMapToLength() {
+            final String body = "{\"model\":\"qwen\",\"message\":{\"role\":\"assistant\",\"content\":\"x\"},"
+                + "\"done\":true,\"done_reason\":\"length\"}";
+
+            final JsonNode json = asJson(transformer.transformResponseJson(objectMapper.readTree(body)));
+
+            assertEquals("length", json.path("choices").path(0).path("finish_reason").asText());
+        }
+
+        @Test
+        @DisplayName("原生 tool_calls：arguments 转为 JSON 字符串并带 type/index")
+        void nativeToolCalls_shouldMapToOpenAiShape() {
+            final String body = "{\"model\":\"qwen\",\"message\":{\"role\":\"assistant\",\"content\":\"\","
+                + "\"tool_calls\":[{\"function\":{\"name\":\"get_weather\",\"arguments\":{\"city\":\"SH\"}}}]},"
+                + "\"done\":true,\"done_reason\":\"stop\"}";
+
+            final JsonNode json = asJson(transformer.transformResponseJson(objectMapper.readTree(body)));
+
+            final JsonNode toolCall = json.path("choices").path(0).path("message").path("tool_calls").path(0);
+            assertEquals("function", toolCall.path("type").asText());
+            assertEquals(0, toolCall.path("index").asInt());
+            assertEquals("get_weather", toolCall.path("function").path("name").asText());
+            assertTrue(toolCall.path("function").path("arguments").asText().contains("city"),
+                "arguments 应是 JSON 字符串");
+        }
+
+        @Test
+        @DisplayName("计数缺失：usage 仍给出完整三字段且为 0")
+        void missingCounts_shouldProvideZeroUsage() {
+            final String body = "{\"model\":\"qwen\",\"message\":{\"role\":\"assistant\",\"content\":\"x\"},"
+                + "\"done\":true,\"done_reason\":\"stop\"}";
+
+            final JsonNode json = asJson(transformer.transformResponseJson(objectMapper.readTree(body)));
+
+            assertEquals(0, json.path("usage").path("prompt_tokens").asInt());
+            assertEquals(0, json.path("usage").path("completion_tokens").asInt());
+            assertEquals(0, json.path("usage").path("total_tokens").asInt());
+        }
+    }
 }

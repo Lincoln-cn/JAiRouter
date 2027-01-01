@@ -7,6 +7,8 @@ import tools.jackson.databind.node.ObjectNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.Instant;
+
 /**
  * Ollama响应转换器
  * 负责将Ollama API响应转换为标准格式
@@ -30,6 +32,9 @@ public class OllamaResponseTransformer {
 
             if (ollamaResponse.has("choices")) {
                 transformChatResponse(ollamaResponse, standardResponse);
+            } else if (ollamaResponse.has("message") && ollamaResponse.get("message").isObject()) {
+                // Ollama /api/chat 非流式原生响应: {"model","created_at","message":{...},"done":true}
+                transformNativeChatResponse(ollamaResponse, standardResponse);
             } else if (ollamaResponse.has("embedding")) {
                 // Ollama embedding 响应格式: {"embedding": [...]}
                 transformOllamaEmbeddingResponse(ollamaResponse, standardResponse);
@@ -226,6 +231,90 @@ public class OllamaResponseTransformer {
 
         standardResponse.set("choices", ollamaResponse.get("choices"));
         addUsageInfo(ollamaResponse, standardResponse);
+    }
+
+    /**
+     * 将 Ollama {@code /api/chat} 非流式原生响应转换为 OpenAI {@code chat.completion}（issue #2141）。
+     *
+     * <p>Ollama 原生形状为 {@code {"model","created_at","message":{"role","content","tool_calls"},"done",
+     * "done_reason","prompt_eval_count","eval_count"}}，没有 OpenAI 要求的 {@code choices} 与 {@code usage}。
+     * 此前转换器只认 {@code choices} 形状，原生响应被原样透传，导致同一实例的流式与非流式协议不一致。</p>
+     *
+     * @param ollamaResponse Ollama 原生 chat 响应
+     * @param standardResponse 待填充的标准响应
+     */
+    private void transformNativeChatResponse(final JsonNode ollamaResponse, final ObjectNode standardResponse) {
+        final String model = ollamaResponse.path("model").asText("");
+        standardResponse.put("id", stableStreamId(model));
+        standardResponse.put("object", "chat.completion");
+        standardResponse.put("created", resolveCreatedAt(ollamaResponse));
+        if (!model.isEmpty()) {
+            standardResponse.put("model", model);
+        }
+
+        final JsonNode nativeMessage = ollamaResponse.get("message");
+        final ObjectNode message = objectMapper.createObjectNode();
+        message.put("role", nativeMessage.path("role").asText("assistant"));
+        message.put("content", extractStreamContent(nativeMessage.path("content")));
+        final JsonNode toolCalls = nativeMessage.path("tool_calls");
+        if (toolCalls.isArray() && toolCalls.size() > 0) {
+            message.set("tool_calls", convertStreamToolCalls(toolCalls));
+        }
+
+        final ObjectNode choice = objectMapper.createObjectNode();
+        choice.put("index", 0);
+        choice.set("message", message);
+        choice.put("finish_reason", resolveFinishReason(ollamaResponse));
+        standardResponse.set("choices", objectMapper.createArrayNode().add(choice));
+
+        addNativeChatUsageInfo(ollamaResponse, standardResponse);
+    }
+
+    /**
+     * 解析 Ollama 的 {@code created_at}（ISO-8601）为 epoch 秒；缺失或不可解析时退回当前时间。
+     */
+    private long resolveCreatedAt(final JsonNode ollamaResponse) {
+        final String createdAt = ollamaResponse.path("created_at").asText("");
+        if (!createdAt.isEmpty()) {
+            try {
+                return Instant.parse(createdAt).getEpochSecond();
+            } catch (Exception ignored) {
+                // 回退到当前时间
+            }
+        }
+        return System.currentTimeMillis() / 1000;
+    }
+
+    /**
+     * 映射 Ollama 的 {@code done_reason} 为 OpenAI 的 {@code finish_reason}。
+     */
+    private String resolveFinishReason(final JsonNode ollamaResponse) {
+        final String doneReason = ollamaResponse.path("done_reason").asText("");
+        if ("length".equalsIgnoreCase(doneReason)) {
+            return "length";
+        }
+        return "stop";
+    }
+
+    /**
+     * 从 Ollama 原生计数字段生成 OpenAI {@code usage}；缺失时回退到全 0 的默认形状。
+     */
+    private void addNativeChatUsageInfo(final JsonNode ollamaResponse, final ObjectNode standardResponse) {
+        if (ollamaResponse.has("usage")) {
+            standardResponse.set("usage", ollamaResponse.get("usage"));
+            return;
+        }
+        if (!ollamaResponse.has("prompt_eval_count") && !ollamaResponse.has("eval_count")) {
+            addUsageInfo(ollamaResponse, standardResponse);
+            return;
+        }
+        final long promptTokens = ollamaResponse.path("prompt_eval_count").asLong(0);
+        final long completionTokens = ollamaResponse.path("eval_count").asLong(0);
+        final ObjectNode usage = objectMapper.createObjectNode();
+        usage.put("prompt_tokens", promptTokens);
+        usage.put("completion_tokens", completionTokens);
+        usage.put("total_tokens", promptTokens + completionTokens);
+        standardResponse.set("usage", usage);
     }
 
     private void transformEmbeddingResponse(final JsonNode ollamaResponse, final ObjectNode standardResponse) {
