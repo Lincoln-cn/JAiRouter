@@ -6,13 +6,13 @@
 #
 # 访问地址:
 #   - Prometheus:    http://localhost:9090
-#   - Grafana:       http://localhost:3000 (admin/admin)
+#   - Grafana:       http://localhost:3001 (admin/admin)
 #   - AlertManager:  http://localhost:9093
 #   - Loki:          http://localhost:3100
 #   - Tempo:         http://localhost:3200
 #   - Node Exporter: http://localhost:9100
-#   - cAdvisor:      http://localhost:8080
-#   - Redis Commander: http://localhost:8081
+#   - cAdvisor:      http://localhost:8080 （默认注释，需要时手动启用）
+#   - Redis Commander: http://localhost:8081 （默认注释，需要时手动启用）
 
 services:
   # ========================================

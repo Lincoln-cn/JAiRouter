@@ -28,17 +28,14 @@
 
 ## 快速部署
 
-### 方法一：一键部署脚本（当前有已知限制）
-
-> **注意**：当前 `scripts/monitoring/setup-monitoring.ps1` / `setup-monitoring.sh` 在配置校验中要求
-> `monitoring/grafana/provisioning/datasources/prometheus.yml` 与
-> `monitoring/grafana/provisioning/dashboards/jairouter-dashboards.yml`，但仓库实际文件名是
-> `datasources.yml` 与 `dashboards.yml`。因此不带参数执行部署会在配置校验阶段失败并以非零状态退出。
-> 在脚本修正前请使用下方「方法二：手动部署」。
+### 方法一：一键部署脚本
 
 #### Windows PowerShell
 ```powershell
-# 脚本仅支持 -Help / -Clean / -Status 三个参数
+# 一键部署监控栈
+.\scripts\monitoring\setup-monitoring.ps1
+
+# 查看服务状态
 .\scripts\monitoring\setup-monitoring.ps1 -Status
 
 # 查看帮助
@@ -50,7 +47,10 @@
 # 给脚本执行权限
 chmod +x scripts/monitoring/setup-monitoring.sh
 
-# 脚本仅支持 --help/-h、--clean、--status 三个选项
+# 一键部署监控栈
+./scripts/monitoring/setup-monitoring.sh
+
+# 查看服务状态
 ./scripts/monitoring/setup-monitoring.sh --status
 
 # 查看帮助

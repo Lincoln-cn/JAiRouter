@@ -30,6 +30,11 @@ Grafana 的宿主端口与默认凭据、`scripts/monitoring/*` 的文件名。�
 3. **Grafana 默认凭据**：事实源里 `GF_SECURITY_ADMIN_PASSWORD` 的默认值是 `X` 时，
    文档/脚本中出现与本仓库无关的硬编码密码 `jairouter2024` ⇒ ❌（该值在任何配置里都不存在）。
 4. **脚本引用**：文档中出现 `scripts/monitoring/<name>` 时，该文件必须真实存在 ⇒ 否则 ❌。
+5. **setup 脚本的 Grafana 就绪探测端口**：`scripts/monitoring/setup-monitoring.{sh,ps1}` 中
+   `"grafana:<port>"` / `Name="Grafana"; Port=<port>` 的端口必须等于 compose 的宿主端口 ⇒ 否则 ❌。
+   （守卫只认 `localhost:<port>`，抓不到 `grafana:3000` 这类容器内探测串，见 issue #2137。）
+6. **setup 脚本的 provisioning 文件引用**：`setup-monitoring.{sh,ps1}` 中
+   `monitoring[\\/]grafana[\\/]provisioning[\\/]...ya?ml` 形式的必需文件必须真实存在 ⇒ 否则 ❌。
 
 **反空转**：解析不出事实源（文件缺失 / YAML 坏 / 没有 grafana 服务 / 端口或密码缺失）⇒ 直接 ❌，
 不允许「解析失败 = 没有不一致 = 通过」。另外自测里用一份**故意写错**的夹具证明每个判据都会红。
@@ -69,6 +74,19 @@ MD_SUFFIX = ".md"
 GRAFANA_URL_RE = re.compile(r"localhost:(\d+)")
 COMPOSE_MAP_RE = re.compile(r'"(\d+):3000"|-p\s+(\d+):3000')
 SCRIPT_REF_RE = re.compile(r"scripts/monitoring/([A-Za-z0-9_.\-]+)")
+
+# 判据 5/6 只针对这两个一键部署脚本（issue #2137）
+SETUP_SCRIPT_RELS = {
+    "scripts/monitoring/setup-monitoring.sh",
+    "scripts/monitoring/setup-monitoring.ps1",
+}
+GRAFANA_PROBE_RE = re.compile(
+    r'"grafana:(\d+)"|Name\s*=\s*"Grafana"\s*;\s*Port\s*=\s*(\d+)',
+    re.IGNORECASE,
+)
+PROVISIONING_REF_RE = re.compile(
+    r"monitoring[\\/]+grafana[\\/]+provisioning[\\/]+[^\s\"']+\.ya?ml"
+)
 
 
 def rel_path(path, root):
@@ -227,6 +245,23 @@ def scan(root, facts):
                         (rel, lineno, "GRAFANA_MAP",
                          "Grafana 端口映射写成 %d:3000，事实源是 %d:3000" % (mapped, host_port))
                     )
+
+            # 判据 5/6：一键部署脚本里的 Grafana 就绪探测端口与 provisioning 文件引用（issue #2137）
+            if rel in SETUP_SCRIPT_RELS:
+                for match in GRAFANA_PROBE_RE.finditer(line):
+                    probe_port = int(match.group(1) or match.group(2))
+                    if probe_port != host_port:
+                        problems.append(
+                            (rel, lineno, "GRAFANA_PROBE",
+                             "Grafana 就绪探测写成 %d，事实源宿主端口是 %d" % (probe_port, host_port))
+                        )
+                for match in PROVISIONING_REF_RE.finditer(line):
+                    ref_rel = match.group(0).replace("\\", "/")
+                    if not os.path.isfile(os.path.join(root, ref_rel)):
+                        problems.append(
+                            (rel, lineno, "PROVISIONING_MISSING",
+                             "引用了不存在的 provisioning 文件 %s" % ref_rel)
+                        )
 
             # 判据 4：scripts/monitoring/ 引用必须存在（只对文档，脚本里引用脚本是正常的）
             if not is_doc:
