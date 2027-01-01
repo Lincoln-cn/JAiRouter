@@ -803,10 +803,10 @@
     },
     "docs/en/monitoring/setup.md": {
       "FilePath": "docs/en/monitoring/setup.md",
-      "Version": "1.0.4",
-      "LastModified": "2027-01-01T02:43:28.388492",
-      "ContentHash": "29ae3d41d4df002d",
-      "GitCommit": "912ae513",
+      "Version": "1.0.5",
+      "LastModified": "2027-01-01T09:24:26.111995",
+      "ContentHash": "6f6efb19e11fd164",
+      "GitCommit": "08535193",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -814,8 +814,7 @@
         "docs/en/monitoring/dashboards.md",
         "docs/en/monitoring/metrics.md",
         "docs/en/monitoring/performance.md"
-      ],
-      "ReviewedAt": "2027-01-01T02:46:54.223854"
+      ]
     },
     "docs/en/monitoring/slow-query-alerts.md": {
       "FilePath": "docs/en/monitoring/slow-query-alerts.md",
@@ -2015,10 +2014,10 @@
     },
     "docs/zh/monitoring/setup.md": {
       "FilePath": "docs/zh/monitoring/setup.md",
-      "Version": "1.0.4",
-      "LastModified": "2027-01-01T02:43:41.315310",
-      "ContentHash": "cdb88b80af0f79a7",
-      "GitCommit": "912ae513",
+      "Version": "1.0.5",
+      "LastModified": "2027-01-01T09:24:26.660244",
+      "ContentHash": "3bc1bd4313313d39",
+      "GitCommit": "08535193",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2026,8 +2025,7 @@
         "docs/zh/monitoring/dashboards.md",
         "docs/zh/monitoring/metrics.md",
         "docs/zh/monitoring/performance.md"
-      ],
-      "ReviewedAt": "2027-01-01T02:46:54.223854"
+      ]
     },
     "docs/zh/monitoring/slow-query-alerts.md": {
       "FilePath": "docs/zh/monitoring/slow-query-alerts.md",
@@ -13771,7 +13769,23 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2027-01-01T08:50:01.228473",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/setup.md",
+      "OldVersion": "1.0.4",
+      "NewVersion": "1.0.5",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T09:24:26.112008",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/setup.md",
+      "OldVersion": "1.0.4",
+      "NewVersion": "1.0.5",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T09:24:26.660257",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2027-01-01T09:18:27.917030"
+  "last_updated": "2027-01-01T09:24:26.815311"
 }
