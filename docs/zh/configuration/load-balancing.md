@@ -65,7 +65,7 @@ model:
     hash-algorithm: "md5"       # IP Hash 策略的哈希算法
 
   # 全局适配器配置 - 如果服务没有指定适配器，将使用此配置
-  adapter: gpustack # 支持: normal, gpustack, ollama, vllm, xinference, localai
+  adapter: gpustack # 支持: normal, gpustack, ollama, vllm, xinference, localai, nvidia, lmstudio, llamacpp, strata
 
   # 全局限流配置
   rate-limit:

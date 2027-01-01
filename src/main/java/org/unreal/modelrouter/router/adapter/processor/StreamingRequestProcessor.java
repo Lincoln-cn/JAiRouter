@@ -384,10 +384,6 @@ public class StreamingRequestProcessor {
                     // #1844：上游以流内错误事件回报失败（Anthropic error / Cohere stream-error）
                     // 时不能当普通块放行 —— 否则会走正常收尾（补 [DONE]、记成功、写缓存）。
                     throwIfUpstreamErrorEvent(chunk);
-                    // #720：上游自带 usage 帧时只透传，不重复补
-                    if (includeUsage && chunk.contains("\"usage\"")) {
-                        usageFrameSeen.set(true);
-                    }
                     if (isTerminatorChunk(chunk)) {
                         upstreamTerminationSeen.set(true);
                     }
@@ -450,6 +446,13 @@ public class StreamingRequestProcessor {
                     // 说明上游给出了协议级终止信号。
                     if (isDoneEvent(sse) || hasFinishReason(sse.data())) {
                         upstreamTerminationSeen.set(true);
+                    }
+                    // #2144：usage 帧是否已经由适配器下发给客户端，要看变换后的 chunk——
+                    // Anthropic 的 message_start/message_delta 原始事件里也带 usage，
+                    // 但 Claude 适配器变换后的 OpenAI chunk 不含它；在原始块上判定会误以为
+                    // usage 帧已发过，导致 include_usage=true 时客户端收不到用量帧。
+                    if (includeUsage && hasUsagePayload(sse.data())) {
+                        usageFrameSeen.set(true);
                     }
                     // #1846：某些上游（Cohere）的 usage 要到适配器变换成 OpenAI chunk 后才出现，
                     // 只提取用量字段、不再累积正文（raw chunk 的正文已经由 extractUsageAndContent 记过）。
@@ -1138,6 +1141,38 @@ public class StreamingRequestProcessor {
             throw e;
         } catch (JacksonException e) {
             logger.trace("Failed to detect upstream error event: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * #2144：判断变换后即将下发的 SSE 载荷是否携带 OpenAI 形态的顶层 {@code usage} 对象。
+     *
+     * <p>必须在适配器变换<b>之后</b>判定：Anthropic 原始事件（{@code message_start} /
+     * {@code message_delta}）也带 usage 字段，但 Claude 适配器不会把它映射进下发的
+     * OpenAI chunk；在原始块上判定会把用量帧误判为已下发，导致 include_usage=true
+     * 时客户端收不到 usage 帧。</p>
+     *
+     * @param payload SSE 载荷（可带或不带 {@code data: } 前缀）
+     * @return 是否带顶层 usage 对象
+     */
+    private boolean hasUsagePayload(final String payload) {
+        if (payload == null) {
+            return false;
+        }
+        String jsonPart = payload;
+        if (jsonPart.startsWith("data: ")) {
+            jsonPart = jsonPart.substring(6);
+        }
+        final String trimmed = jsonPart.trim();
+        if (trimmed.isEmpty() || "[DONE]".equals(trimmed) || trimmed.charAt(0) != '{') {
+            return false;
+        }
+        try {
+            final JsonNode usage = objectMapper.readTree(trimmed).get("usage");
+            return usage != null && usage.isObject();
+        } catch (JacksonException e) {
+            logger.trace("Failed to parse transformed chunk for usage detection: {}", e.getMessage());
+            return false;
         }
     }
 

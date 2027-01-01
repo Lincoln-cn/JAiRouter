@@ -445,7 +445,7 @@ model:
 
 | Adapter | Image-input transport |
 |---|---|
-| `normal`, `vllm`, `gpustack`, `xinference`, `localai`, `claude` | supported |
+| `normal`, `vllm`, `gpustack`, `xinference`, `localai`, `claude`, `nvidia`, `lmstudio`, `llamacpp`, `strata` | supported |
 | Generic OpenAI-compatible adapters created from configuration | supported; the `ollama-compatible` type is not |
 | `extend` derived adapters | inherit the parent; overriding `capabilities` does not turn off the parent's image transport support |
 | `ollama`, `ollama-compatible`, `gemini`, `cohere`, unknown or unregistered adapters | unsupported |

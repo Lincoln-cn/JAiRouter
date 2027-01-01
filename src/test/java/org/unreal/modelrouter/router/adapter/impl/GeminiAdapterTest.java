@@ -104,6 +104,7 @@ class GeminiAdapterTest {
         }
         public Map<String, String> getAdditionalHeadersPublic() { return getAdditionalHeaders(); }
         public String transformStreamChunkPublic(String chunk) { return transformStreamChunk(chunk); }
+        public String adaptStreamingPathPublic(String path) { return adaptStreamingPath(path); }
     }
 
     // ========== 基本能力测试 ==========
@@ -473,6 +474,48 @@ class GeminiAdapterTest {
         }
     }
 
+    // ========== Embedding 响应转换测试（issue #2142） ==========
+
+    @Nested
+    @DisplayName("Embedding 响应转换测试")
+    class TransformEmbeddingResponseTests {
+
+        @Test
+        @DisplayName("Gemini 原生 embeddings 响应应转换为 OpenAI list 格式")
+        void shouldTransformEmbeddingResponse() throws Exception {
+            final String geminiResponse = """
+                    {"embeddings":[{"values":[0.1,0.2,0.3]},{"values":[0.4,0.5]}]}
+                    """;
+
+            final Object result = adapter.transformResponsePublic(geminiResponse, "embedding");
+            final JsonNode openAiResponse = toJsonNode(result);
+
+            assertEquals("list", openAiResponse.get("object").asText());
+            assertEquals(2, openAiResponse.get("data").size());
+            assertEquals("embedding", openAiResponse.get("data").get(0).get("object").asText());
+            assertEquals(0, openAiResponse.get("data").get(0).get("index").asInt());
+            assertEquals(0.1, openAiResponse.get("data").get(0).get("embedding").get(0).asDouble(), 0.0001);
+            assertEquals(1, openAiResponse.get("data").get(1).get("index").asInt());
+            assertEquals(0.5, openAiResponse.get("data").get(1).get("embedding").get(1).asDouble(), 0.0001);
+            assertEquals("gemini", openAiResponse.get("model").asText());
+            assertEquals(0, openAiResponse.get("usage").get("prompt_tokens").asInt());
+            assertEquals(0, openAiResponse.get("usage").get("total_tokens").asInt());
+        }
+
+        @Test
+        @DisplayName("已解析为 Map 的 embeddings 响应同样应转换")
+        void shouldTransformParsedEmbeddingResponse() throws Exception {
+            final Map<String, Object> geminiResponse = Map.of("embeddings",
+                    List.of(Map.of("values", List.of(0.1, 0.2))));
+
+            final Object result = adapter.transformResponsePublic(geminiResponse, "embedding");
+            final JsonNode openAiResponse = toJsonNode(result);
+
+            assertEquals("list", openAiResponse.get("object").asText());
+            assertEquals(0.2, openAiResponse.get("data").get(0).get("embedding").get(1).asDouble(), 0.0001);
+        }
+    }
+
     // ========== 流式分块转换（issue #1242） ==========
 
     @Nested
@@ -523,9 +566,57 @@ class GeminiAdapterTest {
 
         @Test
         @DisplayName("非 JSON 原样返回")
-        void nonJsonPassesThrough() {
+    void nonJsonPassesThrough() {
             String plain = "not-json";
             assertEquals(plain, adapter.transformStreamChunkPublic(plain));
+        }
+    }
+
+    // ========== 流式端点路径改写（issue #2145） ==========
+
+    @Nested
+    @DisplayName("Gemini 流式端点路径改写（#2145）")
+    class StreamingPathAdaptation {
+
+        @Test
+        @DisplayName(":generateContent 在流式请求中改写为 :streamGenerateContent?alt=sse")
+        void generateContentRewrittenForStreaming() {
+            assertEquals(
+                    "/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse",
+                    adapter.adaptStreamingPathPublic(
+                            "/v1beta/models/gemini-2.5-flash:generateContent"));
+        }
+
+        @Test
+        @DisplayName("已有查询参数时用 & 追加 alt=sse")
+        void existingQueryParamsUseAmpersand() {
+            assertEquals(
+                    "/v1beta/models/gemini-2.5-flash:streamGenerateContent?key=abc&alt=sse",
+                    adapter.adaptStreamingPathPublic(
+                            "/v1beta/models/gemini-2.5-flash:generateContent?key=abc"));
+        }
+
+        @Test
+        @DisplayName("已配置流式路径且带 alt=sse 时保持不变")
+        void existingStreamingPathWithSseIsKept() {
+            final String path = "/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse";
+            assertEquals(path, adapter.adaptStreamingPathPublic(path));
+        }
+
+        @Test
+        @DisplayName("已配置流式路径但缺 alt=sse 时只补查询参数")
+        void existingStreamingPathGetsAltSseOnly() {
+            assertEquals(
+                    "/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse",
+                    adapter.adaptStreamingPathPublic(
+                            "/v1beta/models/gemini-2.5-flash:streamGenerateContent"));
+        }
+
+        @Test
+        @DisplayName("非 Gemini 生成路径与 null 原样返回")
+        void unrelatedPathAndNullUnchanged() {
+            assertEquals("/v1/chat/completions", adapter.adaptStreamingPathPublic("/v1/chat/completions"));
+            assertNull(adapter.adaptStreamingPathPublic(null));
         }
     }
 }

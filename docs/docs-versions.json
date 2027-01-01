@@ -192,10 +192,10 @@
     },
     "docs/en/configuration/instance-examples.md": {
       "FilePath": "docs/en/configuration/instance-examples.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-12-28T00:48:30.402458",
-      "ContentHash": "78b3e7fc003dc69a",
-      "GitCommit": "e5280022",
+      "Version": "1.0.3",
+      "LastModified": "2027-01-01T08:50:00.214168",
+      "ContentHash": "5522549f8b661766",
+      "GitCommit": "e43462c4",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -231,10 +231,10 @@
     },
     "docs/en/configuration/load-balancing.md": {
       "FilePath": "docs/en/configuration/load-balancing.md",
-      "Version": "1.0.11",
-      "LastModified": "2026-12-13T11:22:26.314467",
-      "ContentHash": "b6cfb024cda58949",
-      "GitCommit": "2dd804ce",
+      "Version": "1.0.12",
+      "LastModified": "2027-01-01T08:50:00.222491",
+      "ContentHash": "45396938ea8d454f",
+      "GitCommit": "e43462c4",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -308,10 +308,10 @@
     },
     "docs/en/configuration/routing-rules.md": {
       "FilePath": "docs/en/configuration/routing-rules.md",
-      "Version": "1.0.8",
-      "LastModified": "2026-12-28T00:48:30.432624",
-      "ContentHash": "d793996cb72ce621",
-      "GitCommit": "e5280022",
+      "Version": "1.0.9",
+      "LastModified": "2027-01-01T08:50:00.247744",
+      "ContentHash": "4c34ff46d1e7553c",
+      "GitCommit": "e43462c4",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -861,10 +861,10 @@
     },
     "docs/en/reference/adapter-updates.md": {
       "FilePath": "docs/en/reference/adapter-updates.md",
-      "Version": "1.0.1",
-      "LastModified": "2027-01-01T02:43:29.034704",
-      "ContentHash": "7787a548343fa54c",
-      "GitCommit": "912ae513",
+      "Version": "1.0.2",
+      "LastModified": "2027-01-01T08:50:00.642094",
+      "ContentHash": "74c8beb6c381dd1f",
+      "GitCommit": "e43462c4",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -872,8 +872,7 @@
         "docs/en/configuration/index.md",
         "docs/en/reference/index.md",
         "docs/en/troubleshooting/index.md"
-      ],
-      "ReviewedAt": "2027-01-01T02:46:54.223854"
+      ]
     },
     "docs/en/reference/changelog.md": {
       "FilePath": "docs/en/reference/changelog.md",
@@ -915,10 +914,10 @@
     },
     "docs/en/reference/index.md": {
       "FilePath": "docs/en/reference/index.md",
-      "Version": "1.0.1",
-      "LastModified": "2027-01-01T02:43:29.905323",
-      "ContentHash": "3aee57ca0beb5423",
-      "GitCommit": "912ae513",
+      "Version": "1.0.2",
+      "LastModified": "2027-01-01T08:50:00.658491",
+      "ContentHash": "c2b4d623304cf73c",
+      "GitCommit": "e43462c4",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -931,15 +930,14 @@
         "docs/en/reference/faq.md",
         "docs/en/reference/glossary.md",
         "docs/en/reference/roadmap.md"
-      ],
-      "ReviewedAt": "2027-01-01T02:46:54.223854"
+      ]
     },
     "docs/en/reference/roadmap.md": {
       "FilePath": "docs/en/reference/roadmap.md",
-      "Version": "1.0.55",
-      "LastModified": "2027-01-01T03:35:38.507297",
-      "ContentHash": "9086857214b74c79",
-      "GitCommit": "b8f7c277",
+      "Version": "1.0.56",
+      "LastModified": "2027-01-01T08:50:00.660118",
+      "ContentHash": "ad73232fffd45855",
+      "GitCommit": "e43462c4",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -948,8 +946,7 @@
         "docs/en/monitoring/cost-accounting.md",
         "docs/en/monitoring/cost-budget.md",
         "docs/en/reference/changelog.md"
-      ],
-      "ReviewedAt": "2027-01-01T00:00:00"
+      ]
     },
     "docs/en/security/api-key-management.md": {
       "FilePath": "docs/en/security/api-key-management.md",
@@ -1402,10 +1399,10 @@
     },
     "docs/zh/configuration/instance-examples.md": {
       "FilePath": "docs/zh/configuration/instance-examples.md",
-      "Version": "1.0.2",
-      "LastModified": "2026-12-28T00:48:31.159749",
-      "ContentHash": "e368dece0087f79f",
-      "GitCommit": "e5280022",
+      "Version": "1.0.3",
+      "LastModified": "2027-01-01T08:50:00.779618",
+      "ContentHash": "37e08b8f7fe13cf7",
+      "GitCommit": "e43462c4",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -1441,10 +1438,10 @@
     },
     "docs/zh/configuration/load-balancing.md": {
       "FilePath": "docs/zh/configuration/load-balancing.md",
-      "Version": "1.0.11",
-      "LastModified": "2026-12-13T11:22:27.343021",
-      "ContentHash": "494ebf56cb20e52a",
-      "GitCommit": "2dd804ce",
+      "Version": "1.0.12",
+      "LastModified": "2027-01-01T08:50:00.788018",
+      "ContentHash": "64c1d651402d6419",
+      "GitCommit": "e43462c4",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1518,10 +1515,10 @@
     },
     "docs/zh/configuration/routing-rules.md": {
       "FilePath": "docs/zh/configuration/routing-rules.md",
-      "Version": "1.0.8",
-      "LastModified": "2026-12-28T00:48:31.193478",
-      "ContentHash": "6671a3007d52fcff",
-      "GitCommit": "e5280022",
+      "Version": "1.0.9",
+      "LastModified": "2027-01-01T08:50:00.813959",
+      "ContentHash": "d3a84cfb2c4ff077",
+      "GitCommit": "e43462c4",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": []
@@ -2076,10 +2073,10 @@
     },
     "docs/zh/reference/adapter-updates.md": {
       "FilePath": "docs/zh/reference/adapter-updates.md",
-      "Version": "1.0.1",
-      "LastModified": "2027-01-01T02:43:41.880377",
-      "ContentHash": "c598dbecaab6b36f",
-      "GitCommit": "912ae513",
+      "Version": "1.0.2",
+      "LastModified": "2027-01-01T08:50:01.209293",
+      "ContentHash": "3135487ada68f874",
+      "GitCommit": "e43462c4",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2087,8 +2084,7 @@
         "docs/zh/configuration/index.md",
         "docs/zh/reference/index.md",
         "docs/zh/troubleshooting/index.md"
-      ],
-      "ReviewedAt": "2027-01-01T02:46:54.223854"
+      ]
     },
     "docs/zh/reference/changelog.md": {
       "FilePath": "docs/zh/reference/changelog.md",
@@ -2130,10 +2126,10 @@
     },
     "docs/zh/reference/index.md": {
       "FilePath": "docs/zh/reference/index.md",
-      "Version": "1.0.1",
-      "LastModified": "2027-01-01T02:43:42.454639",
-      "ContentHash": "f06939edadcfc757",
-      "GitCommit": "912ae513",
+      "Version": "1.0.2",
+      "LastModified": "2027-01-01T08:50:01.226508",
+      "ContentHash": "3be16c982e42e969",
+      "GitCommit": "e43462c4",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2146,15 +2142,14 @@
         "docs/zh/reference/faq.md",
         "docs/zh/reference/glossary.md",
         "docs/zh/reference/roadmap.md"
-      ],
-      "ReviewedAt": "2027-01-01T02:46:54.223854"
+      ]
     },
     "docs/zh/reference/roadmap.md": {
       "FilePath": "docs/zh/reference/roadmap.md",
-      "Version": "1.0.55",
-      "LastModified": "2027-01-01T03:35:46.409111",
-      "ContentHash": "ab467687cf2645ce",
-      "GitCommit": "b8f7c277",
+      "Version": "1.0.56",
+      "LastModified": "2027-01-01T08:50:01.228464",
+      "ContentHash": "39347dd9da9d9960",
+      "GitCommit": "e43462c4",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2163,8 +2158,7 @@
         "docs/zh/monitoring/cost-accounting.md",
         "docs/zh/monitoring/cost-budget.md",
         "docs/zh/reference/changelog.md"
-      ],
-      "ReviewedAt": "2027-01-01T00:00:00"
+      ]
     },
     "docs/zh/security/api-key-management.md": {
       "FilePath": "docs/zh/security/api-key-management.md",
@@ -13681,7 +13675,103 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2027-01-01T03:35:46.409111",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/instance-examples.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T08:50:00.214175",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/load-balancing.md",
+      "OldVersion": "1.0.11",
+      "NewVersion": "1.0.12",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T08:50:00.222497",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/routing-rules.md",
+      "OldVersion": "1.0.8",
+      "NewVersion": "1.0.9",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T08:50:00.247750",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/adapter-updates.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T08:50:00.642104",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/index.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T08:50:00.658499",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/roadmap.md",
+      "OldVersion": "1.0.55",
+      "NewVersion": "1.0.56",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T08:50:00.660123",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/instance-examples.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T08:50:00.779627",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/load-balancing.md",
+      "OldVersion": "1.0.11",
+      "NewVersion": "1.0.12",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T08:50:00.788024",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/routing-rules.md",
+      "OldVersion": "1.0.8",
+      "NewVersion": "1.0.9",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T08:50:00.813965",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/adapter-updates.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T08:50:01.209303",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/index.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T08:50:01.226517",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/roadmap.md",
+      "OldVersion": "1.0.55",
+      "NewVersion": "1.0.56",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T08:50:01.228473",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2026-12-31T19:49:49.327630"
+  "last_updated": "2027-01-01T08:50:01.316533"
 }

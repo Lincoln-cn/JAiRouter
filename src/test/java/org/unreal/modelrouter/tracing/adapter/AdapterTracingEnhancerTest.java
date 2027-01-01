@@ -271,6 +271,28 @@ class AdapterTracingEnhancerTest {
         testAdapterTypeEnhancement("unknown", null);
     }
 
+    @Test
+    void testEnhanceAdapterSpan_NewOpenAiCompatibleAdapters() {
+        verifyNewAdapterAttributes("nvidia", "chat,embedding,image", "nvidia", "cloud");
+        verifyNewAdapterAttributes("lmstudio", "chat,embedding", "lmstudio", "local");
+        verifyNewAdapterAttributes("llamacpp", "chat,embedding,rerank", "llamacpp", "local");
+        verifyNewAdapterAttributes("strata", "chat,image", "strata", "local");
+    }
+
+    private void verifyNewAdapterAttributes(String adapterType, String capabilities,
+                                            String provider, String deploymentType) {
+        Span testSpan = mock(Span.class);
+        when(testSpan.isRecording()).thenReturn(true);
+
+        enhancer.enhanceAdapterSpan(testSpan, adapterType, instance, "chat", "test-model");
+
+        verify(testSpan).setAttribute("adapter.type", adapterType);
+        verify(testSpan).setAttribute("adapter.version", "v1");
+        verify(testSpan).setAttribute("adapter.capabilities", capabilities);
+        verify(testSpan).setAttribute("api.provider", provider);
+        verify(testSpan).setAttribute("deployment.type", deploymentType);
+    }
+
     private void testAdapterTypeEnhancement(String adapterType, String expectedDeploymentType) {
         // Given
         String serviceType = "chat";

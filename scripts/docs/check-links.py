@@ -134,6 +134,8 @@ class LinkChecker:
             r"dashscope\.aliyuncs\.com",
             r"api\.openai\.com",
             r"api\.anthropic\.com",
+            # NVIDIA NIM API base URL（根路径对匿名 GET 返回 404，需在 /v1 端点带鉴权调用）
+            r"integrate\.api\.nvidia\.com",
             # 内网IP地址
             r"^http://172\.",
             r"^http://10\.",

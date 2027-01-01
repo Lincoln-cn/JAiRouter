@@ -59,7 +59,7 @@
 - **概念关系**: 术语间的关联和层次结构
 
 ### [适配器更新文档](adapter-updates.md)
-记录了适配器的更新与配置示例。JAiRouter 内置 9 个适配器：
+记录了适配器的更新与配置示例。JAiRouter 内置 13 个适配器：
 - **VllmAdapter**: 支持最新的 vLLM OpenAI 兼容 API
 - **GpuStackAdapter**: 支持最新的 GPUStack API 特性
 - **LocalAiAdapter**: 支持最新的 LocalAI API 特性
@@ -69,8 +69,12 @@
 - **ClaudeAdapter**: Anthropic Claude 协议适配
 - **GeminiAdapter**: Google Gemini 协议适配
 - **CohereAdapter**: Cohere 协议适配
+- **NvidiaAdapter**: NVIDIA NIM OpenAI 兼容 API 适配
+- **LmStudioAdapter**: LM Studio 本地 OpenAI 兼容 API 适配
+- **LlamaCppAdapter**: llama.cpp `llama-server` OpenAI 兼容 API 适配
+- **StrataAdapter**: Strata 终端服务 OpenAI 兼容 API 适配
 
-更新文档目前提供前 6 个适配器的详细参数与配置说明。
+更新文档目前提供前 6 个适配器的详细参数与配置说明，并给出新增 4 个 OpenAI 兼容适配器的能力与配置示例。
 
 ## 快速导航
 

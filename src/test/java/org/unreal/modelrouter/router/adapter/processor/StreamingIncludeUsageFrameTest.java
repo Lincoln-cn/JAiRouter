@@ -219,6 +219,52 @@ class StreamingIncludeUsageFrameTest {
                 "Anthropic 面以 message_stop 终止，不得补 OpenAI [DONE]");
     }
 
+    @Test
+    @DisplayName("#2144 include_usage=true + Claude 适配器：变换后缺 usage 帧时由处理器补发")
+    void claudeTransformedStreamWithoutUsageStillGetsUsageFrame() throws Exception {
+        final String messageStart = "{\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\","
+                + "\"model\":\"claude-3\",\"usage\":{\"input_tokens\":7,\"output_tokens\":1}}}";
+        final String contentDelta = "{\"type\":\"content_block_delta\",\"index\":0,"
+                + "\"delta\":{\"type\":\"text_delta\",\"text\":\"hi\"}}";
+        final String messageDelta = "{\"type\":\"message_delta\","
+                + "\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":3}}";
+        final String messageStop = "{\"type\":\"message_stop\"}";
+
+        // 模拟 ClaudeAdapter.StreamingState：Anthropic 原始事件里的 usage 不进下发的 OpenAI chunk。
+        when(responseTransformer.transformStreamChunk(anyString())).thenAnswer(invocation -> {
+            final String chunk = invocation.getArgument(0);
+            if (chunk.contains("\"message_start\"")) {
+                return "{\"choices\":[{\"delta\":{\"role\":\"assistant\"}}]}";
+            }
+            if (chunk.contains("\"content_block_delta\"")) {
+                return "{\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}";
+            }
+            if (chunk.contains("\"message_delta\"")) {
+                return "{\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}";
+            }
+            if (chunk.contains("\"message_stop\"")) {
+                return DONE;
+            }
+            return chunk;
+        });
+
+        final List<String> data = collect(true, messageStart, contentDelta, messageDelta, messageStop);
+
+        assertEquals(5, data.size(), "role + content + finish_reason + usage 帧 + [DONE]");
+        assertEquals(DONE, data.get(4), "[DONE] 必须排在最后");
+        assertEquals(1, data.stream().filter(item -> item.contains("\"usage\"")).count(),
+                "usage 帧必须恰好出现一次");
+        final JsonNode usageFrame = new ObjectMapper().readTree(data.get(3));
+        assertTrue(usageFrame.get("choices").isArray() && usageFrame.get("choices").isEmpty(),
+                "usage 帧的 choices 必须是空数组");
+        final JsonNode usage = usageFrame.get("usage");
+        assertNotNull(usage, "include_usage=true 时客户端必须收到 usage 帧");
+        assertEquals(7, usage.get("prompt_tokens").asInt());
+        assertEquals(3, usage.get("completion_tokens").asInt());
+        assertEquals(10, usage.get("total_tokens").asInt());
+        assertFalse(data.get(1).contains("\"usage\""), "内容 chunk 不得重复携带 usage");
+    }
+
     // ==================== 辅助 ====================
 
     private List<String> collect(final boolean includeUsage, final String... chunks) {

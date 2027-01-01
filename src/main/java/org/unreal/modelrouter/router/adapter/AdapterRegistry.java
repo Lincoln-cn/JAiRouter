@@ -11,9 +11,13 @@ import org.unreal.modelrouter.router.adapter.impl.ExtendedAdapter;
 import org.unreal.modelrouter.router.adapter.impl.OllamaConfigurableAdapter;
 import org.unreal.modelrouter.router.adapter.impl.GeminiAdapter;
 import org.unreal.modelrouter.router.adapter.impl.GpuStackAdapter;
+import org.unreal.modelrouter.router.adapter.impl.LlamaCppAdapter;
+import org.unreal.modelrouter.router.adapter.impl.LmStudioAdapter;
 import org.unreal.modelrouter.router.adapter.impl.LocalAiAdapter;
 import org.unreal.modelrouter.router.adapter.impl.NormalOpenAiAdapter;
+import org.unreal.modelrouter.router.adapter.impl.NvidiaAdapter;
 import org.unreal.modelrouter.router.adapter.impl.OllamaAdapter;
+import org.unreal.modelrouter.router.adapter.impl.StrataAdapter;
 import org.unreal.modelrouter.router.adapter.impl.VllmAdapter;
 import org.unreal.modelrouter.router.adapter.impl.XinferenceAdapter;
 import org.unreal.modelrouter.router.adapter.persistence.AdapterDefinitionPersistenceService;
@@ -98,6 +102,14 @@ public class AdapterRegistry {
         adapters.put("vllm", new VllmAdapter(context, requestSupport, resilienceSupport));
         adapters.put("xinference", new XinferenceAdapter(context, requestSupport, resilienceSupport));
         adapters.put("localai", new LocalAiAdapter(context, requestSupport, resilienceSupport));
+        adapters.put("nvidia", new NvidiaAdapter(context, requestSupport, resilienceSupport,
+                openAiRequestTransformer, openAiResponseTransformer));
+        adapters.put("lmstudio", new LmStudioAdapter(context, requestSupport, resilienceSupport,
+                openAiRequestTransformer, openAiResponseTransformer));
+        adapters.put("llamacpp", new LlamaCppAdapter(context, requestSupport, resilienceSupport,
+                openAiRequestTransformer, openAiResponseTransformer));
+        adapters.put("strata", new StrataAdapter(context, requestSupport, resilienceSupport,
+                openAiRequestTransformer, openAiResponseTransformer));
 
         BUILTIN_ADAPTER_NAMES.addAll(adapters.keySet());
 

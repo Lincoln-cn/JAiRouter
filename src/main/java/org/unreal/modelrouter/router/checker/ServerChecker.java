@@ -512,8 +512,23 @@ public class ServerChecker {
      * 根据实例信息推断适配器类型
      */
     private String getAdapterType(final ModelRouterProperties.ModelInstance instance) {
+        return resolveAdapterType(instance);
+    }
+
+    /**
+     * 解析实例的适配器类型：显式配置优先，未配置时按 baseUrl 关键词推断.
+     *
+     * @param instance 服务实例
+     * @return 适配器类型名
+     */
+    static String resolveAdapterType(final ModelRouterProperties.ModelInstance instance) {
+        // 显式配置优先：实例已声明 adapter 时直接采用，避免按 baseUrl 关键词猜测误判
+        String configured = instance.getAdapter();
+        if (configured != null && !configured.isBlank()) {
+            return configured;
+        }
         // 根据实例的URL或其他特征推断适配器类型
-        String baseUrl = instance.getBaseUrl().toLowerCase();
+        String baseUrl = instance.getBaseUrl() == null ? "" : instance.getBaseUrl().toLowerCase();
         if (baseUrl.contains("ollama")) {
             return "ollama";
         } else if (baseUrl.contains("vllm")) {
@@ -526,6 +541,14 @@ public class ServerChecker {
             return "localai";
         } else if (baseUrl.contains("cohere")) {
             return "cohere";
+        } else if (baseUrl.contains("nvidia")) {
+            return "nvidia";
+        } else if (baseUrl.contains("lmstudio") || baseUrl.contains("lm-studio")) {
+            return "lmstudio";
+        } else if (baseUrl.contains("llamacpp") || baseUrl.contains("llama-server")) {
+            return "llamacpp";
+        } else if (baseUrl.contains("strata")) {
+            return "strata";
         } else {
             return "normal";
         }
