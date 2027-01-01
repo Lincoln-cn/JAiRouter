@@ -329,13 +329,13 @@
       "pluginVersion": "8.0.0",
       "targets": [
         {
-          "expr": "ALERTS{alertname=\"JAiRouterHighResponseTime\", alertstate=\"firing\"}",
+          "expr": "ALERTS{alertname=\"JAiRouterHighLatency\", alertstate=\"firing\"}",
           "interval": "",
-          "legendFormat": "高响应时间告警",
+          "legendFormat": "高延迟告警",
           "refId": "A"
         }
       ],
-      "title": "高响应时间告警",
+      "title": "高延迟告警",
       "type": "stat"
     },
     {

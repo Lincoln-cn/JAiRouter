@@ -245,25 +245,13 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.50, rate(jairouter_request_duration_seconds_bucket[5m]))",
+          "expr": "sum by (service) (rate(jairouter_request_duration_seconds_sum[5m])) / sum by (service) (rate(jairouter_request_duration_seconds_count[5m]))",
           "interval": "",
-          "legendFormat": "P50 响应时间",
+          "legendFormat": "{{service}} 平均响应时间",
           "refId": "A"
-        },
-        {
-          "expr": "histogram_quantile(0.95, rate(jairouter_request_duration_seconds_bucket[5m]))",
-          "interval": "",
-          "legendFormat": "P95 响应时间",
-          "refId": "B"
-        },
-        {
-          "expr": "histogram_quantile(0.99, rate(jairouter_request_duration_seconds_bucket[5m]))",
-          "interval": "",
-          "legendFormat": "P99 响应时间",
-          "refId": "C"
         }
       ],
-      "title": "响应时间分布",
+      "title": "平均响应时间",
       "type": "timeseries"
     },
     {
@@ -411,13 +399,13 @@
       },
       "targets": [
         {
-          "expr": "jairouter_active_connections",
+          "expr": "sum by (endpoint) (jairouter_sse_active_connections)",
           "interval": "",
-          "legendFormat": "{{service}} 活跃连接",
+          "legendFormat": "{{endpoint}} 活跃连接",
           "refId": "A"
         }
       ],
-      "title": "活跃连接数",
+      "title": "活跃连接数（SSE）",
       "type": "timeseries"
     }
   ],

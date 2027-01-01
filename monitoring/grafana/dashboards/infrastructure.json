@@ -90,13 +90,13 @@
       },
       "targets": [
         {
-          "expr": "jairouter_rate_limit_tokens",
+          "expr": "jairouter_rate_limit_remaining",
           "interval": "",
-          "legendFormat": "{{service}}-{{algorithm}} 可用令牌",
+          "legendFormat": "{{service}}-{{scope}}-{{algorithm}} 剩余容量",
           "refId": "A"
         }
       ],
-      "title": "限流器状态",
+      "title": "限流器剩余容量",
       "type": "timeseries"
     },
     {
@@ -253,19 +253,13 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, rate(jairouter_backend_call_duration_seconds_bucket[5m]))",
+          "expr": "sum by (adapter) (rate(jairouter_backend_call_duration_seconds_sum[5m])) / sum by (adapter) (rate(jairouter_backend_call_duration_seconds_count[5m]))",
           "interval": "",
-          "legendFormat": "{{adapter}} P95",
+          "legendFormat": "{{adapter}} 平均响应时间",
           "refId": "A"
-        },
-        {
-          "expr": "histogram_quantile(0.50, rate(jairouter_backend_call_duration_seconds_bucket[5m]))",
-          "interval": "",
-          "legendFormat": "{{adapter}} P50",
-          "refId": "B"
         }
       ],
-      "title": "后端适配器响应时间",
+      "title": "后端适配器平均响应时间",
       "type": "timeseries"
     },
     {

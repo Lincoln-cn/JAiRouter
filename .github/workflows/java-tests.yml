@@ -10,6 +10,8 @@ on:
       - 'src/main/resources/**'
       - 'pom.xml'
       - '.github/workflows/java-tests.yml'
+      - 'monitoring/grafana/dashboards/**'
+      - 'monitoring/prometheus/rules/**'
   push:
     branches: [ main, master ]
     paths:
@@ -18,6 +20,8 @@ on:
       - 'src/main/resources/**'
       - 'pom.xml'
       - '.github/workflows/java-tests.yml'
+      - 'monitoring/grafana/dashboards/**'
+      - 'monitoring/prometheus/rules/**'
 
 permissions:
   contents: read
