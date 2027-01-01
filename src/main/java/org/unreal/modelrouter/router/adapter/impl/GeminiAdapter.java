@@ -302,6 +302,11 @@ public class GeminiAdapter extends BaseAdapter {
         try {
             JsonNode geminiResponse = objectMapper.readTree(responseStr);
 
+            // embedding 响应（batchEmbedContents 等）没有 candidates（issue #2142）
+            if (!geminiResponse.has("candidates") && geminiResponse.has("embeddings")) {
+                return transformGeminiEmbeddingResponseToOpenAi(geminiResponse);
+            }
+
             // 如果不是 Gemini 格式（没有 candidates），直接返回
             if (!geminiResponse.has("candidates")) {
                 return responseStr;
@@ -373,6 +378,47 @@ public class GeminiAdapter extends BaseAdapter {
             log.debug("Failed to transform Gemini response: {}", e.getMessage());
             return responseStr;
         }
+    }
+
+    /**
+     * 将 Gemini embedding 响应转换为 OpenAI {@code list} 格式（issue #2142）。
+     *
+     * <p>Gemini {@code batchEmbedContents} 返回 {@code {"embeddings":[{"values":[...]}, ...]}}；
+     * OpenAI 客户端期望 {@code {"object":"list","data":[{"object":"embedding","index":0,
+     * "embedding":[...]}],"model":"...","usage":{...}}}。此前没有 candidates 时原样返回，
+     * 客户端拿到的是 Gemini 原生结构。</p>
+     *
+     * @param geminiResponse Gemini embedding 响应节点
+     * @return OpenAI list 格式的响应 JSON
+     */
+    private String transformGeminiEmbeddingResponseToOpenAi(final JsonNode geminiResponse) throws Exception {
+        final ObjectNode openAiResponse = objectMapper.createObjectNode();
+        openAiResponse.put("object", "list");
+
+        final ArrayNode data = objectMapper.createArrayNode();
+        final JsonNode embeddings = geminiResponse.get("embeddings");
+        if (embeddings.isArray()) {
+            int index = 0;
+            for (JsonNode embedding : embeddings) {
+                final ObjectNode item = objectMapper.createObjectNode();
+                item.put("object", "embedding");
+                item.put("index", index++);
+                final JsonNode values = embedding.path("values");
+                item.set("embedding", values.isArray() ? values : objectMapper.createArrayNode());
+                data.add(item);
+            }
+        }
+        openAiResponse.set("data", data);
+
+        // Gemini embedding 响应通常没有 modelVersion；沿用 chat 的回落规则（#1597）
+        openAiResponse.put("model", resolveModelVersion(geminiResponse));
+
+        final ObjectNode usage = objectMapper.createObjectNode();
+        usage.put("prompt_tokens", 0);
+        usage.put("total_tokens", 0);
+        openAiResponse.set("usage", usage);
+
+        return objectMapper.writeValueAsString(openAiResponse);
     }
 
     /**

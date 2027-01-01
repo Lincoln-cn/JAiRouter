@@ -473,6 +473,48 @@ class GeminiAdapterTest {
         }
     }
 
+    // ========== Embedding 响应转换测试（issue #2142） ==========
+
+    @Nested
+    @DisplayName("Embedding 响应转换测试")
+    class TransformEmbeddingResponseTests {
+
+        @Test
+        @DisplayName("Gemini 原生 embeddings 响应应转换为 OpenAI list 格式")
+        void shouldTransformEmbeddingResponse() throws Exception {
+            final String geminiResponse = """
+                    {"embeddings":[{"values":[0.1,0.2,0.3]},{"values":[0.4,0.5]}]}
+                    """;
+
+            final Object result = adapter.transformResponsePublic(geminiResponse, "embedding");
+            final JsonNode openAiResponse = toJsonNode(result);
+
+            assertEquals("list", openAiResponse.get("object").asText());
+            assertEquals(2, openAiResponse.get("data").size());
+            assertEquals("embedding", openAiResponse.get("data").get(0).get("object").asText());
+            assertEquals(0, openAiResponse.get("data").get(0).get("index").asInt());
+            assertEquals(0.1, openAiResponse.get("data").get(0).get("embedding").get(0).asDouble(), 0.0001);
+            assertEquals(1, openAiResponse.get("data").get(1).get("index").asInt());
+            assertEquals(0.5, openAiResponse.get("data").get(1).get("embedding").get(1).asDouble(), 0.0001);
+            assertEquals("gemini", openAiResponse.get("model").asText());
+            assertEquals(0, openAiResponse.get("usage").get("prompt_tokens").asInt());
+            assertEquals(0, openAiResponse.get("usage").get("total_tokens").asInt());
+        }
+
+        @Test
+        @DisplayName("已解析为 Map 的 embeddings 响应同样应转换")
+        void shouldTransformParsedEmbeddingResponse() throws Exception {
+            final Map<String, Object> geminiResponse = Map.of("embeddings",
+                    List.of(Map.of("values", List.of(0.1, 0.2))));
+
+            final Object result = adapter.transformResponsePublic(geminiResponse, "embedding");
+            final JsonNode openAiResponse = toJsonNode(result);
+
+            assertEquals("list", openAiResponse.get("object").asText());
+            assertEquals(0.2, openAiResponse.get("data").get(0).get("embedding").get(1).asDouble(), 0.0001);
+        }
+    }
+
     // ========== 流式分块转换（issue #1242） ==========
 
     @Nested
