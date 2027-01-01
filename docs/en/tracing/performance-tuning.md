@@ -300,7 +300,7 @@ jairouter:
 `components.http.enabled=false` disables HTTP tracing (the WebFilter creates no spans, saving
 tracing overhead); `excluded-paths` supports Ant-style ignored paths (for example `/health`,
 `/metrics`, `/api/**`). `capture-headers` / `capture-body` had no consumer and were removed in
-#2139; request/response header logging is controlled by `logging.capture-headers`.
+issue #2139; request/response header logging is controlled by `logging.capture-headers`.
 `max-body-size` is not a configuration field and has been removed from the example.
 
 ```yaml
