@@ -56,8 +56,6 @@ class TracingEncryptionServiceTest {
         when(tracingConfiguration.getSecurity()).thenReturn(securityConfig);
         when(securityConfig.getEncryption()).thenReturn(encryptionConfig);
         when(encryptionConfig.isEnabled()).thenReturn(true);
-        when(encryptionConfig.getAlgorithm()).thenReturn("AES");
-        when(encryptionConfig.getKeySize()).thenReturn(256);
         // 原 encryptionConfig.getDataRetention() 整段（数据保留策略）零消费方，已随 issue #224 批 B 删除
 
         // 创建测试用的Tracer
@@ -278,9 +276,6 @@ class TracingEncryptionServiceTest {
     @Test
     void testEncryptionConfiguration() {
         // 测试不同的加密配置
-        when(encryptionConfig.getAlgorithm()).thenReturn("AES");
-        when(encryptionConfig.getKeySize()).thenReturn(128);
-        
         // 创建新的服务实例
         TracingEncryptionService customService = new TracingEncryptionService(structuredLogger);
 

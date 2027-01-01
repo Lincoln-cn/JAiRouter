@@ -112,9 +112,9 @@ jairouter:
     sampling:
       ratio: 0.1
     
-    # Note on async processing: there is no async section; performance.async-processing is only
-    # echoed by /actuator/info and has no behavior consumer today, so do not treat it as a switch
-    # (the async tracing processor always runs). The pool lives under performance.thread-pool;
+    # Note on async processing: there is no async section; performance.async-processing (default
+    # true) uses the async queue and batching when true, and processes each trace synchronously
+    # on the calling thread when false (issue #2139). The pool lives under performance.thread-pool;
     # the batch processor knobs also live under performance, not under open-telemetry. Merged
     # into one performance mapping below.
     performance:
@@ -355,9 +355,8 @@ curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
 
 ```yaml
 # Prometheus alert rules
-# Note: jairouter_tracing_export_total / jairouter_tracing_sampling_decisions_total have no
-# production writer today (TracingMetricsDelegate is not wired into any production code), so
-# do not build alerts on them. The rules below use the metrics TraceMetricsRecorder really writes.
+# Note: jairouter_tracing_export_total / jairouter_tracing_sampling_decisions_total are wired into
+# production paths since issue #2139, so alerts on export failure rate and sampling rate are valid.
 groups:
   - name: tracing_alerts
     rules:

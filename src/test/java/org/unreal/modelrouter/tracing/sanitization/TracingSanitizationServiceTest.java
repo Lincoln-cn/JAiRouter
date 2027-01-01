@@ -67,7 +67,9 @@ class TracingSanitizationServiceTest {
         when(tracingConfiguration.getSecurity()).thenReturn(securityConfig);
         when(securityConfig.getSanitization()).thenReturn(sanitizationConfig);
         when(sanitizationConfig.isEnabled()).thenReturn(true);
+        when(sanitizationConfig.isInheritGlobalRules()).thenReturn(true);
         when(sanitizationConfig.getAdditionalPatterns()).thenReturn(List.of());
+        when(sanitizationConfig.getSensitiveAttributes()).thenReturn(List.of());
         
         when(tracingConfiguration.getLogging()).thenReturn(loggingConfig);
         when(loggingConfig.getSensitiveFields()).thenReturn(Set.of("password", "token"));
@@ -79,6 +81,7 @@ class TracingSanitizationServiceTest {
         // 创建服务实例
         tracingSanitizationService = new TracingSanitizationService(
                 sanitizationService, tracingConfiguration, structuredLogger);
+        tracingSanitizationService.initialize();
     }
 
     @Test
@@ -107,12 +110,13 @@ class TracingSanitizationServiceTest {
                 .assertNext(sanitizedAttributes -> {
                     assertNotNull(sanitizedAttributes);
                     assertEquals("testuser", sanitizedAttributes.get(AttributeKey.stringKey("username")));
-                    // 注意：由于异步处理，脱敏结果可能需要额外验证
+                    assertEquals("***", sanitizedAttributes.get(AttributeKey.stringKey("password")));
+                    assertEquals("***@***.com", sanitizedAttributes.get(AttributeKey.stringKey("email")));
                 })
                 .verifyComplete();
 
-        // 简化验证：只检查结果不为空，不强制要求调用Mock
-        // verify(sanitizationService, atLeastOnce()).sanitizeForStorage(anyString(), anyString());
+        verify(sanitizationService).sanitizeForStorage("secret123", "text/plain");
+        verify(sanitizationService).sanitizeForStorage("test@example.com", "text/plain");
     }
 
     @Test
@@ -141,7 +145,8 @@ class TracingSanitizationServiceTest {
                     assertNotNull(sanitizedAttributes);
                     assertEquals("login", sanitizedAttributes.get("action"));
                     assertEquals(10, sanitizedAttributes.get("count"));
-                    // Note: 由于异步处理，脱敏结果可能需要额外验证
+                    assertEquals("***", sanitizedAttributes.get("password"));
+                    assertEquals("***", sanitizedAttributes.get("token"));
                 })
                 .verifyComplete();
     }
@@ -172,7 +177,8 @@ class TracingSanitizationServiceTest {
                     assertNotNull(sanitizedData);
                     assertEquals("User login", sanitizedData.get("message"));
                     assertEquals("INFO", sanitizedData.get("level"));
-                    // Note: 由于异步处理，可能需要额外验证
+                    assertEquals("***@***.com", sanitizedData.get("email"));
+                    assertEquals("138****8000", sanitizedData.get("phone"));
                 })
                 .verifyComplete();
     }
@@ -283,7 +289,60 @@ class TracingSanitizationServiceTest {
         StepVerifier.create(result)
                 .assertNext(sanitizedAttributes -> {
                     assertNotNull(sanitizedAttributes);
-                    // 错误情况下应该有合理的降级处理
+                    // 全局脱敏失败时降级为固定掩码，绝不返回原值
+                    assertEquals("***", sanitizedAttributes.get(AttributeKey.stringKey("password")));
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    void testInheritGlobalRulesDisabledUsesLocalMask() {
+        when(sanitizationConfig.isInheritGlobalRules()).thenReturn(false);
+        TracingContext context = new DefaultTracingContext(tracer);
+        Attributes attributes = Attributes.builder()
+                .put(AttributeKey.stringKey("password"), "secret123")
+                .put(AttributeKey.stringKey("username"), "testuser")
+                .build();
+
+        TracingSanitizationService service = new TracingSanitizationService(
+                sanitizationService, tracingConfiguration, structuredLogger);
+        service.initialize();
+
+        StepVerifier.create(service.sanitizeSpanAttributes(attributes, context))
+                .assertNext(sanitized -> {
+                    assertEquals("***", sanitized.get(AttributeKey.stringKey("password")));
+                    assertEquals("testuser", sanitized.get(AttributeKey.stringKey("username")));
+                })
+                .verifyComplete();
+        verify(sanitizationService, never()).sanitizeForStorage(any(), any());
+    }
+
+    @Test
+    void testInitializeLoadsAdditionalPatternsAndSensitiveAttributes() {
+        when(sanitizationConfig.getAdditionalPatterns()).thenReturn(List.of("\\d{11}"));
+        when(sanitizationConfig.getSensitiveAttributes()).thenReturn(List.of("custom_secret"));
+        when(loggingConfig.getSensitiveFields()).thenReturn(Set.of("api_key"));
+        when(sanitizationService.sanitizeForStorage(anyString(), anyString()))
+                .thenReturn(Mono.just("***"));
+
+        TracingSanitizationService service = new TracingSanitizationService(
+                sanitizationService, tracingConfiguration, structuredLogger);
+        service.initialize();
+
+        assertTrue(service.getTracingSensitiveFields().contains("api_key"));
+        TracingContext context = new DefaultTracingContext(tracer);
+
+        Attributes attributes = Attributes.builder()
+                .put(AttributeKey.stringKey("custom_secret"), "raw-secret")
+                .put(AttributeKey.stringKey("note"), "call 13800138000 now")
+                .put(AttributeKey.stringKey("normal"), "hello")
+                .build();
+
+        StepVerifier.create(service.sanitizeSpanAttributes(attributes, context))
+                .assertNext(sanitized -> {
+                    assertEquals("***", sanitized.get(AttributeKey.stringKey("custom_secret")));
+                    assertEquals("***", sanitized.get(AttributeKey.stringKey("note")));
+                    assertEquals("hello", sanitized.get(AttributeKey.stringKey("normal")));
                 })
                 .verifyComplete();
     }

@@ -412,11 +412,12 @@ curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/ja
 curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/metrics/jairouter_trace_errors_total
 ```
 
-> ⚠️ `jairouter_tracing_export_total`、`jairouter_tracing_export_duration_seconds`、
-> `jairouter_tracing_export_batch_size`、`jairouter_tracing_sampling_decisions_total` 等由
-> `TracingMetricsDelegate` 定义的指标目前**没有生产写入方**，不会产生可用的监控数据，不要作为监控依据；
-> `jairouter_tracing_operations_total` 只被 `AdapterMetricsRecorder.recordError` 写入
-> （`operation="adapter_error"`、`status="failure"`），不是通用的追踪操作计数。
+> 由 `TracingMetricsDelegate` 定义的导出、采样、处理、数据质量与分析类指标已接入真实生产路径
+> （issue #2139）：`jairouter_tracing_export_total`、`jairouter_tracing_export_duration_seconds`、
+> `jairouter_tracing_export_batch_size`、`jairouter_tracing_sampling_decisions_total` 等
+> 现在会随请求产生样本；`jairouter_tracing_operations_total` 仍只被
+> `AdapterMetricsRecorder.recordError` 写入（`operation="adapter_error"`、`status="failure"`），
+> 不是通用的追踪操作计数。
 
 这些端点已存在于代码中 —— 直接调用即可，不必自己再实现一个控制器：
 
@@ -528,10 +529,10 @@ public class TracingSanitizer {
 ```yaml
 jairouter:
   tracing:
-    # 真正驱动脱敏的只有 security.sanitization.enabled（开关）与 logging.sensitive-fields
-    # （在内置敏感字段/模式之外追加字段名，见 TracingSanitizationService）。
-    # 注意：security.sanitization.inherit-global-rules / sensitive-attributes 只在 /actuator/info 回显；
-    # additional-patterns 虽被载入 tracingSanitizationRules，但该 map 没有读取方 —— 三者都不参与实际脱敏。
+    # 脱敏（issue #2139）：security.sanitization.enabled 是总开关；
+    # logging.sensitive-fields 在内置敏感字段/模式之外追加字段名；
+    # inherit-global-rules 控制是否委托全局脱敏服务，additional-patterns 是正则，
+    # sensitive-attributes 是显式敏感字段名，三者都会实际参与脱敏。
     logging:
       sensitive-fields:
         - "authorization"
@@ -593,7 +594,7 @@ curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/actuator/health \
 curl -s -H "X-Jairouter-Token: $TOKEN" http://localhost:8080/api/tracing/actuator/config \
   | jq '.sampling'
 
-# 3. 检查异常链路计数（导出失败指标目前没有生产写入方，不能用于诊断）
+# 3. 检查异常链路计数
 curl -s -H "X-Jairouter-Token: $TOKEN" \
   'http://localhost:8080/actuator/metrics/jairouter_trace_errors_total'
 ```
@@ -633,8 +634,8 @@ jairouter:
     sampling:
       ratio: 0.1
     
-    # 异步处理（issue #159 / #224 核对）：没有 async 段；performance.async-processing
-    # 目前仅被 /actuator/info 回显、没有行为消费方，不要把它当开关；
+    # 异步处理：没有 async 段；performance.async-processing（默认 true）为 true 走异步队列与批处理，
+    # false 时在调用线程同步处理单条追踪数据（issue #2139）；
     # 线程池在 performance.thread-pool 下，memory 的真实路径是 performance.memory。
     performance:
       thread-pool:

@@ -273,7 +273,6 @@ class TracingConfigurationTest {
             TracingPerformanceConfig.ThreadPoolConfig threadPool = new TracingPerformanceConfig.ThreadPoolConfig();
 
             assertEquals(2, threadPool.getCoreSize());
-            assertEquals(8, threadPool.getMaxSize());
             assertEquals(1000, threadPool.getQueueCapacity());
             assertEquals(Duration.ofSeconds(60), threadPool.getKeepAlive());
             assertEquals("tracing-", threadPool.getThreadNamePrefix());
@@ -312,8 +311,7 @@ class TracingConfigurationTest {
             TracingComponentConfig.HttpConfig http = new TracingComponentConfig.HttpConfig();
 
             assertTrue(http.isEnabled());
-            assertTrue(http.isCaptureHeaders());
-            assertFalse(http.isCaptureBody());
+            assertTrue(http.getExcludedPaths().isEmpty());
         }
     }
 
@@ -347,8 +345,6 @@ class TracingConfigurationTest {
         void testAccessControlConfig() {
             TracingSecurityConfig.AccessControlConfig accessControl = new TracingSecurityConfig.AccessControlConfig();
 
-            assertTrue(accessControl.isRestrictTraceAccess());
-            assertTrue(accessControl.isEnableRoleBasedFiltering());
             // 原 auditAccessAttempts / maxAccessHistoryPerUser / fieldAccess.* 零消费方，已随 #224 批 B 删除
 
             accessControl.setAllowedRoles(List.of("ADMIN", "OPERATOR"));
@@ -361,8 +357,6 @@ class TracingConfigurationTest {
             TracingSecurityConfig.EncryptionConfig encryption = new TracingSecurityConfig.EncryptionConfig();
 
             assertFalse(encryption.isEnabled());
-            assertEquals("AES", encryption.getAlgorithm());
-            assertEquals(256, encryption.getKeySize());
         }
     }
 

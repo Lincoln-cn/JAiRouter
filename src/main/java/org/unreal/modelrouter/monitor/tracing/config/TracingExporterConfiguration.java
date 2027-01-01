@@ -7,11 +7,15 @@ import io.opentelemetry.exporter.zipkin.ZipkinSpanExporter;
 import io.opentelemetry.sdk.trace.export.SpanExporter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
+import org.unreal.modelrouter.monitor.monitoring.collector.MetricsCollector;
+import org.unreal.modelrouter.monitor.tracing.exporter.MetricsRecordingSpanExporter;
+import org.unreal.modelrouter.monitor.tracing.exporter.NoopSpanExporter;
 
 /**
  * 追踪导出器配置类
@@ -34,6 +38,10 @@ public class TracingExporterConfiguration {
     
     private final TracingConfiguration tracingConfig;
     private final Environment environment;
+
+    /** 指标收集器（监控关闭时不存在；此时不包装导出器） */
+    @Autowired(required = false)
+    private MetricsCollector metricsCollector;
     
     /**
      * 创建主要的Span导出器
@@ -47,21 +55,33 @@ public class TracingExporterConfiguration {
         
         log.info("创建Span导出器，类型: {}", exporterType);
         
+        SpanExporter baseExporter;
         switch (exporterType) {
             case "jaeger":
-                return createJaegerViaOtlpExporter();
+                baseExporter = createJaegerViaOtlpExporter();
+                break;
             case "zipkin":
-                return createZipkinExporter();
+                baseExporter = createZipkinExporter();
+                break;
             case "otlp":
-                return createOtlpExporter();
+                baseExporter = createOtlpExporter();
+                break;
             case "logging":
-                return createLoggingExporter();
+                baseExporter = createLoggingExporter();
+                break;
             case "composite":
-                return createCompositeExporter();
+                baseExporter = createCompositeExporter();
+                break;
             default:
                 log.warn("未知的导出器类型: {}，使用默认的日志导出器", exporterType);
-                return createLoggingExporter();
+                baseExporter = createLoggingExporter();
+                break;
         }
+        if (metricsCollector == null) {
+            return baseExporter;
+        }
+        log.info("为Span导出器启用指标采集，类型: {}", exporterType);
+        return new MetricsRecordingSpanExporter(baseExporter, exporterType, metricsCollector);
     }
     
     /**
@@ -169,6 +189,10 @@ public class TracingExporterConfiguration {
      * 创建日志导出器
      */
     private SpanExporter createLoggingExporter() {
+        if (!tracingConfig.getExporter().getLogging().isEnabled()) {
+            log.info("日志导出器未启用（exporter.logging.enabled=false），使用空导出器");
+            return new NoopSpanExporter();
+        }
         log.info("创建日志导出器用于开发调试");
         return LoggingSpanExporter.create();
     }
@@ -196,7 +220,7 @@ public class TracingExporterConfiguration {
         log.info("创建开发环境专用导出器");
         
         // 开发环境同时使用日志导出器和Jaeger导出器
-        SpanExporter loggingExporter = LoggingSpanExporter.create();
+        SpanExporter loggingExporter = createLoggingExporter();
         
         // 如果配置了Jaeger端点，也创建Jaeger导出器（通过OTLP）
         String jaegerEndpoint = tracingConfig.getExporter().getJaeger().getEndpoint();

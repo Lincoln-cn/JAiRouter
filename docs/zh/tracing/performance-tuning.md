@@ -110,8 +110,8 @@ jairouter:
 ```
 
 > 该线程池是 Reactor 的 `Schedulers.newBoundedElastic(threadCap, queuedTaskCap, prefix, ttlSeconds)`，
-> **没有 core/max 之分**：`core-size` 就是上限。因此 `thread-pool.max-size` 只是被
-> `/actuator/info` 回显、**不影响行为**，`tracing-base.yml` 里已不再登记它（issue #220）。
+> **没有 core/max 之分**：`core-size` 就是上限。原 `thread-pool.max-size` 字段没有消费方，
+> 已在 issue #2139 从配置类与 `/actuator/info` 回显中删除。
 
 ### 批处理配置
 
@@ -161,10 +161,9 @@ jairouter:
         timeout: 10s
       
       # 日志导出器 (用于调试)
-      # 注意：导出器由 exporter.type 选择；logging 下 enabled 仅回显、level 无消费方，都不改变导出行为
+      # 导出器由 exporter.type 选择；type=logging 时 enabled=false 让导出器成为空操作（issue #2139）
       logging:
         enabled: false
-        level: "INFO"
 ```
 
 ## JVM 调优
@@ -220,16 +219,14 @@ sum by (id) (jvm_memory_used_bytes{area="heap"})
 > `tracing.performance.anomalies` 只在操作名命中内置慢操作阈值表（`trace.export`、`span.process`、`memory.check`、`batch.process`）时递增，
 > 当前请求路径记录的操作名（`http.request`、`error.handling` 及 WebFilter 的 `METHOD /path`）不在其中，正常请求不会使其增加。
 >
-> **导出、采样与处理指标当前未接入采集（仅注册定义）。** `TracingMetricsDelegate` 中的
-> `jairouter_tracing_operations_total`、`jairouter_tracing_operation_duration_seconds`、
-> `jairouter_tracing_export_total`、`jairouter_tracing_export_duration_seconds`、
-> `jairouter_tracing_export_batch_size`、`jairouter_tracing_sampling_decisions_total`、
-> `jairouter_tracing_processing_total`、`jairouter_tracing_processing_duration_seconds`、
-> `jairouter_tracing_data_quality_*` 与 `jairouter_tracing_analysis_*`
-> 目前没有生产调用方写入：Prometheus 无样本，`/actuator/metrics/<name>` 可能返回 404。
+> **追踪指标生产写入（issue #2139）**：`jairouter_tracing_export_*`（导出的 span 导出器装饰）、
+> `jairouter_tracing_sampling_decisions_total`（OTel 根采样器）、
+> `jairouter_tracing_processing_*`（AsyncTracingProcessor 批处理与同步处理）、
+> `jairouter_tracing_data_quality_*`（保存追踪记录时）与 `jairouter_tracing_analysis_*`
+> （统计计算器）已接入真实生产调用点，请求/导出发生后可在 `/actuator/prometheus` 看到样本。
 > 其中 `jairouter_tracing_operations_total` 与 `jairouter_tracing_operation_duration_seconds`
-> 只在适配器错误路径（`operation="adapter_error"`）有写入，不能代表正常请求。不要为这些指标配置有效的告警或看板；
-> 依赖 `trace.export` 操作的 `export-latency-p99` 瓶颈阈值当前同样不会触发。
+> 仍只在适配器错误路径（`operation="adapter_error"`）有写入，不能代表正常请求。
+> 依赖 `trace.export` 操作的 `export-latency-p99` 瓶颈阈值当前仍不会触发（该操作名没有生产写入方）。
 
 ### 监控配置
 
@@ -271,7 +268,7 @@ jairouter:
    - 如果 GC 频繁，考虑增加堆大小
 
 4. **检查导出器响应时间**
-   - 当前版本的导出指标（`jairouter_tracing_export_total`、`jairouter_tracing_export_duration_seconds`）未接入采集，不能用 PromQL 查询导出成功率与平均耗时
+   - 查询 `jairouter_tracing_export_total{status="success"}` 与 `jairouter_tracing_export_duration_seconds` 可看导出成功率与平均耗时（issue #2139）
    - 验证到 OTLP/Jaeger 端点的网络连接，并查看应用日志中的导出错误
 
 5. **验证队列压力**
@@ -281,7 +278,7 @@ jairouter:
 ### 优化建议
 
 - **根据实际负载调整采样率** (v2.7.9+ 优化默认值: 10%)
-- **异步处理**：`performance.async-processing` 目前没有行为消费方（仅回显），不要把它当作优化开关
+- **异步处理**：`performance.async-processing=true`（默认）走异步队列与批处理；设为 `false` 会在请求线程同步处理每条追踪数据，吞吐更低（issue #2139）
 - **配置批处理** 提高导出效率
 - **监控系统资源使用** 使用内置指标
 - **使用 OTLP 导出器** 配合 gzip 压缩获得最佳性能
@@ -291,9 +288,10 @@ jairouter:
 
 ### HTTP 追踪
 
-`components.http` 的这些字段（`enabled` / `capture-headers` / `capture-body` / `excluded-paths`）
-目前只被 `/actuator/info` 回显，不改变采集行为（issue #224）；`capture-body: false` 也没有
-性能效果。`max-body-size` 不是配置字段，已从示例中删除。
+`components.http.enabled=false` 会关闭 HTTP 追踪（WebFilter 不再创建 span，省去追踪开销）；
+`excluded-paths` 支持 Ant 风格路径忽略（如 `/health`、`/metrics`、`/api/**`）。
+`capture-headers` / `capture-body` 无消费方，已在 #2139 删除；请求/响应头日志由
+`logging.capture-headers` 控制。`max-body-size` 不是配置字段，已从示例中删除。
 
 ```yaml
 jairouter:
@@ -301,8 +299,6 @@ jairouter:
     components:
       http:
         enabled: true
-        capture-headers: true
-        capture-body: false
         excluded-paths:
           - "/health"
           - "/metrics"
@@ -322,19 +318,15 @@ jairouter:
     components:
       rate-limiter:
         enabled: true
-        capture-algorithm: true
-        capture-statistics: true
-      
+
       circuit-breaker:
         enabled: true
-        capture-state: true
-        capture-statistics: true
 ```
 
-> 已删除（issue #224）：`capture-quota` / `capture-decision`（限流器）、`capture-state-changes` /
-> `capture-failure-rate`（熔断器）、`capture-selection` / `capture-candidates`（负载均衡器）。
-> 这些字段既没有消费方，也不被 `/actuator/info` 回显 —— 改它们没有任何可观测后果。
-> 留下来的 `capture-*` 的唯一消费者就是那份回显，同样不改变采集行为。
+> 已删除（issue #224 / #2139）：`capture-quota` / `capture-decision` / `capture-algorithm` /
+> `capture-statistics`（限流器）、`capture-state-changes` / `capture-failure-rate` / `capture-state` /
+> `capture-statistics`（熔断器）、`capture-selection` / `capture-candidates` / `capture-strategy` /
+> `capture-statistics`（负载均衡器）。这些字段都没有消费方，删掉后只保留真正生效的 `enabled`。
 
 ## 下一步
 

@@ -5,7 +5,9 @@ import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.unreal.modelrouter.monitor.monitoring.collector.MetricsCollector;
 import org.unreal.modelrouter.monitor.tracing.config.TracingConfiguration;
 import org.unreal.modelrouter.monitor.tracing.config.TracingPerformanceConfig;
 import reactor.core.publisher.Flux;
@@ -40,6 +42,10 @@ public final class AsyncTracingProcessor {
     private final TracingConfiguration tracingConfiguration;
     private final Scheduler processingScheduler;
     private final AtomicBoolean isRunning = new AtomicBoolean(false);
+
+    /** 指标收集器（监控关闭时不存在） */
+    @Autowired(required = false)
+    private MetricsCollector metricsCollector;
     
     // 数据队列和缓冲
     private final ConcurrentLinkedQueue<TraceData> traceQueue = new ConcurrentLinkedQueue<>();
@@ -108,7 +114,8 @@ public final class AsyncTracingProcessor {
     public Mono<Boolean> submitTraceData(final String traceId, final String spanId, final String operationName, 
                                         final long startTime, final long duration, final boolean success, 
                                         final SpanContext spanContext) {
-        return Mono.fromCallable(() -> {
+        final boolean asyncProcessing = tracingConfiguration.getPerformance().isAsyncProcessing();
+        Mono<Boolean> submission = Mono.fromCallable(() -> {
             if (!isRunning.get()) {
                 log.warn("处理器未运行，丢弃追踪数据: traceId={}", traceId);
                 droppedCount.incrementAndGet();
@@ -118,6 +125,11 @@ public final class AsyncTracingProcessor {
             TraceData traceData = new TraceData(
                     traceId, spanId, operationName, startTime, duration, success, spanContext, Instant.now()
             );
+
+            // performance.async-processing=false：在当前调用线程同步处理，不走异步队列（issue #2139）
+            if (!asyncProcessing) {
+                return processSynchronously(traceData);
+            }
 
             // 检查队列容量，实现背压控制
             int maxQueueSize = tracingConfiguration.getPerformance().getBuffer().getSize();
@@ -137,8 +149,29 @@ public final class AsyncTracingProcessor {
                 droppedCount.incrementAndGet();
                 return false;
             }
-        }).subscribeOn(processingScheduler)
-          .onErrorReturn(false);
+        });
+        return asyncProcessing ? submission.subscribeOn(processingScheduler).onErrorReturn(false)
+                               : submission.onErrorReturn(false);
+    }
+
+    /**
+     * 同步处理单条追踪数据（{@code performance.async-processing=false}）。
+     */
+    private boolean processSynchronously(final TraceData traceData) {
+        final long startTime = System.currentTimeMillis();
+        try {
+            processTraceData(traceData);
+            processedCount.incrementAndGet();
+            batchCount.incrementAndGet();
+            handleBatchResult(new BatchResult(1, 0, System.currentTimeMillis() - startTime));
+            return true;
+        } catch (RuntimeException e) {
+            log.error("同步处理追踪数据失败: traceId={}", traceData.getTraceId(), e);
+            failureCount.incrementAndGet();
+            batchCount.incrementAndGet();
+            handleBatchResult(new BatchResult(0, 1, System.currentTimeMillis() - startTime));
+            return false;
+        }
     }
 
 
@@ -226,8 +259,17 @@ public final class AsyncTracingProcessor {
     private void handleBatchResult(final BatchResult result) {
         log.debug("批处理完成: 成功={}, 失败={}, 处理时间={}ms", 
                 result.getSuccessCount(), result.getFailureCount(), result.getProcessingTime());
-        
-        // 可以在这里添加指标记录或告警逻辑
+
+        // issue #2139：处理指标接线到真实批处理完成点
+        if (metricsCollector != null) {
+            try {
+                metricsCollector.recordTraceProcessing(
+                        "async-batch", result.getProcessingTime(), result.getFailureCount() == 0);
+            } catch (RuntimeException e) {
+                log.debug("记录追踪处理指标失败", e);
+            }
+        }
+
         if (result.getFailureCount() > 0) {
             log.warn("批处理包含失败项: 失败数量={}", result.getFailureCount());
         }

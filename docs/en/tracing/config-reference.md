@@ -135,12 +135,10 @@ jairouter:
     exporter:
       type: "logging"
       logging:
-        # Checked in issue #231: LoggingExporterConfig only has enabled / level; the former
-        # format / include-resource keys do not exist and were removed.
-        # The exporter is selected by exporter.type; neither key below changes export behavior:
-        # enabled is only echoed by /actuator/info, and level has no consumer.
-        enabled: false               # Field default false; echoed only, not an enable switch
-        level: "INFO"                # Field default INFO; no consumer
+        # The exporter is selected by exporter.type; with type=logging and enabled=false the
+        # exporter becomes a no-op (no span logs, export reports success; issue #2139).
+        enabled: false               # Field default false; whether the logging exporter emits logs
+        # Checked in issue #2139: the former level field had no consumer and was removed.
 ```
 
 ### Jaeger Exporter (Compatibility Configuration)
@@ -229,8 +227,8 @@ jairouter:
 jairouter:
   tracing:
     performance:
-      # Note: async-processing currently has no behavior consumer (only echoed by /actuator/info);
-      # changing it does not change async processing behavior, so do not treat it as a tuning switch.
+      # true (default) uses the internal async queue and batching; false processes each trace
+      # synchronously on the calling thread (no queue/batch; issue #2139).
       async-processing: true       # Asynchronous processing, default: true
       # Async processing thread pool (issue #215: batch-size / buffer-size /
       # max-queue-size are not fields under performance, so configuring them had no effect)
@@ -244,8 +242,8 @@ jairouter:
         queue-capacity: 8192       # Queue capacity, default: 1000
         keep-alive: 60s            # Idle-thread TTL, default: 60s (only wired up in #220)
         thread-name-prefix: "tracing-"  # Thread name prefix, default: "tracing-"
-        # Note: the class also has max-size, but boundedElastic has a single cap — it is only
-        # echoed by /actuator/info
+        # Note: the former max-size field had no consumer and was removed in issue #2139;
+        # boundedElastic has only the single core-size cap.
       batch:
         size: 2048                 # Batch size, default: 2048
         timeout: 30s               # Batch timeout, default: 30s
@@ -265,12 +263,10 @@ jairouter:
   tracing:
     components:
       http:
-        enabled: true
-        # The four fields below are currently only echoed by /actuator/info; they do not change
-        # capture behavior (issue #224)
-        capture-headers: true
-        capture-body: false
-        excluded-paths: []
+        enabled: true              # false disables HTTP spans in TracingWebFilter (issue #2139)
+        excluded-paths: []         # Ant-style ignored paths; matching requests skip tracing
+        # Checked in issue #2139: capture-headers / capture-body had no consumer and were removed;
+        # request/response header logging is controlled by logging.capture-headers (see logging).
 ```
 
 > Checked in issues #231 / #224: the **WebFlux / WebClient / Database / Redis sections this page used
@@ -285,12 +281,10 @@ jairouter:
   tracing:
     components:
       rate-limiter:
-        # enabled is the real behavior switch (TracingWrapperFactory reads it); the capture-* flags
-        # are only echoed by /actuator/info, so tuning them changes nothing (issue #224).
-        # capture-quota / capture-decision were not even echoed and were deleted.
+        # enabled is the real behavior switch (TracingWrapperFactory reads it).
+        # Checked in issue #2139: capture-algorithm / capture-statistics had no consumer and
+        # were removed.
         enabled: true
-        capture-algorithm: true
-        capture-statistics: true
 ```
 
 ### Circuit Breaker Configuration
@@ -300,10 +294,9 @@ jairouter:
   tracing:
     components:
       circuit-breaker:
-        # Same as above; capture-state-changes / capture-failure-rate were not even echoed and were deleted.
+        # Same as above; capture-state / capture-statistics had no consumer and were removed
+        # in issue #2139.
         enabled: true
-        capture-state: true
-        capture-statistics: true
 ```
 
 ### Load Balancer Configuration
@@ -313,10 +306,9 @@ jairouter:
   tracing:
     components:
       load-balancer:
-        # Same as above; capture-selection and capture-candidates (which had no yml key at all) were deleted.
+        # Same as above; capture-strategy / capture-statistics had no consumer and were removed
+        # in issue #2139.
         enabled: true
-        capture-strategy: true
-        capture-statistics: true
 ```
 
 ## Security Configuration
@@ -329,22 +321,20 @@ jairouter:
       enabled: true
       sanitization:
         enabled: true
-        # The fields that actually take effect come from logging.sensitive-fields (see the
-        # logging section). inherit-global-rules and sensitive-attributes are only echoed by
-        # /actuator/info with no consumer, and additional-patterns is loaded into
-        # tracingSanitizationRules without any reader — none of the three affects actual
-        # sanitization, so they are not listed here.
+        inherit-global-rules: true   # true delegates to the global SanitizationService; false masks locally
+        additional-patterns: []      # regex list matched against attribute/field names and values (#2139)
+        sensitive-attributes: []     # explicit sensitive attribute/field names, case-insensitive full match
+        # Also: logging.sensitive-fields (see logging) adds field names beyond built-in keys.
       access-control:
-        # There is also access-control.enabled (a condition-only key); the two below are echoed by
-        # /actuator/info
-        restrict-trace-access: true
+        # There is also access-control.enabled (a condition-only key).
+        # allowed-roles is read by TracingSecurityManager (only item kept in issue #2139).
         allowed-roles: []
-      # Checked in issues #231 / #224 batch B: the whole audit.* section (including storage), plus
-      # encryption's encrypt-sensitive-spans / encrypt-sensitive-logs /
-      # key-management.{rotation-interval,key-store-path,use-hardware-security-module} /
-      # data-retention.* **had no consumer and were deleted**. Encryption now keeps only
-      # enabled / algorithm / key-size / key-management.auto-rotation, and those are echoed by
-      # /actuator/info only, so they are not listed here.
+        # Checked in issue #2139: restrict-trace-access / enable-role-based-filtering had no
+        # consumer and were removed.
+      # Checked in issues #231 / #224 / #2139: audit.* (including storage), encryption's
+      # encrypt-sensitive-spans / encrypt-sensitive-logs / key-management.* / data-retention.*
+      # and algorithm / key-size had no consumer and were deleted; encryption keeps only
+      # enabled (a condition key).
 ```
 
 ## Monitoring Configuration

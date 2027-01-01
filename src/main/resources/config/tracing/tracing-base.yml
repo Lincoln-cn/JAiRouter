@@ -92,15 +92,13 @@ jairouter:
     
     # 性能配置
     #
-    # ⚠️ 只登记**真正生效**的旋钮（issue #220）。已知的反例，故意不写进来：
-    #   * `performance.thread-pool.max-size` —— boundedElastic 只有 threadCap 一说（即 core-size），
-    #     该字段只被 /actuator/info 回显，不影响行为；
-    #   * `components.http.capture-headers` / `capture-body` / `max-body-size` / `excluded-paths`、
-    #     `components.database.capture-sql` / `max-sql-length`、`components.cache.capture-keys` /
-    #     `capture-values` —— 同样只被 /actuator/info 回显；
-    #   * `components.{http,cache,messaging}.enabled` —— 同上（真正生效的是
-    #     load-balancer / rate-limiter / circuit-breaker 三处 enabled，见 TracingWrapperFactory）。
-    # 把它们写进 yml 会让人以为调了有用，比不写更糟；是否接上消费方另开 issue 跟踪。
+    # ⚠️ 只登记**真正生效**的旋钮（issue #220 / #2139）。已从代码与配置里删除的反例：
+    #   * `performance.thread-pool.max-size` —— boundedElastic 只有 threadCap 一说（即 core-size）；
+    #   * `components.http.capture-headers` / `capture-body` / `max-body-size`、
+    #     `components.rate-limiter.capture-*`、`components.circuit-breaker.capture-*`、
+    #     `components.load-balancer.capture-*` —— 都曾只被 /actuator/info 回显，已删除字段与回显；
+    #   * `components.{database,cache,messaging}` —— 整棵子树没有读者，已删除。
+    # 把不生效的键写进 yml 会让人以为调了有用，比不写更糟。
     performance:
       # 异步处理总开关。原 async.enabled 是死键（没有任何字段接它），真正的开关是这一项（issue #215）
       async-processing: true
@@ -147,35 +145,27 @@ jairouter:
     # database / cache / messaging —— 它们的 enabled 与 capture-* 全仓没有读者（getComponents()
     # 只有两处调用点：TracingInfoContributor 只读 http、TracingWrapperFactory 只读下面三个开关）。
     #
-    # ⚠️ http 下的字段目前**只被 /actuator/info 回显**，不改变采集行为（issue #224）；下面三个
-    # load-balancer / rate-limiter / circuit-breaker 的 enabled 才是真正的行为开关。
+    # http.enabled / http.excluded-paths 由 TracingWebFilter 消费（issue #2139 接线）：
+    # enabled=false 关闭 HTTP 侧追踪，excluded-paths 用 Ant 风格路径匹配跳过指定路径。
+    # 下面三个 load-balancer / rate-limiter / circuit-breaker 只有 enabled 真正生效
+    # （TracingWrapperFactory 消费）；曾只被 /actuator/info 回显的 capture-* 字段已删除。
     components:
       # HTTP 侧（WebFlux / WebClient）插桩
       http:
         enabled: true
+        excluded-paths: []
 
-      # 限流器配置
-      # capture-* 只被 TracingInfoContributor 回显到 /actuator/info，
-      # 不改变采集行为；其余（capture-quota / capture-decision）属零消费方且不回显，已在 #224 删除。
+      # 限流器配置（enabled 控制是否返回包装后的限流器）
       rate-limiter:
         enabled: true
-        capture-algorithm: true
-        capture-statistics: true
       
-      # 熔断器配置
-      # 同上：capture-state / capture-statistics 被回显，capture-state-changes / capture-failure-rate 已在 #224 删除。
+      # 熔断器配置（enabled 控制是否返回包装后的熔断器）
       circuit-breaker:
         enabled: true
-        capture-state: true
-        capture-statistics: true
       
-      # 负载均衡器配置
-      # 同上：capture-strategy / capture-statistics 被回显，capture-selection 与未被回显的
-      # capture-candidates 已在 #224 删除。
+      # 负载均衡器配置（enabled 控制是否返回包装后的负载均衡器）
       load-balancer:
         enabled: true
-        capture-strategy: true
-        capture-statistics: true
     
     # 安全配置
     #
@@ -184,15 +174,19 @@ jairouter:
     # `security.sanitization.enabled`、`security.access-control.enabled`、`security.encryption.enabled`。
     # 其中 `sanitization.enabled` 类里有同名字段、故登记在下面；`security.enabled` 与
     # `access-control.enabled` **类里没有字段**，写进 yml 会被绑定守护测试判红，
-    # `encryption.enabled` 虽有字段但只被 /actuator/info 回显（且字段默认 false ≠ 条件的「缺省即开」），
+    # `encryption.enabled` 虽有字段但只作为条件键（且字段默认 false ≠ 条件的「缺省即开」），
     # 因此这三个只在注释里登记。
     security:
       sanitization:
         enabled: true
+        # inherit-global-rules=false 时不调用全局 SanitizationService，降级为固定掩码 ***；
+        # additional-patterns 同时匹配字段名与字符串值；sensitive-attributes 精确匹配字段名。
         inherit-global-rules: true
         additional-patterns: []
+        sensitive-attributes: []
       access-control:
-        restrict-trace-access: true
+        # 只有 allowed-roles 有读取方（TracingSecurityManager 校验可见角色）；
+        # 原 restrict-trace-access 仅被 /actuator/info 回显，已随 issue #2139 删除。
         allowed-roles: []
     
     # 监控配置
