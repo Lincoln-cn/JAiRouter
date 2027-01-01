@@ -438,12 +438,16 @@ public class QuotaLedgerService {
                     final String reason = QuotaDistributedWriter.classify(e);
                     markDegraded(reason);
                     metrics.recordDegradation(reason);
+                    final boolean timedOut = QuotaDistributedWriter.isTimeout(e);
                     if (properties.isFailOpen()) {
                         // 降级：回退普通预留，避免 Redis 故障时误杀
                         localBackend.incrementLocal(key, 1L, tokens);
-                        localBackend.addPending(key, 1L, tokens);
-                        // 明确失败：待补写增量由冲正的 publish(-1) 抵消；超时结果未知，不冲正
-                        committed.add(new ReserveCommit(key, true, !QuotaDistributedWriter.isTimeout(e)));
+                        if (!timedOut) {
+                            // 明确失败：待补写增量由冲正的 publish(-1) 抵消
+                            localBackend.addPending(key, 1L, tokens);
+                        }
+                        // 超时属结果未知：不冲正，也不登记待补写；否则后续结算或补写会重复计入同一笔增量
+                        committed.add(new ReserveCommit(key, true, !timedOut));
                     } else {
                         rollbackCommitted(committed, tokens);
                         return buildLimitViolation(window, maxRequests, maxTokens, key, now);
