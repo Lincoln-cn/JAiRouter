@@ -131,7 +131,7 @@
       "pluginVersion": "10.1.0",
       "targets": [
         {
-          "expr": "sum(jairouter_errors_by_severity{severity=\"FATAL\"})",
+          "expr": "sum(jairouter_errors_by_severity_total{severity=\"FATAL\"})",
           "legendFormat": "致命错误",
           "refId": "A"
         }
@@ -193,7 +193,7 @@
       "pluginVersion": "10.1.0",
       "targets": [
         {
-          "expr": "sum(jairouter_errors_by_severity{severity=\"ERROR\"})",
+          "expr": "sum(jairouter_errors_by_severity_total{severity=\"ERROR\"})",
           "legendFormat": "严重错误",
           "refId": "A"
         }
@@ -255,7 +255,7 @@
       "pluginVersion": "10.1.0",
       "targets": [
         {
-          "expr": "sum(jairouter_errors_by_severity{severity=\"WARN\"})",
+          "expr": "sum(jairouter_errors_by_severity_total{severity=\"WARN\"})",
           "legendFormat": "警告",
           "refId": "A"
         }
@@ -343,7 +343,7 @@
           "refId": "A"
         },
         {
-          "expr": "sum(rate(jairouter_errors_by_severity{severity=\"ERROR\"}[5m]))",
+          "expr": "sum(rate(jairouter_errors_by_severity_total{severity=\"ERROR\"}[5m]))",
           "legendFormat": "严重错误率 (5m)",
           "refId": "B"
         }
@@ -402,7 +402,7 @@
       "pluginVersion": "10.1.0",
       "targets": [
         {
-          "expr": "sum(jairouter_errors_by_severity) by (severity)",
+          "expr": "sum(jairouter_errors_by_severity_total) by (severity)",
           "legendFormat": "{{severity}}",
           "refId": "A"
         }
@@ -492,7 +492,7 @@
       "pluginVersion": "10.1.0",
       "targets": [
         {
-          "expr": "topk(10, sum(jairouter_errors_by_error_code) by (error_code))",
+          "expr": "topk(10, sum(jairouter_errors_by_error_code_total) by (error_code))",
           "legendFormat": "{{error_code}}",
           "refId": "A"
         }
@@ -582,7 +582,7 @@
       "pluginVersion": "10.1.0",
       "targets": [
         {
-          "expr": "topk(10, sum(jairouter_errors_by_module) by (module))",
+          "expr": "topk(10, sum(jairouter_errors_by_module_total) by (module))",
           "legendFormat": "{{module}}",
           "refId": "A"
         }
@@ -672,7 +672,7 @@
       "pluginVersion": "10.1.0",
       "targets": [
         {
-          "expr": "topk(15, sum(jairouter_errors_by_model) by (model))",
+          "expr": "topk(15, sum(jairouter_errors_by_model_total) by (model))",
           "legendFormat": "{{model}}",
           "refId": "A"
         }
@@ -697,14 +697,14 @@
           "type": "prometheus",
           "uid": "prometheus"
         },
-        "definition": "label_values(jairouter_errors_by_module, module)",
+        "definition": "label_values(jairouter_errors_by_module_total, module)",
         "hide": 0,
         "includeAll": true,
         "multi": true,
         "name": "module",
         "options": [],
         "query": {
-          "query": "label_values(jairouter_errors_by_module, module)",
+          "query": "label_values(jairouter_errors_by_module_total, module)",
           "refId": "StandardVariableQuery"
         },
         "refresh": 2,
@@ -723,14 +723,14 @@
           "type": "prometheus",
           "uid": "prometheus"
         },
-        "definition": "label_values(jairouter_errors_by_model, model)",
+        "definition": "label_values(jairouter_errors_by_model_total, model)",
         "hide": 0,
         "includeAll": true,
         "multi": true,
         "name": "model",
         "options": [],
         "query": {
-          "query": "label_values(jairouter_errors_by_model, model)",
+          "query": "label_values(jairouter_errors_by_model_total, model)",
           "refId": "StandardVariableQuery"
         },
         "refresh": 2,
@@ -749,14 +749,14 @@
           "type": "prometheus",
           "uid": "prometheus"
         },
-        "definition": "label_values(jairouter_errors_by_severity, severity)",
+        "definition": "label_values(jairouter_errors_by_severity_total, severity)",
         "hide": 0,
         "includeAll": true,
         "multi": true,
         "name": "severity",
         "options": [],
         "query": {
-          "query": "label_values(jairouter_errors_by_severity, severity)",
+          "query": "label_values(jairouter_errors_by_severity_total, severity)",
           "refId": "StandardVariableQuery"
         },
         "refresh": 2,

@@ -1,9 +1,9 @@
 # Grafana 仪表板使用指南
 
 <!-- 版本信息 -->
-> **文档版本**: 1.0.3  
-> **最后更新**: 2026-09-15  
-> **Git 提交**: 61384b4a  
+> **文档版本**: 1.0.4  
+> **最后更新**: 2027-01-01  
+> **Git 提交**: 9d1432124  
 > **作者**: Lincoln
 <!-- /版本信息 -->
 
@@ -48,9 +48,7 @@ JAiRouter 提供以下预配置仪表板：
 
 > 预置的 6 个仪表板中只有异常管理仪表板（`exception-management.json`）配置了 `refresh: 30s`；其余 5 个没有 `refresh` 字段，Grafana 不会自动刷新，可在界面右上角手动选择刷新间隔。
 >
-> 部分预置面板的查询依赖未发布的 `_bucket` 直方图桶或未注册的指标（系统概览的响应时间分布、业务指标的请求/响应大小分布、基础设施的限流器状态等），会显示 No data；下文对应章节给出基于 `_sum`/`_count` 或实际注册指标的替代查询。
->
-> 另外，`exception-management.json` 的部分面板查询 `jairouter_errors_by_severity`、`jairouter_errors_by_error_code`、`jairouter_errors_by_module`、`jairouter_errors_by_model` 等名称（缺少 `_total` 后缀），而实际注册的是 `jairouter_errors_by_severity_total`、`jairouter_errors_by_error_code_total`、`jairouter_errors_by_module_total`、`jairouter_errors_by_model_total` 计数器，这些面板同样会显示 No data；在 Grafana 中为查询补上 `_total` 即可。
+> 预置面板引用的指标名均为真实注册的渲染名，并由守卫测试 `GrafanaDashboardMetricsGuardTest` 持续校验。Timer 与 DistributionSummary 未开启直方图桶发布，因此响应时间与请求/响应大小面板使用 `_sum` / `_count` 展示窗口均值，而非 P50/P95/P99 分位数。
 
 ## 系统概览仪表板
 
@@ -66,17 +64,16 @@ JAiRouter 提供以下预配置仪表板：
 #### 2. 错误率
 - **查询**: `sum(rate(jairouter_requests_total{status=~"4..|5.."}[5m])) / sum(rate(jairouter_requests_total[5m]))`
 
-#### 3. 响应时间分布
-- 预置面板查询 `histogram_quantile(0.50/0.95/0.99, rate(jairouter_request_duration_seconds_bucket[5m]))`，试图展示 P50/P95/P99
-- 但 `jairouter_request_duration_seconds` 只发布 `_sum` 与 `_count`，未开启直方图桶发布，`_bucket` 序列不存在，该面板会显示 No data
-- **可靠替代（平均响应时间）**: `sum by (service) (rate(jairouter_request_duration_seconds_sum[5m])) / sum by (service) (rate(jairouter_request_duration_seconds_count[5m]))`
+#### 3. 平均响应时间
+- **查询**: `sum by (service) (rate(jairouter_request_duration_seconds_sum[5m])) / sum by (service) (rate(jairouter_request_duration_seconds_count[5m]))`
+- `jairouter_request_duration_seconds` 只发布 `_sum` 与 `_count`，未开启直方图桶发布，因此面板展示按 `service` 分组的窗口平均响应时间，而非 P50/P95/P99 分位数
 
 #### 4. 后端服务健康状态
 - **查询**: `jairouter_backend_health`（1 健康 / 0 不健康，标签含 `adapter`、`instance`）
 
-#### 5. 活跃连接数
-- 预置面板查询 `jairouter_active_connections`，该指标当前没有注册，面板会显示 No data
-- **可靠替代**: `sum(jairouter_sse_active_connections)`（SSE 活跃连接数，按 `endpoint` 分组）
+#### 5. 活跃连接数（SSE）
+- **查询**: `sum by (endpoint) (jairouter_sse_active_connections)`
+- 按 `endpoint` 分组展示当前打开的 SSE 连接数
 
 > JVM 内存、CPU、GC、线程与类加载面板不在系统概览仪表板中，而在性能分析仪表板的预置文件 `performance-analysis.json` 中（见下文「性能分析仪表板」）。
 
@@ -121,10 +118,12 @@ JAiRouter 提供以下预配置仪表板：
 - 按时间趋势显示成功率变化
 - 设置告警阈值（通常 < 95% 需要关注）
 
-#### 3. 请求大小分布
-**查询（平均请求大小）**: `sum by (service) (rate(jairouter_request_size_bytes_sum[5m])) / sum by (service) (rate(jairouter_request_size_bytes_count[5m]))`
+#### 3. 请求/响应大小
+**查询（平均请求/响应大小）**:
+- 请求: `sum(rate(jairouter_request_size_bytes_sum[5m])) / sum(rate(jairouter_request_size_bytes_count[5m]))`
+- 响应: `sum(rate(jairouter_response_size_bytes_sum[5m])) / sum(rate(jairouter_response_size_bytes_count[5m]))`
 
-> `jairouter_request_size_bytes` 与 `jairouter_response_size_bytes` 只发布 `_sum` / `_count`，未开启直方图桶发布，因此无法计算 P50/P95/P99；预置 `business-metrics.json` 的请求/响应大小分布面板使用 `_bucket`，会显示 No data。
+> `jairouter_request_size_bytes` 与 `jairouter_response_size_bytes` 只发布 `_sum` / `_count`，未开启直方图桶发布，因此预置面板展示的是平均大小，无法计算 P50/P95/P99。
 
 - 各服务类型的窗口平均请求大小
 - 识别平均请求大小异常升高的服务
@@ -133,7 +132,7 @@ JAiRouter 提供以下预配置仪表板：
 #### 4. 响应时间分析
 **查询（平均响应时间）**: `sum by (service) (rate(jairouter_request_duration_seconds_sum[5m])) / sum by (service) (rate(jairouter_request_duration_seconds_count[5m]))`
 
-> `jairouter_request_duration_seconds` 只发布 `_sum` / `_count`，未开启直方图桶发布，无法计算 P95；预置面板中的 `_bucket` 查询会显示 No data。
+> `jairouter_request_duration_seconds` 只发布 `_sum` / `_count`，未开启直方图桶发布，因此预置面板展示平均响应时间，无法计算 P95。
 
 - 各服务类型的平均响应时间
 - 识别性能瓶颈
@@ -190,7 +189,7 @@ JAiRouter 提供以下预配置仪表板：
 
 - 各服务的剩余可用令牌数（Gauge，标签含 `service`、`scope`、`algorithm`）
 - 结合限流事件统计观察拒绝情况
-- 预置 `infrastructure.json` 的限流器状态面板仍查询未注册的 `jairouter_rate_limit_tokens`，会显示 No data；请在 Grafana 中改为本查询
+- 预置 `infrastructure.json` 的限流器剩余容量面板使用本查询
 
 #### 2. 限流事件统计
 **查询**: `sum by (result) (rate(jairouter_rate_limit_events_total[5m]))`
@@ -221,12 +220,11 @@ JAiRouter 提供以下预配置仪表板：
 
 ### 响应时间分析
 
-#### 1. 响应时间热力图
-- 显示响应时间的分布密度
+#### 1. 平均响应时间趋势
+- **查询**: `sum by (service) (rate(jairouter_request_duration_seconds_sum[5m])) / sum by (service) (rate(jairouter_request_duration_seconds_count[5m]))`
+- 按服务展示窗口平均响应时间趋势
 - 识别性能异常时间段
 - 对比不同服务的性能表现
-
-> 预置 `performance-analysis.json` 的热力图面板基于 `jairouter_request_duration_seconds_bucket`；该指标未发布直方图桶，面板会显示 No data。请改用基于 `_sum` / `_count` 的平均响应时间趋势。
 
 #### 2. 响应时间趋势
 - 长期响应时间趋势分析
@@ -260,6 +258,12 @@ JAiRouter 提供以下预配置仪表板：
 - 活跃连接数
 - 连接池使用率
 - 连接超时统计
+
+#### 3. 指标缓存与重试
+- **缓存命中速率**: `rate(jairouter_metrics_cache_hits_total[5m])`
+- **缓存未命中速率**: `rate(jairouter_metrics_cache_misses_total[5m])`
+- **缓存条目数**: `jairouter_metrics_cache_size`
+- **进行中的重试**: `jairouter_metrics_retry_active`
 
 ## 告警概览仪表板
 

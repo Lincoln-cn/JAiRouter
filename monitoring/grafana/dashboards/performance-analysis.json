@@ -365,13 +365,34 @@
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "continuous-GrYlRd"
+            "mode": "palette-classic"
           },
           "custom": {
+            "axisLabel": "",
+            "axisPlacement": "auto",
+            "barAlignment": 0,
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "gradientMode": "none",
             "hideFrom": {
               "legend": false,
               "tooltip": false,
               "vis": false
+            },
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "pointSize": 5,
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
             }
           },
           "mappings": [],
@@ -387,7 +408,8 @@
                 "value": 80
               }
             ]
-          }
+          },
+          "unit": "s"
         },
         "overrides": []
       },
@@ -399,54 +421,25 @@
       },
       "id": 5,
       "options": {
-        "calculate": false,
-        "cellGap": 2,
-        "cellValues": {
-          "unit": "s"
-        },
-        "color": {
-          "exponent": 0.5,
-          "fill": "dark-orange",
-          "mode": "spectrum",
-          "reverse": false,
-          "scale": "exponential",
-          "scheme": "Oranges",
-          "steps": 64
-        },
-        "exemplars": {
-          "color": "rgba(255,0,255,0.7)"
-        },
-        "filterValues": {
-          "le": 1e-9
-        },
         "legend": {
-          "show": true
-        },
-        "rowsFrame": {
-          "layout": "auto"
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom"
         },
         "tooltip": {
-          "show": true,
-          "yHistogram": false
-        },
-        "yAxis": {
-          "axisPlacement": "left",
-          "reverse": false,
-          "unit": "s"
+          "mode": "single"
         }
       },
-      "pluginVersion": "8.0.0",
       "targets": [
         {
-          "expr": "increase(jairouter_request_duration_seconds_bucket[5m])",
-          "format": "heatmap",
+          "expr": "sum by (service) (rate(jairouter_request_duration_seconds_sum[5m])) / sum by (service) (rate(jairouter_request_duration_seconds_count[5m]))",
           "interval": "",
-          "legendFormat": "{{le}}",
+          "legendFormat": "{{service}} 平均响应时间",
           "refId": "A"
         }
       ],
-      "title": "请求响应时间热力图",
-      "type": "heatmap"
+      "title": "平均响应时间趋势",
+      "type": "timeseries"
     },
     {
       "datasource": "Prometheus",
@@ -520,19 +513,19 @@
       },
       "targets": [
         {
-          "expr": "rate(jairouter_metrics_collection_total[5m])",
+          "expr": "rate(jairouter_metrics_cache_hits_total[5m])",
           "interval": "",
-          "legendFormat": "指标收集速率",
+          "legendFormat": "缓存命中速率",
           "refId": "A"
         },
         {
-          "expr": "rate(jairouter_metrics_errors_total[5m])",
+          "expr": "rate(jairouter_metrics_cache_misses_total[5m])",
           "interval": "",
-          "legendFormat": "指标收集错误率",
+          "legendFormat": "缓存未命中速率",
           "refId": "B"
         }
       ],
-      "title": "监控系统性能",
+      "title": "指标缓存性能",
       "type": "timeseries"
     },
     {
@@ -584,7 +577,7 @@
               }
             ]
           },
-          "unit": "bytes"
+          "unit": "short"
         },
         "overrides": []
       },
@@ -607,19 +600,19 @@
       },
       "targets": [
         {
-          "expr": "jairouter_metrics_buffer_size_bytes",
+          "expr": "jairouter_metrics_cache_size",
           "interval": "",
-          "legendFormat": "指标缓冲区大小",
+          "legendFormat": "指标缓存条目数",
           "refId": "A"
         },
         {
-          "expr": "jairouter_metrics_memory_usage_bytes",
+          "expr": "jairouter_metrics_retry_active",
           "interval": "",
-          "legendFormat": "监控内存使用",
+          "legendFormat": "进行中的重试",
           "refId": "B"
         }
       ],
-      "title": "监控系统资源使用",
+      "title": "指标缓存与重试",
       "type": "timeseries"
     }
   ],
