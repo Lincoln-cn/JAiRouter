@@ -8,6 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 
 /**
  * Ollama响应转换器
@@ -278,7 +279,7 @@ public class OllamaResponseTransformer {
         if (!createdAt.isEmpty()) {
             try {
                 return Instant.parse(createdAt).getEpochSecond();
-            } catch (Exception ignored) {
+            } catch (DateTimeParseException ignored) {
                 // 回退到当前时间
             }
         }
