@@ -48,7 +48,7 @@ JAiRouter provides the following pre-configured dashboards:
 
 > Of the 6 pre-provisioned dashboards, only Exception Management (`exception-management.json`) sets `refresh: 30s`; the other 5 have no `refresh` field, so Grafana does not auto-refresh them. Pick a refresh interval from the top-right corner manually.
 >
-> Every metric name referenced by the pre-provisioned panels is a real registered render name, guarded continuously by the `GrafanaDashboardMetricsGuardTest`. Timer and DistributionSummary do not publish histogram buckets, so the response-time and request/response-size panels use `_sum` / `_count` to show window averages rather than P50/P95/P99 quantiles.
+> Every metric name referenced by the pre-provisioned panels is a real registered render name, guarded continuously by the `GrafanaDashboardMetricsGuardTest`. Timer and DistributionSummary do not publish histogram buckets, so the response-time and request/response-size panels use `_sum` / `_count` to show window averages rather than P50/P95/P99 percentiles.
 
 ## System Overview Dashboard
 
@@ -66,7 +66,7 @@ The pre-provisioned file `monitoring/grafana/dashboards/system-overview.json` co
 
 #### 3. Average Response Time
 - **Query**: `sum by (service) (rate(jairouter_request_duration_seconds_sum[5m])) / sum by (service) (rate(jairouter_request_duration_seconds_count[5m]))`
-- `jairouter_request_duration_seconds` only publishes `_sum` and `_count`; histogram buckets are not published, so the panel shows the window average response time grouped by `service` rather than P50/P95/P99 quantiles
+- `jairouter_request_duration_seconds` only publishes `_sum` and `_count`; histogram buckets are not published, so the panel shows the window average response time grouped by `service` rather than P50/P95/P99 percentiles
 
 #### 4. Backend Service Health Status
 - **Query**: `jairouter_backend_health` (1 healthy / 0 unhealthy; labels include `adapter` and `instance`)
