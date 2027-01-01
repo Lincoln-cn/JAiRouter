@@ -727,10 +727,10 @@
     },
     "docs/en/monitoring/dashboards.md": {
       "FilePath": "docs/en/monitoring/dashboards.md",
-      "Version": "1.0.3",
-      "LastModified": "2027-01-01T02:43:27.618304",
-      "ContentHash": "5e9d46082abcb9d6",
-      "GitCommit": "912ae513",
+      "Version": "1.0.4",
+      "LastModified": "2027-01-01T09:34:39.133880",
+      "ContentHash": "3b274b2173fc928c",
+      "GitCommit": "e838ba64",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -738,8 +738,7 @@
         "docs/en/monitoring/metrics.md",
         "docs/en/monitoring/performance.md",
         "docs/en/monitoring/troubleshooting.md"
-      ],
-      "ReviewedAt": "2027-01-01T02:46:54.223854"
+      ]
     },
     "docs/en/monitoring/error-tracking.md": {
       "FilePath": "docs/en/monitoring/error-tracking.md",
@@ -1934,10 +1933,10 @@
     },
     "docs/zh/monitoring/dashboards.md": {
       "FilePath": "docs/zh/monitoring/dashboards.md",
-      "Version": "1.0.3",
-      "LastModified": "2027-01-01T02:43:40.613858",
-      "ContentHash": "78045bff6fd6460d",
-      "GitCommit": "912ae513",
+      "Version": "1.0.4",
+      "LastModified": "2027-01-01T09:34:39.709166",
+      "ContentHash": "5e39d6277ac5a43b",
+      "GitCommit": "e838ba64",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1945,8 +1944,7 @@
         "docs/zh/monitoring/metrics.md",
         "docs/zh/monitoring/performance.md",
         "docs/zh/monitoring/troubleshooting.md"
-      ],
-      "ReviewedAt": "2027-01-01T02:46:54.223854"
+      ]
     },
     "docs/zh/monitoring/error-tracking.md": {
       "FilePath": "docs/zh/monitoring/error-tracking.md",
@@ -13785,7 +13783,23 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2027-01-01T09:24:26.660257",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/dashboards.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T09:34:39.133890",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/dashboards.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T09:34:39.709176",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2027-01-01T09:24:26.815311"
+  "last_updated": "2027-01-01T09:34:39.851780"
 }
