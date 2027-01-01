@@ -4,7 +4,8 @@
 
 覆盖要害：
   ① 事实源解析（宿主端口 / `${VAR:-default}` 形式的默认密码）；
-  ② 每个判据都要红：旧 compose 名、Grafana 访问端口、端口映射、硬编码密码、脚本引用缺失；
+  ② 每个判据都要红：旧 compose 名、Grafana 访问端口、端口映射、硬编码密码、脚本引用缺失、
+     setup 脚本里的 Grafana 就绪探测端口与 provisioning 文件引用（issue #2137）；
   ③ 豁免面要准：changelog 的旧名是历史条目、不得判红，但要计入「反空转」命中；
      `Vite` 行里的 3000 是前端 dev server、不得判红；
   ④ 反空转：事实源缺失 / 缺 grafana / 缺端口 / 缺密码 ⇒ load_facts 必须抛错，不得静默通过。
@@ -65,6 +66,26 @@ VITE_DOC = """# Web Console
 | 本地开发（Vite） | `http://localhost:3000/admin` | Vite dev server，热更新 |
 """
 
+SETUP_SH_GOOD = """#!/bin/bash
+REQUIRED=("monitoring/grafana/provisioning/datasources/datasources.yml")
+local services=("grafana:3001")
+"""
+
+SETUP_PS1_GOOD = (
+    '$requiredFiles = @("monitoring\\grafana\\provisioning\\datasources\\datasources.yml")\n'
+    '$services = @(@{Name="Grafana"; Port=3001})\n'
+)
+
+SETUP_SH_BAD = """#!/bin/bash
+REQUIRED=("monitoring/grafana/provisioning/datasources/prometheus.yml")
+local services=("grafana:3000")
+"""
+
+SETUP_PS1_BAD = (
+    '$requiredFiles = @("monitoring\\grafana\\provisioning\\dashboards\\jairouter-dashboards.yml")\n'
+    '$services = @(@{Name="Grafana"; Port=3000})\n'
+)
+
 
 def load_module():
     spec = importlib.util.spec_from_file_location("check_monitoring_facts", SCRIPT)
@@ -119,7 +140,9 @@ def main():
         fixture.write("docs/bad.md", DOC_BAD)
         fixture.write("docs/en/reference/changelog.md", CHANGELOG)
         fixture.write("docs/zh/getting-started/web-console.md", VITE_DOC)
-        fixture.write("scripts/monitoring/setup-monitoring.sh", "#!/bin/bash\n")
+        fixture.write("monitoring/grafana/provisioning/datasources/datasources.yml", "apiVersion: 1\n")
+        fixture.write("scripts/monitoring/setup-monitoring.sh", SETUP_SH_GOOD)
+        fixture.write("scripts/monitoring/setup-monitoring.ps1", SETUP_PS1_GOOD)
 
         facts = module.load_facts(root)
         check("① 事实源解析：宿主端口 3001、默认密码取 `${VAR:-default}` 的 default",
@@ -146,6 +169,23 @@ def main():
               legacy_hits >= 1, "legacy_hits=%d" % legacy_hits)
         check("②c 扫描面覆盖 docs/ 与 scripts/",
               scanned >= 5, "scanned=%d" % scanned)
+        check("⑤a 正确的 setup 脚本零问题（探测端口与 provisioning 文件都对齐）",
+              not [p for p in problems if p[0] in module.SETUP_SCRIPT_RELS],
+              str([p for p in problems if p[0] in module.SETUP_SCRIPT_RELS]))
+
+        # ⑤ 脚本判据：旧端口与旧文件名都必须判红
+        with Fixture() as script_fixture:
+            script_fixture.write("docker-compose.monitoring.yml", COMPOSE_OK)
+            script_fixture.write("scripts/monitoring/setup-monitoring.sh", SETUP_SH_BAD)
+            script_fixture.write("scripts/monitoring/setup-monitoring.ps1", SETUP_PS1_BAD)
+            script_facts = module.load_facts(script_fixture.path)
+            script_problems, _scanned, _legacy = module.scan(script_fixture.path, script_facts)
+            script_kinds = sorted(set(p[2] for p in script_problems
+                                      if p[0] in module.SETUP_SCRIPT_RELS))
+            check("⑤b setup 脚本的 Grafana 探测端口写错会判 GRAFANA_PROBE 红",
+                  "GRAFANA_PROBE" in script_kinds, str(script_kinds))
+            check("⑤c setup 脚本引用不存在的 provisioning 文件会判 PROVISIONING_MISSING 红",
+                  "PROVISIONING_MISSING" in script_kinds, str(script_kinds))
 
         # ④ 反空转：事实源不可用时必须抛错
         for name, content in [

@@ -28,18 +28,14 @@ This document describes how to set up and configure the monitoring features of J
 
 ## Quick Deployment
 
-### Method 1: One-click Deployment Script (current limitation)
-
-> **Note**: The current `scripts/monitoring/setup-monitoring.ps1` / `setup-monitoring.sh` require
-> `monitoring/grafana/provisioning/datasources/prometheus.yml` and
-> `monitoring/grafana/provisioning/dashboards/jairouter-dashboards.yml` during configuration validation,
-> but the repository ships `datasources.yml` and `dashboards.yml`. Running the script without options
-> therefore fails at configuration validation and exits with a non-zero status. Use "Method 2: Manual
-> Deployment" below until the script is fixed.
+### Method 1: One-click Deployment Script
 
 #### Windows PowerShell
 ```powershell
-# The script only supports -Help / -Clean / -Status
+# Deploy the monitoring stack in one step
+.\scripts\monitoring\setup-monitoring.ps1
+
+# Show service status
 .\scripts\monitoring\setup-monitoring.ps1 -Status
 
 # Show help
@@ -51,7 +47,10 @@ This document describes how to set up and configure the monitoring features of J
 # Give execution permission to script
 chmod +x scripts/monitoring/setup-monitoring.sh
 
-# The script only supports --help/-h, --clean, --status
+# Deploy the monitoring stack in one step
+./scripts/monitoring/setup-monitoring.sh
+
+# Show service status
 ./scripts/monitoring/setup-monitoring.sh --status
 
 # Show help

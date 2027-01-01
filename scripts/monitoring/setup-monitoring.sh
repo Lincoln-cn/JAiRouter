@@ -83,8 +83,8 @@ validate_configs() {
     local required_files=(
         "docker-compose.monitoring.yml"
         "monitoring/prometheus/prometheus.yml"
-        "monitoring/grafana/provisioning/datasources/prometheus.yml"
-        "monitoring/grafana/provisioning/dashboards/jairouter-dashboards.yml"
+        "monitoring/grafana/provisioning/datasources/datasources.yml"
+        "monitoring/grafana/provisioning/dashboards/dashboards.yml"
         "monitoring/alertmanager/alertmanager.yml"
     )
     
@@ -130,7 +130,7 @@ start_services() {
 wait_for_services() {
     log_info "等待服务启动..."
     
-    local services=("prometheus:9090" "grafana:3000" "alertmanager:9093")
+    local services=("prometheus:9090" "grafana:3001" "alertmanager:9093")
     local max_attempts=30
     local attempt=0
     
@@ -207,7 +207,6 @@ show_access_info() {
     echo ""
     echo "🖥️  系统监控:"
     echo "   Node Exporter:     http://localhost:9100/metrics"
-    echo "   cAdvisor:          http://localhost:8081"
     echo ""
     echo "=========================================="
     echo "常用命令："

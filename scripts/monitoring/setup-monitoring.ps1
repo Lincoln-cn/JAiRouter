@@ -121,8 +121,8 @@ function Test-ConfigFiles {
     $requiredFiles = @(
         "docker-compose.monitoring.yml",
         "monitoring\prometheus\prometheus.yml",
-        "monitoring\grafana\provisioning\datasources\prometheus.yml",
-        "monitoring\grafana\provisioning\dashboards\jairouter-dashboards.yml",
+        "monitoring\grafana\provisioning\datasources\datasources.yml",
+        "monitoring\grafana\provisioning\dashboards\dashboards.yml",
         "monitoring\alertmanager\alertmanager.yml"
     )
     
@@ -136,6 +136,9 @@ function Test-ConfigFiles {
     # 验证Docker Compose配置
     try {
         docker-compose -f docker-compose.monitoring.yml config | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            throw "docker-compose config 退出码 $LASTEXITCODE"
+        }
     }
     catch {
         Log-Error "Docker Compose配置文件验证失败"
@@ -190,7 +193,7 @@ function Wait-ForServices {
     
     $services = @(
         @{Name="Prometheus"; Port=9090},
-        @{Name="Grafana"; Port=3000},
+        @{Name="Grafana"; Port=3001},
         @{Name="AlertManager"; Port=9093}
     )
     
@@ -276,7 +279,6 @@ function Show-AccessInfo {
     Write-Host ""
     Write-Host "🖥️  系统监控:" -ForegroundColor White
     Write-Host "   Node Exporter:     http://localhost:9100/metrics" -ForegroundColor Gray
-    Write-Host "   cAdvisor:          http://localhost:8081" -ForegroundColor Gray
     Write-Host ""
     Write-Host "==========================================" -ForegroundColor Cyan
     Write-Host "常用命令：" -ForegroundColor Cyan
