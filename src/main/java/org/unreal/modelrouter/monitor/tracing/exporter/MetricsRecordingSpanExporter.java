@@ -56,7 +56,7 @@ public final class MetricsRecordingSpanExporter implements SpanExporter {
                     TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos),
                     success,
                     batchSize);
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             log.debug("记录追踪导出指标失败: exporter={}", exporterType, e);
         }
     }

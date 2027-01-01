@@ -436,7 +436,7 @@ public class TracingSanitizationService {
                 }
                 try {
                     additionalPatterns.add(Pattern.compile(pattern, Pattern.CASE_INSENSITIVE));
-                } catch (Exception e) {
+                } catch (RuntimeException e) {
                     log.warn("忽略无效的追踪脱敏附加模式: {} ({})", pattern, e.getMessage());
                 }
             }

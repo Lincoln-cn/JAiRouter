@@ -165,7 +165,7 @@ public final class AsyncTracingProcessor {
             batchCount.incrementAndGet();
             handleBatchResult(new BatchResult(1, 0, System.currentTimeMillis() - startTime));
             return true;
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             log.error("同步处理追踪数据失败: traceId={}", traceData.getTraceId(), e);
             failureCount.incrementAndGet();
             batchCount.incrementAndGet();
@@ -265,7 +265,7 @@ public final class AsyncTracingProcessor {
             try {
                 metricsCollector.recordTraceProcessing(
                         "async-batch", result.getProcessingTime(), result.getFailureCount() == 0);
-            } catch (Exception e) {
+            } catch (RuntimeException e) {
                 log.debug("记录追踪处理指标失败", e);
             }
         }

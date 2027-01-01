@@ -157,7 +157,7 @@ public class TraceStatisticsCalculator {
                     spanCount,
                     TimeUnit.NANOSECONDS.toMillis(durationNanos),
                     success);
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             log.debug("记录追踪分析指标失败", e);
         }
     }

@@ -48,7 +48,7 @@ public final class MetricsRecordingSampler implements Sampler {
             final boolean sampled = result != null
                     && result.getDecision() == SamplingDecision.RECORD_AND_SAMPLE;
             metricsCollector.recordTraceSampling(samplingRateSupplier.getAsDouble(), sampled);
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             log.debug("记录追踪采样指标失败: name={}", name, e);
         }
         return result;

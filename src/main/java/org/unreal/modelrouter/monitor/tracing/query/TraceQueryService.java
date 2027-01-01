@@ -316,7 +316,7 @@ public class TraceQueryService {
             }
             metricsCollector.recordTraceDataQuality(
                     trace.getTraceId(), spanCount, attributeCount, errorCount);
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             log.debug("记录追踪数据质量指标失败: traceId={}", trace.getTraceId(), e);
         }
     }
