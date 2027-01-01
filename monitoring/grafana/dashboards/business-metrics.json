@@ -286,19 +286,13 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, rate(jairouter_backend_call_duration_seconds_bucket[5m]))",
+          "expr": "sum by (adapter) (rate(jairouter_backend_call_duration_seconds_sum[5m])) / sum by (adapter) (rate(jairouter_backend_call_duration_seconds_count[5m]))",
           "interval": "",
-          "legendFormat": "{{adapter}} P95",
+          "legendFormat": "{{adapter}} 平均响应时间",
           "refId": "A"
-        },
-        {
-          "expr": "histogram_quantile(0.50, rate(jairouter_backend_call_duration_seconds_bucket[5m]))",
-          "interval": "",
-          "legendFormat": "{{adapter}} P50",
-          "refId": "B"
         }
       ],
-      "title": "后端调用响应时间",
+      "title": "后端调用平均响应时间",
       "type": "timeseries"
     },
     {
@@ -373,19 +367,19 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, rate(jairouter_request_size_bytes_bucket[5m]))",
+          "expr": "sum(rate(jairouter_request_size_bytes_sum[5m])) / sum(rate(jairouter_request_size_bytes_count[5m]))",
           "interval": "",
-          "legendFormat": "请求大小 P95",
+          "legendFormat": "请求平均大小",
           "refId": "A"
         },
         {
-          "expr": "histogram_quantile(0.95, rate(jairouter_response_size_bytes_bucket[5m]))",
+          "expr": "sum(rate(jairouter_response_size_bytes_sum[5m])) / sum(rate(jairouter_response_size_bytes_count[5m]))",
           "interval": "",
-          "legendFormat": "响应大小 P95",
+          "legendFormat": "响应平均大小",
           "refId": "B"
         }
       ],
-      "title": "请求/响应大小分布",
+      "title": "请求/响应平均大小",
       "type": "timeseries"
     },
     {

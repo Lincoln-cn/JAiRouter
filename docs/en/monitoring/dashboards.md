@@ -1,9 +1,9 @@
 # Grafana Dashboard Usage Guide
 
 <!-- 版本信息 -->
-> **Doc Version**: 1.0.2  
-> **Last Updated**: 2026-05-21  
-> **Git Commit**: 61384b4a  
+> **Doc Version**: 1.0.3  
+> **Last Updated**: 2027-01-01  
+> **Git Commit**: 9d1432124  
 > **Author**: Lincoln
 <!-- /版本信息 -->
 
@@ -48,9 +48,7 @@ JAiRouter provides the following pre-configured dashboards:
 
 > Of the 6 pre-provisioned dashboards, only Exception Management (`exception-management.json`) sets `refresh: 30s`; the other 5 have no `refresh` field, so Grafana does not auto-refresh them. Pick a refresh interval from the top-right corner manually.
 >
-> Some pre-provisioned panels rely on unpublished `_bucket` histogram series or unregistered metrics (the system overview response-time distribution, the business metrics request/response size panels, the infrastructure rate-limiter status, etc.), so they show No data. The corresponding sections below give alternative queries based on `_sum`/`_count` or actually registered metrics.
->
-> In addition, some panels in `exception-management.json` query names such as `jairouter_errors_by_severity`, `jairouter_errors_by_error_code`, `jairouter_errors_by_module` and `jairouter_errors_by_model` (missing the `_total` suffix), while the registered counters are `jairouter_errors_by_severity_total`, `jairouter_errors_by_error_code_total`, `jairouter_errors_by_module_total` and `jairouter_errors_by_model_total`; those panels also show No data. Add the `_total` suffix to the queries in Grafana.
+> Every metric name referenced by the pre-provisioned panels is a real registered render name, guarded continuously by the `GrafanaDashboardMetricsGuardTest`. Timer and DistributionSummary do not publish histogram buckets, so the response-time and request/response-size panels use `_sum` / `_count` to show window averages rather than P50/P95/P99 percentiles.
 
 ## System Overview Dashboard
 
@@ -66,17 +64,16 @@ The pre-provisioned file `monitoring/grafana/dashboards/system-overview.json` co
 #### 2. Error Rate
 - **Query**: `sum(rate(jairouter_requests_total{status=~"4..|5.."}[5m])) / sum(rate(jairouter_requests_total[5m]))`
 
-#### 3. Response Time Distribution
-- The pre-provisioned panel queries `histogram_quantile(0.50/0.95/0.99, rate(jairouter_request_duration_seconds_bucket[5m]))` to show P50/P95/P99
-- However, `jairouter_request_duration_seconds` only publishes `_sum` and `_count`; histogram buckets are not published, so the `_bucket` series do not exist and the panel shows No data
-- **Reliable alternative (average response time)**: `sum by (service) (rate(jairouter_request_duration_seconds_sum[5m])) / sum by (service) (rate(jairouter_request_duration_seconds_count[5m]))`
+#### 3. Average Response Time
+- **Query**: `sum by (service) (rate(jairouter_request_duration_seconds_sum[5m])) / sum by (service) (rate(jairouter_request_duration_seconds_count[5m]))`
+- `jairouter_request_duration_seconds` only publishes `_sum` and `_count`; histogram buckets are not published, so the panel shows the window average response time grouped by `service` rather than P50/P95/P99 percentiles
 
 #### 4. Backend Service Health Status
 - **Query**: `jairouter_backend_health` (1 healthy / 0 unhealthy; labels include `adapter` and `instance`)
 
-#### 5. Active Connections
-- The pre-provisioned panel queries `jairouter_active_connections`, which is not registered, so the panel shows No data
-- **Reliable alternative**: `sum(jairouter_sse_active_connections)` (active SSE connections, grouped by `endpoint`)
+#### 5. Active Connections (SSE)
+- **Query**: `sum by (endpoint) (jairouter_sse_active_connections)`
+- Shows the currently open SSE connections grouped by `endpoint`
 
 > JVM memory, CPU, GC, thread and class-loading panels are not in the System Overview dashboard; they are in the Performance Analysis dashboard's pre-provisioned file `performance-analysis.json` (see "Performance Analysis Dashboard" below).
 
@@ -121,10 +118,12 @@ Displays usage of various AI services:
 - Shows success rate trends over time
 - Sets alert thresholds (usually < 95% requires attention)
 
-#### 3. Request Size Distribution
-**Query (average request size)**: `sum by (service) (rate(jairouter_request_size_bytes_sum[5m])) / sum by (service) (rate(jairouter_request_size_bytes_count[5m]))`
+#### 3. Request/Response Size
+**Query (average request/response size)**:
+- Request: `sum(rate(jairouter_request_size_bytes_sum[5m])) / sum(rate(jairouter_request_size_bytes_count[5m]))`
+- Response: `sum(rate(jairouter_response_size_bytes_sum[5m])) / sum(rate(jairouter_response_size_bytes_count[5m]))`
 
-> `jairouter_request_size_bytes` and `jairouter_response_size_bytes` only publish `_sum` / `_count`; histogram buckets are not published, so P50/P95/P99 cannot be computed. The request/response size panels in the pre-provisioned `business-metrics.json` use `_bucket` and show No data.
+> `jairouter_request_size_bytes` and `jairouter_response_size_bytes` only publish `_sum` / `_count`; histogram buckets are not published, so the pre-provisioned panels show average sizes and cannot compute P50/P95/P99.
 
 - Average request size per service over the window
 - Identifies services whose average request size rises abnormally
@@ -133,7 +132,7 @@ Displays usage of various AI services:
 #### 4. Response Time Analysis
 **Query (average response time)**: `sum by (service) (rate(jairouter_request_duration_seconds_sum[5m])) / sum by (service) (rate(jairouter_request_duration_seconds_count[5m]))`
 
-> `jairouter_request_duration_seconds` only publishes `_sum` / `_count`; histogram buckets are not published, so P95 cannot be computed. The `_bucket` queries in the pre-provisioned panels show No data.
+> `jairouter_request_duration_seconds` only publishes `_sum` / `_count`; histogram buckets are not published, so the pre-provisioned panels show average response times and cannot compute P95.
 
 - Average response time by service type
 - Identifies performance bottlenecks
@@ -191,7 +190,7 @@ Displays usage of different strategies:
 
 - Remaining available tokens per service (Gauge; labels include `service`, `scope`, and `algorithm`)
 - Combine with rate limiting events to observe rejections
-- The rate limiter status panel in the pre-provisioned `infrastructure.json` still queries the unregistered `jairouter_rate_limit_tokens` and shows No data; change it to this query in Grafana
+- The rate limiter remaining capacity panel in the pre-provisioned `infrastructure.json` uses this query
 
 #### 2. Rate Limiting Event Statistics
 **Query**: `sum by (result) (rate(jairouter_rate_limit_events_total[5m]))`
@@ -222,12 +221,11 @@ Status Explanation:
 
 ### Response Time Analysis
 
-#### 1. Response Time Heatmap
-- Displays the density distribution of response times
+#### 1. Average Response Time Trend
+- **Query**: `sum by (service) (rate(jairouter_request_duration_seconds_sum[5m])) / sum by (service) (rate(jairouter_request_duration_seconds_count[5m]))`
+- Shows the window average response time trend by service
 - Identifies periods with performance anomalies
 - Compares performance across different services
-
-> The heatmap panel in the pre-provisioned `performance-analysis.json` uses `jairouter_request_duration_seconds_bucket`. Histogram buckets are not published, so the panel shows No data. Use an average response time trend based on `_sum` / `_count` instead.
 
 #### 2. Response Time Trends
 - Long-term response time trend analysis
@@ -261,6 +259,12 @@ Status Explanation:
 - Active connection count
 - Connection pool utilization rate
 - Connection timeout statistics
+
+#### 3. Metrics Cache and Retry
+- **Cache hit rate**: `rate(jairouter_metrics_cache_hits_total[5m])`
+- **Cache miss rate**: `rate(jairouter_metrics_cache_misses_total[5m])`
+- **Cache entries**: `jairouter_metrics_cache_size`
+- **Active retries**: `jairouter_metrics_retry_active`
 
 ## Alert Overview Dashboard
 
