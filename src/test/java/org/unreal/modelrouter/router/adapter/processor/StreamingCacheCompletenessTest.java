@@ -126,7 +126,8 @@ class StreamingCacheCompletenessTest {
     @DisplayName("#721 只有 finish_reason 没有 [DONE]：同样视为完整")
     void finishReasonAloneCountsAsTerminator() {
         final ResponseEntity<?> response = invoke(FIRST_CHUNK, FINAL_CHUNK);
-        StepVerifier.create(sseBody(response)).expectNextCount(2).verifyComplete();
+        // #2143：finish_reason 之后 OpenAI /v1 面补一个 [DONE] 收尾
+        StepVerifier.create(sseBody(response)).expectNextCount(3).verifyComplete();
 
         assertTrue(captureCached().complete(), "finish_reason 是协议级终止标记，等价于 [DONE]");
     }
@@ -136,7 +137,8 @@ class StreamingCacheCompletenessTest {
     void anthropicMessageStopCountsAsTerminator() {
         final String stopEvent = "{\"type\":\"message_stop\"}";
         final ResponseEntity<?> response = invoke(FIRST_CHUNK, stopEvent);
-        StepVerifier.create(sseBody(response)).expectNextCount(2).verifyComplete();
+        // #2143：message_stop 之后 OpenAI /v1 面补一个 [DONE] 收尾
+        StepVerifier.create(sseBody(response)).expectNextCount(3).verifyComplete();
 
         assertTrue(captureCached().complete(), "message_stop 必须被识别为终止标记");
     }

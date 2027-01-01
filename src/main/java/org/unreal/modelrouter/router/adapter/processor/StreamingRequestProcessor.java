@@ -19,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.unreal.modelrouter.auth.security.quota.QuotaReservation;
 import org.unreal.modelrouter.auth.security.service.ApiKeyService;
 import org.unreal.modelrouter.auth.sanitization.SanitizationService;
+import org.unreal.modelrouter.common.exceptionhandler.V1ErrorBodyMapper;
 import org.unreal.modelrouter.config.core.StreamingSafetyProperties;
 import org.unreal.modelrouter.monitor.callhistory.ApiCallHistoryRecorder;
 import org.unreal.modelrouter.monitor.callhistory.config.CallHistoryProperties;
@@ -372,12 +373,20 @@ public class StreamingRequestProcessor {
                     new java.util.concurrent.atomic.AtomicBoolean(false);
             final java.util.concurrent.atomic.AtomicReference<String> guardPolicy =
                     new java.util.concurrent.atomic.AtomicReference<>(null);
+            // #2143：是否见过协议级终止信号（finish_reason / [DONE] / message_stop）。
+            // 独立于缓存开关：客户端未要求 usage 时，OpenAI /v1 面只在见过终止信号后才补 [DONE]，
+            // 避免把「上游干净关闭但无终止标记」的截断流伪装成正常结束（#257/#721 契约）。
+            final java.util.concurrent.atomic.AtomicBoolean upstreamTerminationSeen =
+                    new java.util.concurrent.atomic.AtomicBoolean(false);
             Flux<ServerSentEvent<String>> streamResponse = rawChunks
                 .map(chunk -> {
                     firstChunkEmitted.set(true);
                     // #1844：上游以流内错误事件回报失败（Anthropic error / Cohere stream-error）
                     // 时不能当普通块放行 —— 否则会走正常收尾（补 [DONE]、记成功、写缓存）。
                     throwIfUpstreamErrorEvent(chunk);
+                    if (isTerminatorChunk(chunk)) {
+                        upstreamTerminationSeen.set(true);
+                    }
                     // 提取 usage 信息和累积内容。
                     // v3.2.3: contentBuilder 与 doOnCancel/doOnError 的缓冲释放共享监视器
                     // （Reactor 不保证 cancel 与 onNext 串行，StringBuilder 非线程安全）。
@@ -414,6 +423,9 @@ public class StreamingRequestProcessor {
                         if (guardDecision.aborting()) {
                             guardAborted.set(true);
                             guardPolicy.set(guardDecision.policy());
+                            // #2143：护栏阻断后下游仍以 [DONE] 终止（见本方法收尾的 filter+补帧），
+                            // 这里把阻断视为已产生终止信号，避免 [DONE] 被去重后再也不补。
+                            upstreamTerminationSeen.set(true);
                             logger.warn("流式响应被护栏阻断：policy={}, instance={}, adapter={}",
                                     guardDecision.policy(), instanceName, adapterType);
                             return ServerSentEvent.<String>builder().data("[DONE]").build();
@@ -429,6 +441,11 @@ public class StreamingRequestProcessor {
                     if (sse == droppedChunk()) {
                         // #1242：适配器判定该上游事件无需下发，整块跳过（计数、缓存、记账都不参与）
                         return sse;
+                    }
+                    // #2143：变换后的 OpenAI 形态块带非空 finish_reason，或本身是 [DONE] 帧，
+                    // 说明上游给出了协议级终止信号。
+                    if (isDoneEvent(sse) || hasFinishReason(sse.data())) {
+                        upstreamTerminationSeen.set(true);
                     }
                     // #2144：usage 帧是否已经由适配器下发给客户端，要看变换后的 chunk——
                     // Anthropic 的 message_start/message_delta 原始事件里也带 usage，
@@ -722,6 +739,20 @@ public class StreamingRequestProcessor {
                                 ? Flux.just(doneEvent())
                                 : Flux.just(buildUsageEvent(modelRef.get(), promptTokens.get(),
                                         completionTokens.get(), totalTokens.get()), doneEvent())));
+            } else if (isOpenAiV1Face(httpRequest)) {
+                // #2143：OpenAI /v1 面未开启 include_usage 时，只有上游给出了终止信号
+                // （finish_reason / [DONE] / message_stop）才补一个 [DONE] 收尾 ——
+                // Gemini / Cohere / Ollama 等原生协议经适配器转换后不会产出 [DONE]，
+                // 客户端只收到 finish_reason 块、一直等待终止哨兵。这里补齐：
+                // 去掉上游已有的 [DONE] 再补一个，保证恰好出现一次且排在最后；
+                // 上游干净关闭但没有任何终止标记属于截断流，不补 [DONE]（#257/#721 契约：
+                // 不让截断被读成正常结束）；
+                // 只作用于正常完成路径（错误路径在 onErrorResume 终止，不会走到 concatWith）；
+                // Anthropic /v1/messages 与 legacy /api/** 面保持原有终止语义，不补 [DONE]。
+                streamResponse = streamResponse
+                        .filter(event -> !isDoneEvent(event))
+                        .concatWith(Flux.defer(() -> upstreamTerminationSeen.get()
+                                ? Flux.just(doneEvent()) : Flux.empty()));
             }
 
             return streamResponse;
@@ -845,6 +876,23 @@ public class StreamingRequestProcessor {
     private static boolean isDoneEvent(final ServerSentEvent<String> event) {
         final String data = event == null ? null : event.data();
         return data != null && "[DONE]".equals(data.trim());
+    }
+
+    /**
+     * #2143：是否属于 OpenAI 协议面的 {@code /v1/**}（排除 Anthropic {@code /v1/messages}）。
+     *
+     * <p>该面以 {@code data: [DONE]} 作为正常结束语汇；Anthropic 面用 {@code message_stop}
+     * 事件收尾，legacy {@code /api/**} 面保持原有语义 —— 两者不得补 OpenAI {@code [DONE]}。</p>
+     *
+     * @param httpRequest 当前客户端请求（可为 null）
+     * @return 是否 OpenAI /v1 面
+     */
+    private static boolean isOpenAiV1Face(final ServerHttpRequest httpRequest) {
+        if (httpRequest == null || httpRequest.getPath() == null) {
+            return false;
+        }
+        final String path = httpRequest.getPath().value();
+        return V1ErrorBodyMapper.isV1Path(path) && !V1ErrorBodyMapper.isAnthropicPath(path);
     }
 
     /**
@@ -1656,6 +1704,42 @@ public class StreamingRequestProcessor {
         final String payload = chunk.startsWith("data: ") ? chunk.substring(6) : chunk;
         final String trimmed = payload.trim();
         return "[DONE]".equals(trimmed) || trimmed.contains("\"message_stop\"");
+    }
+
+    /**
+     * #2143：判断一个块是否携带 OpenAI 形态的非空 {@code finish_reason}。
+     *
+     * <p>用于在未开启 {@code include_usage} 时识别上游已经正常结束，决定是否补 {@code [DONE]}。
+     *
+     * @param payload SSE data 载荷（可能含 {@code data: } 前缀）
+     * @return 是否携带非空 finish_reason
+     */
+    private boolean hasFinishReason(final String payload) {
+        if (payload == null || !payload.contains("\"finish_reason\"")) {
+            return false;
+        }
+        try {
+            String jsonPart = payload;
+            if (jsonPart.startsWith("data: ")) {
+                jsonPart = jsonPart.substring(6);
+            }
+            if ("[DONE]".equals(jsonPart.trim())) {
+                return false;
+            }
+            JsonNode jsonNode = objectMapper.readTree(jsonPart);
+            JsonNode choices = jsonNode.get("choices");
+            if (choices != null && choices.isArray()) {
+                for (JsonNode choice : choices) {
+                    JsonNode finishReason = choice.get("finish_reason");
+                    if (finishReason != null && !finishReason.isNull() && !finishReason.asText().isEmpty()) {
+                        return true;
+                    }
+                }
+            }
+        } catch (JacksonException e) {
+            logger.trace("Failed to inspect finish_reason from chunk: {}", e.getMessage());
+        }
+        return false;
     }
 
     /**
