@@ -148,11 +148,13 @@ class StreamingGuardTest {
 
         final List<String> data = invokeData(FIRST_CHUNK, PHONE_CHUNK, FINAL_CHUNK);
 
-        assertThat(data).hasSize(3);
+        // #2143：finish_reason 之后 OpenAI /v1 面补一个 [DONE] 收尾
+        assertThat(data).hasSize(4);
         assertThat(data.get(1))
                 .as("手机号应被占位符替换")
                 .contains("[PHONE]")
                 .doesNotContain("13800138000");
+        assertThat(data.get(3)).as("末帧应为 [DONE]").isEqualTo("[DONE]");
     }
 
     @Test

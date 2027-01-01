@@ -52,7 +52,9 @@ import static org.mockito.Mockito.when;
  * {@code FAIL_ON_UNKNOWN_PROPERTIES=false} 让它被静默丢弃，客户端永远拿不到 usage，
  * 只能在本地按字估算。</p>
  *
- * <p>覆盖三条：开启时补帧且只补一次；未开启时一个字节都不加；上游自带 usage 帧时不重复补。</p>
+ * <p>覆盖：开启时补帧且只补一次；未开启时不补 usage 帧；上游自带 usage 帧时不重复补；
+ * #2143：未开启时 OpenAI /v1 面仍补一个 {@code [DONE]} 收尾（上游缺 [DONE] 的原生协议），
+ * 且 Anthropic 面不补 OpenAI {@code [DONE]}。</p>
  *
  * @author JAiRouter Team
  * @since 3.5.5
@@ -170,6 +172,53 @@ class StreamingIncludeUsageFrameTest {
         }
     }
 
+    @Test
+    @DisplayName("#2143 include_usage 未开启且流内无任何终止信号：OpenAI /v1 面不得补 [DONE]（截断流不伪装成正常结束）")
+    void withoutIncludeUsageWithoutTerminationSignalDoesNotAddDone() {
+        final List<String> data = collect(false, FIRST_CHUNK, SECOND_CHUNK);
+
+        assertEquals(2, data.size(), "未见过终止信号时不得新增 [DONE]");
+        assertFalse(data.stream().anyMatch(DONE::equals),
+                "上游干净关闭但没有终止标记属于截断流，不得被补 [DONE] 伪装成正常结束");
+        assertFalse(data.stream().anyMatch(item -> item.contains("\"usage\"")),
+                "未开启 include_usage 时不得出现 usage 帧");
+    }
+
+    @Test
+    @DisplayName("#2143 include_usage 未开启且上游仅 finish_reason 块：网关补 [DONE] 且不出现 usage 帧")
+    void withoutIncludeUsageAddsDoneAfterFinishReasonChunk() {
+        final String finishChunk =
+                "{\"model\":\"gpt-4\",\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}";
+
+        final List<String> data = collect(false, FIRST_CHUNK, finishChunk);
+
+        assertEquals(3, data.size(), "内容块 + finish_reason 块 + 网关补的 [DONE]");
+        assertEquals(finishChunk, data.get(1));
+        assertEquals(DONE, data.get(2));
+        assertFalse(data.stream().anyMatch(item -> item.contains("\"usage\"")),
+                "未开启 include_usage 时不得出现 usage 帧");
+    }
+
+    @Test
+    @DisplayName("#2143 include_usage 未开启且上游已有 [DONE]：网关不重复补，[DONE] 仍只出现一次")
+    void withoutIncludeUsageDoesNotDuplicateDone() {
+        final List<String> data = collect(false, FIRST_CHUNK, DONE);
+
+        assertEquals(2, data.size(), "内容块 + 一个 [DONE]");
+        assertEquals(1, data.stream().filter(DONE::equals).count(), "[DONE] 不得重复");
+        assertEquals(DONE, data.get(data.size() - 1), "[DONE] 必须排在最后");
+    }
+
+    @Test
+    @DisplayName("#2143 Anthropic /v1/messages 面：不补 OpenAI [DONE]")
+    void anthropicMessagesFaceDoesNotGetDone() {
+        final List<String> data = collectOnPath("/v1/messages", false, FIRST_CHUNK, SECOND_CHUNK);
+
+        assertEquals(2, data.size(), "Anthropic 面保持原样，不得追加 [DONE]");
+        assertFalse(data.stream().anyMatch(DONE::equals),
+                "Anthropic 面以 message_stop 终止，不得补 OpenAI [DONE]");
+    }
+
     // ==================== 辅助 ====================
 
     private List<String> collect(final boolean includeUsage, final String... chunks) {
@@ -179,7 +228,18 @@ class StreamingIncludeUsageFrameTest {
 
     private List<String> collectWith(final WebClient client, final boolean includeUsage,
                                      final ChatDTO.Request requestDto) {
-        final ServerHttpRequest request = requestWithAttribute(includeUsage);
+        return collectWith(client, includeUsage, requestDto, "/v1/chat/completions");
+    }
+
+    private List<String> collectOnPath(final String path, final boolean includeUsage,
+                                       final String... chunks) {
+        final WebClient client = clientOf(sseResponse(chunks));
+        return collectWith(client, includeUsage, chatRequest(), path);
+    }
+
+    private List<String> collectWith(final WebClient client, final boolean includeUsage,
+                                     final ChatDTO.Request requestDto, final String path) {
+        final ServerHttpRequest request = requestWithAttribute(includeUsage, path);
         final ResponseEntity<?> response = processor.processStreamingRequest(
                 requestDto, "Bearer downstream", client, "/v1/chat/completions",
                 instance, ServiceType.chat, "openai-compat", request).block(Duration.ofSeconds(10));
@@ -195,12 +255,16 @@ class StreamingIncludeUsageFrameTest {
     }
 
     private ServerHttpRequest requestWithAttribute(final boolean includeUsage) {
+        return requestWithAttribute(includeUsage, "/v1/chat/completions");
+    }
+
+    private ServerHttpRequest requestWithAttribute(final boolean includeUsage, final String path) {
         final Map<String, Object> attributes = new HashMap<>();
         if (includeUsage) {
             attributes.put(StreamingRequestProcessor.INCLUDE_USAGE_ATTRIBUTE, Boolean.TRUE);
         }
         return new ServerHttpRequestDecorator(
-                MockServerHttpRequest.post("/v1/chat/completions").build()) {
+                MockServerHttpRequest.post(path).build()) {
             @Override
             public Map<String, Object> getAttributes() {
                 return attributes;

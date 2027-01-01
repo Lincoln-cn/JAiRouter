@@ -107,7 +107,9 @@ class StreamingUpstreamErrorAndUsageProcessingTest {
         final List<ServerSentEvent<String>> events = stream("cohere", "/v1/chat/completions",
                 cohereTransform, raw.toArray(String[]::new));
 
-        assertEquals(3, events.size(), "message-start/content-delta/message-end 各一帧");
+        // #2143：message-end 变换后带 finish_reason，OpenAI /v1 面再补一个 [DONE] 收尾
+        assertEquals(4, events.size(), "message-start/content-delta/message-end 三帧 + [DONE]");
+        assertEquals("[DONE]", events.get(events.size() - 1).data(), "末帧应为 [DONE]");
         verify(tokenUsageRecorder).recordTokenUsageNoAuth(
                 eq("chat"), eq("unknown"), eq("cohere"), eq("gpt-4"), isNull(), isNull(),
                 eq(4L), eq(2L), eq(6L), any(), isNull(), eq(true), isNull(), isNull(), isNull(),
