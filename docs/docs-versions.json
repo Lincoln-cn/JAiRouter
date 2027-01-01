@@ -1082,14 +1082,13 @@
     },
     "docs/en/tracing/config-reference.md": {
       "FilePath": "docs/en/tracing/config-reference.md",
-      "Version": "1.0.1",
-      "LastModified": "2027-01-01T02:43:31.827277",
-      "ContentHash": "167eb58b8b538093",
-      "GitCommit": "912ae513",
+      "Version": "1.0.2",
+      "LastModified": "2027-01-01T11:35:53.915023",
+      "ContentHash": "ee85b7460045a069",
+      "GitCommit": "095ba206",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2027-01-01T02:46:54.223854"
+      "Dependencies": []
     },
     "docs/en/tracing/index.md": {
       "FilePath": "docs/en/tracing/index.md",
@@ -1108,40 +1107,38 @@
     },
     "docs/en/tracing/operations-guide.md": {
       "FilePath": "docs/en/tracing/operations-guide.md",
-      "Version": "1.0.3",
-      "LastModified": "2027-01-01T02:43:32.206005",
-      "ContentHash": "b47356421cc497df",
-      "GitCommit": "912ae513",
+      "Version": "1.0.4",
+      "LastModified": "2027-01-01T11:35:53.919749",
+      "ContentHash": "3b4458bfad782b92",
+      "GitCommit": "095ba206",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/tracing/performance-tuning.md",
         "docs/en/tracing/troubleshooting.md",
         "docs/en/tracing/usage-guide.md"
-      ],
-      "ReviewedAt": "2027-01-01T02:46:54.223854"
+      ]
     },
     "docs/en/tracing/performance-tuning.md": {
       "FilePath": "docs/en/tracing/performance-tuning.md",
-      "Version": "1.0.1",
-      "LastModified": "2027-01-01T02:43:32.380166",
-      "ContentHash": "8c3250599adfc8f6",
-      "GitCommit": "912ae513",
+      "Version": "1.0.2",
+      "LastModified": "2027-01-01T11:35:53.921372",
+      "ContentHash": "da838d4a6ce9c907",
+      "GitCommit": "095ba206",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/tracing/config-reference.md",
         "docs/en/tracing/operations-guide.md",
         "docs/en/tracing/troubleshooting.md"
-      ],
-      "ReviewedAt": "2027-01-01T02:46:54.223854"
+      ]
     },
     "docs/en/tracing/quickstart.md": {
       "FilePath": "docs/en/tracing/quickstart.md",
-      "Version": "1.0.1",
-      "LastModified": "2027-01-01T02:43:32.536696",
-      "ContentHash": "5bbe2daf8ce41f78",
-      "GitCommit": "912ae513",
+      "Version": "1.0.2",
+      "LastModified": "2027-01-01T11:35:53.922994",
+      "ContentHash": "ea9855e90d19529f",
+      "GitCommit": "095ba206",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1149,15 +1146,14 @@
         "docs/en/tracing/performance-tuning.md",
         "docs/en/tracing/troubleshooting.md",
         "docs/en/tracing/usage-guide.md"
-      ],
-      "ReviewedAt": "2027-01-01T02:46:54.223854"
+      ]
     },
     "docs/en/tracing/troubleshooting.md": {
       "FilePath": "docs/en/tracing/troubleshooting.md",
-      "Version": "1.0.4",
-      "LastModified": "2027-01-01T02:43:32.665380",
-      "ContentHash": "2f3ef3a777edb6de",
-      "GitCommit": "912ae513",
+      "Version": "1.0.5",
+      "LastModified": "2027-01-01T11:35:53.924649",
+      "ContentHash": "130f429092a21661",
+      "GitCommit": "095ba206",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1165,23 +1161,21 @@
         "docs/en/tracing/config-reference.md",
         "docs/en/tracing/operations-guide.md",
         "docs/en/tracing/performance-tuning.md"
-      ],
-      "ReviewedAt": "2027-01-01T02:46:54.223854"
+      ]
     },
     "docs/en/tracing/usage-guide.md": {
       "FilePath": "docs/en/tracing/usage-guide.md",
-      "Version": "1.0.3",
-      "LastModified": "2027-01-01T02:43:32.807499",
-      "ContentHash": "8b79f2ef74adeb9e",
-      "GitCommit": "912ae513",
+      "Version": "1.0.4",
+      "LastModified": "2027-01-01T11:35:53.926429",
+      "ContentHash": "2d34724a49a5e670",
+      "GitCommit": "095ba206",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/tracing/operations-guide.md",
         "docs/en/tracing/performance-tuning.md",
         "docs/en/tracing/troubleshooting.md"
-      ],
-      "ReviewedAt": "2027-01-01T02:46:54.223854"
+      ]
     },
     "docs/en/troubleshooting/common-issues.md": {
       "FilePath": "docs/en/troubleshooting/common-issues.md",
@@ -2292,14 +2286,13 @@
     },
     "docs/zh/tracing/config-reference.md": {
       "FilePath": "docs/zh/tracing/config-reference.md",
-      "Version": "1.0.1",
-      "LastModified": "2027-01-01T02:43:43.717762",
-      "ContentHash": "5328e6ad365a991c",
-      "GitCommit": "912ae513",
+      "Version": "1.0.2",
+      "LastModified": "2027-01-01T11:35:54.421100",
+      "ContentHash": "a434cf709cbbb92f",
+      "GitCommit": "095ba206",
       "Author": "Leo Lin",
       "ChangeSummary": "",
-      "Dependencies": [],
-      "ReviewedAt": "2027-01-01T02:46:54.223854"
+      "Dependencies": []
     },
     "docs/zh/tracing/index.md": {
       "FilePath": "docs/zh/tracing/index.md",
@@ -2318,40 +2311,38 @@
     },
     "docs/zh/tracing/operations-guide.md": {
       "FilePath": "docs/zh/tracing/operations-guide.md",
-      "Version": "1.0.3",
-      "LastModified": "2027-01-01T02:43:43.950038",
-      "ContentHash": "e2791e8d3663c941",
-      "GitCommit": "912ae513",
+      "Version": "1.0.4",
+      "LastModified": "2027-01-01T11:35:54.425967",
+      "ContentHash": "31e61b05209fa177",
+      "GitCommit": "095ba206",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/tracing/performance-tuning.md",
         "docs/zh/tracing/troubleshooting.md",
         "docs/zh/tracing/usage-guide.md"
-      ],
-      "ReviewedAt": "2027-01-01T02:46:54.223854"
+      ]
     },
     "docs/zh/tracing/performance-tuning.md": {
       "FilePath": "docs/zh/tracing/performance-tuning.md",
-      "Version": "1.0.1",
-      "LastModified": "2027-01-01T02:43:44.098084",
-      "ContentHash": "5e8ae64852303fcb",
-      "GitCommit": "912ae513",
+      "Version": "1.0.2",
+      "LastModified": "2027-01-01T11:35:54.427613",
+      "ContentHash": "eeb150bf3537afe2",
+      "GitCommit": "095ba206",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/tracing/config-reference.md",
         "docs/zh/tracing/operations-guide.md",
         "docs/zh/tracing/troubleshooting.md"
-      ],
-      "ReviewedAt": "2027-01-01T02:46:54.223854"
+      ]
     },
     "docs/zh/tracing/quickstart.md": {
       "FilePath": "docs/zh/tracing/quickstart.md",
-      "Version": "1.0.1",
-      "LastModified": "2027-01-01T02:43:44.228727",
-      "ContentHash": "b7aacecfcc24761b",
-      "GitCommit": "912ae513",
+      "Version": "1.0.2",
+      "LastModified": "2027-01-01T11:35:54.429266",
+      "ContentHash": "828dbfeb61674491",
+      "GitCommit": "095ba206",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2359,15 +2350,14 @@
         "docs/zh/tracing/performance-tuning.md",
         "docs/zh/tracing/troubleshooting.md",
         "docs/zh/tracing/usage-guide.md"
-      ],
-      "ReviewedAt": "2027-01-01T02:46:54.223854"
+      ]
     },
     "docs/zh/tracing/troubleshooting.md": {
       "FilePath": "docs/zh/tracing/troubleshooting.md",
-      "Version": "1.0.4",
-      "LastModified": "2027-01-01T02:43:44.344983",
-      "ContentHash": "02c138f6a9c30bda",
-      "GitCommit": "912ae513",
+      "Version": "1.0.5",
+      "LastModified": "2027-01-01T11:35:54.432040",
+      "ContentHash": "6a67b1993e977761",
+      "GitCommit": "095ba206",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2375,23 +2365,21 @@
         "docs/zh/tracing/config-reference.md",
         "docs/zh/tracing/operations-guide.md",
         "docs/zh/tracing/performance-tuning.md"
-      ],
-      "ReviewedAt": "2027-01-01T02:46:54.223854"
+      ]
     },
     "docs/zh/tracing/usage-guide.md": {
       "FilePath": "docs/zh/tracing/usage-guide.md",
-      "Version": "1.0.3",
-      "LastModified": "2027-01-01T02:43:44.474327",
-      "ContentHash": "f7c952e61efaeaff",
-      "GitCommit": "912ae513",
+      "Version": "1.0.4",
+      "LastModified": "2027-01-01T11:35:54.433728",
+      "ContentHash": "c7a14712d744d3eb",
+      "GitCommit": "095ba206",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/tracing/operations-guide.md",
         "docs/zh/tracing/performance-tuning.md",
         "docs/zh/tracing/troubleshooting.md"
-      ],
-      "ReviewedAt": "2027-01-01T02:46:54.223854"
+      ]
     },
     "docs/zh/troubleshooting/common-issues.md": {
       "FilePath": "docs/zh/troubleshooting/common-issues.md",
@@ -13799,7 +13787,103 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2027-01-01T09:34:39.709176",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/tracing/config-reference.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T11:35:53.915036",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/tracing/operations-guide.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T11:35:53.919754",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/tracing/performance-tuning.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T11:35:53.921375",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/tracing/quickstart.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T11:35:53.922998",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/tracing/troubleshooting.md",
+      "OldVersion": "1.0.4",
+      "NewVersion": "1.0.5",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T11:35:53.924652",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/tracing/usage-guide.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T11:35:53.926432",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/tracing/config-reference.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T11:35:54.421112",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/tracing/operations-guide.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T11:35:54.425971",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/tracing/performance-tuning.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T11:35:54.427615",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/tracing/quickstart.md",
+      "OldVersion": "1.0.1",
+      "NewVersion": "1.0.2",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T11:35:54.429269",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/tracing/troubleshooting.md",
+      "OldVersion": "1.0.4",
+      "NewVersion": "1.0.5",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T11:35:54.432043",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/tracing/usage-guide.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-01T11:35:54.433731",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2027-01-01T17:38:03.801676"
+  "last_updated": "2027-01-01T11:35:54.470368"
 }
