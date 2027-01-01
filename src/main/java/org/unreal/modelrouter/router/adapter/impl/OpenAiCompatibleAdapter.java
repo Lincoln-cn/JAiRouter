@@ -105,7 +105,7 @@ public abstract class OpenAiCompatibleAdapter extends BaseAdapter {
                 currentSpan.setAttribute("adapter.version", "v1");
                 currentSpan.setAttribute("adapter.deployment_type", adapterType);
             }
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             // 忽略追踪错误
         }
     }

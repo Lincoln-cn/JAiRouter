@@ -54,6 +54,10 @@ changelog; one source of truth is the only version that stays true.
 | Baidu Cloud | Chat | ✅ |
 | Google Gemini | Chat/Embedding | ✅ |
 | Cohere | Chat | ✅ |
+| NVIDIA NIM | Chat/Embedding/ImageGenerate | ✅ |
+| LM Studio | Chat/Embedding | ✅ |
+| llama.cpp | Chat/Embedding/Rerank | ✅ |
+| Strata | Chat/ImageGenerate | ✅ |
 
 #### Planned 📋
 - 📋 AWS Bedrock (version TBD)

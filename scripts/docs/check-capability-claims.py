@@ -87,6 +87,10 @@ ADAPTER_LABELS: Dict[str, Dict[str, List[str]]] = {
     "vllm": {"zh": ["vLLM"], "en": ["vLLM"]},
     "xinference": {"zh": ["Xinference"], "en": ["Xinference"]},
     "localai": {"zh": ["LocalAI"], "en": ["LocalAI"]},
+    "nvidia": {"zh": ["NVIDIA NIM"], "en": ["NVIDIA NIM"]},
+    "lmstudio": {"zh": ["LM Studio"], "en": ["LM Studio"]},
+    "llamacpp": {"zh": ["llama.cpp"], "en": ["llama.cpp"]},
+    "strata": {"zh": ["Strata"], "en": ["Strata"]},
 }
 
 # 负载均衡实现类 → 展示名。「Weighted Round Robin」落在 RoundRobinLoadBalancer 上：该类自带权重
