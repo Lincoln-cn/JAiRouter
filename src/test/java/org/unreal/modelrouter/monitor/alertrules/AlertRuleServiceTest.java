@@ -40,6 +40,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -57,6 +58,9 @@ class AlertRuleServiceTest {
     @Mock
     private AlertRuleStateRepository stateRepository;
 
+    @Mock
+    private AlertRuleTransitionWriter transitionWriter;
+
     private AlertRuleProperties properties;
     private CallHistoryProperties callHistoryProperties;
     private TokenUsageRetentionProperties tokenUsageProperties;
@@ -68,7 +72,7 @@ class AlertRuleServiceTest {
         callHistoryProperties = new CallHistoryProperties();
         tokenUsageProperties = new TokenUsageRetentionProperties();
         service = new AlertRuleService(repository, stateRepository, new AlertRuleValidator(), properties,
-                callHistoryProperties, tokenUsageProperties);
+                callHistoryProperties, tokenUsageProperties, transitionWriter, java.time.Clock.systemDefaultZone());
     }
 
     private static AlertRuleRequest request(final String name) {
@@ -278,6 +282,25 @@ class AlertRuleServiceTest {
     }
 
     @Test
+    @DisplayName("更新：条件变更且处于 FIRING 时以旧条件写 RESOLVED 历史")
+    void updateConditionChangeResolvesFiring() {
+        AlertRuleEntity entity = existing("旧名");
+        AlertRuleStateEntity firing = state("FIRING");
+        when(repository.findById(1L)).thenReturn(Optional.of(entity));
+        when(repository.existsByName("新规则")).thenReturn(false);
+        when(repository.saveAndFlush(any(AlertRuleEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(stateRepository.findByRuleId(1L)).thenReturn(Optional.of(firing));
+
+        service.update(1L, request("新规则"), "bob");
+
+        ArgumentCaptor<AlertRuleEntity> snapshotCaptor = ArgumentCaptor.forClass(AlertRuleEntity.class);
+        verify(transitionWriter).resolveFiring(snapshotCaptor.capture(), eq(firing), eq("rule_updated"), any(LocalDateTime.class));
+        assertEquals(new BigDecimal("5"), snapshotCaptor.getValue().getThreshold(), "历史使用变更前的阈值");
+        assertEquals("旧名", snapshotCaptor.getValue().getName());
+        assertEquals("FIRING", firing.getState(), "更新不直接改状态，交 CAS 迁移写入器处理");
+    }
+
+    @Test
     @DisplayName("更新：名称不变时不触发查重")
     void updateSameNameSkipsExistsCheck() {
         AlertRuleEntity entity = existing("同名");
@@ -365,6 +388,7 @@ class AlertRuleServiceTest {
         assertEquals("旧名", snapshot.name());
         assertEquals("FIRING", snapshot.state());
         assertEquals(1L, snapshot.id());
+        verify(transitionWriter).resolveFiring(eq(entity), eq(state), eq("rule_deleted"), any(LocalDateTime.class));
     }
 
     @Test
@@ -441,6 +465,25 @@ class AlertRuleServiceTest {
         assertTrue(entity.isEnabled());
         assertEquals("dave", entity.getUpdatedBy());
         assertTrue(enabled.enabled());
+    }
+
+    @Test
+    @DisplayName("禁用：处于 FIRING 时写 RESOLVED 历史（reason=rule_disabled）；启用不写")
+    void disableFiringResolvesHistory() {
+        AlertRuleEntity entity = existing("旧名");
+        AlertRuleStateEntity firing = state("FIRING");
+        when(repository.findById(1L)).thenReturn(Optional.of(entity));
+        when(repository.saveAndFlush(any(AlertRuleEntity.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(stateRepository.findByRuleId(1L)).thenReturn(Optional.of(firing));
+
+        service.setEnabled(1L, false, "carol");
+
+        verify(transitionWriter).resolveFiring(eq(entity), eq(firing), eq("rule_disabled"), any(LocalDateTime.class));
+
+        reset(transitionWriter);
+        when(repository.findById(1L)).thenReturn(Optional.of(entity));
+        service.setEnabled(1L, true, "carol");
+        verify(transitionWriter, never()).resolveFiring(any(), any(), any(), any());
     }
 
     @Test

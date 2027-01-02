@@ -2,7 +2,7 @@ package org.unreal.modelrouter.monitor.alertrules;
 
 import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.criteria.Predicate;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -11,6 +11,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.unreal.modelrouter.common.constants.ErrorCode;
 import org.unreal.modelrouter.common.exception.ApiException;
 import org.unreal.modelrouter.monitor.businessmetrics.BusinessMetricDefinition;
@@ -22,6 +23,8 @@ import org.unreal.modelrouter.persistence.jpa.entity.AlertRuleStateEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.AlertRuleRepository;
 import org.unreal.modelrouter.persistence.jpa.repository.AlertRuleStateRepository;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -34,12 +37,13 @@ import java.util.stream.Collectors;
  * 自定义告警规则的服务层（v3.13 主题 A1，issue #2163）。
  *
  * <p>只做规则的持久化、校验、启停与指标目录（字段与校验以
- * {@link AlertRuleValidator} 为准）。规则的条件评估、状态机、通知与历史
- * 属于 A2/A3，本类不涉及；列表/详情返回的 {@code state / lastValue /
+ * {@link AlertRuleValidator} 为准）。规则的条件评估由 A2 的
+ * {@link AlertRuleEvaluationService} 负责；本类在禁用、删除与条件变更时
+ * 通过 {@link AlertRuleTransitionWriter} 对处于 FIRING 的规则写一次 RESOLVED
+ * 历史并重置状态。列表/详情返回的 {@code state / lastValue /
  * lastEvaluatedAt} 来自 {@code alert_rule_state}，没有状态行时为 null。</p>
  */
 @Service
-@RequiredArgsConstructor
 public class AlertRuleService {
 
     static final int DEFAULT_PAGE_SIZE = 20;
@@ -51,6 +55,39 @@ public class AlertRuleService {
     private final AlertRuleProperties properties;
     private final CallHistoryProperties callHistoryProperties;
     private final TokenUsageRetentionProperties tokenUsageRetentionProperties;
+    private final AlertRuleTransitionWriter transitionWriter;
+    private final Clock clock;
+
+    @Autowired
+    public AlertRuleService(final AlertRuleRepository repository,
+                            final AlertRuleStateRepository stateRepository,
+                            final AlertRuleValidator validator,
+                            final AlertRuleProperties properties,
+                            final CallHistoryProperties callHistoryProperties,
+                            final TokenUsageRetentionProperties tokenUsageRetentionProperties,
+                            final AlertRuleTransitionWriter transitionWriter) {
+        this(repository, stateRepository, validator, properties, callHistoryProperties,
+                tokenUsageRetentionProperties, transitionWriter, Clock.systemDefaultZone());
+    }
+
+    /** 测试用：可注入固定时钟。 */
+    public AlertRuleService(final AlertRuleRepository repository,
+                            final AlertRuleStateRepository stateRepository,
+                            final AlertRuleValidator validator,
+                            final AlertRuleProperties properties,
+                            final CallHistoryProperties callHistoryProperties,
+                            final TokenUsageRetentionProperties tokenUsageRetentionProperties,
+                            final AlertRuleTransitionWriter transitionWriter,
+                            final Clock clock) {
+        this.repository = repository;
+        this.stateRepository = stateRepository;
+        this.validator = validator;
+        this.properties = properties;
+        this.callHistoryProperties = callHistoryProperties;
+        this.tokenUsageRetentionProperties = tokenUsageRetentionProperties;
+        this.transitionWriter = transitionWriter;
+        this.clock = clock;
+    }
 
     /**
      * 分页列出规则（按 id 倒序）。支持 enabled/severity/metric 精确筛选与 keyword
@@ -142,6 +179,7 @@ public class AlertRuleService {
      * 更新规则的条件/范围字段；{@code enabled} 不变。请求携带的 version 不匹配、
      * 或并发写入触发 JPA 乐观锁时返回 409 {@code CONFLICT_STATE}。
      */
+    @Transactional
     public AlertRuleViews.AlertRuleView update(final Long id, final AlertRuleRequest request, final String operator) {
         final AlertRuleEntity entity = findEntity(id);
         final AlertRuleValidator.Normalized normalized = validator.normalize(request);
@@ -151,6 +189,8 @@ public class AlertRuleService {
         if (!entity.getName().equals(normalized.name()) && repository.existsByName(normalized.name())) {
             throw invalid("告警规则名称已存在: " + normalized.name());
         }
+        final AlertRuleEntity before = snapshotOf(entity);
+        final boolean conditionChanged = conditionChanged(before, normalized);
         entity.setName(normalized.name());
         entity.setDescription(normalized.description());
         entity.setMetric(normalized.metric().name());
@@ -166,6 +206,12 @@ public class AlertRuleService {
         entity.setUpdatedBy(actorOf(operator));
         try {
             final AlertRuleEntity saved = repository.saveAndFlush(entity);
+            if (conditionChanged) {
+                final AlertRuleStateEntity state = stateRepository.findByRuleId(id).orElse(null);
+                if (state != null && AlertRuleState.FIRING.name().equals(state.getState())) {
+                    transitionWriter.resolveFiring(before, state, "rule_updated", LocalDateTime.now(clock));
+                }
+            }
             return toView(saved, stateRepository.findByRuleId(id).orElse(null));
         } catch (ObjectOptimisticLockingFailureException | OptimisticLockException ex) {
             throw conflict("告警规则已被其他人修改，请刷新后重试");
@@ -176,13 +222,19 @@ public class AlertRuleService {
 
     /**
      * 删除规则并删除其状态行；返回删除前的视图快照供调用方审计。
-     * A2 落地后，删除处于 FIRING 的规则需先写 RESOLVED 历史（本方法预留了状态读取）。
+     * 删除处于 FIRING 的规则先写一次 RESOLVED 历史（reason=rule_deleted）。
      */
+    @Transactional
     public AlertRuleViews.AlertRuleView delete(final Long id) {
         final AlertRuleEntity entity = findEntity(id);
-        final AlertRuleViews.AlertRuleView snapshot =
-                toView(entity, stateRepository.findByRuleId(id).orElse(null));
-        stateRepository.findByRuleId(id).ifPresent(stateRepository::delete);
+        final AlertRuleStateEntity state = stateRepository.findByRuleId(id).orElse(null);
+        final AlertRuleViews.AlertRuleView snapshot = toView(entity, state);
+        if (state != null) {
+            if (AlertRuleState.FIRING.name().equals(state.getState())) {
+                transitionWriter.resolveFiring(entity, state, "rule_deleted", LocalDateTime.now(clock));
+            }
+            stateRepository.delete(state);
+        }
         repository.delete(entity);
         return snapshot;
     }
@@ -194,13 +246,22 @@ public class AlertRuleService {
 
     /**
      * 启用/禁用规则（幂等：重复启停返回当前状态，不报错）。
+     * 从启用切到禁用且处于 FIRING 时先写一次 RESOLVED 历史（reason=rule_disabled）。
      */
+    @Transactional
     public AlertRuleViews.AlertRuleView setEnabled(final Long id, final boolean enabled, final String operator) {
         final AlertRuleEntity entity = findEntity(id);
+        final boolean wasEnabled = entity.isEnabled();
         entity.setEnabled(enabled);
         entity.setUpdatedBy(actorOf(operator));
         try {
             final AlertRuleEntity saved = repository.saveAndFlush(entity);
+            if (wasEnabled && !enabled) {
+                final AlertRuleStateEntity state = stateRepository.findByRuleId(id).orElse(null);
+                if (state != null && AlertRuleState.FIRING.name().equals(state.getState())) {
+                    transitionWriter.resolveFiring(saved, state, "rule_disabled", LocalDateTime.now(clock));
+                }
+            }
             return toView(saved, stateRepository.findByRuleId(id).orElse(null));
         } catch (ObjectOptimisticLockingFailureException | OptimisticLockException ex) {
             throw conflict("告警规则已被其他人修改，请刷新后重试");
@@ -280,6 +341,54 @@ public class AlertRuleService {
 
     private static String actorOf(final String operator) {
         return operator == null || operator.isBlank() ? "system" : operator;
+    }
+
+    /**
+     * 更新前的规则字段快照：条件变更导致处于 FIRING 的规则归位时，
+     * 用旧条件写 RESOLVED 历史（history 记录的是触发该次告警的规则条件）。
+     */
+    private static AlertRuleEntity snapshotOf(final AlertRuleEntity entity) {
+        return AlertRuleEntity.builder()
+                .id(entity.getId())
+                .name(entity.getName())
+                .description(entity.getDescription())
+                .metric(entity.getMetric())
+                .operator(entity.getOperator())
+                .threshold(entity.getThreshold())
+                .windowSeconds(entity.getWindowSeconds())
+                .forSeconds(entity.getForSeconds())
+                .severity(entity.getSeverity())
+                .enabled(entity.isEnabled())
+                .scopeType(entity.getScopeType())
+                .scopeValue(entity.getScopeValue())
+                .cooldownSeconds(entity.getCooldownSeconds())
+                .currency(entity.getCurrency())
+                .createdBy(entity.getCreatedBy())
+                .updatedBy(entity.getUpdatedBy())
+                .createdAt(entity.getCreatedAt())
+                .updatedAt(entity.getUpdatedAt())
+                .version(entity.getVersion())
+                .build();
+    }
+
+    /**
+     * 影响评估结果的"条件"是否发生变化（metric/operator/threshold/window/for/scope/currency）。
+     * 名称、描述、severity、cooldown 不属于条件。
+     */
+    private static boolean conditionChanged(final AlertRuleEntity before,
+                                            final AlertRuleValidator.Normalized normalized) {
+        final boolean thresholdChanged = before.getThreshold() == null
+                || normalized.threshold().compareTo(before.getThreshold()) != 0;
+        return thresholdChanged
+                || !Objects.equals(before.getMetric(), normalized.metric().name())
+                || !Objects.equals(before.getOperator(), normalized.operator().name())
+                || before.getWindowSeconds() == null
+                || before.getWindowSeconds() != normalized.windowSeconds()
+                || before.getForSeconds() == null
+                || before.getForSeconds() != normalized.forSeconds()
+                || !Objects.equals(before.getScopeType(), normalized.scopeType().name())
+                || !Objects.equals(before.getScopeValue(), normalized.scopeValue())
+                || !Objects.equals(before.getCurrency(), normalized.currency());
     }
 
     private static String escapeLike(final String raw) {

@@ -13,11 +13,13 @@ import org.springframework.test.context.ContextConfiguration;
 import org.unreal.modelrouter.ModelRouterApplication;
 import org.unreal.modelrouter.monitor.alertrules.AlertRuleProperties;
 import org.unreal.modelrouter.monitor.alertrules.AlertRuleService;
+import org.unreal.modelrouter.monitor.alertrules.AlertRuleTransitionWriter;
 import org.unreal.modelrouter.monitor.alertrules.AlertRuleValidator;
 import org.unreal.modelrouter.monitor.alertrules.AlertRuleViews;
 import org.unreal.modelrouter.monitor.callhistory.config.CallHistoryProperties;
 import org.unreal.modelrouter.monitor.service.TokenUsageRetentionProperties;
 import org.unreal.modelrouter.persistence.jpa.entity.AlertRuleEntity;
+import org.unreal.modelrouter.persistence.jpa.entity.AlertRuleHistoryEntity;
 import org.unreal.modelrouter.persistence.jpa.entity.AlertRuleStateEntity;
 
 import java.math.BigDecimal;
@@ -47,14 +49,20 @@ class AlertRuleRepositoryTest {
     @Autowired
     private AlertRuleStateRepository stateRepository;
 
+    @Autowired
+    private AlertRuleHistoryRepository historyRepository;
+
     private AlertRuleService service;
 
     @BeforeEach
     void setUp() {
+        historyRepository.deleteAllInBatch();
         stateRepository.deleteAllInBatch();
         ruleRepository.deleteAllInBatch();
         service = new AlertRuleService(ruleRepository, stateRepository, new AlertRuleValidator(),
-                new AlertRuleProperties(), new CallHistoryProperties(), new TokenUsageRetentionProperties());
+                new AlertRuleProperties(), new CallHistoryProperties(), new TokenUsageRetentionProperties(),
+                new AlertRuleTransitionWriter(stateRepository, historyRepository),
+                java.time.Clock.systemDefaultZone());
     }
 
     private static AlertRuleEntity.AlertRuleEntityBuilder entity(final String name) {
@@ -107,6 +115,122 @@ class AlertRuleRepositoryTest {
         assertEquals("FIRING", found.get(0).getState());
         assertEquals(0, new BigDecimal("12.5").compareTo(found.get(0).getLastValue()));
         assertEquals(evaluatedAt, found.get(0).getLastEvaluatedAt());
+    }
+
+    @Test
+    @DisplayName("启用规则查询：只返回 enabled=true 且按 id 升序（评估轮询顺序）")
+    void findByEnabledTrueOrderByIdAsc() {
+        AlertRuleEntity b = ruleRepository.saveAndFlush(entity("启用的B").enabled(true).build());
+        AlertRuleEntity c = ruleRepository.saveAndFlush(entity("启用的C").enabled(true).build());
+        ruleRepository.saveAndFlush(entity("停用的A").enabled(false).build());
+
+        List<AlertRuleEntity> enabled = ruleRepository.findByEnabledTrueOrderByIdAsc();
+
+        assertEquals(List.of(b.getId(), c.getId()),
+                enabled.stream().map(AlertRuleEntity::getId).toList());
+    }
+
+    @Test
+    @DisplayName("状态表 CAS：state+version 匹配才更新并自增 version；过期 version 返回 0")
+    void compareAndSetGuardsConcurrentWrites() {
+        AlertRuleEntity rule = ruleRepository.saveAndFlush(entity("告警-CAS").build());
+        LocalDateTime t0 = LocalDateTime.of(2027, 1, 1, 10, 0);
+        LocalDateTime t1 = t0.plusSeconds(30);
+        stateRepository.saveAndFlush(AlertRuleStateEntity.builder()
+                .ruleId(rule.getId()).state("OK").version(0L).lastEvaluatedAt(t0).build());
+
+        int updated = stateRepository.compareAndSet(rule.getId(), "OK", 0L, "PENDING", t1, null, t1,
+                new BigDecimal("8.00000000"), null, null, 3L);
+
+        assertEquals(1, updated);
+        AlertRuleStateEntity after = stateRepository.findByRuleId(rule.getId()).orElseThrow();
+        assertEquals("PENDING", after.getState());
+        assertEquals(1L, after.getVersion(), "CAS 成功 version 自增");
+        assertEquals(t1, after.getPendingSince());
+        assertEquals(0, new BigDecimal("8").compareTo(after.getLastValue()));
+        assertEquals(3L, after.getLastSampleCount());
+
+        int stale = stateRepository.compareAndSet(rule.getId(), "OK", 0L, "FIRING", t1, t1, t1,
+                new BigDecimal("9"), new BigDecimal("9"), t1, 1L);
+        assertEquals(0, stale, "旧 state/version 的并发写入必须失败");
+        assertEquals("PENDING", stateRepository.findByRuleId(rule.getId()).orElseThrow().getState());
+    }
+
+    @Test
+    @DisplayName("状态表初始插入：原生 INSERT 写入 OK/version=0/last_sample_count=0")
+    void insertInitialState() {
+        AlertRuleEntity rule = ruleRepository.saveAndFlush(entity("告警-初始化").build());
+        LocalDateTime t0 = LocalDateTime.of(2027, 1, 1, 10, 0);
+
+        int inserted = stateRepository.insertInitialState(rule.getId(), "OK", t0);
+
+        assertEquals(1, inserted);
+        AlertRuleStateEntity row = stateRepository.findByRuleId(rule.getId()).orElseThrow();
+        assertEquals("OK", row.getState());
+        assertEquals(0L, row.getVersion());
+        assertEquals(t0, row.getLastEvaluatedAt());
+        assertEquals(0L, row.getLastSampleCount());
+    }
+
+    @Test
+    @DisplayName("迁移写入器 + 历史表：FIRING 规则被禁用时写一次 RESOLVED 历史并复位 OK")
+    void resolveFiringPersistsResolvedHistory() {
+        AlertRuleEntity rule = ruleRepository.saveAndFlush(entity("告警-恢复").enabled(true)
+                .windowSeconds(120).build());
+        LocalDateTime t0 = LocalDateTime.of(2027, 1, 1, 10, 0);
+        stateRepository.saveAndFlush(AlertRuleStateEntity.builder()
+                .ruleId(rule.getId()).state("FIRING").version(2L)
+                .lastValue(new BigDecimal("15.5")).lastEvaluatedAt(t0).build());
+
+        boolean resolved = new org.unreal.modelrouter.monitor.alertrules.AlertRuleTransitionWriter(
+                stateRepository, historyRepository)
+                .resolveFiring(rule, stateRepository.findByRuleId(rule.getId()).orElseThrow(), "rule_disabled", t0);
+
+        assertTrue(resolved);
+        AlertRuleStateEntity after = stateRepository.findByRuleId(rule.getId()).orElseThrow();
+        assertEquals("OK", after.getState());
+        assertEquals(3L, after.getVersion());
+        assertNull(after.getFiringSince());
+        assertNull(after.getLastValue());
+        assertEquals(0L, after.getLastSampleCount());
+        List<AlertRuleHistoryEntity> histories = historyRepository.findAll();
+        assertEquals(1, histories.size());
+        AlertRuleHistoryEntity h = histories.get(0);
+        assertEquals(rule.getId(), h.getRuleId());
+        assertEquals("告警-恢复", h.getRuleName());
+        assertEquals("RESOLVED", h.getEventType());
+        assertEquals("rule_disabled", h.getReason());
+        assertEquals(0, new BigDecimal("15.5").compareTo(h.getMetricValue()));
+        assertEquals(t0.minusSeconds(120), h.getWindowStart());
+        assertEquals(t0, h.getWindowEnd());
+    }
+
+    @Test
+    @DisplayName("服务生命周期：禁用 FIRING 规则写 RESOLVED 历史并复位；重复禁用不重复写")
+    void disablingFiringRuleWritesHistoryAndResetsState() {
+        AlertRuleEntity rule = ruleRepository.saveAndFlush(entity("告警-生命周期").enabled(true)
+                .windowSeconds(120).build());
+        LocalDateTime t0 = LocalDateTime.of(2027, 1, 1, 10, 0);
+        stateRepository.saveAndFlush(AlertRuleStateEntity.builder()
+                .ruleId(rule.getId()).state("FIRING").version(2L)
+                .lastValue(new BigDecimal("15.5")).firingValue(new BigDecimal("14"))
+                .lastEvaluatedAt(t0).build());
+
+        AlertRuleViews.AlertRuleView view = service.setEnabled(rule.getId(), false, "carol");
+
+        assertFalse(view.enabled());
+        AlertRuleStateEntity after = stateRepository.findByRuleId(rule.getId()).orElseThrow();
+        assertEquals("OK", after.getState());
+        assertEquals(3L, after.getVersion());
+        assertNull(after.getLastValue());
+        List<AlertRuleHistoryEntity> histories = historyRepository.findAll();
+        assertEquals(1, histories.size());
+        assertEquals("RESOLVED", histories.get(0).getEventType());
+        assertEquals("rule_disabled", histories.get(0).getReason());
+        assertEquals(rule.getId(), histories.get(0).getRuleId());
+
+        service.setEnabled(rule.getId(), false, "carol");
+        assertEquals(1, historyRepository.count(), "已不是 FIRING，重复禁用不再写历史");
     }
 
     @Test
