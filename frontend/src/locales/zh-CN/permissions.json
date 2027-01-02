@@ -72,6 +72,7 @@
       "metrics": "运行指标",
       "slowquery": "慢查询",
       "tokenusage": "Token 用量",
+      "businessmetrics": "业务指标",
       "modelstats": "模型统计",
       "exceptions": "异常事件",
       "search": "链路检索",

@@ -1,0 +1,10 @@
+# 业务指标统一查询配置（v3.13 B1，issue #2159）
+# 保留期不在此文件：沿用 jairouter.call-history.retention-days（30）与
+# jairouter.monitoring.token-usage.retention-days（90），避免硬编码漂移。
+jairouter:
+  monitoring:
+    business-metrics:
+      enabled: true
+      query-timeout-ms: 10000
+      max-range-days: 90
+      max-metrics: 11

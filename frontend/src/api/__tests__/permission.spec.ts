@@ -18,8 +18,8 @@ import en from '@/locales/en-US/permissions.json'
  */
 
 const ACTIONS = ['read', 'view', 'write', 'manage', 'use']
-/** 后端 PermissionCodes.ALL_PERMISSION_CODES 的当前规模（82 = 48 个 :read + 23 个 :write + 9 个 manage + 2） */
-const EXPECTED_TOTAL = 82
+/** 后端 PermissionCodes.ALL_PERMISSION_CODES 的当前规模（84 = 50 个 :read + 23 个 :write + 9 个 manage + 2） */
+const EXPECTED_TOTAL = 84
 
 interface SplitCode {
   module: string

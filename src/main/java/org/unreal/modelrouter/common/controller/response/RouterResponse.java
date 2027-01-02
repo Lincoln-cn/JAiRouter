@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonFormat;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 
 /**
  * 统一API响应格式
@@ -19,6 +20,9 @@ public final class RouterResponse<T> {
     
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime timestamp;
+
+    /** 可选元信息（issue #2159：业务指标接口的 timezone/serverTimezone/generatedAt 等）。为 null 时不序列化。 */
+    private Map<String, Object> meta;
 
     public RouterResponse() {
         this.timestamp = LocalDateTime.now();
@@ -109,5 +113,13 @@ public final class RouterResponse<T> {
 
     public void setTimestamp(final LocalDateTime timestamp) {
         this.timestamp = timestamp;
+    }
+
+    public Map<String, Object> getMeta() {
+        return meta;
+    }
+
+    public void setMeta(final Map<String, Object> meta) {
+        this.meta = meta;
     }
 }
