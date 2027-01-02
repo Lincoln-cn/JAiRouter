@@ -91,27 +91,53 @@ public class BusinessMetricsQueryService {
                                                              final List<String> filterParam,
                                                              final String currencyParam,
                                                              final DataScope scope) {
+        return summary(metricsParam, fromParam, toParam, filterParam, currencyParam, null, scope);
+    }
+
+    public QueryResult<BusinessMetricsViews.Summary> summary(final String metricsParam,
+                                                             final String fromParam,
+                                                             final String toParam,
+                                                             final List<String> filterParam,
+                                                             final String currencyParam,
+                                                             final String compareParam,
+                                                             final DataScope scope) {
         ZoneId serverZone = ZoneId.systemDefault();
         LocalDateTime now = LocalDateTime.now(serverZone);
         List<BusinessMetricDefinition> metrics = parseMetrics(metricsParam);
         Map<String, String> filters = parseFilters(filterParam);
         String currency = normalizeCurrency(currencyParam, metrics);
         ResolvedWindow window = resolveWindow(fromParam, toParam, metrics, serverZone, now);
+        CompareMode compare = parseCompare(compareParam);
 
-        Map<BusinessMetricSource, AggregateRow> rowsBySource = new EnumMap<>(BusinessMetricSource.class);
-        if (!emptyScope(scope)) {
-            boolean costRequested = needsCostColumns(metrics);
-            for (BusinessMetricSource source : sourcesOf(metrics)) {
-                List<AggregateRow> rows = queryAggregates(source, costRequested, window.effectiveFrom(), window.effectiveTo(),
-                        null, null, filters, scope, currency);
-                rowsBySource.put(source, rows.isEmpty() ? AggregateRow.EMPTY : rows.get(0));
-            }
-        }
+        Map<BusinessMetricSource, AggregateRow> rowsBySource = querySummaryRows(metrics, window.effectiveFrom(),
+                window.effectiveTo(), filters, scope, currency);
         Map<String, BusinessMetricsViews.MetricValue> out = new LinkedHashMap<>();
         for (BusinessMetricDefinition def : metrics) {
             out.put(def.getKey(), metricValue(def, rowsBySource.get(def.getSource())));
         }
-        BusinessMetricsViews.Summary summary = new BusinessMetricsViews.Summary(window.toRange(), currency, out);
+        BusinessMetricsViews.SummaryComparison comparison = null;
+        boolean baselineClamped = false;
+        boolean baselineUnavailable = false;
+        if (compare != null) {
+            BaselineWindow baseline = resolveBaseline(window, metrics, now, compare);
+            if (baseline.available()) {
+                baselineClamped = baseline.clamped();
+                Map<BusinessMetricSource, AggregateRow> baselineRows = querySummaryRows(metrics,
+                        baseline.effectiveFrom(), baseline.effectiveTo(), filters, scope, currency);
+                Map<String, BusinessMetricsViews.ComparedMetric> compared = new LinkedHashMap<>();
+                for (BusinessMetricDefinition def : metrics) {
+                    BusinessMetricsViews.MetricValue base = metricValue(def, baselineRows.get(def.getSource()));
+                    BusinessMetricsViews.MetricValue current = out.get(def.getKey());
+                    compared.put(def.getKey(), new BusinessMetricsViews.ComparedMetric(base,
+                            changePct(current.value(), base.value())));
+                }
+                comparison = new BusinessMetricsViews.SummaryComparison(compare.id(), baseline.toRange(), compared);
+            } else {
+                baselineUnavailable = true;
+            }
+        }
+        BusinessMetricsViews.Summary summary = new BusinessMetricsViews.Summary(
+                window.toRange(), currency, out, comparison, baselineClamped, baselineUnavailable);
         return new QueryResult<>(summary, meta(serverZone, window.requestOffset(), now, currency));
     }
 
@@ -121,6 +147,17 @@ public class BusinessMetricsQueryService {
                                                                    final List<String> filterParam,
                                                                    final String currencyParam,
                                                                    final String bucketParam,
+                                                                   final DataScope scope) {
+        return timeseries(metricsParam, fromParam, toParam, filterParam, currencyParam, bucketParam, null, scope);
+    }
+
+    public QueryResult<BusinessMetricsViews.Timeseries> timeseries(final String metricsParam,
+                                                                   final String fromParam,
+                                                                   final String toParam,
+                                                                   final List<String> filterParam,
+                                                                   final String currencyParam,
+                                                                   final String bucketParam,
+                                                                   final String compareParam,
                                                                    final DataScope scope) {
         ZoneId serverZone = ZoneId.systemDefault();
         LocalDateTime now = LocalDateTime.now(serverZone);
@@ -134,35 +171,55 @@ public class BusinessMetricsQueryService {
         }
         BucketUnit unit = resolveBucket(bucketParam, Duration.between(window.effectiveFrom(), window.effectiveTo()));
         List<LocalDateTime> buckets = bucketStarts(window.effectiveFrom(), window.effectiveTo(), unit);
+        CompareMode compare = parseCompare(compareParam);
 
-        Map<BusinessMetricSource, Map<LocalDateTime, AggregateRow>> rowsBySource = new EnumMap<>(BusinessMetricSource.class);
-        if (!emptyScope(scope)) {
-            boolean costRequested = needsCostColumns(metrics);
-            for (BusinessMetricSource source : sourcesOf(metrics)) {
-                Map<LocalDateTime, AggregateRow> byBucket = new LinkedHashMap<>();
-                for (AggregateRow row : queryAggregates(source, costRequested, window.effectiveFrom(), window.effectiveTo(),
-                        unit, null, filters, scope, currency)) {
-                    if (row.bucketStart() != null) {
-                        byBucket.put(row.bucketStart(), row);
-                    }
-                }
-                rowsBySource.put(source, byBucket);
+        Map<BusinessMetricSource, Map<LocalDateTime, AggregateRow>> rowsBySource = queryBucketRows(
+                metrics, window.effectiveFrom(), window.effectiveTo(), unit, filters, scope, currency);
+        BaselineWindow baseline = null;
+        List<LocalDateTime> baselineBuckets = null;
+        Map<BusinessMetricSource, Map<LocalDateTime, AggregateRow>> baselineRows = null;
+        BusinessMetricsViews.TimeseriesComparison comparison = null;
+        boolean baselineClamped = false;
+        boolean baselineUnavailable = false;
+        if (compare != null) {
+            baseline = resolveBaseline(window, metrics, now, compare);
+            if (baseline.available()) {
+                baselineClamped = baseline.clamped();
+                baselineBuckets = bucketStarts(baseline.effectiveFrom(), baseline.effectiveTo(), unit);
+                baselineRows = queryBucketRows(metrics, baseline.effectiveFrom(), baseline.effectiveTo(), unit,
+                        filters, scope, currency);
+                comparison = new BusinessMetricsViews.TimeseriesComparison(compare.id(), baseline.toRange());
+            } else {
+                baselineUnavailable = true;
             }
         }
         Map<String, List<BusinessMetricsViews.TimeseriesPoint>> series = new LinkedHashMap<>();
         for (BusinessMetricDefinition def : metrics) {
             Map<LocalDateTime, AggregateRow> sourceRows = rowsBySource.get(def.getSource());
+            Map<LocalDateTime, AggregateRow> baseSourceRows = baselineRows == null ? null : baselineRows.get(def.getSource());
             List<BusinessMetricsViews.TimeseriesPoint> points = new ArrayList<>(buckets.size());
-            for (LocalDateTime bucketStart : buckets) {
+            for (int i = 0; i < buckets.size(); i++) {
+                LocalDateTime bucketStart = buckets.get(i);
                 AggregateRow row = sourceRows == null ? null : sourceRows.get(bucketStart);
                 BusinessMetricsViews.MetricValue mv = metricValue(def, row);
+                Object baselineValue = null;
+                Double change = null;
+                if (baselineBuckets != null) {
+                    LocalDateTime aligned = alignBaselineBucket(bucketStart, i, buckets, baselineBuckets,
+                            window, unit, compare);
+                    AggregateRow baseRow = baseSourceRows == null || aligned == null ? null : baseSourceRows.get(aligned);
+                    BusinessMetricsViews.MetricValue baseMv = metricValue(def, baseRow);
+                    baselineValue = baseMv.value();
+                    change = changePct(mv.value(), baselineValue);
+                }
                 points.add(new BusinessMetricsViews.TimeseriesPoint(
-                        fmt(bucketStart), fmt(bucketEnd(bucketStart, unit)), mv.value(), mv.sampleCount()));
+                        fmt(bucketStart), fmt(bucketEnd(bucketStart, unit)), mv.value(), mv.sampleCount(),
+                        baselineValue, change));
             }
             series.put(def.getKey(), points);
         }
         BusinessMetricsViews.Timeseries result = new BusinessMetricsViews.Timeseries(
-                window.toRange(), currency, unit.label(), series);
+                window.toRange(), currency, unit.label(), series, comparison, baselineClamped, baselineUnavailable);
         return new QueryResult<>(result, meta(serverZone, window.requestOffset(), now, currency));
     }
 
@@ -362,13 +419,7 @@ public class BusinessMetricsQueryService {
         if (maxRangeDays > 0 && span.compareTo(Duration.ofDays(maxRangeDays)) > 0) {
             throw invalid("查询跨度超过上限 " + maxRangeDays + " 天");
         }
-        int retentionDays = Integer.MAX_VALUE;
-        for (BusinessMetricDefinition def : metrics) {
-            retentionDays = Math.min(retentionDays, retentionDaysFor(def.getSource()));
-        }
-        if (retentionDays <= 0) {
-            retentionDays = 0;
-        }
+        int retentionDays = retentionDays(metrics);
         LocalDateTime retentionStart = now.minusDays(retentionDays);
         LocalDateTime effectiveFrom = from.isBefore(retentionStart) ? retentionStart : from;
         LocalDateTime effectiveTo = to.isAfter(now) ? now : to;
@@ -416,6 +467,123 @@ public class BusinessMetricsQueryService {
             case "day" -> BucketUnit.DAY;
             default -> throw invalid("bucket 仅支持 auto/hour/day: " + raw);
         };
+    }
+
+    private static CompareMode parseCompare(final String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+            case "prev_period" -> CompareMode.PREV_PERIOD;
+            case "prev_year" -> CompareMode.PREV_YEAR;
+            default -> throw invalid("compare 仅支持 prev_period 或 prev_year: " + raw);
+        };
+    }
+
+    private BaselineWindow resolveBaseline(final ResolvedWindow window,
+                                           final List<BusinessMetricDefinition> metrics,
+                                           final LocalDateTime now,
+                                           final CompareMode compare) {
+        LocalDateTime candidateFrom;
+        LocalDateTime candidateTo;
+        if (compare == CompareMode.PREV_PERIOD) {
+            Duration length = Duration.between(window.effectiveFrom(), window.effectiveTo());
+            candidateFrom = window.effectiveFrom().minus(length);
+            candidateTo = window.effectiveFrom();
+        } else {
+            candidateFrom = window.effectiveFrom().minusYears(1);
+            candidateTo = window.effectiveTo().minusYears(1);
+        }
+        LocalDateTime retentionStart = now.minusDays(retentionDays(metrics));
+        LocalDateTime effectiveFrom = candidateFrom.isBefore(retentionStart) ? retentionStart : candidateFrom;
+        LocalDateTime effectiveTo = candidateTo.isAfter(now) ? now : candidateTo;
+        boolean available = effectiveFrom.isBefore(effectiveTo);
+        boolean clamped = !effectiveFrom.equals(candidateFrom) || !effectiveTo.equals(candidateTo);
+        return new BaselineWindow(candidateFrom, candidateTo, effectiveFrom, effectiveTo, clamped, available);
+    }
+
+    private static LocalDateTime alignBaselineBucket(final LocalDateTime bucketStart,
+                                                     final int index,
+                                                     final List<LocalDateTime> buckets,
+                                                     final List<LocalDateTime> baselineBuckets,
+                                                     final ResolvedWindow window,
+                                                     final BucketUnit unit,
+                                                     final CompareMode compare) {
+        if (compare == CompareMode.PREV_PERIOD && baselineBuckets.size() == buckets.size()) {
+            return baselineBuckets.get(index);
+        }
+        if (compare == CompareMode.PREV_PERIOD) {
+            LocalDateTime shifted = bucketStart.minus(Duration.between(window.effectiveFrom(), window.effectiveTo()));
+            LocalDateTime aligned = truncate(shifted, unit);
+            return baselineBuckets.contains(aligned) ? aligned : null;
+        }
+        LocalDateTime aligned = truncate(bucketStart.minusYears(1), unit);
+        return baselineBuckets.contains(aligned) ? aligned : null;
+    }
+
+    private Map<BusinessMetricSource, AggregateRow> querySummaryRows(final List<BusinessMetricDefinition> metrics,
+                                                                    final LocalDateTime start,
+                                                                    final LocalDateTime end,
+                                                                    final Map<String, String> filters,
+                                                                    final DataScope scope,
+                                                                    final String currency) {
+        Map<BusinessMetricSource, AggregateRow> rowsBySource = new EnumMap<>(BusinessMetricSource.class);
+        if (emptyScope(scope)) {
+            return rowsBySource;
+        }
+        boolean costRequested = needsCostColumns(metrics);
+        for (BusinessMetricSource source : sourcesOf(metrics)) {
+            List<AggregateRow> rows = queryAggregates(source, costRequested, start, end,
+                    null, null, filters, scope, currency);
+            rowsBySource.put(source, rows.isEmpty() ? AggregateRow.EMPTY : rows.get(0));
+        }
+        return rowsBySource;
+    }
+
+    private Map<BusinessMetricSource, Map<LocalDateTime, AggregateRow>> queryBucketRows(
+            final List<BusinessMetricDefinition> metrics,
+            final LocalDateTime start,
+            final LocalDateTime end,
+            final BucketUnit unit,
+            final Map<String, String> filters,
+            final DataScope scope,
+            final String currency) {
+        Map<BusinessMetricSource, Map<LocalDateTime, AggregateRow>> rowsBySource = new EnumMap<>(BusinessMetricSource.class);
+        if (emptyScope(scope)) {
+            return rowsBySource;
+        }
+        boolean costRequested = needsCostColumns(metrics);
+        for (BusinessMetricSource source : sourcesOf(metrics)) {
+            Map<LocalDateTime, AggregateRow> byBucket = new LinkedHashMap<>();
+            for (AggregateRow row : queryAggregates(source, costRequested, start, end, unit, null, filters, scope, currency)) {
+                if (row.bucketStart() != null) {
+                    byBucket.put(row.bucketStart(), row);
+                }
+            }
+            rowsBySource.put(source, byBucket);
+        }
+        return rowsBySource;
+    }
+
+    private static Double changePct(final Object current, final Object baseline) {
+        if (!(current instanceof Number cur) || !(baseline instanceof Number base)) {
+            return null;
+        }
+        BigDecimal baseValue = new BigDecimal(base.toString());
+        if (baseValue.signum() == 0) {
+            return null;
+        }
+        BigDecimal currentValue = new BigDecimal(cur.toString());
+        return currentValue.subtract(baseValue).multiply(BigDecimal.valueOf(100))
+                .divide(baseValue.abs(), 4, RoundingMode.HALF_UP).doubleValue();
+    }
+
+    private int retentionDays(final List<BusinessMetricDefinition> metrics) {
+        int retentionDays = Integer.MAX_VALUE;
+        for (BusinessMetricDefinition def : metrics) {
+            retentionDays = Math.min(retentionDays, retentionDaysFor(def.getSource()));
+        }
+        return retentionDays <= 0 ? 0 : retentionDays;
     }
 
     private static List<LocalDateTime> bucketStarts(final LocalDateTime from, final LocalDateTime to, final BucketUnit unit) {
@@ -743,6 +911,20 @@ public class BusinessMetricsQueryService {
         }
     }
 
+    private enum CompareMode {
+        PREV_PERIOD("prev_period"), PREV_YEAR("prev_year");
+
+        private final String id;
+
+        CompareMode(final String id) {
+            this.id = id;
+        }
+
+        String id() {
+            return id;
+        }
+    }
+
     private record ParsedTime(LocalDateTime local, ZoneOffset offset, boolean offsetMismatch) {
     }
 
@@ -753,6 +935,18 @@ public class BusinessMetricsQueryService {
                                   boolean clamped,
                                   ZoneOffset requestOffset,
                                   boolean zoneMismatch) {
+
+        private BusinessMetricsViews.Range toRange() {
+            return new BusinessMetricsViews.Range(fmt(from), fmt(to), fmt(effectiveFrom), fmt(effectiveTo), clamped);
+        }
+    }
+
+    private record BaselineWindow(LocalDateTime from,
+                                  LocalDateTime to,
+                                  LocalDateTime effectiveFrom,
+                                  LocalDateTime effectiveTo,
+                                  boolean clamped,
+                                  boolean available) {
 
         private BusinessMetricsViews.Range toRange() {
             return new BusinessMetricsViews.Range(fmt(from), fmt(to), fmt(effectiveFrom), fmt(effectiveTo), clamped);

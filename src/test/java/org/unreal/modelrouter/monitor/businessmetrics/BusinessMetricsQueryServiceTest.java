@@ -46,6 +46,8 @@ class BusinessMetricsQueryServiceTest {
     private static JdbcTemplate jdbc;
     private static BusinessMetricsProperties properties;
     private static BusinessMetricsQueryService service;
+    private static CallHistoryProperties callHistoryProperties;
+    private static TokenUsageRetentionProperties tokenUsageRetentionProperties;
 
     /** 所有测试数据相对这个"三天前的零点"构造，保证不落入保留期之外、也不在未来。 */
     private LocalDateTime base;
@@ -60,8 +62,10 @@ class BusinessMetricsQueryServiceTest {
                 .migrate();
         jdbc = new JdbcTemplate(new DriverManagerDataSource(H2_URL, H2_USER, H2_PASS));
         properties = new BusinessMetricsProperties();
+        callHistoryProperties = new CallHistoryProperties();
+        tokenUsageRetentionProperties = new TokenUsageRetentionProperties();
         service = new BusinessMetricsQueryService(jdbc, properties,
-                new CallHistoryProperties(), new TokenUsageRetentionProperties());
+                callHistoryProperties, tokenUsageRetentionProperties);
     }
 
     @BeforeEach
@@ -72,6 +76,8 @@ class BusinessMetricsQueryServiceTest {
         properties.setQueryTimeoutMs(10000);
         properties.setMaxRangeDays(90);
         properties.setMaxMetrics(11);
+        callHistoryProperties.setRetentionDays(30);
+        tokenUsageRetentionProperties.setRetentionDays(90);
         seq = 0;
         base = LocalDateTime.now().truncatedTo(ChronoUnit.DAYS).minusDays(3);
     }
@@ -470,5 +476,216 @@ class BusinessMetricsQueryServiceTest {
         assertTrue(derived.derived());
         assertEquals(90, derived.retentionDays());
         assertNotNull(result.meta().get("generatedAt"));
+    }
+
+    // ------------------------------------------------------------------
+    // 环比 / 同比（v3.13 B2，issue #2160）
+    // ------------------------------------------------------------------
+
+    @Test
+    @DisplayName("summary 环比：上一等长窗口基线与 changePct（3 vs 2 → 50.0）")
+    void summaryPrevPeriodBaselineAndChangePct() {
+        insertCall(base.plusHours(10), "chat", "m", true, 10L, "a", "k1");
+        insertCall(base.plusHours(11), "chat", "m", true, 10L, "a", "k1");
+        insertCall(base.plusHours(12), "chat", "m", true, 10L, "a", "k1");
+        insertCall(base.minusDays(1).plusHours(10), "chat", "m", true, 10L, "a", "k1");
+        insertCall(base.minusDays(1).plusHours(11), "chat", "m", true, 10L, "a", "k1");
+
+        BusinessMetricsViews.Summary data = service.summary("request_count",
+                f(base), f(base.plusDays(1)), null, null, "prev_period", DataScope.unrestricted()).data();
+
+        assertEquals(3L, num(data.metrics().get("request_count").value()));
+        assertNotNull(data.comparison());
+        assertEquals("prev_period", data.comparison().compare());
+        assertEquals(f(base.minusDays(1)), data.comparison().range().from());
+        assertEquals(f(base), data.comparison().range().to());
+        assertEquals(f(base.minusDays(1)), data.comparison().range().effectiveFrom());
+        assertEquals(f(base), data.comparison().range().effectiveTo());
+        assertFalse(data.comparison().range().clamped());
+        assertFalse(data.baselineClamped());
+        assertFalse(data.baselineUnavailable());
+
+        BusinessMetricsViews.ComparedMetric compared = data.comparison().metrics().get("request_count");
+        assertEquals(2L, num(compared.baseline().value()));
+        assertEquals(2L, compared.baseline().sampleCount());
+        assertEquals("requests", compared.baseline().unit());
+        assertEquals(50.0d, compared.changePct(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("summary 环比：基线窗口被保留期裁剪到边界（只统计裁剪后区间内的数据）")
+    void summaryPrevPeriodBaselineClampedToRetention() {
+        LocalDateTime now = LocalDateTime.now();
+        insertCall(now.minusDays(12), "chat", "m", true, 10L, "a", "k1");
+        insertCall(now.minusDays(28), "chat", "m", true, 10L, "a", "k1");
+        insertCall(now.minusDays(35), "chat", "m", true, 10L, "a", "k1");
+
+        BusinessMetricsViews.Summary data = service.summary("request_count",
+                f(now.minusDays(25)), f(now.minusDays(10)), null, null, "prev_period",
+                DataScope.unrestricted()).data();
+
+        assertNotNull(data.comparison());
+        assertTrue(data.baselineClamped(), "基线被保留期裁剪后 baselineClamped 应为 true");
+        assertFalse(data.baselineUnavailable());
+        assertTrue(data.comparison().range().clamped());
+        assertEquals(f(now.minusDays(40)), data.comparison().range().from());
+        assertEquals(f(now.minusDays(25)), data.comparison().range().to());
+        LocalDateTime effectiveFrom = LocalDateTime.parse(data.comparison().range().effectiveFrom());
+        assertTrue(Math.abs(Duration.between(effectiveFrom, now.minusDays(30)).toSeconds()) <= 5,
+                "基线 effectiveFrom 应为 now-30d，实际 " + effectiveFrom);
+        assertEquals(f(now.minusDays(25)), data.comparison().range().effectiveTo());
+
+        BusinessMetricsViews.ComparedMetric compared = data.comparison().metrics().get("request_count");
+        assertEquals(1L, num(compared.baseline().value()), "保留期外的基线行不应计入");
+        assertEquals(1L, compared.baseline().sampleCount());
+        assertEquals(0.0d, compared.changePct(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("summary 同比：基线完全超出保留期时 comparison=null 且 baselineUnavailable=true")
+    void summaryPrevYearBaselineUnavailableByDefaultRetention() {
+        insertCall(base.plusHours(10), "chat", "m", true, 10L, "a", "k1");
+
+        BusinessMetricsViews.Summary data = service.summary("request_count",
+                f(base), f(base.plusDays(1)), null, null, "prev_year", DataScope.unrestricted()).data();
+
+        assertNull(data.comparison());
+        assertTrue(data.baselineUnavailable());
+        assertFalse(data.baselineClamped());
+        assertEquals(1L, num(data.metrics().get("request_count").value()));
+    }
+
+    @Test
+    @DisplayName("timeseries 同比：基线完全超出保留期时 comparison=null 且各桶 baselineValue/changePct 为 null")
+    void timeseriesCompareUnavailableMarksBaselineUnavailable() {
+        insertCall(base.plusHours(1), "chat", "m", true, 10L, "a", "k1");
+
+        BusinessMetricsViews.Timeseries data = service.timeseries("request_count",
+                f(base), f(base.plusHours(3)), null, null, "hour", "prev_year", DataScope.unrestricted()).data();
+
+        assertNull(data.comparison());
+        assertTrue(data.baselineUnavailable());
+        assertFalse(data.baselineClamped());
+        assertTrue(data.series().get("request_count").stream()
+                .allMatch(p -> p.baselineValue() == null && p.changePct() == null));
+    }
+
+    @Test
+    @DisplayName("summary 对比：基线为 0 或当前为 null 时 changePct=null")
+    void summaryChangePctNullWhenBaselineZero() {
+        insertCall(base.plusHours(1), "chat", "m", false, 10L, "a", "k1");
+        insertCall(base.minusDays(1).plusHours(1), "chat", "m", true, 10L, "a", "k1");
+        insertCall(base.minusDays(1).plusHours(2), "chat", "m", true, 10L, "a", "k1");
+
+        BusinessMetricsViews.Summary data = service.summary("error_count,success_rate",
+                f(base), f(base.plusDays(1)), null, null, "prev_period", DataScope.unrestricted()).data();
+
+        assertNotNull(data.comparison());
+        BusinessMetricsViews.ComparedMetric errorCount = data.comparison().metrics().get("error_count");
+        assertEquals(0L, num(errorCount.baseline().value()));
+        assertEquals(2L, errorCount.baseline().sampleCount());
+        assertNull(errorCount.changePct(), "基线为 0 时 changePct 必须为 null");
+
+        BusinessMetricsViews.ComparedMetric successRate = data.comparison().metrics().get("success_rate");
+        assertEquals(100.0d, num(successRate.baseline().value()), 1e-9);
+        assertEquals(-100.0d, successRate.changePct(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("summary 对比：成本类指标基线值与 changePct（1.0 vs 0.5 → 100.0）")
+    void summaryCostMetricsCompareWithCurrency() {
+        insertUsage(base.plusHours(1), "chat", "m", 400, 600, 1000, new BigDecimal("1.00"), "USD", "a", "k1", false);
+        insertUsage(base.minusDays(1).plusHours(1), "chat", "m", 400, 600, 1000,
+                new BigDecimal("0.50"), "USD", "a", "k1", false);
+
+        BusinessMetricsViews.Summary data = service.summary("cost_amount,cost_per_request",
+                f(base), f(base.plusDays(1)), null, "USD", "prev_period", DataScope.unrestricted()).data();
+
+        assertEquals("USD", data.currency());
+        assertNotNull(data.comparison());
+        BusinessMetricsViews.ComparedMetric costAmount = data.comparison().metrics().get("cost_amount");
+        assertEquals(0, new BigDecimal("0.50").compareTo((BigDecimal) costAmount.baseline().value()));
+        assertEquals(1L, costAmount.baseline().sampleCount());
+        assertEquals(100.0d, costAmount.changePct(), 1e-9);
+        BusinessMetricsViews.ComparedMetric perRequest = data.comparison().metrics().get("cost_per_request");
+        assertEquals(100.0d, perRequest.changePct(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("timeseries 环比：逐桶对齐上一周期（2 vs 1 → 100%，1 vs 2 → -50%，空桶 null）")
+    void timeseriesPrevPeriodBucketsAligned() {
+        insertCall(base.plusMinutes(10), "chat", "m", true, 10L, "a", "k1");
+        insertCall(base.plusMinutes(20), "chat", "m", true, 10L, "a", "k1");
+        insertCall(base.plusHours(1).plusMinutes(5), "chat", "m", true, 10L, "a", "k1");
+        insertCall(base.minusHours(3).plusMinutes(10), "chat", "m", true, 10L, "a", "k1");
+        insertCall(base.minusHours(2).plusMinutes(5), "chat", "m", true, 10L, "a", "k1");
+        insertCall(base.minusHours(2).plusMinutes(15), "chat", "m", true, 10L, "a", "k1");
+
+        BusinessMetricsViews.Timeseries data = service.timeseries("request_count",
+                f(base), f(base.plusHours(3)), null, null, "hour", "prev_period",
+                DataScope.unrestricted()).data();
+
+        assertNotNull(data.comparison());
+        assertEquals("prev_period", data.comparison().compare());
+        assertEquals(f(base.minusHours(3)), data.comparison().range().from());
+        assertEquals(f(base), data.comparison().range().to());
+        assertFalse(data.comparison().range().clamped());
+        assertFalse(data.baselineClamped());
+        assertFalse(data.baselineUnavailable());
+
+        List<BusinessMetricsViews.TimeseriesPoint> points = data.series().get("request_count");
+        assertEquals(3, points.size());
+        assertEquals(1L, num(points.get(0).baselineValue()));
+        assertEquals(100.0d, points.get(0).changePct(), 1e-9);
+        assertEquals(2L, num(points.get(1).baselineValue()));
+        assertEquals(-50.0d, points.get(1).changePct(), 1e-9);
+        assertNull(points.get(2).baselineValue());
+        assertNull(points.get(2).changePct());
+    }
+
+    @Test
+    @DisplayName("timeseries 同比：闰年 2 月 29 日对齐到基线年 2 月 28 日（桶数不等时按时间对齐）")
+    void timeseriesPrevYearLeapDayAlignment() {
+        callHistoryProperties.setRetentionDays(2000);
+        insertCall(LocalDateTime.of(2024, 2, 28, 10, 0), "chat", "m", true, 10L, "a", "k1");
+        insertCall(LocalDateTime.of(2024, 2, 29, 10, 0), "chat", "m", true, 10L, "a", "k1");
+        insertCall(LocalDateTime.of(2024, 2, 29, 11, 0), "chat", "m", true, 10L, "a", "k1");
+        insertCall(LocalDateTime.of(2024, 3, 1, 10, 0), "chat", "m", true, 10L, "a", "k1");
+        insertCall(LocalDateTime.of(2024, 3, 1, 11, 0), "chat", "m", true, 10L, "a", "k1");
+        insertCall(LocalDateTime.of(2024, 3, 1, 12, 0), "chat", "m", true, 10L, "a", "k1");
+        insertCall(LocalDateTime.of(2023, 2, 28, 10, 0), "chat", "m", true, 10L, "a", "k1");
+        insertCall(LocalDateTime.of(2023, 2, 28, 11, 0), "chat", "m", true, 10L, "a", "k1");
+        insertCall(LocalDateTime.of(2023, 3, 1, 10, 0), "chat", "m", true, 10L, "a", "k1");
+
+        BusinessMetricsViews.Timeseries data = service.timeseries("request_count",
+                "2024-02-28T00:00:00", "2024-03-02T00:00:00", null, null, "day", "prev_year",
+                DataScope.unrestricted()).data();
+
+        assertNotNull(data.comparison());
+        assertEquals("prev_year", data.comparison().compare());
+        assertEquals("2023-02-28T00:00:00", data.comparison().range().from());
+        assertEquals("2023-03-02T00:00:00", data.comparison().range().to());
+        assertFalse(data.comparison().range().clamped());
+
+        List<BusinessMetricsViews.TimeseriesPoint> points = data.series().get("request_count");
+        assertEquals(3, points.size());
+        assertEquals("2024-02-28T00:00:00", points.get(0).bucketStart());
+        assertEquals(2L, num(points.get(0).baselineValue()));
+        assertEquals(-50.0d, points.get(0).changePct(), 1e-9);
+        assertEquals("2024-02-29T00:00:00", points.get(1).bucketStart());
+        assertEquals(2L, num(points.get(1).baselineValue()), "闰日应对齐到基线年 2 月 28 日");
+        assertEquals(0.0d, points.get(1).changePct(), 1e-9);
+        assertEquals("2024-03-01T00:00:00", points.get(2).bucketStart());
+        assertEquals(1L, num(points.get(2).baselineValue()));
+        assertEquals(200.0d, points.get(2).changePct(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("compare 参数非法（非 prev_period/prev_year）返回 400")
+    void invalidCompareParamRejected() {
+        expectInvalid(() -> service.summary("request_count", f(base), f(base.plusDays(1)),
+                null, null, "last_week", DataScope.unrestricted()), "compare");
+        expectInvalid(() -> service.timeseries("request_count", f(base), f(base.plusHours(3)),
+                null, null, "hour", "last_week", DataScope.unrestricted()), "compare");
     }
 }
