@@ -91,14 +91,16 @@ class RolePermissionSeederTest {
             // #1305：security:audit:write 从运维默认集移除（审计写入/造数端点不给运维）⇒ 55-1 = 54
             // v3.13 B1（#2159）：新增 monitoring:businessmetrics:read（OPERATOR 自动吸收 :read，+1 ⇒ 59）
             // 与 monitoring:businessmetrics:self:read（含 :self:，OPERATOR/VIEWER 排除）
-            assertEquals(59L, counts.get("OPERATOR"));
+            // v3.13 A1（#2163）：新增 monitoring:alertrules:read/:write（都是 :read/:write，OPERATOR +2 ⇒ 61）
+            assertEquals(61L, counts.get("OPERATOR"));
             // 2026-11-20：USER 模板按「控制台里有入口的码」收窄，34 ⇒ 9。
             // 原先持有的 config:*:read 与全局观测码在信息架构治理后已无任何页面可用，
             // 留着只会让权限管理页显示一串用不上的条目（用户裁定：收窄码表与菜单一致）。
             // v3.13 B1（#2159）：USER 显式加业务指标本人读码（9 ⇒ 10）。
             assertEquals(10L, counts.get("USER"));
             // #2159：monitoring:businessmetrics:read 为全局 :read，VIEWER 自动吸收 +1 ⇒ 35
-            assertEquals(35L, counts.get("VIEWER"));
+            // v3.13 A1（#2163）：monitoring:alertrules:read 为全局 :read，VIEWER 自动吸收 +1 ⇒ 36
+            assertEquals(36L, counts.get("VIEWER"));
             // #1174：系统里第一组「不是人」的角色模板。SLA_READONLY = 35 个只读码（不含
             // callhistory:full-content、security:*:manage、system:*）；SLA_OPERATOR 再加 18 个
             // 控制面写码（config 15 个 write + lb:config:write + tracing:config:manage +
@@ -145,6 +147,10 @@ class RolePermissionSeederTest {
                     "#1173：运维要能打开监控配置页并看应急操作的影响面");
             assertTrue(codes.contains(PermissionCodes.MONITORING_CONFIG_WRITE),
                     "#1173：运维同时持写码（读写都授，读码不单独扩权）");
+            assertTrue(codes.contains(PermissionCodes.MONITORING_ALERTRULES_READ),
+                    "#2163：运维持告警规则读码");
+            assertTrue(codes.contains(PermissionCodes.MONITORING_ALERTRULES_WRITE),
+                    "#2163：运维持告警规则写码");
         }
 
         @Test
@@ -180,11 +186,11 @@ class RolePermissionSeederTest {
         }
 
         @Test
-        @DisplayName("VIEWER 仅含 :read 权限码（35 个），排除 view/write/manage/use")
+        @DisplayName("VIEWER 仅含 :read 权限码（36 个），排除 view/write/manage/use")
         void viewerContainsOnlyReadCodes() {
             List<String> codes = codesOf("VIEWER");
 
-            assertEquals(35, codes.size());
+            assertEquals(36, codes.size());
             assertTrue(codes.stream().allMatch(code -> code.endsWith(":read")));
             assertTrue(codes.contains(PermissionCodes.SECURITY_AUDIT_READ));
             assertTrue(codes.contains(PermissionCodes.CALLHISTORY_READ),

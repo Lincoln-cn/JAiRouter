@@ -807,6 +807,83 @@ class PermissionClosureTest {
         }
     }
 
+    @Nested
+    @DisplayName("自定义告警规则权限（#2163，v3.13 A1）")
+    class AlertRulePermissionTests {
+
+        @Test
+        @DisplayName("GET /api/monitoring/alert-rules - 持读码 → 放行（含列表基础路径）")
+        void listGrantedWithReadCode() {
+            AuthorizationContext ctx = context(HttpMethod.GET, "/api/monitoring/alert-rules");
+            JwtAuthentication auth = authenticated("operator", List.of("OPERATOR"),
+                    List.of(PermissionCodes.MONITORING_ALERTRULES_READ));
+
+            StepVerifier.create(manager.authorize(Mono.just(auth), ctx))
+                    .expectNextMatches(AuthorizationResult::isGranted)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("GET /api/monitoring/alert-rules/metrics - 持读码 → 放行")
+        void metricsCatalogGrantedWithReadCode() {
+            AuthorizationContext ctx = context(HttpMethod.GET, "/api/monitoring/alert-rules/metrics");
+            JwtAuthentication auth = authenticated("viewer", List.of("VIEWER"),
+                    List.of(PermissionCodes.MONITORING_ALERTRULES_READ));
+
+            StepVerifier.create(manager.authorize(Mono.just(auth), ctx))
+                    .expectNextMatches(AuthorizationResult::isGranted)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("POST /api/monitoring/alert-rules - 持写码 → 放行")
+        void createGrantedWithWriteCode() {
+            AuthorizationContext ctx = context(HttpMethod.POST, "/api/monitoring/alert-rules");
+            JwtAuthentication auth = authenticated("operator", List.of("OPERATOR"),
+                    List.of(PermissionCodes.MONITORING_ALERTRULES_WRITE));
+
+            StepVerifier.create(manager.authorize(Mono.just(auth), ctx))
+                    .expectNextMatches(AuthorizationResult::isGranted)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("POST /api/monitoring/alert-rules/1/enable - 持写码 → 放行")
+        void enableGrantedWithWriteCode() {
+            AuthorizationContext ctx = context(HttpMethod.POST, "/api/monitoring/alert-rules/1/enable");
+            JwtAuthentication auth = authenticated("operator", List.of("OPERATOR"),
+                    List.of(PermissionCodes.MONITORING_ALERTRULES_WRITE));
+
+            StepVerifier.create(manager.authorize(Mono.just(auth), ctx))
+                    .expectNextMatches(AuthorizationResult::isGranted)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("GET /api/monitoring/alert-rules - 仅持通用 monitoring:metrics:read → 拒绝（不被通配规则遮蔽）")
+        void genericMonitoringCodeDoesNotGrantAlertRules() {
+            AuthorizationContext ctx = context(HttpMethod.GET, "/api/monitoring/alert-rules");
+            JwtAuthentication auth = authenticated("operator", List.of("OPERATOR"),
+                    List.of(PermissionCodes.MONITORING_METRICS_READ));
+
+            StepVerifier.create(manager.authorize(Mono.just(auth), ctx))
+                    .expectNextMatches(decision -> !decision.isGranted())
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("DELETE /api/monitoring/alert-rules/1 - 无写码 → 拒绝")
+        void deleteWithoutCodeDenied() {
+            AuthorizationContext ctx = context(HttpMethod.DELETE, "/api/monitoring/alert-rules/1");
+            JwtAuthentication auth = authenticated("viewer", List.of("VIEWER"),
+                    List.of(PermissionCodes.MONITORING_ALERTRULES_READ));
+
+            StepVerifier.create(manager.authorize(Mono.just(auth), ctx))
+                    .expectNextMatches(decision -> !decision.isGranted())
+                    .verifyComplete();
+        }
+    }
+
     // ==================== 回退行为验证 ====================
 
     @Nested

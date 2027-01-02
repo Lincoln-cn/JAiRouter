@@ -11,7 +11,7 @@
  * 维护方式：后端改 `PermissionCodes.java` 后，跑一次 `npm run test:unit`，
  * 红文会列出差异；按提示增删本清单，不要盲目放开断言。
  *
- * 清单自身另外恒等于 84 项（见 `menu.spec.ts`「白名单自身 = 84 个互不重复的权限码」）。
+ * 清单自身另外恒等于 86 项（见 `menu.spec.ts`「白名单自身 = 86 个互不重复的权限码」）。
  */
 export const KNOWN_PERMISSION_CODES: readonly string[] = [
   'overview:dashboard:read',
@@ -75,6 +75,8 @@ export const KNOWN_PERMISSION_CODES: readonly string[] = [
   'monitoring:config:write',
   'monitoring:businessmetrics:read',
   'monitoring:businessmetrics:self:read',
+  'monitoring:alertrules:read',
+  'monitoring:alertrules:write',
   'system:sla:read',
   'system:sla:manage',
   'tracing:dashboard:read',

@@ -57,7 +57,8 @@ config/
 │   ├── slow-query-alerts.yml
 │   ├── error-tracking.yml
 │   ├── persistence-monitoring-base.yml
-│   └── business-metrics.yml
+│   ├── business-metrics.yml
+│   └── alert-rules.yml
 ├── tracing/             # Tracing service
 │   └── tracing-base.yml
 ├── persistence/         # Persistence service
@@ -116,6 +117,7 @@ spring:
       - classpath:config/monitor/error-tracking.yml
       - classpath:config/monitor/persistence-monitoring-base.yml
       - classpath:config/monitor/business-metrics.yml
+      - classpath:config/monitor/alert-rules.yml
 
       # tracing module
       - classpath:config/tracing/tracing-base.yml
