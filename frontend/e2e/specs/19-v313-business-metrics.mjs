@@ -390,13 +390,16 @@ export default {
       ])
       await viewerPage.locator('.page-skeleton').first().waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {})
       const mainText = (await viewerPage.locator('.layout-main').innerText().catch(() => '')).replace(/\s+/g, ' ')
+      const hasTitle = mainText.includes('业务指标分析') || mainText.includes('Business Metrics')
+      const hasLoadError =
+        mainText.includes('业务指标加载失败') || mainText.includes('Failed to load business metrics')
       check(
         'v313:viewer:ui-loads',
         summaryResp.status() === 200 &&
           timeseriesResp.status() === 200 &&
           breakdownResp.status() === 200 &&
-          mainText.includes('业务指标分析') &&
-          !mainText.includes('业务指标加载失败'),
+          hasTitle &&
+          !hasLoadError,
         `summary=${summaryResp.status()} timeseries=${timeseriesResp.status()} breakdown=${breakdownResp.status()} text=${snippet(mainText)}`
       )
 
