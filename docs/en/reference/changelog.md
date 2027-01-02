@@ -34,6 +34,8 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 
 - Added Chinese and English business metrics analysis documentation (`docs/zh/monitoring/business-metrics.md`, `docs/en/monitoring/business-metrics.md`) covering the 11 metric definitions, sources and retention, time-zone bucketing, window and baseline clamping, comparison semantics, filtering and paging, permissions, configuration and current limits; linked from site navigation and the monitoring guide index (#2162)
 - Added business metrics analysis E2E coverage and synchronized the frontend menu/route counts (#2162); synchronized configuration keys and permission codes into the configuration docs and RBAC permission matrix
+- Added Chinese and English custom alert rule documentation (`docs/zh/monitoring/alert-rules.md`, `docs/en/monitoring/alert-rules.md`) covering the five allowlisted metrics, rule model and validation, state machine and transitions, scheduling and concurrency, history queries and cleanup, Prometheus metrics and structured logs, HTTP API, permissions and audit, configuration and current limits; linked from site navigation and the monitoring guide index (#2167)
+- Added custom alert rules E2E coverage (create → enable → evaluate → history → disable) and wired it into the stable subset (#2167)
 
 ### [3.12.2] - 2027-01-01 - Frontend dev-dependency maintenance, sanitization cleanup and documentation calibration
 

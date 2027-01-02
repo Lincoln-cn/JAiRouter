@@ -839,6 +839,15 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/monitoring/"/>
   </url>
   <url>
+    <loc>https://jairouter.com/docs/en/monitoring/alert-rules/</loc>
+    <lastmod>2027-01-02</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/monitoring/alert-rules/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/monitoring/alert-rules/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/monitoring/alert-rules/"/>
+  </url>
+  <url>
     <loc>https://jairouter.com/docs/en/monitoring/alert_rules_guide/</loc>
     <lastmod>2027-01-01</lastmod>
     <changefreq>weekly</changefreq>
@@ -1116,6 +1125,15 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/monitoring/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/monitoring/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/monitoring/"/>
+  </url>
+  <url>
+    <loc>https://jairouter.com/docs/monitoring/alert-rules/</loc>
+    <lastmod>2027-01-02</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/monitoring/alert-rules/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/monitoring/alert-rules/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/monitoring/alert-rules/"/>
   </url>
   <url>
     <loc>https://jairouter.com/docs/monitoring/alert_rules_guide/</loc>
