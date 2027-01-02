@@ -17,10 +17,10 @@
     },
     "README.md": {
       "FilePath": "README.md",
-      "Version": "1.0.57",
-      "LastModified": "2027-01-01T03:35:32.361669",
-      "ContentHash": "77f967683395b900",
-      "GitCommit": "b8f7c277",
+      "Version": "1.0.58",
+      "LastModified": "2027-01-02T04:43:17.726320",
+      "ContentHash": "791fb0d55e33f263",
+      "GitCommit": "4b6ea422",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -126,10 +126,10 @@
     },
     "docs/en/configuration/application-config.md": {
       "FilePath": "docs/en/configuration/application-config.md",
-      "Version": "1.0.12",
-      "LastModified": "2026-12-26T13:03:56.837149",
-      "ContentHash": "8efd0b3bc96f9b0d",
-      "GitCommit": "e86dda1b",
+      "Version": "1.0.13",
+      "LastModified": "2027-01-02T04:43:17.767485",
+      "ContentHash": "61d5576d6d4ddb68",
+      "GitCommit": "4b6ea422",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -168,10 +168,10 @@
     },
     "docs/en/configuration/index.md": {
       "FilePath": "docs/en/configuration/index.md",
-      "Version": "1.0.11",
-      "LastModified": "2026-12-26T21:28:55.679451",
-      "ContentHash": "478a52ed2341124d",
-      "GitCommit": "5776bf76",
+      "Version": "1.0.12",
+      "LastModified": "2027-01-02T04:43:17.779089",
+      "ContentHash": "aa6c09cf2e061dba",
+      "GitCommit": "4b6ea422",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -187,8 +187,7 @@
         "docs/en/configuration/version-management.md",
         "docs/en/deployment/database.md",
         "docs/en/deployment/environment-variables.md"
-      ],
-      "ReviewedAt": "2026-12-26T00:00:00"
+      ]
     },
     "docs/en/configuration/instance-examples.md": {
       "FilePath": "docs/en/configuration/instance-examples.md",
@@ -248,10 +247,10 @@
     },
     "docs/en/configuration/modular-config.md": {
       "FilePath": "docs/en/configuration/modular-config.md",
-      "Version": "1.0.13",
-      "LastModified": "2026-12-26T13:03:56.894268",
-      "ContentHash": "7bb80467fa3174b7",
-      "GitCommit": "e86dda1b",
+      "Version": "1.0.14",
+      "LastModified": "2027-01-02T04:43:17.810310",
+      "ContentHash": "68d0cf646d623f77",
+      "GitCommit": "4b6ea422",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1037,10 +1036,10 @@
     },
     "docs/en/security/rbac-permissions.md": {
       "FilePath": "docs/en/security/rbac-permissions.md",
-      "Version": "1.0.11",
-      "LastModified": "2026-12-12T16:12:06.429996",
-      "ContentHash": "e9468da603eb8289",
-      "GitCommit": "116ede0b",
+      "Version": "1.0.12",
+      "LastModified": "2027-01-02T04:43:18.347404",
+      "ContentHash": "8607a550febf5c5e",
+      "GitCommit": "4b6ea422",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1326,10 +1325,10 @@
     },
     "docs/zh/configuration/application-config.md": {
       "FilePath": "docs/zh/configuration/application-config.md",
-      "Version": "1.0.12",
-      "LastModified": "2026-12-26T13:03:57.595932",
-      "ContentHash": "ed13422a904d51c4",
-      "GitCommit": "e86dda1b",
+      "Version": "1.0.13",
+      "LastModified": "2027-01-02T04:43:18.472494",
+      "ContentHash": "05041c2994c59b21",
+      "GitCommit": "4b6ea422",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1368,10 +1367,10 @@
     },
     "docs/zh/configuration/index.md": {
       "FilePath": "docs/zh/configuration/index.md",
-      "Version": "1.0.11",
-      "LastModified": "2026-12-26T21:29:18.535059",
-      "ContentHash": "c39d0668b342f82c",
-      "GitCommit": "5776bf76",
+      "Version": "1.0.12",
+      "LastModified": "2027-01-02T04:43:18.484942",
+      "ContentHash": "f3b8dc0c4e760df6",
+      "GitCommit": "4b6ea422",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1386,8 +1385,7 @@
         "docs/zh/configuration/version-management.md",
         "docs/zh/deployment/database.md",
         "docs/zh/deployment/environment-variables.md"
-      ],
-      "ReviewedAt": "2026-12-26T00:00:00"
+      ]
     },
     "docs/zh/configuration/instance-examples.md": {
       "FilePath": "docs/zh/configuration/instance-examples.md",
@@ -1447,10 +1445,10 @@
     },
     "docs/zh/configuration/modular-config.md": {
       "FilePath": "docs/zh/configuration/modular-config.md",
-      "Version": "1.0.13",
-      "LastModified": "2026-12-26T13:03:57.653699",
-      "ContentHash": "ff16698efd086396",
-      "GitCommit": "e86dda1b",
+      "Version": "1.0.14",
+      "LastModified": "2027-01-02T04:43:18.517324",
+      "ContentHash": "9e2e99bb96e55fcf",
+      "GitCommit": "4b6ea422",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2241,10 +2239,10 @@
     },
     "docs/zh/security/rbac-permissions.md": {
       "FilePath": "docs/zh/security/rbac-permissions.md",
-      "Version": "1.0.11",
-      "LastModified": "2026-12-12T16:12:07.205816",
-      "ContentHash": "85a336625b3dbc71",
-      "GitCommit": "116ede0b",
+      "Version": "1.0.12",
+      "LastModified": "2027-01-02T04:43:19.051764",
+      "ContentHash": "22137b408e52525b",
+      "GitCommit": "4b6ea422",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -13883,7 +13881,79 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2027-01-01T11:35:54.433731",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "README.md",
+      "OldVersion": "1.0.57",
+      "NewVersion": "1.0.58",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T04:43:17.726332",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/application-config.md",
+      "OldVersion": "1.0.12",
+      "NewVersion": "1.0.13",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T04:43:17.767497",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/index.md",
+      "OldVersion": "1.0.11",
+      "NewVersion": "1.0.12",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T04:43:17.779101",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/modular-config.md",
+      "OldVersion": "1.0.13",
+      "NewVersion": "1.0.14",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T04:43:17.810322",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/security/rbac-permissions.md",
+      "OldVersion": "1.0.11",
+      "NewVersion": "1.0.12",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T04:43:18.347417",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/application-config.md",
+      "OldVersion": "1.0.12",
+      "NewVersion": "1.0.13",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T04:43:18.472505",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/index.md",
+      "OldVersion": "1.0.11",
+      "NewVersion": "1.0.12",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T04:43:18.484954",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/modular-config.md",
+      "OldVersion": "1.0.13",
+      "NewVersion": "1.0.14",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T04:43:18.517335",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/security/rbac-permissions.md",
+      "OldVersion": "1.0.11",
+      "NewVersion": "1.0.12",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T04:43:19.051775",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2027-01-01T11:35:54.470368"
+  "last_updated": "2027-01-02T04:43:19.135006"
 }
