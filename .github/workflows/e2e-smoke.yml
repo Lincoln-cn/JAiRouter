@@ -4,11 +4,13 @@ name: 控制台 E2E（smoke）
 # 只存在于开发机的 `npm run test:e2e`。选择器改名、路由变更、权限门控失效这类问题
 # 只有 E2E 能抓；脚本长期无人执行就会腐烂，而没有任何机制会告诉维护者「它坏了」。
 #
-# 本 workflow 接入稳定子集（smoke + overview + v311 + pgimg + v312）：v311 用真实 dev 后端与
+# 本 workflow 接入稳定子集（smoke + overview + v311 + pgimg + v312 + v313）：v311 用真实 dev 后端与
 # 本地假上游覆盖成本预算控制台、成本报表与能力感知路由；pgimg 用同一默认后端覆盖 Playground
 # 图片输入、发送与重生成保序、浏览器存储边界、刷新占位及非视觉实例 503；v312 使用启动精确/语义缓存
 # 的独立后端与独立 H2 文件，覆盖 vision 声明与传输双门槛、unknown-policy ALLOW/DENY 两套对照、
 # 多图图文交错上游保序、工具与视觉 AND、503 脱敏及缓存旁路。
+# v313 用同一默认后端覆盖业务指标分析：catalog/summary/timeseries/breakdown、管理员全局与
+# USER self-only 口径、环比基线、保留期裁剪、空桶与参数错误，以及控制台页面连通性。
 # 为 v312 单独启动后端，避免缓存影响既有 smoke / v311 / pgimg 的请求数与默认行为断言。
 # 慢或易 flaky 的组仍留在本地 / workflow_dispatch，不放进 PR 门闩。
 #
@@ -89,14 +91,14 @@ jobs:
           tail -80 "$RUNNER_TEMP/backend.log"
           exit 1
 
-      - name: 跑 E2E 稳定子集（smoke + overview + v311 + pgimg）
+      - name: 跑 E2E 稳定子集（smoke + overview + v311 + pgimg + v313）
         working-directory: frontend
         env:
           E2E_BASE_URL: http://127.0.0.1:8080/admin
           E2E_USER: admin
           E2E_PASS: ChangeMeOnFirstStartup123456
-          E2E_MIN_CHECKS: '362'
-        run: node e2e/runner.mjs --only smoke,overview,v311,pgimg
+          E2E_MIN_CHECKS: '387'
+        run: node e2e/runner.mjs --only smoke,overview,v311,pgimg,v313
 
       - name: 失败时导出后端日志
         if: failure()

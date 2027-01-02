@@ -21,6 +21,20 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 
 ## Version History
 
+### [Unreleased]
+
+#### Added
+
+- **Business metrics analysis** (#2159, #2160, #2161): Added the four read-only `/api/monitoring/business-metrics` endpoints (catalog, summary, timeseries, breakdown), unifying the definitions of 11 business metrics over `api_call_history` and `token_usage`; added server-time-zone bucketing, retention clamping with a `clamped` flag, `prev_period`/`prev_year` comparisons with baseline-clamp hints; added the `monitoring:businessmetrics:read` and `monitoring:businessmetrics:self:read` permission codes (total 82→84), with USER holding only the self read code.
+- **Business metrics console page** (#2161): Added the "Observability / Business Metrics Analysis" menu entry and the `/monitoring/business-metrics` page with range presets, dimension filters, metric multi-select, bucketing, comparison, currency, summary cards, trend chart, unit costs and grouped breakdown rows.
+- **Custom alert rules** (#2163, #2164, #2165): Added rule, state and history tables (V33 migration) supporting five whitelisted metrics (request count, error rate, average latency, total tokens and cost) with threshold, window, duration and cooldown settings; each evaluation interval is evaluated by a single replica behind a scheduled task lock and moves through the OK/PENDING/FIRING/RESOLVED state machine, recording firing, recovery and repeat notifications in `alert_rule_history`; added paginated history endpoints, `jairouter.alert_rule_*` Prometheus metrics and structured business event logs, with daily retention cleanup; added the `monitoring:alertrules:read` and `monitoring:alertrules:write` permission codes (total 84→86) and four audit event types (enum 43→47).
+- **Alert rules console page** (#2166): Added the "Observability / Alert Rules" menu entry and the `/monitoring/alert-rules` page with rule list, create/edit drawer, enable toggle, delete confirmation and history drawer; write actions are shown only with `monitoring:alertrules:write`, otherwise the page is read-only.
+
+#### Documentation and tests
+
+- Added Chinese and English business metrics analysis documentation (`docs/zh/monitoring/business-metrics.md`, `docs/en/monitoring/business-metrics.md`) covering the 11 metric definitions, sources and retention, time-zone bucketing, window and baseline clamping, comparison semantics, filtering and paging, permissions, configuration and current limits; linked from site navigation and the monitoring guide index (#2162)
+- Added business metrics analysis E2E coverage and synchronized the frontend menu/route counts (#2162); synchronized configuration keys and permission codes into the configuration docs and RBAC permission matrix
+
 ### [3.12.2] - 2027-01-01 - Frontend dev-dependency maintenance, sanitization cleanup and documentation calibration
 
 > This PATCH maintenance release after v3.12.1 updates frontend development dependency overrides and the lockfile to clear audit advisories, removes an unused statistics value class from the sanitization rule engine, and isolates thread context in a rate-limiter tracing test. It also calibrates the Chinese and English monitoring, tracing, troubleshooting and reference documentation against current source and configuration. There are no business runtime behavior changes, breaking API changes, database migrations, configuration keys or permission codes. This entry lists only changes since v3.12.1 and does not repeat fixes already shipped in v3.12.1.
