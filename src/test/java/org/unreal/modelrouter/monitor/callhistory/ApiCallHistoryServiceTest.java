@@ -15,6 +15,8 @@ import org.unreal.modelrouter.monitor.callhistory.crypto.RecordContentCipher;
 import org.unreal.modelrouter.monitor.callhistory.dto.CallHistoryRecordDTO;
 import org.unreal.modelrouter.persistence.jpa.entity.ApiCallHistoryEntity;
 import org.unreal.modelrouter.persistence.jpa.repository.ApiCallHistoryRepository;
+import org.unreal.modelrouter.common.constants.ErrorCode;
+import org.unreal.modelrouter.common.exception.ApiException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -328,6 +330,83 @@ class ApiCallHistoryServiceTest {
             assertEquals(15000L, result.getTotalTokens());
             assertEquals(500.0, result.getAvgResponseTimeMs());
             assertEquals(90.0, result.getSuccessRate());
+        }
+
+        private void stubHappyPath() {
+            lenient().when(repository.countAllInRange(any(), any())).thenReturn(1L);
+            lenient().when(repository.sumTokensInRange(any(), any())).thenReturn(10L);
+            lenient().when(repository.avgResponseTimeInRange(any(), any())).thenReturn(5.0);
+            lenient().when(repository.countSuccessInRange(any(), any())).thenReturn(1L);
+            lenient().when(repository.countByModel(any(), any())).thenReturn(Collections.emptyList());
+            lenient().when(repository.countByServiceType(any(), any())).thenReturn(Collections.emptyList());
+            lenient().when(repository.countByDay(any(), any())).thenReturn(Collections.emptyList());
+            lenient().when(repository.countByHour(anyString())).thenReturn(Collections.emptyList());
+            lenient().when(repository.countByStatusCode(any(), any())).thenReturn(Collections.emptyList());
+            lenient().when(repository.countByErrorCode(any(), any())).thenReturn(Collections.emptyList());
+        }
+
+        @Test
+        @DisplayName("汇总聚合异常时整体失败并返回 503，不再以默认 0 冒充结果")
+        void summaryAggregationFailureThrowsServiceUnavailable() {
+            stubHappyPath();
+            when(repository.countAllInRange(any(), any())).thenThrow(new RuntimeException("db down"));
+
+            ApiException ex = assertThrows(ApiException.class, () -> service.getStatistics(null, null));
+
+            assertEquals(ErrorCode.SERVICE_NOT_AVAILABLE.code(), ex.getErrorCode());
+            assertEquals(503, ex.getStatus().value());
+        }
+
+        @Test
+        @DisplayName("分组聚合异常（byModel）同样整体失败")
+        void modelAggregationFailureThrowsServiceUnavailable() {
+            stubHappyPath();
+            when(repository.countByModel(any(), any())).thenThrow(new RuntimeException("db down"));
+
+            ApiException ex = assertThrows(ApiException.class, () -> service.getStatistics(null, null));
+
+            assertEquals(ErrorCode.SERVICE_NOT_AVAILABLE.code(), ex.getErrorCode());
+        }
+
+        @Test
+        @DisplayName("小时分布查询异常同样整体失败")
+        void hourlyAggregationFailureThrowsServiceUnavailable() {
+            stubHappyPath();
+            when(repository.countByHour(anyString())).thenThrow(new RuntimeException("db down"));
+
+            ApiException ex = assertThrows(ApiException.class, () -> service.getStatistics(null, null));
+
+            assertEquals(ErrorCode.SERVICE_NOT_AVAILABLE.code(), ex.getErrorCode());
+        }
+
+        @Test
+        @DisplayName("错误码分布查询异常同样整体失败")
+        void errorCodeAggregationFailureThrowsServiceUnavailable() {
+            stubHappyPath();
+            when(repository.countByErrorCode(any(), any())).thenThrow(new RuntimeException("db down"));
+
+            ApiException ex = assertThrows(ApiException.class, () -> service.getStatistics(null, null));
+
+            assertEquals(ErrorCode.SERVICE_NOT_AVAILABLE.code(), ex.getErrorCode());
+        }
+
+        @Test
+        @DisplayName("其余聚合查询逐段异常也整体失败")
+        void remainingAggregationFailuresThrowServiceUnavailable() {
+            List<Runnable> failures = List.of(
+                    () -> when(repository.sumTokensInRange(any(), any())).thenThrow(new RuntimeException("db down")),
+                    () -> when(repository.avgResponseTimeInRange(any(), any())).thenThrow(new RuntimeException("db down")),
+                    () -> when(repository.countSuccessInRange(any(), any())).thenThrow(new RuntimeException("db down")),
+                    () -> when(repository.countByServiceType(any(), any())).thenThrow(new RuntimeException("db down")),
+                    () -> when(repository.countByDay(any(), any())).thenThrow(new RuntimeException("db down")),
+                    () -> when(repository.countByStatusCode(any(), any())).thenThrow(new RuntimeException("db down")));
+            for (Runnable failure : failures) {
+                reset(repository);
+                stubHappyPath();
+                failure.run();
+                ApiException ex = assertThrows(ApiException.class, () -> service.getStatistics(null, null));
+                assertEquals(ErrorCode.SERVICE_NOT_AVAILABLE.code(), ex.getErrorCode());
+            }
         }
     }
 
