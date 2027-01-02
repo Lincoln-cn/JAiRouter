@@ -653,10 +653,10 @@
     },
     "docs/en/getting-started/web-console.md": {
       "FilePath": "docs/en/getting-started/web-console.md",
-      "Version": "1.0.16",
-      "LastModified": "2026-12-28T19:34:37.379134",
-      "ContentHash": "2ee78849dfd0b2a7",
-      "GitCommit": "50d5d0ca",
+      "Version": "1.0.17",
+      "LastModified": "2027-01-02T08:59:36.451907",
+      "ContentHash": "acc44e59848d62ca",
+      "GitCommit": "e8e238f2",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1852,10 +1852,10 @@
     },
     "docs/zh/getting-started/web-console.md": {
       "FilePath": "docs/zh/getting-started/web-console.md",
-      "Version": "1.0.16",
-      "LastModified": "2026-12-28T19:34:38.164289",
-      "ContentHash": "0d1703eb227c0ae7",
-      "GitCommit": "50d5d0ca",
+      "Version": "1.0.17",
+      "LastModified": "2027-01-02T08:59:37.152992",
+      "ContentHash": "a8b202f5a05e0418",
+      "GitCommit": "e8e238f2",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -14041,7 +14041,23 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2027-01-02T06:01:38.205797",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/getting-started/web-console.md",
+      "OldVersion": "1.0.16",
+      "NewVersion": "1.0.17",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T08:59:36.451917",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/getting-started/web-console.md",
+      "OldVersion": "1.0.16",
+      "NewVersion": "1.0.17",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T08:59:37.153002",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2027-01-02T08:47:35.641737"
+  "last_updated": "2027-01-02T08:59:37.366905"
 }
