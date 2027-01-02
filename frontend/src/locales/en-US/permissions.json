@@ -72,6 +72,7 @@
       "metrics": "Runtime metrics",
       "slowquery": "Slow queries",
       "tokenusage": "Token usage",
+      "businessmetrics": "Business metrics",
       "modelstats": "Model stats",
       "exceptions": "Exceptions",
       "search": "Trace search",

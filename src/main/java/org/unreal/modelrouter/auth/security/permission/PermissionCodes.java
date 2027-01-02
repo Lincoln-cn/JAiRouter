@@ -176,6 +176,10 @@ public final class PermissionCodes {
     public static final String MONITORING_CONFIG_READ = "monitoring:config:read";
     /** 监控配置/运维操作-写（#116：开关指标、降级、缓存清理、熔断强制操作等） */
     public static final String MONITORING_CONFIG_WRITE = "monitoring:config:write";
+    /** 业务指标-读（全局：看所有用户/密钥的业务指标，issue #2159） */
+    public static final String MONITORING_BUSINESSMETRICS_READ = "monitoring:businessmetrics:read";
+    /** 业务指标-本人读（数据层 scope=mine，issue #2159） */
+    public static final String MONITORING_BUSINESSMETRICS_SELF_READ = "monitoring:businessmetrics:self:read";
 
     // ==================== tracing（链路追踪） ====================
 
@@ -285,6 +289,7 @@ public final class PermissionCodes {
             MONITORING_EXCEPTIONS_WRITE,
             MONITORING_CONSOLE_READ,
             MONITORING_CONFIG_READ, MONITORING_CONFIG_WRITE,
+            MONITORING_BUSINESSMETRICS_READ, MONITORING_BUSINESSMETRICS_SELF_READ,
             TRACING_DASHBOARD_READ, TRACING_SEARCH_READ, TRACING_CONFIG_READ, TRACING_CONFIG_MANAGE,
             SECURITY_APIKEYS_READ, SECURITY_APIKEYS_MANAGE,
             SECURITY_JWTTOKENS_READ, SECURITY_JWTTOKENS_MANAGE,

@@ -75,6 +75,7 @@ spring:
       - classpath:config/monitor/slow-query-alerts.yml
       - classpath:config/monitor/error-tracking.yml
       - classpath:config/monitor/persistence-monitoring-base.yml
+      - classpath:config/monitor/business-metrics.yml
       - classpath:config/tracing/tracing-base.yml
       - classpath:config/persistence/state-persistence-base.yml
       - classpath:config/base/server-base.yml

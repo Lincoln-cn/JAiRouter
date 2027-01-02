@@ -755,6 +755,58 @@ class PermissionClosureTest {
         }
     }
 
+    @Nested
+    @DisplayName("业务指标权限（#2159，v3.13 B1）")
+    class BusinessMetricsPermissionTests {
+
+        @Test
+        @DisplayName("GET /api/monitoring/business-metrics/summary - 持全局读码 → 放行")
+        void globalReadCodeGranted() {
+            AuthorizationContext ctx = context(HttpMethod.GET, "/api/monitoring/business-metrics/summary");
+            JwtAuthentication auth = authenticated("admin", List.of("ADMIN"),
+                    List.of(PermissionCodes.MONITORING_BUSINESSMETRICS_READ));
+
+            StepVerifier.create(manager.authorize(Mono.just(auth), ctx))
+                    .expectNextMatches(AuthorizationResult::isGranted)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("GET /api/monitoring/business-metrics/timeseries - 持本人读码 → 放行")
+        void selfReadCodeGranted() {
+            AuthorizationContext ctx = context(HttpMethod.GET, "/api/monitoring/business-metrics/timeseries");
+            JwtAuthentication auth = authenticated("user", List.of("USER"),
+                    List.of(PermissionCodes.MONITORING_BUSINESSMETRICS_SELF_READ));
+
+            StepVerifier.create(manager.authorize(Mono.just(auth), ctx))
+                    .expectNextMatches(AuthorizationResult::isGranted)
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("GET /api/monitoring/business-metrics/breakdown - 无任何读码 → 拒绝")
+        void withoutCodeDenied() {
+            AuthorizationContext ctx = context(HttpMethod.GET, "/api/monitoring/business-metrics/breakdown");
+            JwtAuthentication auth = authenticated("viewer", List.of("VIEWER"), List.of());
+
+            StepVerifier.create(manager.authorize(Mono.just(auth), ctx))
+                    .expectNextMatches(decision -> !decision.isGranted())
+                    .verifyComplete();
+        }
+
+        @Test
+        @DisplayName("GET /api/monitoring/business-metrics/summary - 仅持通用 monitoring:metrics:read → 拒绝（不被通配规则遮蔽）")
+        void genericMonitoringCodeDoesNotGrantBusinessMetrics() {
+            AuthorizationContext ctx = context(HttpMethod.GET, "/api/monitoring/business-metrics/summary");
+            JwtAuthentication auth = authenticated("operator", List.of("OPERATOR"),
+                    List.of(PermissionCodes.MONITORING_METRICS_READ));
+
+            StepVerifier.create(manager.authorize(Mono.just(auth), ctx))
+                    .expectNextMatches(decision -> !decision.isGranted())
+                    .verifyComplete();
+        }
+    }
+
     // ==================== 回退行为验证 ====================
 
     @Nested

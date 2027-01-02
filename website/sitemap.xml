@@ -219,7 +219,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/configuration/</loc>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2027-01-02</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/configuration/"/>
@@ -237,7 +237,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/configuration/application-config/</loc>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2027-01-02</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/configuration/application-config/"/>
@@ -309,7 +309,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/configuration/modular-config/</loc>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2027-01-02</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/configuration/modular-config/"/>
@@ -552,7 +552,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/configuration/</loc>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2027-01-02</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/configuration/"/>
@@ -570,7 +570,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/configuration/application-config/</loc>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2027-01-02</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/configuration/application-config/"/>
@@ -642,7 +642,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/configuration/modular-config/</loc>
-    <lastmod>2026-12-26</lastmod>
+    <lastmod>2027-01-02</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/configuration/modular-config/"/>
@@ -1011,7 +1011,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/security/rbac-permissions/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2027-01-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/security/rbac-permissions/"/>
@@ -1281,7 +1281,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/security/rbac-permissions/</loc>
-    <lastmod>2026-12-13</lastmod>
+    <lastmod>2027-01-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/security/rbac-permissions/"/>

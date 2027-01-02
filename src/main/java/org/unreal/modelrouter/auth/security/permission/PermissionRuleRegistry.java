@@ -273,6 +273,12 @@ public class PermissionRuleRegistry {
                 // 应急操作的影响面预览（#1173）是只读端点，但读的是「配置/运维面」的现状，
                 // 与页面门槛同用 monitoring:config:read；必须排在下一条通配 GET 之前。
                 PermissionRule.get("/api/monitoring/emergency/preview", PermissionCodes.MONITORING_CONFIG_READ),
+                // ===== 业务指标统一查询（v3.13 B1，issue #2159） =====
+                // 必须排在下一条 /api/monitoring/** 通配 GET 之前（首条命中优先），否则会被
+                // monitoring:metrics:read 遮蔽，self 码永远到不了数据层。
+                PermissionRule.getAny("/api/monitoring/business-metrics/**",
+                        PermissionCodes.MONITORING_BUSINESSMETRICS_READ,
+                        PermissionCodes.MONITORING_BUSINESSMETRICS_SELF_READ),
                 PermissionRule.get("/api/monitoring/**", PermissionCodes.MONITORING_METRICS_READ),
                 PermissionRule.write("/api/monitoring/**", PermissionCodes.MONITORING_CONFIG_WRITE),
 

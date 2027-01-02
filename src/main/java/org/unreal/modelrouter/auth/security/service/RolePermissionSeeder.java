@@ -495,6 +495,8 @@ public class RolePermissionSeeder implements ApplicationRunner {
                 // #1189 之后异常事件带归属两列，「本人读」码不再是死码
                 PermissionCodes.MONITORING_EXCEPTIONS_SELF_READ,
                 PermissionCodes.MONITORING_TOKENUSAGE_SELF_READ,
+                // v3.13 B1（#2159）：业务指标本人读，数据层按 userId + 本人创建的 API Key 过滤
+                PermissionCodes.MONITORING_BUSINESSMETRICS_SELF_READ,
                 PermissionCodes.LB_MONITORING_READ,
                 PermissionCodes.RL_MONITORING_READ,
                 PermissionCodes.CB_MONITORING_READ,
