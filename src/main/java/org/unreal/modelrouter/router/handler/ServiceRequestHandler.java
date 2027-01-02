@@ -41,6 +41,8 @@ import org.unreal.modelrouter.common.controller.response.RouterResponse;
 import org.unreal.modelrouter.common.exception.AuthenticationException;
 import org.unreal.modelrouter.common.util.IpUtils;
 import org.unreal.modelrouter.monitor.monitoring.collector.MetricsCollector;
+import org.unreal.modelrouter.monitor.rejection.RejectionEventRecorder;
+import org.unreal.modelrouter.monitor.rejection.RejectionReason;
 import org.unreal.modelrouter.monitor.tracing.TracingConstants;
 import org.unreal.modelrouter.monitor.tracing.TracingContext;
 import org.unreal.modelrouter.monitor.tracing.interceptor.ControllerTracingInterceptor;
@@ -73,6 +75,7 @@ import reactor.core.scheduler.Schedulers;
 
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -324,6 +327,15 @@ public class ServiceRequestHandler {
     private ObjectMapper objectMapper;
 
     /**
+     * v3.13.1 R (#2180): 限流/配额拒绝事件记录器（可选注入）。
+     *
+     * <p>未注入（直接 new 的单测）时拒绝路径不记录，响应行为不变；记录器内部非阻塞入队，
+     * 任何记录异常都被吞掉，绝不把 429 变成 500。</p>
+     */
+    @Autowired(required = false)
+    private RejectionEventRecorder rejectionEventRecorder;
+
+    /**
      * 构造函数.
      *
      * @param adapterRegistry 适配器注册表
@@ -478,6 +490,8 @@ public class ServiceRequestHandler {
                 if (exchange != null) {
                     applyRateLimitRetryHints(exchange, HttpStatus.TOO_MANY_REQUESTS.value());
                 }
+                recordRejection(RejectionReason.CONCURRENCY_LIMIT, extractCallerId(httpRequest),
+                        endpoint.getServiceType(), modelName, null, null);
                 return Mono.error(new ResponseStatusException(
                         HttpStatus.TOO_MANY_REQUESTS,
                         concurrencyRejectionMessage(concurrencyLease,
@@ -609,6 +623,8 @@ public class ServiceRequestHandler {
                 final Optional<EndUserRateLimitCounter.Decision> apiKeyDecision =
                         apiKeyMinuteRateLimitService.evaluate(callerId, serviceType, isJwtCaller(callerId));
                 if (apiKeyDecision.isPresent() && !apiKeyDecision.get().allowed()) {
+                    recordRejection(RejectionReason.API_KEY_MINUTE_LIMIT, callerId,
+                            serviceType, modelName, null, null);
                     return rejectByApiKeyMinuteLimit(exchange, apiKeyDecision.get());
                 }
             }
@@ -626,6 +642,8 @@ public class ServiceRequestHandler {
                         serviceType,
                         isJwtCaller(callerId));
                 if (endUserDecision.isPresent() && !endUserDecision.get().allowed()) {
+                    recordRejection(RejectionReason.END_USER_LIMIT, callerId,
+                            serviceType, modelName, null, null);
                     return rejectByEndUserLimit(exchange, endUserDecision.get());
                 }
             }
@@ -641,6 +659,8 @@ public class ServiceRequestHandler {
                     && rateLimitManager.isGlobalLimiterEnabled()
                     && !rateLimitManager.tryAcquireGlobal(
                             new RateLimitContext(serviceType, modelName, clientIp, 1, null, null))) {
+                recordRejection(RejectionReason.GLOBAL_LIMIT, callerId,
+                        serviceType, modelName, null, null);
                 applyRateLimitRetryHints(exchange, HttpStatus.TOO_MANY_REQUESTS.value());
                 return Mono.error(new ResponseStatusException(
                         HttpStatus.TOO_MANY_REQUESTS,
@@ -655,6 +675,8 @@ public class ServiceRequestHandler {
             if (rateLimitManager != null
                     && !rateLimitManager.tryAcquireClientIp(
                             new RateLimitContext(serviceType, modelName, clientIp, 1, null, null))) {
+                recordRejection(RejectionReason.CLIENT_IP_LIMIT, callerId,
+                        serviceType, modelName, null, null);
                 applyRateLimitRetryHints(exchange, HttpStatus.TOO_MANY_REQUESTS.value());
                 return Mono.error(new ResponseStatusException(
                         HttpStatus.TOO_MANY_REQUESTS,
@@ -689,6 +711,10 @@ public class ServiceRequestHandler {
             try {
                 registry.enforceRuleRateLimit(ruleDecision, serviceType, modelName, clientIp);
             } catch (ResponseStatusException ruleLimitError) {
+                if (ruleLimitError.getStatusCode().value() == HttpStatus.TOO_MANY_REQUESTS.value()) {
+                    recordRejection(RejectionReason.RULE_LIMIT, callerId,
+                            serviceType, modelName, null, null);
+                }
                 // 与 selectInstance 内限流拒绝同形：补 Retry-After 后以 429 终止
                 applyRateLimitRetryHints(exchange, ruleLimitError.getStatusCode().value());
                 return Mono.error(ruleLimitError);
@@ -708,6 +734,8 @@ public class ServiceRequestHandler {
 
             if (cachePathActive && rateLimitManager != null) {
                 if (!rateLimitManager.tryAcquireService(serviceType, clientIp, modelName)) {
+                    recordRejection(RejectionReason.SERVICE_LIMIT, callerId,
+                            serviceType, modelName, null, null);
                     // v3.5.2 (#624): 服务级限流拒绝补退避提示，客户端才知道该等多久
                     applyRateLimitRetryHints(exchange, HttpStatus.TOO_MANY_REQUESTS.value());
                     return Mono.error(new ResponseStatusException(
@@ -729,6 +757,7 @@ public class ServiceRequestHandler {
                     final Optional<QuotaLimitViolation> cacheHitViolation =
                             reserveQuotaForCacheHit(httpRequest, callerId);
                     if (cacheHitViolation.isPresent()) {
+                        recordQuotaRejection(cacheHitViolation.get(), callerId, serviceType, modelName);
                         return rejectByQuota(exchange, cacheHitViolation.get());
                     }
                     return Mono.just(cachedResponse);
@@ -738,6 +767,7 @@ public class ServiceRequestHandler {
                 Optional<QuotaLimitViolation> quotaViolation =
                         reserveQuota(exchange, httpRequest, callerId);
                 if (quotaViolation.isPresent()) {
+                    recordQuotaRejection(quotaViolation.get(), callerId, serviceType, modelName);
                     return rejectByQuota(exchange, quotaViolation.get());
                 }
 
@@ -753,6 +783,13 @@ public class ServiceRequestHandler {
                     // v3.5.2 (#624): selectInstance 内部的限流拒绝（服务级 429 / 实例全限 503）
                     // 也只带状态码与消息，这里补 Retry-After；其余异常不受影响
                     if (e instanceof ResponseStatusException statusError) {
+                        // v3.13.1 R (#2180): 规则/服务级拒绝是 429，实例全限流是 503 —— 两类都归到
+                        // recordRegistryRateLimit，由消息前缀判定具体 reason；未知 503 不记录。
+                        final int status = statusError.getStatusCode().value();
+                        if (status == HttpStatus.TOO_MANY_REQUESTS.value()
+                                || status == HttpStatus.SERVICE_UNAVAILABLE.value()) {
+                            recordRegistryRateLimit(statusError, callerId, serviceType, modelName);
+                        }
                         applyRateLimitRetryHints(exchange, statusError.getStatusCode().value());
                     }
                     return Mono.error(e);
@@ -1008,6 +1045,68 @@ public class ServiceRequestHandler {
      */
     private static boolean isJwtCaller(final String callerId) {
         return callerId != null && callerId.startsWith(JWT_CALLER_ID_PREFIX);
+    }
+
+    /**
+     * v3.13.1 R (#2180): 记录一条限流/配额拒绝事件（尽力而为，不影响响应）。
+     *
+     * <p>调用主体为 JWT 登录态时记 {@code userId}（去掉 {@code jwt:} 前缀），API Key 主体记
+     * {@code apiKeyId}；API Key 的属主不在热路径查库解析。</p>
+     */
+    private void recordRejection(final RejectionReason reason, final String callerId,
+                                 final ServiceType serviceType, final String modelName,
+                                 final String quotaMetric, final String quotaWindow) {
+        final RejectionEventRecorder recorder = this.rejectionEventRecorder;
+        if (recorder == null || reason == null) {
+            return;
+        }
+        String userId = null;
+        String apiKeyId = null;
+        if (callerId != null && !callerId.isBlank()) {
+            if (isJwtCaller(callerId)) {
+                userId = toAccountName(callerId);
+            } else {
+                apiKeyId = callerId;
+            }
+        }
+        try {
+            recorder.record(reason,
+                    serviceType != null ? serviceType.name() : null,
+                    modelName, apiKeyId, userId, quotaMetric, quotaWindow);
+        } catch (RuntimeException e) {
+            logger.debug("记录限流拒绝事件失败: {}", e.getMessage());
+        }
+    }
+
+    /** v3.13.1 R (#2180): 配额超限拒绝（携带 metric 与 window 小写名）。 */
+    private void recordQuotaRejection(final QuotaLimitViolation violation, final String callerId,
+                                      final ServiceType serviceType, final String modelName) {
+        if (violation == null) {
+            return;
+        }
+        recordRejection(RejectionReason.QUOTA_LIMIT, callerId, serviceType, modelName,
+                violation.metric(), violation.window().name().toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * v3.13.1 R (#2180): selectInstance 内部的 429 由消息前缀归类（最小改动 + 去重）。
+     *
+     * <p>规则限流只在 {@code enforceRuleRateLimit} 早检通过后、进入 selectInstance 的内部重检
+     * 时才会在这里出现；服务限制与实例限制同样只由选路内部抛出。</p>
+     */
+    private void recordRegistryRateLimit(final ResponseStatusException statusError, final String callerId,
+                                         final ServiceType serviceType, final String modelName) {
+        final String message = statusError.getReason();
+        if (message == null) {
+            return;
+        }
+        if (message.startsWith("Rate limit rule exceeded")) {
+            recordRejection(RejectionReason.RULE_LIMIT, callerId, serviceType, modelName, null, null);
+        } else if (message.startsWith("Service rate limit exceeded")) {
+            recordRejection(RejectionReason.SERVICE_LIMIT, callerId, serviceType, modelName, null, null);
+        } else if (message.startsWith("All instances rate limited")) {
+            recordRejection(RejectionReason.INSTANCE_LIMIT, callerId, serviceType, modelName, null, null);
+        }
     }
 
     /**

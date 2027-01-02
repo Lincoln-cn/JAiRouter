@@ -30,6 +30,7 @@ JAiRouter 遵循 [语义化版本](https://semver.org/lang/zh-CN/) 规范：
 - **业务指标控制台页面**（#2161）：新增“运行观测 / 业务指标分析”菜单与 `/monitoring/business-metrics` 页面，提供时间范围、维度筛选、多指标选择、分桶、环比、币种、汇总卡、趋势图、单位成本与分组明细。
 - **自定义告警规则**（#2163、#2164、#2165）：新增规则、状态与历史三张表（V33 迁移），支持请求数、错误率、平均延迟、Token 总量与成本五类白名单指标的阈值、窗口、持续时长与冷却；每个评估间隔通过调度锁单副本评估，按 OK/PENDING/FIRING/RESOLVED 状态机迁移并将触发、恢复与重复提醒写入 `alert_rule_history`；新增历史分页查询接口、`jairouter.alert_rule_*` Prometheus 指标与业务事件结构化日志，历史按保留期每日清理；新增 `monitoring:alertrules:read`、`monitoring:alertrules:write` 权限码（总数 84→86）与四类审计事件（枚举 43→47）。
 - **告警规则控制台页面**（#2166）：新增“运行观测 / 告警规则”菜单与 `/monitoring/alert-rules` 页面，提供规则列表、新建/编辑抽屉、启停、删除确认与历史抽屉；写操作按 `monitoring:alertrules:write` 权限显示，无写权限时只读。
+- **限流拒绝统计**（#2180，v3.13.1 指标可信度）：新增 `rate_limit_rejection` 事件表（V34 迁移）与异步批量写入器 `RejectionEventRecorder`（有界队列、满则丢弃并计数，不阻塞请求），记录数据面 `/v1/**` 的 9 类 429 限流/配额拒绝；新增只读端点 `/api/monitoring/rejection-stats/{summary,timeseries,breakdown}`（单值过滤、服务器时区分桶、保留期裁剪、分组排序分页），新增 `monitoring:rejectionstats:read` 与 `monitoring:rejectionstats:self:read` 权限码（总数 86→88）、配置块 `jairouter.monitoring.rejection-stats.*` 与每日 05:00 的保留期清理。
 
 #### 文档与测试
 
@@ -37,6 +38,7 @@ JAiRouter 遵循 [语义化版本](https://semver.org/lang/zh-CN/) 规范：
 - 新增业务指标分析 E2E 与前端菜单/路由计数同步（#2162）；配置键与权限码同步到配置文档与 RBAC 权限矩阵
 - 新增中英文自定义告警规则文档（`docs/zh/monitoring/alert-rules.md`、`docs/en/monitoring/alert-rules.md`），说明 5 项白名单指标口径、规则模型与校验、状态机与迁移、评估调度与并发、历史查询与清理、Prometheus 指标与结构化日志、HTTP API、权限审计、配置与当前边界，并接入站点导航与监控指南索引（#2167）
 - 新增自定义告警规则 E2E（创建 → 启用 → 评估 → 历史 → 停用）并接入稳定子集（#2167）
+- 新增中英文限流拒绝统计文档（`docs/zh/monitoring/rejection-stats.md`、`docs/en/monitoring/rejection-stats.md`），并接入站点导航、监控指南索引、配置文档与 RBAC 权限矩阵；补充限流拒绝统计 E2E 并接入稳定子集（#2180）
 
 #### 修复
 

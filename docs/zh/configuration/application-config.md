@@ -58,7 +58,8 @@ config/
 │   ├── error-tracking.yml
 │   ├── persistence-monitoring-base.yml
 │   ├── business-metrics.yml
-│   └── alert-rules.yml
+│   ├── alert-rules.yml
+│   └── rejection-stats.yml
 ├── tracing/             # 链路追踪服务
 │   └── tracing-base.yml
 ├── persistence/         # 持久化服务
@@ -118,6 +119,7 @@ spring:
       - classpath:config/monitor/persistence-monitoring-base.yml
       - classpath:config/monitor/business-metrics.yml
       - classpath:config/monitor/alert-rules.yml
+      - classpath:config/monitor/rejection-stats.yml
 
       # tracing 模块
       - classpath:config/tracing/tracing-base.yml

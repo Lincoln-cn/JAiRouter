@@ -102,6 +102,7 @@ graph TB
 - [告警配置](alerts.md) - 告警规则配置和管理
 - [告警规则](alert_rules_guide.md) - 告警规则详细说明
 - [自定义告警规则](alert-rules.md) - 自定义告警规则的指标、状态机、历史、指标与日志
+- [限流拒绝统计](rejection-stats.md) - 数据面 429 限流/配额拒绝的持久化计数、查询 API 与边界说明
 - [故障排查](troubleshooting.md) - 常见问题和解决方案
 
 ### 高级主题

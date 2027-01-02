@@ -9,6 +9,8 @@ import org.unreal.modelrouter.auth.security.util.ApiKeyFormat;
 import org.unreal.modelrouter.common.constants.ErrorCode;
 import org.unreal.modelrouter.common.constants.ErrorCode.RenderPath;
 import org.unreal.modelrouter.common.exception.AuthenticationException;
+import org.unreal.modelrouter.monitor.rejection.RejectionEventRecorder;
+import org.unreal.modelrouter.monitor.rejection.RejectionReason;
 
 import java.util.Map;
 import java.util.Optional;
@@ -22,6 +24,16 @@ import java.util.Optional;
 @Slf4j
 @Component
 public class ApiKeyValidator {
+
+    /**
+     * v3.13.1 R (#2180): 认证阶段配额拒绝事件记录器（可选注入；未装配时不记录）。
+     */
+    private RejectionEventRecorder rejectionEventRecorder;
+
+    @Autowired(required = false)
+    void setRejectionEventRecorder(final RejectionEventRecorder rejectionEventRecorder) {
+        this.rejectionEventRecorder = rejectionEventRecorder;
+    }
 
     /**
      * 验证 API Key 格式
@@ -139,6 +151,7 @@ public class ApiKeyValidator {
      */
     public ValidationResult validateDailyLimit(final ApiKey apiKey) {
         if (apiKey.isDailyLimitExceeded()) {
+            recordQuotaRejection(apiKey, org.unreal.modelrouter.auth.security.quota.QuotaLimitViolation.METRIC_DAILY_REQUESTS);
             return ValidationResult.failure("超过每日请求限制", ErrorCode.DAILY_QUOTA_EXCEEDED.code());
         }
         return ValidationResult.success();
@@ -152,9 +165,26 @@ public class ApiKeyValidator {
      */
     public ValidationResult validateTokenLimit(final ApiKey apiKey) {
         if (apiKey.isDailyTokenLimitExceeded()) {
+            recordQuotaRejection(apiKey, org.unreal.modelrouter.auth.security.quota.QuotaLimitViolation.METRIC_DAILY_TOKENS);
             return ValidationResult.failure("超过每日 Token 使用限制", ErrorCode.TOKEN_QUOTA_EXCEEDED.code());
         }
         return ValidationResult.success();
+    }
+
+    /**
+     * v3.13.1 R (#2180): 记录认证阶段的每日配额拒绝（metric 为 dailyRequestLimit / dailyTokenLimit，窗口为 day）。
+     */
+    private void recordQuotaRejection(final ApiKey apiKey, final String quotaMetric) {
+        final RejectionEventRecorder recorder = this.rejectionEventRecorder;
+        if (recorder == null || apiKey == null) {
+            return;
+        }
+        try {
+            recorder.record(RejectionReason.QUOTA_LIMIT, null, null,
+                    apiKey.getKeyId(), null, quotaMetric, "day");
+        } catch (RuntimeException e) {
+            log.debug("记录配额拒绝事件失败: {}", e.getMessage());
+        }
     }
 
     /**

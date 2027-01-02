@@ -11,7 +11,7 @@
 
 Since **v2.9.8**, JAiRouter provides a **data-driven RBAC (role-based access control)** system built around the `module:resource:action` permission code as the single permission atom. It chains **permission code → role → JWT → URL permission matrix → menu** into one complete pipeline:
 
-1. **Permission code**: 86 `module:resource:action` codes (`action` ∈ `read` / `write` / `manage` / `full-content`) drive both backend URL access decisions and frontend menu/route visibility.
+1. **Permission code**: 88 `module:resource:action` codes (`action` ∈ `read` / `write` / `manage` / `full-content`) drive both backend URL access decisions and frontend menu/route visibility.
 2. **Role template**: On startup the system seeds 6 built-in role templates (ADMIN / OPERATOR / USER / VIEWER / SLA_READONLY / SLA_OPERATOR) into the `role_permissions` table — full seeding when the table is empty, and insert-only additive reconcile when it is not (see "Role Templates").
 3. **JWT embedding**: After a successful login, the backend resolves permission codes per role from `role_permissions` and writes them into the JWT `permissions` claim (roles stay in the `roles` claim; permission codes carry no `ROLE_` prefix).
 4. **URL permission matrix**: `PermissionRuleRegistry` holds 102 `{HTTP method, URL pattern} → permission code` rules, and `PermissionAuthorizationManager` evaluates every `/api/**` request at the gateway layer.
@@ -47,7 +47,7 @@ A permission code has the format `module:resource:action`:
 | `view` | View | Historical action suffix; `callhistory:view` has been split into `callhistory:read` + `callhistory:full-content`, so no permission code uses this action today |
 | `full-content` | Open content | Permission to decrypt/open sensitive bodies (`callhistory:full-content`); it sits alongside the resource's `:read` code — `read` covers metadata and summaries, `full-content` opens the body itself |
 
-### Full Permission Code List (86)
+### Full Permission Code List (88)
 
 | Module | Permission code | Description |
 |--------|-----------------|-------------|
@@ -97,6 +97,8 @@ A permission code has the format `module:resource:action`:
 | monitoring | `monitoring:businessmetrics:self:read` | Business metrics unified query (own data and own API keys only; v3.13 B1, `#2159`) |
 | monitoring | `monitoring:alertrules:read` | Alert rules read-only (list/detail/metric catalog; v3.13 A1, `#2163`) |
 | monitoring | `monitoring:alertrules:write` | Alert rules management (create/update/delete/enable/disable; v3.13 A1, `#2163`) |
+| monitoring | `monitoring:rejectionstats:read` | Limit rejection statistics query (global: all users/keys; v3.13.1 R, `#2180`) |
+| monitoring | `monitoring:rejectionstats:self:read` | Limit rejection statistics query (own data and own API keys only; v3.13.1 R, `#2180`) |
 | tracing | `tracing:dashboard:read` | Tracing dashboard |
 | tracing | `tracing:search:read` | Tracing search |
 | tracing | `tracing:config:read` | Tracing security configuration (read-only; added by `#567`) |
@@ -123,7 +125,7 @@ A permission code has the format `module:resource:action`:
 
 Notes:
 
-- 86 codes in total: the config module contributes 17 resources × read/write = 34 codes, plus 4 `self:read` codes (own call records / own token usage / own exception events / own business metrics) that only expose the caller's own rows; callhistory is split into `read` + `full-content`, the monitoring `config` resource gains `read` (#1173, the read code for the monitoring config page and emergency impact preview, paired with `config:write`), the monitoring `businessmetrics` resource has a global read code and a self-read code (v3.13 B1, `#2159`), the monitoring `alertrules` resource has read + write codes (v3.13 A1, `#2163`), and the remaining modules are shown above.
+- 88 codes in total: the config module contributes 17 resources × read/write = 34 codes, plus 5 `self:read` codes (own call records / own token usage / own exception events / own business metrics / own limit-rejection statistics) that only expose the caller's own rows; callhistory is split into `read` + `full-content`, the monitoring `config` resource gains `read` (#1173, the read code for the monitoring config page and emergency impact preview, paired with `config:write`), the monitoring `businessmetrics` resource has a global read code and a self-read code (v3.13 B1, `#2159`), the monitoring `alertrules` resource has read + write codes (v3.13 A1, `#2163`), the monitoring `rejectionstats` resource has a global read code and a self-read code (v3.13.1 R, `#2180`), and the remaining modules are shown above.
 - The order above is the order used by the full list (`GET /api/security/permissions`) and the permission tree in the permission management UI.
 - Since `#567`, the 8 resources that previously had only a write/manage code also carry a `:read` code (`lb:config:read`, `tracing:config:read`, `security:apikeys:read`, `security:jwttokens:read`, `security:blacklist:read`, `security:sanitization:read`, `system:accounts:read`, `system:permissions:read`), each bound to a GET rule. Apart from codes defined by resource semantics rather than a method split (such as `callhistory:full-content` and `ai:playground:use`), the catalogue now splits by method: `:read` for read surfaces, `:write` / `:manage` for write and management surfaces.
 - `callhistory:read` and `callhistory:full-content` are enforced in two layers: the URL rule on `/api/call-history/**` requires `callhistory:read`, while `ApiCallHistoryController` decides per caller whether bodies are decrypted — without `callhistory:full-content`, both list and detail responses keep only the summary columns (the encrypted fields are stripped), so the detail page opens but shows no body.
@@ -136,18 +138,18 @@ The system ships 6 built-in role templates (seeded automatically at startup by `
 
 | Role | Permission count | Permission scope | Notes |
 |------|:----------------:|------------------|-------|
-| ADMIN | 86 | All permission codes | Superset; bypasses URL rules, and full codes are embedded at JWT issuance |
-| OPERATOR | 61 | All `:read` + `:write` codes | Excludes `system:*`, `security:*:manage`, `actuator:*`, `security:audit:write` and the `:self:` own-data read codes; the 11 read codes paired with write/manage surfaces follow the pairing rule (kept only when the role also holds the paired write/manage code); **holds `callhistory:read`** (metadata and summaries) and `monitoring:businessmetrics:read`, but **not `callhistory:full-content`** or `monitoring:businessmetrics:self:read` (v3.13 B1, `#2159`); holds `monitoring:alertrules:read` + `monitoring:alertrules:write` (v3.13 A1, `#2163`) |
-| USER | 10 | Own-data read codes + read-only observability + AI playground | Keeps only the codes used by actual console entries: `callhistory:self:read`, `monitoring:tokenusage:self:read`, `monitoring:exceptions:self:read`, `monitoring:businessmetrics:self:read`, `monitoring:slowquery:read`, `tracing:search:read`, `lb:monitoring:read`, `rl:monitoring:read`, `cb:monitoring:read`, `ai:playground:use`; no `config:*` code and no global read code |
-| VIEWER | 36 | All `:read` codes except the 11 codes paired with write/manage surfaces and the `:self:` own-data read codes | Pure read-only role; holds `callhistory:read`, `monitoring:businessmetrics:read` and `monitoring:alertrules:read` (v3.13 A1, `#2163`); no `callhistory:full-content`, no `ai:playground:use` or other non-`:read` codes, and none of the paired management read codes (`#567` / `#1174` grant a read code only to roles that already hold its write/manage counterpart, so read-only roles are never widened) |
+| ADMIN | 88 | All permission codes | Superset; bypasses URL rules, and full codes are embedded at JWT issuance |
+| OPERATOR | 62 | All `:read` + `:write` codes | Excludes `system:*`, `security:*:manage`, `actuator:*`, `security:audit:write` and the `:self:` own-data read codes; the 11 read codes paired with write/manage surfaces follow the pairing rule (kept only when the role also holds the paired write/manage code); **holds `callhistory:read`** (metadata and summaries) and `monitoring:businessmetrics:read`, but **not `callhistory:full-content`** or `monitoring:businessmetrics:self:read` (v3.13 B1, `#2159`); holds `monitoring:alertrules:read` + `monitoring:alertrules:write` (v3.13 A1, `#2163`); holds `monitoring:rejectionstats:read` (v3.13.1 R, `#2180`), not `monitoring:rejectionstats:self:read` |
+| USER | 11 | Own-data read codes + read-only observability + AI playground | Keeps only the codes used by actual console entries: `callhistory:self:read`, `monitoring:tokenusage:self:read`, `monitoring:exceptions:self:read`, `monitoring:businessmetrics:self:read`, `monitoring:rejectionstats:self:read`, `monitoring:slowquery:read`, `tracing:search:read`, `lb:monitoring:read`, `rl:monitoring:read`, `cb:monitoring:read`, `ai:playground:use`; no `config:*` code and no global read code |
+| VIEWER | 37 | All `:read` codes except the 11 codes paired with write/manage surfaces and the `:self:` own-data read codes | Pure read-only role; holds `callhistory:read`, `monitoring:businessmetrics:read` `monitoring:alertrules:read` (v3.13 A1, `#2163`) and `monitoring:rejectionstats:read` (v3.13.1 R, `#2180`); no `callhistory:full-content`, no `ai:playground:use` or other non-`:read` codes, and none of the paired management read codes (`#567` / `#1174` grant a read code only to roles that already hold its write/manage counterpart, so read-only roles are never widened) |
 | SLA_READONLY | 37 | Read-only inspection surface | Read-only role for SLA tooling (`#1174`): dashboard, the 17 config read codes, lb/cb/rl monitoring, `callhistory:read` (summaries only), monitoring read, tracing dashboard/search/config read, `security:audit:read`; **no** `callhistory:full-content`, no `security:*:manage`, no `system:*:manage` |
 | SLA_OPERATOR | 57 | Read-only inspection plus configuration writes | Everything in SLA_READONLY plus the 17 `config:*:write` codes, `lb:config:write`, `tracing:config:manage` and `monitoring:config:write`; **no** account/permission management, no audit writes, no `security:*:manage`, no `callhistory:full-content`, no `system:sla:manage` |
 
 ### Role Differences
 
 - **OPERATOR vs ADMIN**: OPERATOR targets day-to-day operations and holds every read/write permission, but excludes system management (`system:*`), security management `manage` codes (`security:apikeys:manage` / `security:jwttokens:manage` / `security:blacklist:manage` / `security:sanitization:manage`), infrastructure management (`/actuator/**` is guarded by `ROLE_ADMIN` only, no dedicated permission code, see #1510), the audit write code (`security:audit:write`, see `#1305`) and the `:self:` own-data read codes; `security:audit:read` is kept for OPERATOR.
-- **USER vs OPERATOR**: USER targets regular viewers and keeps only the 10 codes used by actual console entries (4 `:self:read` own-data read codes + slow-query / tracing search / lb / cb / rl monitoring read + AI playground); the own-data read codes are filtered at the data layer by the logged-in user and the API keys they created (`monitoring:businessmetrics:self:read` was added in `#2159`); it has no `config:*` code, no global read code and no `manage` code.
-- **VIEWER vs USER**: VIEWER is the narrowest pure read-only role of the three and keeps only the `:read` codes (minus the 11 codes paired with write/manage surfaces and the 4 `:self:` own-data read codes); it holds the global `callhistory:read` and `monitoring:businessmetrics:read`, and has no `ai:playground:use` code.
+- **USER vs OPERATOR**: USER targets regular viewers and keeps only the 11 codes used by actual console entries (5 `:self:read` own-data read codes + slow-query / tracing search / lb / cb / rl monitoring read + AI playground); the own-data read codes are filtered at the data layer by the logged-in user and the API keys they created (`monitoring:businessmetrics:self:read` was added in `#2159`; `monitoring:rejectionstats:self:read` in `#2180`); it has no `config:*` code, no global read code and no `manage` code.
+- **VIEWER vs USER**: VIEWER is the narrowest pure read-only role of the three and keeps only the `:read` codes (minus the 11 codes paired with write/manage surfaces and the 5 `:self:` own-data read codes); it holds the global `callhistory:read`, `monitoring:businessmetrics:read` and `monitoring:rejectionstats:read`, and has no `ai:playground:use` code.
 - Call history is authorized by **two codes** (`callhistory:read` + `callhistory:full-content`): OPERATOR and VIEWER hold `callhistory:read` and can browse records and summaries; USER only holds `callhistory:self:read` (own records); `callhistory:full-content` is **granted to ADMIN only** by default, and a caller holding it gets the body decrypted (plus a `FULL_CONTENT_ACCESS` audit entry) when opening a FULL-level record. Granting the body to another role requires ticking the code in the permission management UI — that is a **plaintext-visible** grant and should go through review.
 - **SLA_READONLY / SLA_OPERATOR vs human roles**: these two templates exist for machine principals (`AccountManager` never checks a password for them; they renew through a refresh credential obtained from a one-time token), so they hold no `system:accounts:*`, `system:permissions:*` or `security:*:manage` code. SLA_OPERATOR covers configuration and observation but not accounts or role grants — the inspection tool can tune parameters, never create human accounts or rewire authorization.
 - None of the three non-ADMIN roles holds any `security:*:manage` code (only ADMIN does). The 5 `security:*:manage` rules added in phase 2 therefore do not change any non-ADMIN role's access (see "Authorization Decision").
@@ -287,10 +289,10 @@ Permission management exposes 3 management endpoints plus 1 current-user endpoin
 
 | Method | Path | Description | Required permission |
 |--------|------|-------------|---------------------|
-| GET | `/api/security/permissions` | All permission codes (86, in catalog order) | `system:permissions:manage` |
+| GET | `/api/security/permissions` | All permission codes (88, in catalog order) | `system:permissions:manage` |
 | GET | `/api/security/permissions/roles` | All roles with their permission codes (role name → code list) | `system:permissions:manage` |
 | PUT | `/api/security/permissions/roles/{roleName}` | Replace the permission code set of a role wholesale | `system:permissions:manage` |
-| GET | `/api/auth/permissions` | Permission codes of the current user (ADMIN gets the full 86) | Any authenticated user (exemption list) |
+| GET | `/api/auth/permissions` | Permission codes of the current user (ADMIN gets the full 88) | Any authenticated user (exemption list) |
 
 > `/api/security/permissions/**` is protected by a URL rule (`system:permissions:manage`); `GET /api/auth/permissions` sits in the exemption list and only requires a login (console menu rendering depends on it).
 
@@ -311,7 +313,7 @@ curl http://localhost:8080/api/security/permissions \
      -H "X-Jairouter-Token: {token}"
 ```
 
-The `data` field of the response is an array of the 86 permission codes (same order as the full catalog).
+The `data` field of the response is an array of the 88 permission codes (same order as the full catalog).
 
 ### 3. Get Role Permissions
 
@@ -342,14 +344,14 @@ curl http://localhost:8080/api/auth/permissions \
      -H "X-Jairouter-Token: {token}"
 ```
 
-ADMIN receives the full 86 codes; other roles receive the codes from their JWT `permissions` claim.
+ADMIN receives the full 88 codes; other roles receive the codes from their JWT `permissions` claim.
 
 ## Permission Management UI
 
 The "Access & Identity → Permission Management" page (route `/system/permissions`, requires `system:permissions:manage`) provides graphical permission configuration:
 
 1. **Role dropdown**: select ADMIN / OPERATOR / USER / VIEWER; the role's current permission codes are loaded and reflected in the tree.
-2. **Permission code tree**: 86 codes grouped by module as a checkable tree (leaf nodes are permission codes; parent nodes toggle automatically).
+2. **Permission code tree**: 88 codes grouped by module as a checkable tree (leaf nodes are permission codes; parent nodes toggle automatically).
 3. **Save permissions**: clicking "Save" calls `PUT /api/security/permissions/roles/{roleName}` to replace the role's permissions wholesale.
 4. **Effect notice**: after saving, the UI reminds you that "permission changes take effect only after re-login" — permissions are embedded in the JWT; the server-side role-permission cache expires in about 5 minutes (it only affects tokens issued by later logins).
 

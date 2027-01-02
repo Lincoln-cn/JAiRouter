@@ -77,6 +77,8 @@ export const KNOWN_PERMISSION_CODES: readonly string[] = [
   'monitoring:businessmetrics:self:read',
   'monitoring:alertrules:read',
   'monitoring:alertrules:write',
+  'monitoring:rejectionstats:read',
+  'monitoring:rejectionstats:self:read',
   'system:sla:read',
   'system:sla:manage',
   'tracing:dashboard:read',

@@ -10,7 +10,7 @@ Business metrics analysis aggregates the persisted call history (`api_call_histo
 
 | Metric key | Name | Unit | Source | Expression and notes |
 | --- | --- | --- | --- | --- |
-| `request_count` | Requests | `requests` | `api_call_history` | `COUNT(*)`: persisted request rows in the window; rate-limit and quota rejections are not included |
+| `request_count` | Requests | `requests` | `api_call_history` | `COUNT(*)`: persisted request rows in the window; rate-limit and quota rejections are not included (counted separately by the v3.13.1 [Rate-Limit Rejection Statistics](rejection-stats.md)) |
 | `success_rate` | Success rate | `percent` | `api_call_history` | `SUM(CASE WHEN is_success THEN 1 ELSE 0 END) / COUNT(*) * 100`; returns `null` when the denominator is 0 |
 | `error_rate` | Error rate | `percent` | `api_call_history` | `SUM(CASE WHEN NOT is_success THEN 1 ELSE 0 END) / COUNT(*) * 100` |
 | `error_count` | Errors | `requests` | `api_call_history` | Number of rows where `is_success = false` |
@@ -197,7 +197,7 @@ The "Observability → Business Metrics Analysis" page (route `/monitoring/busin
 The following are outside this page and the four endpoints, and are not presented as supported:
 
 - Latency percentiles (P50 / P95 / P99) and rate metrics such as QPS/RPS;
-- Response cache hit ratio, rate-limit or quota rejections (request count comes from persisted call records and excludes rejected requests);
+- Response cache hit ratio (request count comes from persisted call records and excludes rejected requests; data-plane `/v1/**` 429 rate-limit and quota rejections are counted separately by the v3.13.1 [Rate-Limit Rejection Statistics](rejection-stats.md));
 - Cross-currency exchange-rate conversion or cross-currency totals;
 - Multi-value (IN) filtering on a single dimension and custom time granularity;
 - Report export, asynchronous jobs, or custom retention periods.

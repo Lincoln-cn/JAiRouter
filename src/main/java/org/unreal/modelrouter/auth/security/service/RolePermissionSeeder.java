@@ -497,6 +497,8 @@ public class RolePermissionSeeder implements ApplicationRunner {
                 PermissionCodes.MONITORING_TOKENUSAGE_SELF_READ,
                 // v3.13 B1（#2159）：业务指标本人读，数据层按 userId + 本人创建的 API Key 过滤
                 PermissionCodes.MONITORING_BUSINESSMETRICS_SELF_READ,
+                // v3.13.1 R（#2180）：限流拒绝统计本人读，数据层按 userId + 本人创建的 API Key 过滤
+                PermissionCodes.MONITORING_REJECTIONSTATS_SELF_READ,
                 PermissionCodes.LB_MONITORING_READ,
                 PermissionCodes.RL_MONITORING_READ,
                 PermissionCodes.CB_MONITORING_READ,

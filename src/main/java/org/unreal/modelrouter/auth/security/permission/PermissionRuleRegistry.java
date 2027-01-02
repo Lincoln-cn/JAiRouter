@@ -284,6 +284,12 @@ public class PermissionRuleRegistry {
                 // monitoring:metrics:read 遮蔽。
                 PermissionRule.get("/api/monitoring/alert-rules/**", PermissionCodes.MONITORING_ALERTRULES_READ),
                 PermissionRule.write("/api/monitoring/alert-rules/**", PermissionCodes.MONITORING_ALERTRULES_WRITE),
+                // ===== 限流拒绝统计（v3.13.1 R，issue #2180） =====
+                // 必须排在下一条 /api/monitoring/** 通配 GET 之前（首条命中优先），否则会被
+                // monitoring:metrics:read 遮蔽，self 码永远到不了数据层。
+                PermissionRule.getAny("/api/monitoring/rejection-stats/**",
+                        PermissionCodes.MONITORING_REJECTIONSTATS_READ,
+                        PermissionCodes.MONITORING_REJECTIONSTATS_SELF_READ),
                 PermissionRule.get("/api/monitoring/**", PermissionCodes.MONITORING_METRICS_READ),
                 PermissionRule.write("/api/monitoring/**", PermissionCodes.MONITORING_CONFIG_WRITE),
 

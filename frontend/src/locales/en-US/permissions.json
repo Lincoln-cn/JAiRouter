@@ -74,6 +74,7 @@
       "tokenusage": "Token usage",
       "businessmetrics": "Business metrics",
       "alertrules": "Alert rules",
+      "rejectionstats": "Rejection stats",
       "modelstats": "Model stats",
       "exceptions": "Exceptions",
       "search": "Trace search",

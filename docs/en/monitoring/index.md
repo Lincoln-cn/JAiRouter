@@ -22,6 +22,7 @@ JAiRouter offers multiple monitoring approaches:
 5. **[Alerts Rules](alert_rules_guide.md)** - Alert Rules instructions
 6. **[Business Metrics](business-metrics.md)** - Business metric definitions, period comparisons and the console page
 7. **[Custom Alert Rules](alert-rules.md)** - Custom alert rule model, state machine, history, metrics and console page
+8. **[Rate-Limit Rejection Statistics](rejection-stats.md)** - Persisted counts of data-plane 429 rate-limit and quota rejections, query API and boundaries
 
 ## Built-in Monitoring Features
 
