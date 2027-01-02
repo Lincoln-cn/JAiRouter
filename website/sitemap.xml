@@ -831,7 +831,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/monitoring/</loc>
-    <lastmod>2027-01-01</lastmod>
+    <lastmod>2027-01-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/monitoring/"/>
@@ -855,6 +855,15 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/monitoring/alerts/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/monitoring/alerts/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/monitoring/alerts/"/>
+  </url>
+  <url>
+    <loc>https://jairouter.com/docs/en/monitoring/business-metrics/</loc>
+    <lastmod>2027-01-02</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/monitoring/business-metrics/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/monitoring/business-metrics/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/monitoring/business-metrics/"/>
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/monitoring/configuration/</loc>
@@ -1101,7 +1110,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/monitoring/</loc>
-    <lastmod>2027-01-01</lastmod>
+    <lastmod>2027-01-02</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/monitoring/"/>
@@ -1125,6 +1134,15 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/monitoring/alerts/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/monitoring/alerts/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/monitoring/alerts/"/>
+  </url>
+  <url>
+    <loc>https://jairouter.com/docs/monitoring/business-metrics/</loc>
+    <lastmod>2027-01-02</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/monitoring/business-metrics/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://jairouter.com/docs/en/monitoring/business-metrics/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://jairouter.com/docs/monitoring/business-metrics/"/>
   </url>
   <url>
     <loc>https://jairouter.com/docs/monitoring/configuration/</loc>
@@ -1560,7 +1578,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/en/reference/changelog/</loc>
-    <lastmod>2027-01-01</lastmod>
+    <lastmod>2027-01-02</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/reference/changelog/"/>
@@ -1695,7 +1713,7 @@
   </url>
   <url>
     <loc>https://jairouter.com/docs/reference/changelog/</loc>
-    <lastmod>2027-01-01</lastmod>
+    <lastmod>2027-01-02</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://jairouter.com/docs/reference/changelog/"/>

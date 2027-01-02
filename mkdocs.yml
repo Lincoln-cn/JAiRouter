@@ -124,6 +124,7 @@ plugins:
             告警规则指南: Alert Rules Guide
             慢查询配置: Slow Query Alerts
             监控指标: Metrics
+            业务指标分析: Business Metrics Analysis
             性能监控: Performance Monitoring
             错误追踪: Error Tracking
             监控测试: Monitoring Testing
@@ -259,6 +260,7 @@ nav:
     - 告警规则指南: zh/monitoring/alert_rules_guide.md
     - 慢查询配置: zh/monitoring/slow-query-alerts.md
     - 监控指标: zh/monitoring/metrics.md
+    - 业务指标分析: zh/monitoring/business-metrics.md
     - 性能监控: zh/monitoring/performance.md
     - 错误追踪: zh/monitoring/error-tracking.md
     - 监控测试: zh/monitoring/testing.md

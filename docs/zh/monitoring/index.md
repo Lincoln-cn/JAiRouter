@@ -96,6 +96,7 @@ graph TB
 ### 使用指南
 - [Grafana 仪表板](dashboards.md) - 仪表板使用和自定义
 - [指标参考](metrics.md) - 所有可用指标的详细说明
+- [业务指标分析](business-metrics.md) - 业务指标口径、环比/同比对比与页面说明
 
 ### 运维指南
 - [告警配置](alerts.md) - 告警规则配置和管理
