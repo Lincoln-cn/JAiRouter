@@ -41,6 +41,7 @@ class BlockingSchedulerPoolTest {
             "ApiKeyRotationScheduler#checkRotationNeeded",
             "ApiKeyRotationScheduler#dailyRotationStatusCheck",
             "ApiKeyService#refreshCacheFromSharedStore",
+            "AlertRuleScheduler#evaluate",
             "AuditLogCleanupTask#checkStorageSize",
             "AuditLogCleanupTask#cleanupExpiredAuditLogs",
             "AuditLogCleanupTask#generateDailyReport",
