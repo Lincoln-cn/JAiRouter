@@ -30,6 +30,7 @@ class ValueSummaryControllerTest {
         assertThat(data.get("semanticCacheHitRate")).isEqualTo(0.0);
         assertThat(((Number) data.get("guardAborts")).longValue()).isZero();
         assertThat((Map<?, ?>) data.get("backendP95")).isEmpty();
+        assertThat((Map<?, ?>) data.get("backendMaxMs")).isEmpty();
     }
 
     @Test
@@ -84,6 +85,9 @@ class ValueSummaryControllerTest {
         final Map<String, Double> byInstance = (Map<String, Double>) data.get("backendP95");
         assertThat(byInstance).containsKey("qwen3:4b@127.0.0.1:18080");
         assertThat(byInstance.get("qwen3:4b@127.0.0.1:18080")).isGreaterThanOrEqualTo(400.0);
+        @SuppressWarnings("unchecked")
+        final Map<String, Double> byInstanceMax = (Map<String, Double>) data.get("backendMaxMs");
+        assertThat(byInstanceMax).isEqualTo(byInstance);
     }
 
     private static org.assertj.core.data.Offset<Double> within(final double value) {

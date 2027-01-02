@@ -42,6 +42,7 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 #### Fixed
 
 - **Call history statistics no longer silently return zeros** (#2178): when any aggregation query in `ApiCallHistoryService.getStatisticsGlobal` throws, the endpoints now return `503 SERVICE_NOT_AVAILABLE` (`RouterResponse.error("Call history statistics query failed, please try again later")`) and log the stack trace, instead of returning default zeros or empty lists that look like "no data"; `/api/call-history/statistics*` and `/dashboard` share this behavior, while the restricted self-scope `aggregateInMemory` path is unchanged.
+- **Value summary `backendP95` naming aligned with actual semantics** (#2179): `/api/monitoring/value-summary` now returns `backendMaxMs` (maximum duration per instance in milliseconds) and keeps `backendP95` as a compatibility alias (its value was always a maximum; the old name will be removed in the next major version); the frontend value summary card reads `backendMaxMs` first and falls back to the legacy field.
 
 ### [3.12.2] - 2027-01-01 - Frontend dev-dependency maintenance, sanitization cleanup and documentation calibration
 

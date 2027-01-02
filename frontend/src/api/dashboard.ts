@@ -60,8 +60,8 @@ export const getDashboardMetrics = () => {
 /**
  * 网关价值概览（GET /api/monitoring/value-summary）的响应体。
  *
- * backendP95 的值是每个实例的**最大**耗时（毫秒），不是精确 P95 分位 ——
- * 后端用 Timer.max 近似，UI 文案不要写成「P95」。
+ * backendMaxMs 的值是每个实例的**最大**耗时（毫秒），不是精确 P95 分位 ——
+ * 后端用 Timer.max 近似，UI 文案不要写成「P95」。旧名 backendP95 仅兼容保留（#2179）。
  */
 export interface ValueSummaryPayload {
   semanticCacheHits: number
@@ -71,8 +71,10 @@ export interface ValueSummaryPayload {
   savedUpstreamCalls: number
   guardRedactions: number
   guardAborts: number
-  /** 实例标识 → 最大耗时（毫秒） */
-  backendP95: Record<string, number>
+  /** 实例标识 → 最大耗时（毫秒）；优先读取（#2179） */
+  backendMaxMs?: Record<string, number>
+  /** @deprecated 旧字段名，实际语义为最大值；仅为兼容旧版后端保留，请改用 backendMaxMs */
+  backendP95?: Record<string, number>
 }
 
 export const getValueSummary = () => {
