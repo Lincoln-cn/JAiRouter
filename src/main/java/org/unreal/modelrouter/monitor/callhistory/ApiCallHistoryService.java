@@ -9,6 +9,8 @@ import java.util.stream.Collectors;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.unreal.modelrouter.common.constants.ErrorCode;
+import org.unreal.modelrouter.common.exception.ApiException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.domain.Specification;
@@ -465,8 +467,10 @@ public class ApiCallHistoryService {
                 .endTime(effectiveEndTime.format(FORMATTER))
                 .build();
 
-        // 汇总统计 - 使用独立查询避免 H2 Object[] 映射问题
+        // issue #2178：任何一段聚合失败都意味着统计不完整。宁可整体失败（503），
+        // 也不把失败部分以默认 0 / 空列表冒充「没有数据」——此前 7 段各自 try/catch 仅 warn。
         try {
+            // 汇总统计 - 使用独立查询避免 H2 Object[] 映射问题
             long totalReqs = repository.countAllInRange(effectiveStartTime, effectiveEndTime);
             long totalToks = repository.sumTokensInRange(effectiveStartTime, effectiveEndTime);
             double avgResp = repository.avgResponseTimeInRange(effectiveStartTime, effectiveEndTime);
@@ -486,62 +490,35 @@ public class ApiCallHistoryService {
                 dto.setFailedRequests(0L);
                 dto.setAvgTokensPerRequest(0.0);
             }
-        } catch (Exception e) {
-            log.warn("Failed to get summary statistics: {}", e.getMessage());
-        }
 
-        // 按模型统计
-        try {
+            // 按模型统计
             List<Object[]> byModel = repository.countByModel(effectiveStartTime, effectiveEndTime);
             dto.setByModel(ApiCallHistoryStatisticsMapper.mapByModel(byModel));
-        } catch (Exception e) {
-            log.warn("Failed to get model statistics: {}", e.getMessage());
-            dto.setByModel(new ArrayList<>());
-        }
 
-        // 按服务类型统计
-        try {
+            // 按服务类型统计
             List<Object[]> byServiceType = repository.countByServiceType(effectiveStartTime, effectiveEndTime);
             dto.setByServiceType(ApiCallHistoryStatisticsMapper.mapByServiceType(byServiceType));
-        } catch (Exception e) {
-            log.warn("Failed to get service type statistics: {}", e.getMessage());
-            dto.setByServiceType(new ArrayList<>());
-        }
 
-        // 按日期统计
-        try {
+            // 按日期统计
             List<Object[]> byDay = repository.countByDay(effectiveStartTime, effectiveEndTime);
             dto.setByDay(ApiCallHistoryStatisticsMapper.mapByDay(byDay));
-        } catch (Exception e) {
-            log.warn("Failed to get daily statistics: {}", e.getMessage());
-            dto.setByDay(new ArrayList<>());
-        }
 
-        // 按小时统计（今天）
-        try {
+            // 按小时统计（今天）
             List<Object[]> byHour = repository.countByHour(effectiveEndTime.toLocalDate().toString());
             dto.setByHour(ApiCallHistoryStatisticsMapper.mapByHour(byHour));
-        } catch (Exception e) {
-            log.warn("Failed to get hourly statistics: {}", e.getMessage());
-            dto.setByHour(new ArrayList<>());
-        }
 
-        // HTTP 状态码分布
-        try {
+            // HTTP 状态码分布
             List<Object[]> byStatusCode = repository.countByStatusCode(effectiveStartTime, effectiveEndTime);
             dto.setByStatusCode(ApiCallHistoryStatisticsMapper.mapByStatusCode(byStatusCode));
-        } catch (Exception e) {
-            log.warn("Failed to get status code statistics: {}", e.getMessage());
-            dto.setByStatusCode(new ArrayList<>());
-        }
 
-        // 错误码分布
-        try {
+            // 错误码分布
             List<Object[]> byErrorCode = repository.countByErrorCode(effectiveStartTime, effectiveEndTime);
             dto.setByErrorCode(ApiCallHistoryStatisticsMapper.mapByErrorCode(byErrorCode));
+        } catch (ApiException e) {
+            throw e;
         } catch (Exception e) {
-            log.warn("Failed to get error code statistics: {}", e.getMessage());
-            dto.setByErrorCode(new ArrayList<>());
+            log.error("查询调用历史统计失败: start={}, end={}", effectiveStartTime, effectiveEndTime, e);
+            throw ApiException.of(ErrorCode.SERVICE_NOT_AVAILABLE.code(), "调用历史统计查询失败，请稍后重试");
         }
 
         return dto;

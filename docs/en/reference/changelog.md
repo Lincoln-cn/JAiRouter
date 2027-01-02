@@ -37,6 +37,10 @@ JAiRouter follows the [Semantic Versioning](https://semver.org/) specification:
 - Added Chinese and English custom alert rule documentation (`docs/zh/monitoring/alert-rules.md`, `docs/en/monitoring/alert-rules.md`) covering the five allowlisted metrics, rule model and validation, state machine and transitions, scheduling and concurrency, history queries and cleanup, Prometheus metrics and structured logs, HTTP API, permissions and audit, configuration and current limits; linked from site navigation and the monitoring guide index (#2167)
 - Added custom alert rules E2E coverage (create → enable → evaluate → history → disable) and wired it into the stable subset (#2167)
 
+#### Fixed
+
+- **Call history statistics no longer silently return zeros** (#2178): when any aggregation query in `ApiCallHistoryService.getStatisticsGlobal` throws, the endpoints now return `503 SERVICE_NOT_AVAILABLE` (`RouterResponse.error("Call history statistics query failed, please try again later")`) and log the stack trace, instead of returning default zeros or empty lists that look like "no data"; `/api/call-history/statistics*` and `/dashboard` share this behavior, while the restricted self-scope `aggregateInMemory` path is unchanged.
+
 ### [3.12.2] - 2027-01-01 - Frontend dev-dependency maintenance, sanitization cleanup and documentation calibration
 
 > This PATCH maintenance release after v3.12.1 updates frontend development dependency overrides and the lockfile to clear audit advisories, removes an unused statistics value class from the sanitization rule engine, and isolates thread context in a rate-limiter tracing test. It also calibrates the Chinese and English monitoring, tracing, troubleshooting and reference documentation against current source and configuration. There are no business runtime behavior changes, breaking API changes, database migrations, configuration keys or permission codes. This entry lists only changes since v3.12.1 and does not repeat fixes already shipped in v3.12.1.

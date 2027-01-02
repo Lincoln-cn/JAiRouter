@@ -38,6 +38,10 @@ JAiRouter 遵循 [语义化版本](https://semver.org/lang/zh-CN/) 规范：
 - 新增中英文自定义告警规则文档（`docs/zh/monitoring/alert-rules.md`、`docs/en/monitoring/alert-rules.md`），说明 5 项白名单指标口径、规则模型与校验、状态机与迁移、评估调度与并发、历史查询与清理、Prometheus 指标与结构化日志、HTTP API、权限审计、配置与当前边界，并接入站点导航与监控指南索引（#2167）
 - 新增自定义告警规则 E2E（创建 → 启用 → 评估 → 历史 → 停用）并接入稳定子集（#2167）
 
+#### 修复
+
+- **调用历史统计失败不再静默返回 0**（#2178）：`ApiCallHistoryService.getStatisticsGlobal` 任一段聚合查询抛异常时，接口返回 `503 SERVICE_NOT_AVAILABLE`（`RouterResponse.error("调用历史统计查询失败，请稍后重试")`）并记录带堆栈的错误日志，不再以默认 0 / 空列表冒充「无数据」；`/api/call-history/statistics*` 与 `/dashboard` 共用该语义，受限本人读的 `aggregateInMemory` 路径保持原有行为。
+
 ### [3.12.2] - 2027-01-01 - 前端开发依赖安全维护、脱敏代码清理与文档事实校准
 
 > 本版为 v3.12.1 之后的 PATCH 维护发布，更新前端开发依赖的 overrides 与锁文件以消除审计告警，删除脱敏规则引擎中未使用的统计值类，并隔离限流追踪单测的线程上下文；同时校准中英文监控、追踪、排障与参考文档。无业务运行时行为变更、无破坏性 API 变更、无新增数据库迁移、配置项或权限码。本版只列 v3.12.1 之后的变化，不重复列出 v3.12.1 已发布的修复。
