@@ -753,20 +753,20 @@
     },
     "docs/en/monitoring/index.md": {
       "FilePath": "docs/en/monitoring/index.md",
-      "Version": "1.0.4",
-      "LastModified": "2027-01-01T02:43:27.916948",
-      "ContentHash": "e1a6111d7c01ff66",
-      "GitCommit": "912ae513",
+      "Version": "1.0.5",
+      "LastModified": "2027-01-02T10:47:02.306360",
+      "ContentHash": "77b665ede991bf43",
+      "GitCommit": "db3e792b",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/monitoring/alert_rules_guide.md",
         "docs/en/monitoring/alerts.md",
+        "docs/en/monitoring/business-metrics.md",
         "docs/en/monitoring/dashboards.md",
         "docs/en/monitoring/setup.md",
         "docs/en/monitoring/troubleshooting.md"
-      ],
-      "ReviewedAt": "2027-01-01T02:46:54.223854"
+      ]
     },
     "docs/en/monitoring/metrics.md": {
       "FilePath": "docs/en/monitoring/metrics.md",
@@ -873,16 +873,15 @@
     },
     "docs/en/reference/changelog.md": {
       "FilePath": "docs/en/reference/changelog.md",
-      "Version": "1.0.59",
-      "LastModified": "2027-01-01T03:35:38.191600",
-      "ContentHash": "f7107dac789a139e",
-      "GitCommit": "b8f7c277",
+      "Version": "1.0.60",
+      "LastModified": "2027-01-02T10:47:02.336208",
+      "ContentHash": "97bd287f1c0b8372",
+      "GitCommit": "db3e792b",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/en/configuration/routing-rules.md"
-      ],
-      "ReviewedAt": "2027-01-01T00:00:00"
+      ]
     },
     "docs/en/reference/faq.md": {
       "FilePath": "docs/en/reference/faq.md",
@@ -1952,15 +1951,16 @@
     },
     "docs/zh/monitoring/index.md": {
       "FilePath": "docs/zh/monitoring/index.md",
-      "Version": "1.0.2",
-      "LastModified": "2027-01-01T02:43:40.917773",
-      "ContentHash": "2fd925d536382ebf",
-      "GitCommit": "912ae513",
+      "Version": "1.0.3",
+      "LastModified": "2027-01-02T10:47:02.853687",
+      "ContentHash": "b381a4fa87a34d6c",
+      "GitCommit": "db3e792b",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/monitoring/alert_rules_guide.md",
         "docs/zh/monitoring/alerts.md",
+        "docs/zh/monitoring/business-metrics.md",
         "docs/zh/monitoring/configuration.md",
         "docs/zh/monitoring/dashboards.md",
         "docs/zh/monitoring/metrics.md",
@@ -1968,8 +1968,7 @@
         "docs/zh/monitoring/setup.md",
         "docs/zh/monitoring/testing.md",
         "docs/zh/monitoring/troubleshooting.md"
-      ],
-      "ReviewedAt": "2027-01-01T02:46:54.223854"
+      ]
     },
     "docs/zh/monitoring/metrics.md": {
       "FilePath": "docs/zh/monitoring/metrics.md",
@@ -2076,16 +2075,15 @@
     },
     "docs/zh/reference/changelog.md": {
       "FilePath": "docs/zh/reference/changelog.md",
-      "Version": "1.0.59",
-      "LastModified": "2027-01-01T03:35:46.086661",
-      "ContentHash": "4d56017cdff66c1f",
-      "GitCommit": "b8f7c277",
+      "Version": "1.0.60",
+      "LastModified": "2027-01-02T10:47:02.882960",
+      "ContentHash": "bd042a4c14b597fd",
+      "GitCommit": "db3e792b",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
         "docs/zh/configuration/routing-rules.md"
-      ],
-      "ReviewedAt": "2027-01-01T00:00:00"
+      ]
     },
     "docs/zh/reference/faq.md": {
       "FilePath": "docs/zh/reference/faq.md",
@@ -2910,6 +2908,30 @@
         "docs/zh/security/api-key-management.md",
         "docs/zh/troubleshooting/common-issues.md",
         "docs/zh/use-cases/prometheus-grafana-monitoring.md"
+      ]
+    },
+    "docs/en/monitoring/business-metrics.md": {
+      "FilePath": "docs/en/monitoring/business-metrics.md",
+      "Version": "1.0.0",
+      "LastModified": "2027-01-02T10:47:02.280318",
+      "ContentHash": "c2931031f081adfb",
+      "GitCommit": "db3e792b",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": [
+        "docs/en/security/rbac-permissions.md"
+      ]
+    },
+    "docs/zh/monitoring/business-metrics.md": {
+      "FilePath": "docs/zh/monitoring/business-metrics.md",
+      "Version": "1.0.0",
+      "LastModified": "2027-01-02T10:47:02.826988",
+      "ContentHash": "c43bda2d50e01797",
+      "GitCommit": "db3e792b",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": [
+        "docs/zh/security/rbac-permissions.md"
       ]
     }
   },
@@ -14073,7 +14095,55 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2027-01-02T09:52:44.325717",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/business-metrics.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2027-01-02T10:47:02.280333",
+      "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/en/monitoring/index.md",
+      "OldVersion": "1.0.4",
+      "NewVersion": "1.0.5",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T10:47:02.306371",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/changelog.md",
+      "OldVersion": "1.0.59",
+      "NewVersion": "1.0.60",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T10:47:02.336219",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/business-metrics.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2027-01-02T10:47:02.827001",
+      "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/index.md",
+      "OldVersion": "1.0.2",
+      "NewVersion": "1.0.3",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T10:47:02.853698",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/changelog.md",
+      "OldVersion": "1.0.59",
+      "NewVersion": "1.0.60",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T10:47:02.882969",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2027-01-02T09:52:44.496654"
+  "last_updated": "2027-01-02T10:47:02.983199"
 }
