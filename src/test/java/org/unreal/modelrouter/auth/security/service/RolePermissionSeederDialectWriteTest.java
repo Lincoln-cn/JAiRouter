@@ -92,8 +92,9 @@ class RolePermissionSeederDialectWriteTest {
         verify(repository, never()).saveAll(anyList());
         verify(jdbcTemplate, times(1)).batchUpdate(eq(RolePermissionSeeder.POSTGRES_UPSERT_SQL), anyList());
         verify(rolePermissionService, times(1)).invalidateCache();
-        // #2159 新增 2 个业务指标权限码：ADMIN +2、OPERATOR/VIEWER 各 +1（全局 read）、USER +1（self:read），合计 285
-        assertEquals(285, rows);
+        // #2159 新增 2 个业务指标权限码：ADMIN +2、OPERATOR/VIEWER 各 +1（全局 read）、USER +1（self:read），合计 285；
+        // #2163 再新增 2 个告警规则权限码：ADMIN +2、OPERATOR +2（read+write）、VIEWER +1（read），合计 290
+        assertEquals(290, rows);
         assertTrue(RolePermissionSeeder.POSTGRES_UPSERT_SQL.contains("ON CONFLICT (role_name, permission_code) DO NOTHING"));
     }
 

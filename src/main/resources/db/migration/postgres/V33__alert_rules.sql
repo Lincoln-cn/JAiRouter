@@ -75,6 +75,13 @@ CREATE INDEX IF NOT EXISTS idx_alert_rule_history_rule_time
 CREATE INDEX IF NOT EXISTS idx_alert_rule_history_occurred
     ON alert_rule_history (occurred_at);
 
+-- ⚠️ alert_rule_history 是本次新建表，索引在这里即时创建不会等大表回填；
+-- Flyway 事务内不能写 CONCURRENTLY，存量部署仍可按 V27/V32 的约定先在维护窗口手工预建：
+--   CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_alert_rule_history_rule_time
+--       ON alert_rule_history (rule_id, occurred_at);
+--   CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_alert_rule_history_occurred
+--       ON alert_rule_history (occurred_at);
+
 alter table security_audit drop constraint if exists security_audit_event_type_check;
 
 alter table security_audit add constraint security_audit_event_type_check check (event_type in (
@@ -87,4 +94,6 @@ alter table security_audit add constraint security_audit_event_type_check check 
         'ADAPTER_TEST_EXECUTED', 'ACCOUNT_CREATED', 'ACCOUNT_PASSWORD_CHANGED', 'ACCOUNT_DELETED', 'ACCOUNT_STATUS_CHANGED', 'PERMISSION_CHANGED',
         'IP_BLACKLIST_BLOCKED',
         'ALERT_RULE_CREATED', 'ALERT_RULE_UPDATED', 'ALERT_RULE_DELETED', 'ALERT_RULE_STATUS_CHANGED'
-));
+)) NOT VALID;
+
+alter table security_audit validate constraint security_audit_event_type_check;
