@@ -68,7 +68,7 @@ Common query parameters:
 
 - `from`, `to`: optional ISO-8601 times. Values with an offset are converted to the server time zone; values without an offset are interpreted as server local time. The window is left-closed, right-open `[from, to)`. Both omitted means the last 24 hours (`to = now`, `from = to - 24h`).
 - `filter`: repeatable, `key:value`, single-value exact match. Supported keys: `serviceType`, `model`, `apiKeyId`, `userId`, `reason` (`reason` is case-insensitive). Unknown or duplicate keys, malformed values, or an unknown reason return `400 INVALID_PARAM`.
-- `bucket` (timeseries only): `auto` (default), `hour`, or `day`.
+- `bucket` (time-series endpoints only): `auto` (default), `hour`, or `day`.
 - `groupBy` (breakdown only): one of `reason`, `serviceType`, `model`, `apiKeyId`, `userId`.
 - `sortOrder` (breakdown only): `asc` or `desc` (default `desc`); ties are ordered by key ascending, and null keys (`key` is `null`) are always last.
 - `page` (default 0), `size` (default 20, range `1..100`).
