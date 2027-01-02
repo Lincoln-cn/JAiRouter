@@ -1,0 +1,173 @@
+{
+  "alertRules": {
+    "pageTitle": "自定义告警规则",
+    "refresh": "刷新",
+    "create": "新建规则",
+    "search": "查询",
+    "reset": "重置",
+    "loadFailed": "告警规则加载失败：{message}",
+    "loadFailedFallback": "请检查服务状态后重试",
+    "empty": {
+      "description": "点击「新建规则」创建第一条规则"
+    },
+    "metricsBar": {
+      "total": "规则总数",
+      "enabled": "本页已启用",
+      "firing": "本页触发中",
+      "pending": "本页待确认",
+      "pageHint": "按当前页统计"
+    },
+    "filters": {
+      "keyword": "关键字",
+      "keywordPlaceholder": "规则名或说明",
+      "enabled": "状态",
+      "enabledPlaceholder": "全部状态",
+      "severity": "严重度",
+      "metric": "指标"
+    },
+    "enabledOptions": {
+      "true": "已启用",
+      "false": "已停用"
+    },
+    "table": {
+      "name": "规则",
+      "condition": "触发条件",
+      "severity": "严重度",
+      "scope": "作用范围",
+      "state": "当前状态",
+      "enabled": "启用",
+      "lastEvaluated": "最近评估",
+      "actions": "操作",
+      "empty": "暂无告警规则"
+    },
+    "actions": {
+      "history": "历史",
+      "edit": "编辑",
+      "delete": "删除"
+    },
+    "toggle": {
+      "enableSuccess": "规则已启用",
+      "disableSuccess": "规则已停用",
+      "failed": "启停失败：{message}",
+      "failedFallback": "请稍后重试"
+    },
+    "delete": {
+      "confirm": "确定删除告警规则「{name}」？删除后历史记录仍会保留。",
+      "title": "删除规则",
+      "success": "规则已删除",
+      "failed": "删除失败：{message}",
+      "failedFallback": "请稍后重试"
+    },
+    "form": {
+      "createTitle": "新建告警规则",
+      "editTitle": "编辑告警规则",
+      "name": "规则名",
+      "namePlaceholder": "例如：错误率过高",
+      "nameRequired": "请填写规则名",
+      "nameTooLong": "规则名不能超过 128 个字符",
+      "description": "说明",
+      "descriptionPlaceholder": "可选，最多 512 个字符",
+      "descriptionTooLong": "说明不能超过 512 个字符",
+      "metric": "指标",
+      "metricRequired": "请选择指标",
+      "operator": "比较符",
+      "operatorRequired": "请选择比较符",
+      "threshold": "阈值",
+      "thresholdPlaceholder": "填写阈值",
+      "thresholdRequired": "请填写有效的数字阈值",
+      "thresholdErrorRateRange": "错误率阈值必须在 0 到 100 之间",
+      "thresholdCostNegative": "成本阈值不能为负数",
+      "windowSeconds": "评估窗口（秒）",
+      "windowSecondsInvalid": "评估窗口必须是 60 到 86400 的整数",
+      "windowHint": "时间窗范围 60–86400 秒，默认 300 秒",
+      "forSeconds": "持续满足时间（秒）",
+      "forSecondsInvalid": "持续满足时间必须是 0 到 86400 的整数",
+      "forHint": "需连续满足的时长，0 表示立即触发",
+      "severity": "严重度",
+      "severityRequired": "请选择严重度",
+      "scopeType": "作用范围",
+      "scopeTypeRequired": "请选择作用范围",
+      "scopeValue": "范围值",
+      "scopeValuePlaceholder": "按范围类型填写对应标识",
+      "scopeValueRequired": "非全局范围必须填写范围值",
+      "scopeValueTooLong": "范围值不能超过 128 个字符",
+      "cooldownSeconds": "重复提醒冷却（秒）",
+      "cooldownSecondsInvalid": "冷却时间必须是 0 到 86400 的整数",
+      "cooldownHint": "0 表示仅进入触发状态时通知一次",
+      "currency": "币种",
+      "currencyRequired": "成本指标必须选择币种",
+      "save": "保存",
+      "cancel": "取消",
+      "saveSuccess": "规则已保存",
+      "saveFailed": "保存失败：{message}",
+      "saveFailedFallback": "请检查填写内容后重试"
+    },
+    "metrics": {
+      "REQUEST_COUNT": "请求量",
+      "ERROR_RATE": "错误率",
+      "LATENCY_AVG_MS": "平均延迟",
+      "TOKEN_TOTAL": "总 Token",
+      "COST_AMOUNT": "成本"
+    },
+    "operators": {
+      "GT": "大于",
+      "GTE": "大于等于",
+      "LT": "小于",
+      "LTE": "小于等于"
+    },
+    "severities": {
+      "INFO": "提示",
+      "WARNING": "警告",
+      "CRITICAL": "严重"
+    },
+    "scopes": {
+      "GLOBAL": "全局",
+      "API_KEY": "API Key",
+      "MODEL": "模型",
+      "PROVIDER": "上游",
+      "SERVICE_TYPE": "服务类型"
+    },
+    "states": {
+      "OK": "正常",
+      "PENDING": "待确认",
+      "FIRING": "触发中",
+      "RESOLVED": "已恢复",
+      "NONE": "未评估"
+    },
+    "events": {
+      "FIRING": "触发",
+      "RESOLVED": "恢复"
+    },
+    "reasons": {
+      "recovered": "指标恢复",
+      "rule_disabled": "规则停用",
+      "rule_updated": "条件修改",
+      "rule_deleted": "规则删除"
+    },
+    "units": {
+      "requests": "次",
+      "percent": "%",
+      "ms": "ms",
+      "tokens": "Token",
+      "currency": "{currency}"
+    },
+    "history": {
+      "title": "告警历史",
+      "from": "开始时间",
+      "to": "结束时间",
+      "eventType": "事件类型",
+      "allEvents": "全部事件",
+      "occurredAt": "发生时间",
+      "event": "事件",
+      "metric": "指标",
+      "condition": "条件",
+      "metricValue": "指标值",
+      "reason": "原因",
+      "window": "评估窗口",
+      "empty": "暂无告警历史",
+      "loadFailed": "告警历史加载失败：{message}",
+      "loadFailedFallback": "请稍后重试"
+    },
+    "noValue": "—"
+  }
+}

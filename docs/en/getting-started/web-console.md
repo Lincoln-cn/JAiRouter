@@ -63,7 +63,7 @@ After a successful login, the JWT is stored in the browser `localStorage` under 
 
 ### 2.1 Left Navigation
 
-The console has a collapsible sidebar containing **8 menu groups** with **42 menu items** and **56 pages (tabs)**, at most 8 items per group. Pages that belong together are folded into **tabs** (for example, "Call History" holds "Call Records / Call History Dashboard"); tabs are ordered and switch in place.
+The console has a collapsible sidebar containing **8 menu groups** with **43 menu items** and **57 pages (tabs)**, at most 8 items per group. Pages that belong together are folded into **tabs** (for example, "Call History" holds "Call Records / Call History Dashboard"); tabs are ordered and switch in place.
 
 Menu visibility is controlled by permission codes: groups/menu items for which the user lacks the required code are hidden, and **each tab is gated separately** — if the user can only see some tabs, the item still shows and the landing tab is the first one the user is allowed to open.
 
@@ -72,7 +72,7 @@ Menu visibility is controlled by permission codes: groups/menu items for which t
 | # | Group (en) | Group (zh) | Menu items (tabs in parentheses, `｜` separated) |
 |---|-----------|-----------|------------------------------------------|
 | 1 | Overview | 概览 | Dashboard |
-| 2 | Observability | 运行观测 | Call History (Call Records ｜ Call History Dashboard), Distributed Tracing (Trace Search ｜ Tracing Dashboard), Exceptions (Exception List ｜ Statistics), Slow Requests (Slow Calls ｜ Slow SQL), Usage (Token Usage ｜ Quota Usage), Business Metrics, Audit Logs |
+| 2 | Observability | 运行观测 | Call History (Call Records ｜ Call History Dashboard), Distributed Tracing (Trace Search ｜ Tracing Dashboard), Exceptions (Exception List ｜ Statistics), Slow Requests (Slow Calls ｜ Slow SQL), Usage (Token Usage ｜ Quota Usage), Business Metrics, Alert Rules, Audit Logs |
 | 3 | Traffic Governance | 流量治理 | Routing Rules, Load Balancing (Real-time Monitoring ｜ Strategy Config), Rate Limiting (Rate Limit Monitoring ｜ Rate Limit Config), Circuit Breakers (Circuit Monitoring ｜ Circuit History ｜ Global Config), Resource Pools |
 | 4 | Model & Instances | 模型与实例 | Adapters, Service Management, Instance Management, Version Management |
 | 5 | Security | 安全 | API Key Management, JWT Token Management, Blacklist Management, PII Sanitization, Record Governance, Login Protection |
@@ -80,7 +80,7 @@ Menu visibility is controlled by permission codes: groups/menu items for which t
 | 7 | Platform Settings | 平台设置 | **Runtime Configuration**: Monitoring Config (Monitoring Config ｜ Runtime & Emergency), Tracing Config, Response Cache Management, Quota Runtime Config; **Deployment & Infrastructure**: State Persistence, Cluster Settings, Health Probe Settings; **Audit**: Operation Records |
 | 8 | Developer Tools | 开发工具 | AI Playground (Chat ｜ Embeddings ｜ Rerank ｜ Audio ｜ Images), Client Access Guide |
 
-> This information architecture (IA) change folds 9 groups / 40 entries into 7 groups / 28 items; later additions and a regrouping brought it to 8 groups / 41 items and 55 pages (v3.5.1 Record Governance, v3.8.6 Cluster Settings, v3.8.7 Health Probe Settings, v3.8.8 Operation Records and Monitoring Config, SLA Access, and in v3.10.0 Routing Behaviour Config plus Model Pricing), and v3.13 Business Metrics analysis brings it to 8 groups / 42 items and 56 pages: 12 entries became tabs of a sibling item, and **every URL stays the same**. Deep links, bookmarks, and the paths in the appendix keep working; they simply no longer occupy a sidebar row of their own.
+> This information architecture (IA) change folds 9 groups / 40 entries into 7 groups / 28 items; later additions and a regrouping brought it to 8 groups / 41 items and 55 pages (v3.5.1 Record Governance, v3.8.6 Cluster Settings, v3.8.7 Health Probe Settings, v3.8.8 Operation Records and Monitoring Config, SLA Access, and in v3.10.0 Routing Behaviour Config plus Model Pricing), and v3.13 adds the Business Metrics analysis page and the custom alert rules page, bringing it to 8 groups / 43 items and 57 pages: 12 entries became tabs of a sibling item, and **every URL stays the same**. Deep links, bookmarks, and the paths in the appendix keep working; they simply no longer occupy a sidebar row of their own.
 
 ### 2.2 Top Bar
 
@@ -244,6 +244,7 @@ On the **Quota Usage Monitoring** page you can:
 | Slow SQL | `/monitoring/slow-queries` | Deep analysis of slow requests (requires `monitoring:slowquery:read`) |
 | Quota Usage Monitoring | `/monitoring/quota` | Quota consumption details |
 | Business Metrics Analysis | `/monitoring/business-metrics` | Summary, trends, comparisons and dimension breakdowns for 11 business metrics such as requests, success rate, average latency and cost (requires `monitoring:businessmetrics:read` or `monitoring:businessmetrics:self:read`) |
+| Alert Rules | `/monitoring/alert-rules` | List, create/edit, enable/disable and firing/recovery history for custom alert rules (requires `monitoring:alertrules:read`; write operations require `monitoring:alertrules:write`) |
 | Exception List | `/exceptions/list` | List of all exception events (requires `monitoring:exceptions:read`) |
 | Statistics | `/exceptions/statistics` | Exception distribution by type/time |
 
@@ -463,6 +464,7 @@ One toggle in the top bar switches to dark without a separate build and without 
 | Observability | Slow Requests | Slow Calls `/call-history/slow-calls` ｜ Slow SQL `/monitoring/slow-queries` |
 | Observability | Usage | Token Usage `/call-history/token-usage` ｜ Quota Usage `/monitoring/quota` |
 | Observability | Business Metrics | `/monitoring/business-metrics` |
+| Observability | Alert Rules | `/monitoring/alert-rules` |
 | Traffic Governance | Routing Rules | `/config/rules` |
 | Traffic Governance | Load Balancing | Real-time Monitoring `/load-balancers/monitoring` ｜ Strategy Config `/load-balancers/strategy-config` |
 | Traffic Governance | Rate Limiting | Rate Limit Monitor `/rate-limiters/monitoring` ｜ Rate-limit Config `/rate-limiters/config` |

@@ -63,7 +63,7 @@ export INITIAL_ADMIN_PASSWORD="YourStr0ngPassword#2026"
 
 ### 2.1 左侧导航
 
-控制台左侧为可折叠侧边栏，包含 **8 个菜单分组**、**42 个菜单项**、**56 个页面（tab）**，每组菜单项不超过 8 个。同一菜单项下的多个页面收为 **tab**（如「调用历史」下的「调用记录 / 调用历史仪表盘」），tab 按固定顺序排列，可点击切换。
+控制台左侧为可折叠侧边栏，包含 **8 个菜单分组**、**43 个菜单项**、**57 个页面（tab）**，每组菜单项不超过 8 个。同一菜单项下的多个页面收为 **tab**（如「调用历史」下的「调用记录 / 调用历史仪表盘」），tab 按固定顺序排列，可点击切换。
 
 菜单可见性由权限码控制：缺少对应权限码的分组/菜单项不会显示；**tab 逐项单独校验**——只拥有部分 tab 权限时，该菜单项仍显示，但落地页取「第一个有权限的 tab」。
 
@@ -72,7 +72,7 @@ export INITIAL_ADMIN_PASSWORD="YourStr0ngPassword#2026"
 | # | 分组（zh） | 分组（en） | 菜单项（括号内为 tab，按顺序，`｜` 分隔） |
 |---|-----------|-----------|------------------------------------------|
 | 1 | 概览 | Overview | 仪表板 |
-| 2 | 运行观测 | Observability | 调用历史（调用记录 ｜ 调用历史仪表盘）、链路追踪（链路搜索 ｜ 追踪仪表盘）、异常管理（异常列表 ｜ 统计分析）、慢请求（慢调用 ｜ 慢 SQL）、用量统计（Token 用量 ｜ 配额使用）、业务指标、审计日志 |
+| 2 | 运行观测 | Observability | 调用历史（调用记录 ｜ 调用历史仪表盘）、链路追踪（链路搜索 ｜ 追踪仪表盘）、异常管理（异常列表 ｜ 统计分析）、慢请求（慢调用 ｜ 慢 SQL）、用量统计（Token 用量 ｜ 配额使用）、业务指标、告警规则、审计日志 |
 | 3 | 流量治理 | Traffic Governance | 路由规则、负载均衡（实时监控 ｜ 策略配置）、限流（限流监控 ｜ 限流配置）、熔断（熔断监控 ｜ 熔断历史 ｜ 全局配置）、资源池 |
 | 4 | 模型与实例 | Model & Instances | 适配器管理、服务管理、实例管理、版本管理 |
 | 5 | 安全 | Security | API 密钥管理、JWT 令牌管理、黑名单管理、PII 脱敏管理、记录治理、登录保护 |
@@ -80,7 +80,7 @@ export INITIAL_ADMIN_PASSWORD="YourStr0ngPassword#2026"
 | 7 | 平台设置 | Platform Settings | **运行时配置**：监控配置（监控配置 ｜ 运行时与应急）、追踪配置、响应缓存管理、配额运行时配置；**部署与基础设施**：状态持久化、集群设置、健康探针设置；**审计**：操作记录 |
 | 8 | 开发工具 | Developer Tools | AI 试验场（对话测试 ｜ 向量生成 ｜ 重排序 ｜ 语音服务 ｜ 图像服务）、客户端接入指南 |
 
-> 本次信息架构（IA）由 9 组 40 项收敛为 7 组 28 项；此后陆续增补并重排为 8 组 39 项 / 53 个页面，v3.10.0 又增补路由行为配置与模型价格表两项，v3.13 增补业务指标分析页后为 8 组 42 项 / 56 个页面（期间新增：v3.5.1 记录治理、v3.8.6 集群设置、v3.8.7 健康探针设置、v3.8.8 操作记录与监控配置、SLA 接入、登录保护）：12 个入口降级为同组菜单项的 tab，**URL 一律不变**，深链、书签与本文附录里的路径全部继续有效，只是不再单独占用侧栏一行。
+> 本次信息架构（IA）由 9 组 40 项收敛为 7 组 28 项；此后陆续增补并重排为 8 组 39 项 / 53 个页面，v3.10.0 又增补路由行为配置与模型价格表两项，v3.13 先后增补业务指标分析页与自定义告警规则页后为 8 组 43 项 / 57 个页面（期间新增：v3.5.1 记录治理、v3.8.6 集群设置、v3.8.7 健康探针设置、v3.8.8 操作记录与监控配置、SLA 接入、登录保护）：12 个入口降级为同组菜单项的 tab，**URL 一律不变**，深链、书签与本文附录里的路径全部继续有效，只是不再单独占用侧栏一行。
 
 ### 2.2 顶栏
 
@@ -244,6 +244,7 @@ export INITIAL_ADMIN_PASSWORD="YourStr0ngPassword#2026"
 | 慢 SQL | `/monitoring/slow-queries` | 慢请求的深度分析（需 `monitoring:slowquery:read` 权限） |
 | 配额用量监控 | `/monitoring/quota` | 配额消耗明细 |
 | 业务指标分析 | `/monitoring/business-metrics` | 请求量、成功率、平均延迟、成本等 11 项业务指标的汇总、趋势、对比与维度分布（需 `monitoring:businessmetrics:read` 或 `monitoring:businessmetrics:self:read`） |
+| 告警规则 | `/monitoring/alert-rules` | 自定义告警规则的列表、创建/编辑、启停与触发/恢复历史（需 `monitoring:alertrules:read`，写操作需 `monitoring:alertrules:write`） |
 | 异常列表 | `/exceptions/list` | 所有异常事件的列表（需 `monitoring:exceptions:read`） |
 | 统计分析 | `/exceptions/statistics` | 异常按类型/时间的分布统计 |
 
@@ -463,6 +464,7 @@ README 只保留四组主截图（指挥中心、服务与实例、观测与记�
 | 运行观测 | 慢请求 | 慢调用 `/call-history/slow-calls` ｜ 慢 SQL `/monitoring/slow-queries` |
 | 运行观测 | 用量统计 | Token 用量 `/call-history/token-usage` ｜ 配额使用 `/monitoring/quota` |
 | 运行观测 | 业务指标 | `/monitoring/business-metrics` |
+| 运行观测 | 告警规则 | `/monitoring/alert-rules` |
 | 流量治理 | 路由规则 | `/config/rules` |
 | 流量治理 | 负载均衡 | 实时监控 `/load-balancers/monitoring` ｜ 策略配置 `/load-balancers/strategy-config` |
 | 流量治理 | 限流 | 限流监控 `/rate-limiters/monitoring` ｜ 限流配置 `/rate-limiters/config` |
