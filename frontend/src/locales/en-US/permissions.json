@@ -73,6 +73,7 @@
       "slowquery": "Slow queries",
       "tokenusage": "Token usage",
       "businessmetrics": "Business metrics",
+      "alertrules": "Alert rules",
       "modelstats": "Model stats",
       "exceptions": "Exceptions",
       "search": "Trace search",

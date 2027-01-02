@@ -1,0 +1,11 @@
+# 自定义告警规则配置（v3.13 A1，issue #2163）
+# enabled 是评估调度总开关（A2 的 AlertRuleScheduler 消费，规则 CRUD 不受影响）；
+# evaluation-interval-seconds 由 A2 消费；history-retention-days 由 A3 清理任务消费；
+# A1 消费 max-rules（创建规则的数量上限）。
+jairouter:
+  monitoring:
+    alert-rules:
+      enabled: true
+      evaluation-interval-seconds: 30
+      max-rules: 200
+      history-retention-days: 90

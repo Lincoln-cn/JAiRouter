@@ -67,5 +67,10 @@ public enum AuditEventType {
     // 系统事件
     SYSTEM_CLEANUP,         // 系统清理
     MONITORING_CONFIG_CHANGED, // 监控配置变更（含应急操作，含强制降级/熔断开合/清缓存）
+    // 自定义告警规则管理（v3.13 A1，issue #2163）：规则 CRUD 与启停
+    ALERT_RULE_CREATED,       // 告警规则创建
+    ALERT_RULE_UPDATED,       // 告警规则更新
+    ALERT_RULE_DELETED,       // 告警规则删除
+    ALERT_RULE_STATUS_CHANGED, // 告警规则启停状态变更
     SYSTEM_MAINTENANCE      // 系统维护
 }

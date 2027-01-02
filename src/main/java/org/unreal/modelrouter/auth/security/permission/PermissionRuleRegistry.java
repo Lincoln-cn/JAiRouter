@@ -279,6 +279,11 @@ public class PermissionRuleRegistry {
                 PermissionRule.getAny("/api/monitoring/business-metrics/**",
                         PermissionCodes.MONITORING_BUSINESSMETRICS_READ,
                         PermissionCodes.MONITORING_BUSINESSMETRICS_SELF_READ),
+                // ===== 自定义告警规则管理（v3.13 A1，issue #2163） =====
+                // 必须排在下一条 /api/monitoring/** 通配 GET 之前（首条命中优先），否则会被
+                // monitoring:metrics:read 遮蔽。
+                PermissionRule.get("/api/monitoring/alert-rules/**", PermissionCodes.MONITORING_ALERTRULES_READ),
+                PermissionRule.write("/api/monitoring/alert-rules/**", PermissionCodes.MONITORING_ALERTRULES_WRITE),
                 PermissionRule.get("/api/monitoring/**", PermissionCodes.MONITORING_METRICS_READ),
                 PermissionRule.write("/api/monitoring/**", PermissionCodes.MONITORING_CONFIG_WRITE),
 

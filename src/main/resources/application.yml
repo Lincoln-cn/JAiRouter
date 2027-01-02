@@ -46,6 +46,7 @@ spring:
       - classpath:config/monitor/error-tracking.yml
       - classpath:config/monitor/persistence-monitoring-base.yml
       - classpath:config/monitor/business-metrics.yml
+      - classpath:config/monitor/alert-rules.yml
       
       # ====== tracing 模块配置 ======
       - classpath:config/tracing/tracing-base.yml
