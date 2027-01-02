@@ -67,6 +67,7 @@ const NON_COLLECTION_PAGES = new Set([
   'exception/ExceptionStatistics.vue',
   'tracing/Dashboard.vue',
   'tracing/Search.vue',
+  'monitoring/BusinessMetrics.vue',
   'monitoring/QuotaUsageMonitoring.vue',
   'monitoring/SlowQueryAnalysis.vue',
   'rate-limiter/Monitoring.vue',

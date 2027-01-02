@@ -9,12 +9,26 @@ export interface ApiResponse<T = unknown> {
   error?: string
 }
 
+/**
+ * 响应元数据（#2159 起业务指标端点使用）：
+ * - `timezone`：请求换算后的服务器时区业务时间；
+ * - `serverTimezone`：服务器系统默认时区（分桶边界所在时区）；
+ * - `generatedAt`：响应生成时间。
+ */
+export interface ResponseMeta {
+  timezone?: string
+  serverTimezone?: string
+  generatedAt?: string
+  [key: string]: unknown
+}
+
 export interface RouterResponse<T = unknown> {
   success: boolean
   message: string
   data?: T
   errorCode?: string
   timestamp: string
+  meta?: ResponseMeta
 }
 
 /**

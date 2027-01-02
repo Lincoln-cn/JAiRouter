@@ -506,6 +506,17 @@ const router = createRouter({
           meta: { titleKey: 'route.quotaUsageMonitoring', icon: 'data-analysis', permissions: ['monitoring:quota:read'] }
         },
         {
+          // 业务指标分析（v3.13 B3，#2161）：全局读码或本人读码均可进入，数据范围由后端 DataScope 判定。
+          path: 'business-metrics',
+          name: 'business-metrics',
+          component: () => import('../views/monitoring/BusinessMetrics.vue'),
+          meta: {
+            titleKey: 'route.businessMetrics',
+            icon: 'data-analysis',
+            permissions: ['monitoring:businessmetrics:read', 'monitoring:businessmetrics:self:read']
+          }
+        },
+        {
           // 监控配置：系统组里的一项两 tab（决策 D1）；路径沿用 /monitoring 前缀。
           // 权限门槛用 monitoring:config:read（#1173 新增）：页面可见与能否改配置是两件事。
       // 本页与「运行时与应急」页的写按钮各自挂 monitoring:config:write，
