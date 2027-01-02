@@ -35,6 +35,8 @@ JAiRouter 遵循 [语义化版本](https://semver.org/lang/zh-CN/) 规范：
 
 - 新增中英文业务指标分析文档（`docs/zh/monitoring/business-metrics.md`、`docs/en/monitoring/business-metrics.md`），说明 11 项指标口径、数据来源与保留期、时区分桶、窗口与基线裁剪、对比含义、分页过滤、权限、配置与当前边界，并加入站点导航与监控指南索引（#2162）
 - 新增业务指标分析 E2E 与前端菜单/路由计数同步（#2162）；配置键与权限码同步到配置文档与 RBAC 权限矩阵
+- 新增中英文自定义告警规则文档（`docs/zh/monitoring/alert-rules.md`、`docs/en/monitoring/alert-rules.md`），说明 5 项白名单指标口径、规则模型与校验、状态机与迁移、评估调度与并发、历史查询与清理、Prometheus 指标与结构化日志、HTTP API、权限审计、配置与当前边界，并接入站点导航与监控指南索引（#2167）
+- 新增自定义告警规则 E2E（创建 → 启用 → 评估 → 历史 → 停用）并接入稳定子集（#2167）
 
 ### [3.12.2] - 2027-01-01 - 前端开发依赖安全维护、脱敏代码清理与文档事实校准
 

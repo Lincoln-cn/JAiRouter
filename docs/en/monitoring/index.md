@@ -21,6 +21,7 @@ JAiRouter offers multiple monitoring approaches:
 4. **[Troubleshooting](troubleshooting.md)** - Monitoring-based troubleshooting
 5. **[Alerts Rules](alert_rules_guide.md)** - Alert Rules instructions
 6. **[Business Metrics](business-metrics.md)** - Business metric definitions, period comparisons and the console page
+7. **[Custom Alert Rules](alert-rules.md)** - Custom alert rule model, state machine, history, metrics and console page
 
 ## Built-in Monitoring Features
 
