@@ -17,10 +17,10 @@
     },
     "README.md": {
       "FilePath": "README.md",
-      "Version": "1.0.58",
-      "LastModified": "2027-01-02T04:43:17.726320",
-      "ContentHash": "791fb0d55e33f263",
-      "GitCommit": "4b6ea422",
+      "Version": "1.0.59",
+      "LastModified": "2027-01-02T06:01:36.836424",
+      "ContentHash": "2058c46fbdb42a2b",
+      "GitCommit": "65a76fa0",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -126,10 +126,10 @@
     },
     "docs/en/configuration/application-config.md": {
       "FilePath": "docs/en/configuration/application-config.md",
-      "Version": "1.0.13",
-      "LastModified": "2027-01-02T04:43:17.767485",
-      "ContentHash": "61d5576d6d4ddb68",
-      "GitCommit": "4b6ea422",
+      "Version": "1.0.14",
+      "LastModified": "2027-01-02T06:01:36.879660",
+      "ContentHash": "c25733a71f47e191",
+      "GitCommit": "65a76fa0",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -168,10 +168,10 @@
     },
     "docs/en/configuration/index.md": {
       "FilePath": "docs/en/configuration/index.md",
-      "Version": "1.0.12",
-      "LastModified": "2027-01-02T04:43:17.779089",
-      "ContentHash": "aa6c09cf2e061dba",
-      "GitCommit": "4b6ea422",
+      "Version": "1.0.13",
+      "LastModified": "2027-01-02T06:01:36.890702",
+      "ContentHash": "f3f7250c79d8bf53",
+      "GitCommit": "65a76fa0",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -247,10 +247,10 @@
     },
     "docs/en/configuration/modular-config.md": {
       "FilePath": "docs/en/configuration/modular-config.md",
-      "Version": "1.0.14",
-      "LastModified": "2027-01-02T04:43:17.810310",
-      "ContentHash": "68d0cf646d623f77",
-      "GitCommit": "4b6ea422",
+      "Version": "1.0.15",
+      "LastModified": "2027-01-02T06:01:36.921002",
+      "ContentHash": "ea4439077cdc2787",
+      "GitCommit": "65a76fa0",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -962,10 +962,10 @@
     },
     "docs/en/security/audit-log-management.md": {
       "FilePath": "docs/en/security/audit-log-management.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-12-14T17:41:07.262074",
-      "ContentHash": "4154af598e07542f",
-      "GitCommit": "e3bfc0cf",
+      "Version": "1.0.4",
+      "LastModified": "2027-01-02T06:01:37.442055",
+      "ContentHash": "00dddc4ca1e351b3",
+      "GitCommit": "65a76fa0",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1036,10 +1036,10 @@
     },
     "docs/en/security/rbac-permissions.md": {
       "FilePath": "docs/en/security/rbac-permissions.md",
-      "Version": "1.0.12",
-      "LastModified": "2027-01-02T04:43:18.347404",
-      "ContentHash": "8607a550febf5c5e",
-      "GitCommit": "4b6ea422",
+      "Version": "1.0.13",
+      "LastModified": "2027-01-02T06:01:37.466178",
+      "ContentHash": "6b610ea255df2659",
+      "GitCommit": "65a76fa0",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1325,10 +1325,10 @@
     },
     "docs/zh/configuration/application-config.md": {
       "FilePath": "docs/zh/configuration/application-config.md",
-      "Version": "1.0.13",
-      "LastModified": "2027-01-02T04:43:18.472494",
-      "ContentHash": "05041c2994c59b21",
-      "GitCommit": "4b6ea422",
+      "Version": "1.0.14",
+      "LastModified": "2027-01-02T06:01:37.591538",
+      "ContentHash": "d4def26dfa0c0558",
+      "GitCommit": "65a76fa0",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1367,10 +1367,10 @@
     },
     "docs/zh/configuration/index.md": {
       "FilePath": "docs/zh/configuration/index.md",
-      "Version": "1.0.12",
-      "LastModified": "2027-01-02T04:43:18.484942",
-      "ContentHash": "f3b8dc0c4e760df6",
-      "GitCommit": "4b6ea422",
+      "Version": "1.0.13",
+      "LastModified": "2027-01-02T06:01:37.602989",
+      "ContentHash": "33ecf76aa8940f4f",
+      "GitCommit": "65a76fa0",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1445,10 +1445,10 @@
     },
     "docs/zh/configuration/modular-config.md": {
       "FilePath": "docs/zh/configuration/modular-config.md",
-      "Version": "1.0.14",
-      "LastModified": "2027-01-02T04:43:18.517324",
-      "ContentHash": "9e2e99bb96e55fcf",
-      "GitCommit": "4b6ea422",
+      "Version": "1.0.15",
+      "LastModified": "2027-01-02T06:01:37.634842",
+      "ContentHash": "9d08cebc54a88741",
+      "GitCommit": "65a76fa0",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2165,10 +2165,10 @@
     },
     "docs/zh/security/audit-log-management.md": {
       "FilePath": "docs/zh/security/audit-log-management.md",
-      "Version": "1.0.3",
-      "LastModified": "2026-12-14T17:41:08.130366",
-      "ContentHash": "a7f102bd3c7153da",
-      "GitCommit": "e3bfc0cf",
+      "Version": "1.0.4",
+      "LastModified": "2027-01-02T06:01:38.181373",
+      "ContentHash": "75a8502960babc99",
+      "GitCommit": "65a76fa0",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2239,10 +2239,10 @@
     },
     "docs/zh/security/rbac-permissions.md": {
       "FilePath": "docs/zh/security/rbac-permissions.md",
-      "Version": "1.0.12",
-      "LastModified": "2027-01-02T04:43:19.051764",
-      "ContentHash": "22137b408e52525b",
-      "GitCommit": "4b6ea422",
+      "Version": "1.0.13",
+      "LastModified": "2027-01-02T06:01:38.205790",
+      "ContentHash": "68710286bbc964eb",
+      "GitCommit": "65a76fa0",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -13953,7 +13953,95 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2027-01-02T04:43:19.051775",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "README.md",
+      "OldVersion": "1.0.58",
+      "NewVersion": "1.0.59",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T06:01:36.836432",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/application-config.md",
+      "OldVersion": "1.0.13",
+      "NewVersion": "1.0.14",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T06:01:36.879669",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/index.md",
+      "OldVersion": "1.0.12",
+      "NewVersion": "1.0.13",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T06:01:36.890708",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/configuration/modular-config.md",
+      "OldVersion": "1.0.14",
+      "NewVersion": "1.0.15",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T06:01:36.921008",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/security/audit-log-management.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T06:01:37.442065",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/security/rbac-permissions.md",
+      "OldVersion": "1.0.12",
+      "NewVersion": "1.0.13",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T06:01:37.466187",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/application-config.md",
+      "OldVersion": "1.0.13",
+      "NewVersion": "1.0.14",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T06:01:37.591549",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/index.md",
+      "OldVersion": "1.0.12",
+      "NewVersion": "1.0.13",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T06:01:37.602995",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/configuration/modular-config.md",
+      "OldVersion": "1.0.14",
+      "NewVersion": "1.0.15",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T06:01:37.634849",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/security/audit-log-management.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T06:01:38.181384",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/security/rbac-permissions.md",
+      "OldVersion": "1.0.12",
+      "NewVersion": "1.0.13",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T06:01:38.205797",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2027-01-02T04:43:19.135006"
+  "last_updated": "2027-01-02T06:01:38.292370"
 }
