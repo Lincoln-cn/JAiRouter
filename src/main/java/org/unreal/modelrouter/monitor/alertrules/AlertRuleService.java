@@ -2,6 +2,7 @@ package org.unreal.modelrouter.monitor.alertrules;
 
 import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.criteria.Predicate;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -43,6 +44,7 @@ import java.util.stream.Collectors;
  * 历史并重置状态。列表/详情返回的 {@code state / lastValue /
  * lastEvaluatedAt} 来自 {@code alert_rule_state}，没有状态行时为 null。</p>
  */
+@Slf4j
 @Service
 public class AlertRuleService {
 
@@ -56,6 +58,7 @@ public class AlertRuleService {
     private final CallHistoryProperties callHistoryProperties;
     private final TokenUsageRetentionProperties tokenUsageRetentionProperties;
     private final AlertRuleTransitionWriter transitionWriter;
+    private final AlertRuleMetrics metrics;
     private final Clock clock;
 
     @Autowired
@@ -65,9 +68,10 @@ public class AlertRuleService {
                             final AlertRuleProperties properties,
                             final CallHistoryProperties callHistoryProperties,
                             final TokenUsageRetentionProperties tokenUsageRetentionProperties,
-                            final AlertRuleTransitionWriter transitionWriter) {
+                            final AlertRuleTransitionWriter transitionWriter,
+                            final AlertRuleMetrics metrics) {
         this(repository, stateRepository, validator, properties, callHistoryProperties,
-                tokenUsageRetentionProperties, transitionWriter, Clock.systemDefaultZone());
+                tokenUsageRetentionProperties, transitionWriter, metrics, Clock.systemDefaultZone());
     }
 
     /** 测试用：可注入固定时钟。 */
@@ -78,6 +82,7 @@ public class AlertRuleService {
                             final CallHistoryProperties callHistoryProperties,
                             final TokenUsageRetentionProperties tokenUsageRetentionProperties,
                             final AlertRuleTransitionWriter transitionWriter,
+                            final AlertRuleMetrics metrics,
                             final Clock clock) {
         this.repository = repository;
         this.stateRepository = stateRepository;
@@ -86,6 +91,7 @@ public class AlertRuleService {
         this.callHistoryProperties = callHistoryProperties;
         this.tokenUsageRetentionProperties = tokenUsageRetentionProperties;
         this.transitionWriter = transitionWriter;
+        this.metrics = metrics;
         this.clock = clock;
     }
 
@@ -236,6 +242,11 @@ public class AlertRuleService {
             stateRepository.delete(state);
         }
         repository.delete(entity);
+        try {
+            metrics.removeRule(entity.getId());
+        } catch (RuntimeException ex) {
+            log.warn("注销告警规则指标失败: ruleId={}, error={}", entity.getId(), ex.getMessage());
+        }
         return snapshot;
     }
 

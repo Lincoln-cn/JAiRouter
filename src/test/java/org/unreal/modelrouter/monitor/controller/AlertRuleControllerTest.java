@@ -15,6 +15,7 @@ import org.unreal.modelrouter.common.exception.ApiException;
 import org.unreal.modelrouter.common.exceptionhandler.GlobalControllerExceptionHandler;
 import org.unreal.modelrouter.monitor.alertrules.AlertRuleRequest;
 import org.unreal.modelrouter.monitor.alertrules.AlertRuleService;
+import org.unreal.modelrouter.monitor.alertrules.AlertRuleHistoryService;
 import org.unreal.modelrouter.monitor.alertrules.AlertRuleViews;
 import reactor.core.publisher.Mono;
 
@@ -32,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -48,6 +50,7 @@ import static org.mockito.Mockito.when;
 class AlertRuleControllerTest {
 
     private AlertRuleService service;
+    private AlertRuleHistoryService historyService;
     private SecurityAuditService auditService;
     private Authentication authentication;
     private WebTestClient client;
@@ -55,11 +58,12 @@ class AlertRuleControllerTest {
     @BeforeEach
     void setUp() {
         service = mock(AlertRuleService.class);
+        historyService = mock(AlertRuleHistoryService.class);
         auditService = mock(SecurityAuditService.class);
         authentication = mock(Authentication.class);
         when(authentication.getName()).thenReturn("alice");
         when(auditService.recordEvent(any(SecurityAuditEvent.class))).thenReturn(Mono.empty());
-        client = WebTestClient.bindToController(new AlertRuleController(service, auditService))
+        client = WebTestClient.bindToController(new AlertRuleController(service, historyService, auditService))
                 .controllerAdvice(new GlobalControllerExceptionHandler())
                 .webFilter((exchange, chain) -> chain.filter(
                         exchange.mutate().principal(Mono.just((Principal) authentication)).build()))
@@ -289,6 +293,62 @@ class AlertRuleControllerTest {
 
         String json = body(client.get().uri("/api/monitoring/alert-rules?size=1000").exchange()
                 .expectStatus().isBadRequest());
+
+        assertTrue(json.contains("\"errorCode\":\"INVALID_PARAM\""), json);
+        verify(auditService, never()).recordEvent(any());
+    }
+
+    private static AlertRuleViews.HistoryView historyView() {
+        return new AlertRuleViews.HistoryView(
+                1L, 2L, "错误率过高", "CRITICAL", "ERROR_RATE", "GTE",
+                new BigDecimal("10"), new BigDecimal("12.5"), 300, 0,
+                "MODEL", "gpt-x", null,
+                LocalDateTime.of(2027, 1, 2, 11, 55), LocalDateTime.of(2027, 1, 2, 12, 0),
+                LocalDateTime.of(2027, 1, 2, 12, 0), "FIRING", null);
+    }
+
+    @Test
+    @DisplayName("全局历史：GET /history 透传筛选/分页，ruleId 传 null，返回 Page 形状且不审计")
+    void globalHistoryReturnsPageAndPassesParams() {
+        when(historyService.page(isNull(), eq("2027-01-01T00:00:00"), eq("2027-01-02T00:00:00"),
+                eq("FIRING"), eq(1), eq(5)))
+                .thenReturn(new PageImpl<>(List.of(historyView()), PageRequest.of(1, 5), 1));
+
+        String json = body(client.get()
+                .uri("/api/monitoring/alert-rules/history?from=2027-01-01T00:00:00&to=2027-01-02T00:00:00"
+                        + "&eventType=FIRING&page=1&size=5")
+                .exchange()
+                .expectStatus().isOk());
+
+        assertTrue(json.contains("\"success\":true"), json);
+        assertTrue(json.contains("\"eventType\":\"FIRING\""), json);
+        assertTrue(json.contains("\"metricValue\":12.5"), json);
+        assertTrue(json.contains("\"content\":["), json);
+        verify(auditService, never()).recordEvent(any());
+    }
+
+    @Test
+    @DisplayName("单规则历史：GET /{id}/history 透传规则 id；未给参数时 page=0、size=20")
+    void ruleHistoryPassesIdAndDefaults() {
+        when(historyService.page(eq(2L), isNull(), isNull(), isNull(), eq(0), eq(20)))
+                .thenReturn(new PageImpl<>(List.of(historyView()), PageRequest.of(0, 20), 1));
+
+        String json = body(client.get().uri("/api/monitoring/alert-rules/2/history")
+                .exchange().expectStatus().isOk());
+
+        assertTrue(json.contains("\"success\":true"), json);
+        assertTrue(json.contains("\"ruleId\":2"), json);
+        verify(auditService, never()).recordEvent(any());
+    }
+
+    @Test
+    @DisplayName("历史参数非法（eventType 不支持）：400 INVALID_PARAM 且不审计")
+    void historyInvalidEventTypeReturns400() {
+        when(historyService.page(isNull(), isNull(), isNull(), eq("BOGUS"), eq(0), eq(20)))
+                .thenThrow(ApiException.of(ErrorCode.INVALID_PARAM.code(), "不支持的 eventType: BOGUS"));
+
+        String json = body(client.get().uri("/api/monitoring/alert-rules/history?eventType=BOGUS")
+                .exchange().expectStatus().isBadRequest());
 
         assertTrue(json.contains("\"errorCode\":\"INVALID_PARAM\""), json);
         verify(auditService, never()).recordEvent(any());

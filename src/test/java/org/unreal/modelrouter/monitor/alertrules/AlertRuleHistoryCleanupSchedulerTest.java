@@ -1,0 +1,90 @@
+package org.unreal.modelrouter.monitor.alertrules;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.unreal.modelrouter.common.scheduling.ScheduledTaskLock;
+import org.unreal.modelrouter.config.core.SchedulerConfig;
+
+import java.lang.reflect.Method;
+import java.time.Duration;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/**
+ * 告警历史每日保留期清理的调度契约（v3.13 主题 A3，issue #2165）。
+ */
+@ExtendWith(MockitoExtension.class)
+@DisplayName("AlertRuleHistoryCleanupScheduler：锁排他、异常隔离与调度注解")
+class AlertRuleHistoryCleanupSchedulerTest {
+
+    @Mock
+    private ScheduledTaskLock scheduledTaskLock;
+
+    @Mock
+    private ScheduledTaskLock.Lease lease;
+
+    @Mock
+    private AlertRuleHistoryService historyService;
+
+    private AlertRuleHistoryCleanupScheduler scheduler() {
+        return new AlertRuleHistoryCleanupScheduler(scheduledTaskLock, historyService);
+    }
+
+    @Test
+    @DisplayName("拿到锁（租约 1 天）：执行清理并在结束后关闭租约")
+    void executesCleanupAndReleasesLease() {
+        when(scheduledTaskLock.acquire(AlertRuleHistoryCleanupScheduler.LOCK_NAME, Duration.ofDays(1)))
+                .thenReturn(lease);
+
+        scheduler().cleanup();
+
+        verify(historyService).cleanupExpired();
+        verify(lease).close();
+    }
+
+    @Test
+    @DisplayName("取不到锁（其他副本正在清理）：本周期跳过")
+    void skipsWhenLockNotAcquired() {
+        when(scheduledTaskLock.acquire(AlertRuleHistoryCleanupScheduler.LOCK_NAME, Duration.ofDays(1)))
+                .thenReturn(null);
+
+        scheduler().cleanup();
+
+        verifyNoInteractions(historyService);
+    }
+
+    @Test
+    @DisplayName("清理抛 RuntimeException：调度层吞掉（只记 warn），租约仍关闭")
+    void cleanupFailureSwallowedAndLeaseClosed() {
+        when(scheduledTaskLock.acquire(AlertRuleHistoryCleanupScheduler.LOCK_NAME, Duration.ofDays(1)))
+                .thenReturn(lease);
+        doThrow(new IllegalStateException("boom")).when(historyService).cleanupExpired();
+
+        assertDoesNotThrow(() -> scheduler().cleanup());
+
+        verify(lease).close();
+        verify(historyService).cleanupExpired();
+    }
+
+    @Test
+    @DisplayName("@Scheduled 挂在阻塞池上、每日 04:00 触发")
+    void scheduledAnnotation() throws NoSuchMethodException {
+        Method cleanup = AlertRuleHistoryCleanupScheduler.class.getMethod("cleanup");
+        Scheduled scheduled = cleanup.getAnnotation(Scheduled.class);
+        assertNotNull(scheduled);
+        assertEquals("0 0 4 * * ?", scheduled.cron());
+        assertEquals(SchedulerConfig.BLOCKING_SCHEDULER_BEAN_NAME, scheduled.scheduler());
+        assertEquals("alert-rule-history.cleanup", AlertRuleHistoryCleanupScheduler.LOCK_NAME);
+    }
+}

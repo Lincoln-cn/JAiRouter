@@ -14,6 +14,7 @@ import org.unreal.modelrouter.persistence.jpa.repository.AlertRuleStateRepositor
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -24,7 +25,8 @@ import java.util.List;
  * <p>每轮读取 {@code enabled=true} 的规则，对每条规则调用业务指标统一查询的 summary 聚合
  * 计算窗口 {@code [now - window_seconds, now)} 的指标值，交给 {@link AlertRuleStateMachine}
  * 求迁移，再经 {@link AlertRuleTransitionWriter} 做 CAS 落库。单条规则失败不影响其他规则，
- * 整体重入由 {@link AlertRuleScheduler} 的 {@code ScheduledTaskLock} 防止。</p>
+ * 整体重入由 {@link AlertRuleScheduler} 的 {@code ScheduledTaskLock} 防止。
+ * 每轮记录整体耗时 Timer，单条规则失败累加 failures Counter（A3，issue #2165）。</p>
  */
 @Slf4j
 @Service
@@ -36,14 +38,17 @@ public class AlertRuleEvaluationService {
     private final AlertRuleStateRepository stateRepository;
     private final BusinessMetricsQueryService metricsQueryService;
     private final AlertRuleTransitionWriter transitionWriter;
+    private final AlertRuleMetrics metrics;
     private final Clock clock;
 
     @Autowired
     public AlertRuleEvaluationService(final AlertRuleRepository ruleRepository,
                                       final AlertRuleStateRepository stateRepository,
                                       final BusinessMetricsQueryService metricsQueryService,
-                                      final AlertRuleTransitionWriter transitionWriter) {
-        this(ruleRepository, stateRepository, metricsQueryService, transitionWriter, Clock.systemDefaultZone());
+                                      final AlertRuleTransitionWriter transitionWriter,
+                                      final AlertRuleMetrics metrics) {
+        this(ruleRepository, stateRepository, metricsQueryService, transitionWriter, metrics,
+                Clock.systemDefaultZone());
     }
 
     /** 测试用：可注入固定时钟。 */
@@ -51,11 +56,13 @@ public class AlertRuleEvaluationService {
                                       final AlertRuleStateRepository stateRepository,
                                       final BusinessMetricsQueryService metricsQueryService,
                                       final AlertRuleTransitionWriter transitionWriter,
+                                      final AlertRuleMetrics metrics,
                                       final Clock clock) {
         this.ruleRepository = ruleRepository;
         this.stateRepository = stateRepository;
         this.metricsQueryService = metricsQueryService;
         this.transitionWriter = transitionWriter;
+        this.metrics = metrics;
         this.clock = clock;
     }
 
@@ -63,15 +70,21 @@ public class AlertRuleEvaluationService {
      * 评估全部启用的规则。单条异常只记 warn，不中断本轮其他规则。
      */
     public void evaluateEnabledRules() {
-        final LocalDateTime now = LocalDateTime.now(clock);
-        final List<AlertRuleEntity> rules = ruleRepository.findByEnabledTrueOrderByIdAsc();
-        for (AlertRuleEntity rule : rules) {
-            try {
-                evaluateRule(rule, now);
-            } catch (RuntimeException ex) {
-                log.warn("告警规则评估失败: ruleId={}, name={}, error={}",
-                        rule.getId(), rule.getName(), ex.getMessage());
+        final long startedNanos = System.nanoTime();
+        try {
+            final LocalDateTime now = LocalDateTime.now(clock);
+            final List<AlertRuleEntity> rules = ruleRepository.findByEnabledTrueOrderByIdAsc();
+            for (AlertRuleEntity rule : rules) {
+                try {
+                    evaluateRule(rule, now);
+                } catch (RuntimeException ex) {
+                    metrics.recordEvaluationFailure(rule.getId());
+                    log.warn("告警规则评估失败: ruleId={}, name={}, error={}",
+                            rule.getId(), rule.getName(), ex.getMessage());
+                }
             }
+        } finally {
+            metrics.recordEvaluationDuration(Duration.ofNanos(System.nanoTime() - startedNanos));
         }
     }
 

@@ -43,11 +43,14 @@ class AlertRuleTransitionWriterTest {
     @Mock
     private AlertRuleHistoryRepository historyRepository;
 
+    @Mock
+    private AlertRuleEventPublisher eventPublisher;
+
     private AlertRuleTransitionWriter writer;
 
     @BeforeEach
     void setUp() {
-        writer = new AlertRuleTransitionWriter(stateRepository, historyRepository);
+        writer = new AlertRuleTransitionWriter(stateRepository, historyRepository, eventPublisher);
     }
 
     private static AlertRuleEntity rule() {
@@ -199,5 +202,108 @@ class AlertRuleTransitionWriterTest {
 
         assertFalse(resolved);
         verify(historyRepository, never()).save(any());
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    @DisplayName("CAS 成功且写入 FIRING 历史 → 发布 firing 事件并刷新 Gauge 为 FIRING")
+    void applyTransitionPublishesFiredEvent() {
+        AlertRuleStateEntity current = state("OK", 2L);
+        AlertRuleStateMachine.HistoryEvent event =
+                new AlertRuleStateMachine.HistoryEvent("FIRING", null, new BigDecimal("12.5"));
+        AlertRuleStateMachine.Transition transition = new AlertRuleStateMachine.Transition(
+                "OK", 2L, "FIRING", null, NOW, NOW, new BigDecimal("12.5"),
+                new BigDecimal("12.5"), NOW, 7L, event);
+        when(stateRepository.compareAndSet(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(1);
+
+        writer.applyTransition(rule(), current, transition, NOW.minusSeconds(300), NOW, NOW);
+
+        verify(eventPublisher).publishFired(rule(), new BigDecimal("12.5"), NOW.minusSeconds(300), NOW);
+        verify(eventPublisher).updateState(rule(), "FIRING");
+    }
+
+    @Test
+    @DisplayName("CAS 成功且写入 RESOLVED 历史 → 发布 resolved 事件并刷新 Gauge 为 RESOLVED")
+    void applyTransitionPublishesResolvedEvent() {
+        AlertRuleStateEntity current = state("FIRING", 5L);
+        AlertRuleStateMachine.HistoryEvent event =
+                new AlertRuleStateMachine.HistoryEvent("RESOLVED", "recovered", new BigDecimal("3"));
+        AlertRuleStateMachine.Transition transition = new AlertRuleStateMachine.Transition(
+                "FIRING", 5L, "RESOLVED", null, null, NOW, new BigDecimal("3"),
+                null, null, 1L, event);
+        when(stateRepository.compareAndSet(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(1);
+
+        writer.applyTransition(rule(), current, transition, NOW.minusSeconds(300), NOW, NOW);
+
+        verify(eventPublisher).publishResolved(rule(), new BigDecimal("3"), NOW.minusSeconds(300), NOW);
+        verify(eventPublisher).updateState(rule(), "RESOLVED");
+    }
+
+    @Test
+    @DisplayName("FIRING 状态只更新 lastNotifiedAt（无历史）→ 发布 repeat 事件")
+    void applyTransitionPublishesRepeat() {
+        AlertRuleStateEntity current = state("FIRING", 5L);
+        current.setLastNotifiedAt(NOW.minusSeconds(300));
+        AlertRuleStateMachine.Transition transition = new AlertRuleStateMachine.Transition(
+                "FIRING", 5L, "FIRING", null, NOW.minusSeconds(600), NOW, new BigDecimal("12"),
+                new BigDecimal("12"), NOW, 7L, null);
+        when(stateRepository.compareAndSet(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(1);
+
+        writer.applyTransition(rule(), current, transition, NOW.minusSeconds(300), NOW, NOW);
+
+        verify(eventPublisher).publishRepeat(rule(), new BigDecimal("12"), NOW.minusSeconds(300), NOW);
+        verify(eventPublisher).updateState(rule(), "FIRING");
+        verifyNoInteractions(historyRepository);
+    }
+
+    @Test
+    @DisplayName("FIRING 且通知时间未变化（冷却未到）→ 不发布 repeat")
+    void applyTransitionSkipsRepeatWhenNotNotified() {
+        AlertRuleStateEntity current = state("FIRING", 5L);
+        current.setLastNotifiedAt(NOW);
+        AlertRuleStateMachine.Transition transition = new AlertRuleStateMachine.Transition(
+                "FIRING", 5L, "FIRING", null, NOW.minusSeconds(600), NOW, new BigDecimal("12"),
+                new BigDecimal("12"), NOW, 7L, null);
+        when(stateRepository.compareAndSet(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(1);
+
+        writer.applyTransition(rule(), current, transition, NOW.minusSeconds(300), NOW, NOW);
+
+        verify(eventPublisher).updateState(rule(), "FIRING");
+        verify(eventPublisher, never()).publishRepeat(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("CAS 失败 → 不发布任何事件、不刷新 Gauge")
+    void casFailureDoesNotPublish() {
+        AlertRuleStateEntity current = state("OK", 2L);
+        AlertRuleStateMachine.HistoryEvent event =
+                new AlertRuleStateMachine.HistoryEvent("FIRING", null, new BigDecimal("12.5"));
+        AlertRuleStateMachine.Transition transition = new AlertRuleStateMachine.Transition(
+                "OK", 2L, "FIRING", null, NOW, NOW, new BigDecimal("12.5"),
+                new BigDecimal("12.5"), NOW, 7L, event);
+        when(stateRepository.compareAndSet(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(0);
+
+        assertFalse(writer.applyTransition(rule(), current, transition, NOW.minusSeconds(300), NOW, NOW));
+
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    @DisplayName("resolveFiring 成功 → 发布 resolved 事件并把 Gauge 刷新为 OK")
+    void resolveFiringPublishesResolved() {
+        AlertRuleStateEntity firing = state("FIRING", 4L);
+        firing.setLastValue(new BigDecimal("15"));
+        when(stateRepository.compareAndSet(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(1);
+
+        writer.resolveFiring(rule(), firing, "rule_disabled", NOW);
+
+        verify(eventPublisher).publishResolved(rule(), new BigDecimal("15"), NOW.minusSeconds(300), NOW);
+        verify(eventPublisher).updateState(rule(), "OK");
     }
 }
