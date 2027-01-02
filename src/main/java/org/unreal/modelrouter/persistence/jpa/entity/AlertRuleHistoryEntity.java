@@ -18,7 +18,7 @@ import java.time.LocalDateTime;
 /**
  * 自定义告警规则历史实体（v3.13 主题 A1 建表，A3 起写入与查询）。
  *
- * <p>一行 = 一次状态迁移（TRIGGERED / RESOLVED / SUPPRESSED）；规则删除后历史保留，
+ * <p>一行 = 一次状态迁移（FIRING / RESOLVED）；规则删除后历史保留，
  * {@code rule_id} 不建外键。值列命名 {@code metric_value}（{@code value} 是 H2 保留字，
  * 详见 V33 迁移头部说明）。索引与 V33 的 H2/PostgreSQL 迁移保持一致。</p>
  *

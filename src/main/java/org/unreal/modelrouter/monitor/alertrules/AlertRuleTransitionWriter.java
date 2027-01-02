@@ -11,6 +11,7 @@ import org.unreal.modelrouter.persistence.jpa.repository.AlertRuleStateRepositor
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Objects;
 
 /**
  * 自定义告警规则状态迁移的落库组件（v3.13 主题 A2，issue #2164）。
@@ -18,7 +19,8 @@ import java.time.LocalDateTime;
  * <p>把「条件更新状态行 → 条件更新成功才写历史」收在一个事务里；状态更新使用
  * {@code WHERE state = :expected AND version = :expectedVersion} 的 CAS，冲突（返回 0）
  * 时放弃历史写入，由下一次评估重新读取状态。禁用/删除/条件变更时的 RESOLVED 落库
- * 也走同一个 CAS。</p>
+ * 也走同一个 CAS。CAS 成功后（A3，issue #2165）按迁移结果输出结构化日志/Prometheus 事件，
+ * 并刷新规则状态 Gauge；出口异常被 {@link AlertRuleEventPublisher} 兜底，不影响事务。</p>
  */
 @Component
 @RequiredArgsConstructor
@@ -26,6 +28,7 @@ public class AlertRuleTransitionWriter {
 
     private final AlertRuleStateRepository stateRepository;
     private final AlertRuleHistoryRepository historyRepository;
+    private final AlertRuleEventPublisher eventPublisher;
 
     /**
      * 应用一次评估迁移。
@@ -55,10 +58,43 @@ public class AlertRuleTransitionWriter {
             return false;
         }
         if (transition.history() != null) {
-            historyRepository.save(history(ruleSnapshot, transition.history(),
-                    windowStart, windowEnd, occurredAt));
+            final AlertRuleHistoryEntity saved = history(ruleSnapshot, transition.history(),
+                    windowStart, windowEnd, occurredAt);
+            historyRepository.save(saved);
+            if (AlertRuleState.FIRING.name().equals(transition.history().eventType())) {
+                eventPublisher.publishFired(ruleSnapshot, saved.getMetricValue(),
+                        saved.getWindowStart(), saved.getWindowEnd());
+            } else if (AlertRuleState.RESOLVED.name().equals(transition.history().eventType())) {
+                eventPublisher.publishResolved(ruleSnapshot, saved.getMetricValue(),
+                        saved.getWindowStart(), saved.getWindowEnd());
+            }
+        } else if (isRepeat(state, transition)) {
+            eventPublisher.publishRepeat(ruleSnapshot, repeatValue(ruleSnapshot, transition),
+                    windowStart, windowEnd);
         }
+        eventPublisher.updateState(ruleSnapshot, transition.state());
         return true;
+    }
+
+    /**
+     * 重复提醒的识别：状态机在 FIRING + 条件成立 + 冷却到期时只更新 lastNotifiedAt
+     * （state 仍为 FIRING、history 为 null），不与迁移共用历史事件。
+     */
+    private static boolean isRepeat(final AlertRuleStateEntity state,
+                                    final AlertRuleStateMachine.Transition transition) {
+        return transition.history() == null
+                && AlertRuleState.FIRING.name().equals(transition.expectedState())
+                && AlertRuleState.FIRING.name().equals(transition.state())
+                && transition.lastNotifiedAt() != null
+                && (state == null || !Objects.equals(state.getLastNotifiedAt(), transition.lastNotifiedAt()));
+    }
+
+    private static BigDecimal repeatValue(final AlertRuleEntity ruleSnapshot,
+                                          final AlertRuleStateMachine.Transition transition) {
+        if (transition.lastValue() != null) {
+            return transition.lastValue();
+        }
+        return ruleSnapshot.getThreshold() == null ? BigDecimal.ZERO : ruleSnapshot.getThreshold();
     }
 
     /**
@@ -92,7 +128,11 @@ public class AlertRuleTransitionWriter {
         if (updated == 0) {
             return false;
         }
-        historyRepository.save(history(ruleSnapshot, event, windowStart, occurredAt, occurredAt));
+        final AlertRuleHistoryEntity saved = history(ruleSnapshot, event, windowStart, occurredAt, occurredAt);
+        historyRepository.save(saved);
+        eventPublisher.publishResolved(ruleSnapshot, saved.getMetricValue(),
+                saved.getWindowStart(), saved.getWindowEnd());
+        eventPublisher.updateState(ruleSnapshot, AlertRuleState.OK.name());
         return true;
     }
 

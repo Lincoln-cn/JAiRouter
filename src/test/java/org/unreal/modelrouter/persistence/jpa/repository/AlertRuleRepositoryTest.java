@@ -12,6 +12,9 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.ContextConfiguration;
 import org.unreal.modelrouter.ModelRouterApplication;
 import org.unreal.modelrouter.monitor.alertrules.AlertRuleProperties;
+import org.unreal.modelrouter.monitor.alertrules.AlertRuleEventPublisher;
+import org.unreal.modelrouter.monitor.alertrules.AlertRuleHistoryService;
+import org.unreal.modelrouter.monitor.alertrules.AlertRuleMetrics;
 import org.unreal.modelrouter.monitor.alertrules.AlertRuleService;
 import org.unreal.modelrouter.monitor.alertrules.AlertRuleTransitionWriter;
 import org.unreal.modelrouter.monitor.alertrules.AlertRuleValidator;
@@ -23,7 +26,10 @@ import org.unreal.modelrouter.persistence.jpa.entity.AlertRuleHistoryEntity;
 import org.unreal.modelrouter.persistence.jpa.entity.AlertRuleStateEntity;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -53,15 +59,19 @@ class AlertRuleRepositoryTest {
     private AlertRuleHistoryRepository historyRepository;
 
     private AlertRuleService service;
+    private AlertRuleMetrics metrics;
+    private AlertRuleEventPublisher eventPublisher;
 
     @BeforeEach
     void setUp() {
         historyRepository.deleteAllInBatch();
         stateRepository.deleteAllInBatch();
         ruleRepository.deleteAllInBatch();
+        metrics = org.mockito.Mockito.mock(AlertRuleMetrics.class);
+        eventPublisher = org.mockito.Mockito.mock(AlertRuleEventPublisher.class);
         service = new AlertRuleService(ruleRepository, stateRepository, new AlertRuleValidator(),
                 new AlertRuleProperties(), new CallHistoryProperties(), new TokenUsageRetentionProperties(),
-                new AlertRuleTransitionWriter(stateRepository, historyRepository),
+                new AlertRuleTransitionWriter(stateRepository, historyRepository, eventPublisher), metrics,
                 java.time.Clock.systemDefaultZone());
     }
 
@@ -183,7 +193,7 @@ class AlertRuleRepositoryTest {
                 .lastValue(new BigDecimal("15.5")).lastEvaluatedAt(t0).build());
 
         boolean resolved = new org.unreal.modelrouter.monitor.alertrules.AlertRuleTransitionWriter(
-                stateRepository, historyRepository)
+                stateRepository, historyRepository, eventPublisher)
                 .resolveFiring(rule, stateRepository.findByRuleId(rule.getId()).orElseThrow(), "rule_disabled", t0);
 
         assertTrue(resolved);
@@ -304,5 +314,59 @@ class AlertRuleRepositoryTest {
         assertEquals("告警-A", views.get(1).name());
         assertEquals("FIRING", views.get(1).state());
         assertEquals(evaluatedAt, views.get(1).lastEvaluatedAt());
+    }
+
+    private static AlertRuleHistoryEntity history(final Long ruleId, final String eventType,
+                                                  final LocalDateTime occurredAt) {
+        return AlertRuleHistoryEntity.builder()
+                .ruleId(ruleId).ruleName("告警-历史").severity("WARNING")
+                .metric("ERROR_RATE").operator("GT").threshold(new BigDecimal("10"))
+                .metricValue(new BigDecimal("12.5")).windowSeconds(300).forSeconds(0)
+                .scopeType("GLOBAL").windowStart(occurredAt.minusSeconds(300)).windowEnd(occurredAt)
+                .occurredAt(occurredAt).eventType(eventType)
+                .reason("FIRING".equals(eventType) ? null : "recovered")
+                .build();
+    }
+
+    @Test
+    @DisplayName("历史查询：ruleId/时间窗/eventType 过滤、occurredAt 倒序与分页")
+    void historyQueryFiltersAndOrders() {
+        AlertRuleHistoryService historyService = new AlertRuleHistoryService(historyRepository,
+                new AlertRuleProperties(),
+                Clock.fixed(Instant.parse("2027-01-02T04:00:00Z"), ZoneId.systemDefault()));
+        historyRepository.saveAndFlush(history(10L, "FIRING", LocalDateTime.of(2027, 1, 1, 10, 0)));
+        historyRepository.saveAndFlush(history(10L, "RESOLVED", LocalDateTime.of(2027, 1, 1, 11, 0)));
+        historyRepository.saveAndFlush(history(10L, "FIRING", LocalDateTime.of(2027, 1, 1, 12, 0)));
+        historyRepository.saveAndFlush(history(20L, "FIRING", LocalDateTime.of(2027, 1, 1, 12, 30)));
+        historyRepository.saveAndFlush(history(10L, "FIRING", LocalDateTime.of(2026, 12, 31, 23, 0)));
+
+        Page<AlertRuleViews.HistoryView> page = historyService.page(10L,
+                "2027-01-01T00:00:00", "2027-01-01T13:00:00", "FIRING", 0, 2);
+
+        assertEquals(2, page.getTotalElements());
+        assertEquals(LocalDateTime.of(2027, 1, 1, 12, 0), page.getContent().get(0).occurredAt());
+        assertEquals(LocalDateTime.of(2027, 1, 1, 10, 0), page.getContent().get(1).occurredAt());
+        assertEquals("FIRING", page.getContent().get(0).eventType());
+
+        Page<AlertRuleViews.HistoryView> all = historyService.page(null,
+                "2027-01-01T00:00:00", "2027-01-01T13:00:00", null, 0, 10);
+        assertEquals(4, all.getTotalElements());
+        assertEquals(LocalDateTime.of(2027, 1, 1, 12, 30), all.getContent().get(0).occurredAt());
+    }
+
+    @Test
+    @DisplayName("历史清理：只删除超出保留期的行，保留期边界内与刚发生的行不动")
+    void cleanupExpiredRemovesOnlyExpiredHistory() {
+        LocalDateTime base = LocalDateTime.of(2027, 1, 2, 12, 0);
+        Clock clock = Clock.fixed(base.atZone(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault());
+        AlertRuleHistoryService historyService = new AlertRuleHistoryService(historyRepository,
+                new AlertRuleProperties(), clock);
+        historyRepository.saveAndFlush(history(10L, "FIRING", base.minusDays(91)));
+        historyRepository.saveAndFlush(history(10L, "FIRING", base.minusDays(90)));
+        historyRepository.saveAndFlush(history(10L, "FIRING", base.minusDays(1)));
+
+        historyService.cleanupExpired();
+
+        assertEquals(2, historyRepository.count());
     }
 }

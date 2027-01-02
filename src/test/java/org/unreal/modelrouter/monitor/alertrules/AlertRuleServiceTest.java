@@ -61,6 +61,9 @@ class AlertRuleServiceTest {
     @Mock
     private AlertRuleTransitionWriter transitionWriter;
 
+    @Mock
+    private AlertRuleMetrics alertRuleMetrics;
+
     private AlertRuleProperties properties;
     private CallHistoryProperties callHistoryProperties;
     private TokenUsageRetentionProperties tokenUsageProperties;
@@ -72,7 +75,8 @@ class AlertRuleServiceTest {
         callHistoryProperties = new CallHistoryProperties();
         tokenUsageProperties = new TokenUsageRetentionProperties();
         service = new AlertRuleService(repository, stateRepository, new AlertRuleValidator(), properties,
-                callHistoryProperties, tokenUsageProperties, transitionWriter, java.time.Clock.systemDefaultZone());
+                callHistoryProperties, tokenUsageProperties, transitionWriter, alertRuleMetrics,
+                java.time.Clock.systemDefaultZone());
     }
 
     private static AlertRuleRequest request(final String name) {
@@ -389,6 +393,7 @@ class AlertRuleServiceTest {
         assertEquals("FIRING", snapshot.state());
         assertEquals(1L, snapshot.id());
         verify(transitionWriter).resolveFiring(eq(entity), eq(state), eq("rule_deleted"), any(LocalDateTime.class));
+        verify(alertRuleMetrics).removeRule(1L);
     }
 
     @Test
@@ -402,6 +407,7 @@ class AlertRuleServiceTest {
 
         verify(stateRepository, never()).delete(any(AlertRuleStateEntity.class));
         verify(repository).delete(entity);
+        verify(alertRuleMetrics).removeRule(1L);
         assertNull(snapshot.state());
     }
 

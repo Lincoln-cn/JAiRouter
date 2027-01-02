@@ -61,12 +61,15 @@ class AlertRuleEvaluationServiceTest {
     @Mock
     private AlertRuleTransitionWriter transitionWriter;
 
+    @Mock
+    private AlertRuleMetrics alertRuleMetrics;
+
     private AlertRuleEvaluationService service;
 
     @BeforeEach
     void setUp() {
         service = new AlertRuleEvaluationService(ruleRepository, stateRepository, metricsQueryService,
-                transitionWriter, CLOCK);
+                transitionWriter, alertRuleMetrics, CLOCK);
     }
 
     private static AlertRuleEntity rule(final long id, final String metric, final String scopeType,
@@ -222,6 +225,9 @@ class AlertRuleEvaluationServiceTest {
 
         verify(transitionWriter, times(1)).applyTransition(eq(good), any(), any(), any(), any(), any());
         verify(transitionWriter, never()).applyTransition(eq(bad), any(), any(), any(), any(), any());
+        verify(alertRuleMetrics).recordEvaluationFailure(1L);
+        verify(alertRuleMetrics, never()).recordEvaluationFailure(2L);
+        verify(alertRuleMetrics).recordEvaluationDuration(any(java.time.Duration.class));
     }
 
     @Test

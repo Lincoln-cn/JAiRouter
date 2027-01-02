@@ -62,4 +62,29 @@ public final class AlertRuleViews {
             String note,
             boolean requiresCurrency) {
     }
+
+    /**
+     * 告警历史视图（v3.13 主题 A3，issue #2165）：一次状态迁移（FIRING / RESOLVED）的快照。
+     * 规则删除后历史仍保留，{@code ruleId} 不建外键。
+     */
+    public record HistoryView(
+            Long id,
+            Long ruleId,
+            String ruleName,
+            String severity,
+            String metric,
+            String operator,
+            BigDecimal threshold,
+            BigDecimal metricValue,
+            Integer windowSeconds,
+            Integer forSeconds,
+            String scopeType,
+            String scopeValue,
+            String currency,
+            LocalDateTime windowStart,
+            LocalDateTime windowEnd,
+            LocalDateTime occurredAt,
+            String eventType,
+            String reason) {
+    }
 }

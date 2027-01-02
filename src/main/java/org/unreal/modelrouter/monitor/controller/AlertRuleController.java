@@ -19,6 +19,7 @@ import org.unreal.modelrouter.auth.security.model.SecurityAuditEvent;
 import org.unreal.modelrouter.common.controller.response.RouterResponse;
 import org.unreal.modelrouter.common.dto.AuditEventType;
 import org.unreal.modelrouter.monitor.alertrules.AlertRuleRequest;
+import org.unreal.modelrouter.monitor.alertrules.AlertRuleHistoryService;
 import org.unreal.modelrouter.monitor.alertrules.AlertRuleService;
 import org.unreal.modelrouter.monitor.alertrules.AlertRuleViews;
 import reactor.core.publisher.Mono;
@@ -31,8 +32,9 @@ import java.util.function.Supplier;
 /**
  * 自定义告警规则管理 API（v3.13 主题 A1，issue #2163）。
  *
- * <p>端点：分页列表、创建、详情、更新、删除、启用、禁用、可告警指标目录。
- * 规则的评估、状态机、通知与历史属于 A2/A3，不在本控制器内。
+ * <p>端点：分页列表、创建、详情、更新、删除、启用、禁用、可告警指标目录，
+ * 以及规则触发/恢复历史的分页查询（A3，issue #2165：单规则与全局两个入口）。
+ * 规则的评估、状态机与通知属于 A2，不在本控制器内。
  * 写操作成功后记录安全审计事件（{@code ALERT_RULE_*_*}）；读操作不审计。</p>
  */
 @Slf4j
@@ -43,11 +45,14 @@ public class AlertRuleController {
     private static final String RESOURCE = "alert_rule";
 
     private final AlertRuleService service;
+    private final AlertRuleHistoryService historyService;
     private final SecurityAuditService securityAuditService;
 
     public AlertRuleController(final AlertRuleService service,
+                               final AlertRuleHistoryService historyService,
                                final SecurityAuditService securityAuditService) {
         this.service = service;
+        this.historyService = historyService;
         this.securityAuditService = securityAuditService;
     }
 
@@ -129,6 +134,33 @@ public class AlertRuleController {
     @GetMapping("/metrics")
     public Mono<ResponseEntity<RouterResponse<List<AlertRuleViews.MetricInfo>>>> metrics() {
         return execute(service::catalog);
+    }
+
+    /**
+     * 全局告警历史（所有规则，含已删除规则的历史），按发生时间倒序分页。
+     */
+    @GetMapping("/history")
+    public Mono<ResponseEntity<RouterResponse<Page<AlertRuleViews.HistoryView>>>> history(
+            @RequestParam(value = "from", required = false) final String from,
+            @RequestParam(value = "to", required = false) final String to,
+            @RequestParam(value = "eventType", required = false) final String eventType,
+            @RequestParam(value = "page", defaultValue = "0") final int page,
+            @RequestParam(value = "size", defaultValue = "20") final int size) {
+        return execute(() -> historyService.page(null, from, to, eventType, page, size));
+    }
+
+    /**
+     * 单个规则的告警历史，按发生时间倒序分页。规则删除后历史保留，查询不校验规则是否存在。
+     */
+    @GetMapping("/{id}/history")
+    public Mono<ResponseEntity<RouterResponse<Page<AlertRuleViews.HistoryView>>>> ruleHistory(
+            @PathVariable("id") final Long id,
+            @RequestParam(value = "from", required = false) final String from,
+            @RequestParam(value = "to", required = false) final String to,
+            @RequestParam(value = "eventType", required = false) final String eventType,
+            @RequestParam(value = "page", defaultValue = "0") final int page,
+            @RequestParam(value = "size", defaultValue = "20") final int size) {
+        return execute(() -> historyService.page(id, from, to, eventType, page, size));
     }
 
     private Mono<ResponseEntity<RouterResponse<AlertRuleViews.AlertRuleView>>> setEnabled(
