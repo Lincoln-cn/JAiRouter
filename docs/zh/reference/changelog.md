@@ -26,7 +26,7 @@ JAiRouter 遵循 [语义化版本](https://semver.org/lang/zh-CN/) 规范：
 
 #### 新增
 
-- **业务指标分析**（#2159、#2160、#2161）：新增 `/api/monitoring/business-metrics` 的 catalog/summary/timeseries/breakdown 四个只读端点，统一 `api_call_history` 与 `token_usage` 两类数据源的 11 项业务指标口径；支持按服务器时区分桶、保留期裁剪与 `clamped` 标记、`prev_period`/`prev_year` 环比同比与基线裁剪提示；新增 `monitoring:businessmetrics:read`、`monitoring:businessmetrics:self:read` 两个权限码（总数 82→84），USER 角色只持有本人读码。
+- **业务指标分析**（#2159、#2160、#2161）：新增 `/api/monitoring/business-metrics` 的 catalog、summary、时间序列与 breakdown 四个只读端点，统一 `api_call_history` 与 `token_usage` 两类数据源的 11 项业务指标口径；支持按服务器时区分桶、保留期裁剪与 `clamped` 标记、`prev_period`/`prev_year` 环比同比与基线裁剪提示；新增 `monitoring:businessmetrics:read`、`monitoring:businessmetrics:self:read` 两个权限码（总数 82→84），USER 角色只持有本人读码。
 - **业务指标控制台页面**（#2161）：新增“运行观测 / 业务指标分析”菜单与 `/monitoring/business-metrics` 页面，提供时间范围、维度筛选、多指标选择、分桶、环比、币种、汇总卡、趋势图、单位成本与分组明细。
 - **自定义告警规则**（#2163、#2164、#2165）：新增规则、状态与历史三张表（V33 迁移），支持请求数、错误率、平均延迟、Token 总量与成本五类白名单指标的阈值、窗口、持续时长与冷却；每个评估间隔通过调度锁单副本评估，按 OK/PENDING/FIRING/RESOLVED 状态机迁移并将触发、恢复与重复提醒写入 `alert_rule_history`；新增历史分页查询接口、`jairouter.alert_rule_*` Prometheus 指标与业务事件结构化日志，历史按保留期每日清理；新增 `monitoring:alertrules:read`、`monitoring:alertrules:write` 权限码（总数 84→86）与四类审计事件（枚举 43→47）。
 - **告警规则控制台页面**（#2166）：新增“运行观测 / 告警规则”菜单与 `/monitoring/alert-rules` 页面，提供规则列表、新建/编辑抽屉、启停、删除确认与历史抽屉；写操作按 `monitoring:alertrules:write` 权限显示，无写权限时只读。
