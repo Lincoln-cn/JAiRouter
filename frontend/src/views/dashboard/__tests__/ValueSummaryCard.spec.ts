@@ -35,7 +35,7 @@ const fullPayload = {
   savedUpstreamCalls: 30,
   guardRedactions: 12,
   guardAborts: 2,
-  backendP95: { 'chat-a:8080': 120.4, 'chat-b:8080': 350.6 },
+  backendMaxMs: { 'chat-a:8080': 120.4, 'chat-b:8080': 350.6 },
 }
 
 describe('ValueSummaryCard', () => {
@@ -50,9 +50,19 @@ describe('ValueSummaryCard', () => {
     expect(wrapper.text()).toContain('30.0%')
     expect(wrapper.text()).toContain('dashboard.valueSavedCalls')
     expect(wrapper.text()).toContain('12 / 2')
-    // backendP95 取耗时最大的那条（350.6ms 的 chat-b），并四舍五入
+    // backendMaxMs 取耗时最大的那条（350.6ms 的 chat-b），并四舍五入
     expect(wrapper.text()).toContain('chat-b:8080 · 351ms')
     expect(wrapper.text()).toContain('dashboard.valueBackendSlowest')
+  })
+
+  it('兼容旧版后端：只有 backendP95 时也能展示最慢实例', async () => {
+    const legacyPayload: Record<string, unknown> = { ...fullPayload }
+    delete legacyPayload.backendMaxMs
+    legacyPayload.backendP95 = { 'chat-a:8080': 120.4, 'chat-b:8080': 350.6 }
+    getValueSummary.mockResolvedValue({ data: { data: legacyPayload } })
+    const wrapper = mountCard()
+    await flush()
+    expect(wrapper.text()).toContain('chat-b:8080 · 351ms')
   })
 
   it('零流量时命中率显示 0.0% 而不是 NaN', async () => {
@@ -74,7 +84,7 @@ describe('ValueSummaryCard', () => {
   })
 
   it('没有出站流量时如实显示「暂无数据」，不编造实例名', async () => {
-    getValueSummary.mockResolvedValue({ data: { data: { ...fullPayload, backendP95: {} } } })
+    getValueSummary.mockResolvedValue({ data: { data: { ...fullPayload, backendMaxMs: {} } } })
     const wrapper = mountCard()
     await flush()
     expect(wrapper.text()).toContain('dashboard.valueEmpty')

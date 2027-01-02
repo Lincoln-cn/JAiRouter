@@ -52,7 +52,7 @@ public class ValueSummaryController {
     /**
      * 价值概览.
      *
-     * @return 缓存命中率、节省的上游调用次数、护栏拦截次数、各实例的 P95 延迟
+     * @return 缓存命中率、节省的上游调用次数、护栏拦截次数、各实例最大耗时（毫秒）
      */
     @GetMapping("/value-summary")
     public ResponseEntity<RouterResponse<Map<String, Object>>> valueSummary() {
@@ -66,7 +66,11 @@ public class ValueSummaryController {
         summary.put("savedUpstreamCalls", (long) hits);
         summary.put("guardRedactions", sumCounterWithTag(GUARD_DECISIONS, "action", "REDACT"));
         summary.put("guardAborts", sumCounterWithTag(GUARD_DECISIONS, "action", "ABORT"));
-        summary.put("backendP95", p95ByInstance());
+        final Map<String, Double> maxMsByInstance = maxMsByInstance();
+        // #2179：实际语义是每实例最大耗时（Timer.max），新增精确命名字段；
+        // backendP95 仅为兼容旧消费者保留，下个主版本移除。
+        summary.put("backendMaxMs", maxMsByInstance);
+        summary.put("backendP95", maxMsByInstance);
         return ResponseEntity.ok(RouterResponse.success(summary, "请求成功"));
     }
 
@@ -93,14 +97,14 @@ public class ValueSummaryController {
     }
 
     /**
-     * 每个实例的 P95 延迟（毫秒）.
+     * 每个实例的最大耗时（毫秒）.
      *
-     * <p>用 Timer 的 max 近似 —— 精确 P95 需要自建直方图，这里只做「哪个实例慢」的粗判，
-     * 因此字段名用 {@code p95Ms} 会让读者误以为是精确分位值，所以改叫 {@code maxMs}。</p>
+     * <p>用 Timer 的 max 做「哪个实例慢」的粗判，不是精确分位值（精确分位需要自建直方图）。
+     * 响应中对外字段为 {@code backendMaxMs}；{@code backendP95} 是兼容保留的旧名（#2179）。</p>
      *
      * @return 实例标签 → 最大耗时（毫秒）
      */
-    private Map<String, Double> p95ByInstance() {
+    private Map<String, Double> maxMsByInstance() {
         final Map<String, Double> result = new LinkedHashMap<>();
         if (meterRegistry == null) {
             return result;

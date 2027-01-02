@@ -43,15 +43,14 @@ const data = ref<ValueSummaryPayload>({
   savedUpstreamCalls: 0,
   guardRedactions: 0,
   guardAborts: 0,
-  backendP95: {},
 })
 
 const hitRateText = computed(() => `${(data.value.semanticCacheHitRate * 100).toFixed(1)}%`)
 
-// 后端 backendP95 是「每实例最大耗时」的近似（见 api/dashboard.ts 的类型注释），
+// 后端 backendMaxMs 是「每实例最大耗时」的近似（旧名 backendP95 仅兼容保留，见 api/dashboard.ts），
 // 这里展示最慢的那个实例与其耗时；没有出站流量时如实显示「暂无数据」。
 const slowestText = computed(() => {
-  const entries = Object.entries(data.value.backendP95)
+  const entries = Object.entries(data.value.backendMaxMs ?? data.value.backendP95 ?? {})
   if (entries.length === 0) {
     return t('dashboard.valueEmpty')
   }

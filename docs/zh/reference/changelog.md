@@ -41,6 +41,7 @@ JAiRouter 遵循 [语义化版本](https://semver.org/lang/zh-CN/) 规范：
 #### 修复
 
 - **调用历史统计失败不再静默返回 0**（#2178）：`ApiCallHistoryService.getStatisticsGlobal` 任一段聚合查询抛异常时，接口返回 `503 SERVICE_NOT_AVAILABLE`（`RouterResponse.error("调用历史统计查询失败，请稍后重试")`）并记录带堆栈的错误日志，不再以默认 0 / 空列表冒充「无数据」；`/api/call-history/statistics*` 与 `/dashboard` 共用该语义，受限本人读的 `aggregateInMemory` 路径保持原有行为。
+- **价值概览 `backendP95` 口径命名对齐**（#2179）：`/api/monitoring/value-summary` 新增 `backendMaxMs`（每实例最大耗时，毫秒）并保留 `backendP95` 为兼容别名（实际语义一直是最大值，下个主版本移除旧名）；前端价值概览卡片优先读取 `backendMaxMs` 并兼容旧字段。
 
 ### [3.12.2] - 2027-01-01 - 前端开发依赖安全维护、脱敏代码清理与文档事实校准
 
