@@ -753,13 +753,14 @@
     },
     "docs/en/monitoring/index.md": {
       "FilePath": "docs/en/monitoring/index.md",
-      "Version": "1.0.5",
-      "LastModified": "2027-01-02T10:47:02.306360",
-      "ContentHash": "77b665ede991bf43",
-      "GitCommit": "db3e792b",
+      "Version": "1.0.6",
+      "LastModified": "2027-01-02T11:21:49.937576",
+      "ContentHash": "584988e2db8169ff",
+      "GitCommit": "d9a3ffea",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
+        "docs/en/monitoring/alert-rules.md",
         "docs/en/monitoring/alert_rules_guide.md",
         "docs/en/monitoring/alerts.md",
         "docs/en/monitoring/business-metrics.md",
@@ -873,10 +874,10 @@
     },
     "docs/en/reference/changelog.md": {
       "FilePath": "docs/en/reference/changelog.md",
-      "Version": "1.0.60",
-      "LastModified": "2027-01-02T10:47:02.336208",
-      "ContentHash": "97bd287f1c0b8372",
-      "GitCommit": "db3e792b",
+      "Version": "1.0.61",
+      "LastModified": "2027-01-02T11:21:49.977650",
+      "ContentHash": "15ad80ea16b027af",
+      "GitCommit": "d9a3ffea",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -1951,13 +1952,14 @@
     },
     "docs/zh/monitoring/index.md": {
       "FilePath": "docs/zh/monitoring/index.md",
-      "Version": "1.0.3",
-      "LastModified": "2027-01-02T10:47:02.853687",
-      "ContentHash": "b381a4fa87a34d6c",
-      "GitCommit": "db3e792b",
+      "Version": "1.0.4",
+      "LastModified": "2027-01-02T11:21:50.660149",
+      "ContentHash": "5766758d33c34ac6",
+      "GitCommit": "d9a3ffea",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
+        "docs/zh/monitoring/alert-rules.md",
         "docs/zh/monitoring/alert_rules_guide.md",
         "docs/zh/monitoring/alerts.md",
         "docs/zh/monitoring/business-metrics.md",
@@ -2075,10 +2077,10 @@
     },
     "docs/zh/reference/changelog.md": {
       "FilePath": "docs/zh/reference/changelog.md",
-      "Version": "1.0.60",
-      "LastModified": "2027-01-02T10:47:02.882960",
-      "ContentHash": "bd042a4c14b597fd",
-      "GitCommit": "db3e792b",
+      "Version": "1.0.61",
+      "LastModified": "2027-01-02T11:21:50.698619",
+      "ContentHash": "f4b93942bea599c6",
+      "GitCommit": "d9a3ffea",
       "Author": "Leo Lin",
       "ChangeSummary": "",
       "Dependencies": [
@@ -2933,6 +2935,26 @@
       "Dependencies": [
         "docs/zh/security/rbac-permissions.md"
       ]
+    },
+    "docs/en/monitoring/alert-rules.md": {
+      "FilePath": "docs/en/monitoring/alert-rules.md",
+      "Version": "1.0.0",
+      "LastModified": "2027-01-02T11:21:49.893312",
+      "ContentHash": "051428e96b262467",
+      "GitCommit": "d9a3ffea",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": []
+    },
+    "docs/zh/monitoring/alert-rules.md": {
+      "FilePath": "docs/zh/monitoring/alert-rules.md",
+      "Version": "1.0.0",
+      "LastModified": "2027-01-02T11:21:50.616188",
+      "ContentHash": "af2be68cf5ba3162",
+      "GitCommit": "d9a3ffea",
+      "Author": "Leo Lin",
+      "ChangeSummary": "",
+      "Dependencies": []
     }
   },
   "changes": [
@@ -14143,7 +14165,55 @@
       "ChangeType": "MODIFIED",
       "Timestamp": "2027-01-02T10:47:02.882969",
       "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/monitoring/alert-rules.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2027-01-02T11:21:49.893324",
+      "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/en/monitoring/index.md",
+      "OldVersion": "1.0.5",
+      "NewVersion": "1.0.6",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T11:21:49.937586",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/en/reference/changelog.md",
+      "OldVersion": "1.0.60",
+      "NewVersion": "1.0.61",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T11:21:49.977658",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/alert-rules.md",
+      "OldVersion": "",
+      "NewVersion": "1.0.0",
+      "ChangeType": "CREATED",
+      "Timestamp": "2027-01-02T11:21:50.616198",
+      "Description": "文档created"
+    },
+    {
+      "FilePath": "docs/zh/monitoring/index.md",
+      "OldVersion": "1.0.3",
+      "NewVersion": "1.0.4",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T11:21:50.660156",
+      "Description": "文档modified"
+    },
+    {
+      "FilePath": "docs/zh/reference/changelog.md",
+      "OldVersion": "1.0.60",
+      "NewVersion": "1.0.61",
+      "ChangeType": "MODIFIED",
+      "Timestamp": "2027-01-02T11:21:50.698626",
+      "Description": "文档modified"
     }
   ],
-  "last_updated": "2027-01-02T10:47:02.983199"
+  "last_updated": "2027-01-02T11:21:50.832206"
 }
