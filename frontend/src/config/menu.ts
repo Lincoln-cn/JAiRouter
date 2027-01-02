@@ -192,6 +192,18 @@ export const menuGroups: MenuGroup[] = [
           { key: 'monitoring-business-metrics', labelKey: 'menu.businessMetrics', to: '/monitoring/business-metrics' },
         ],
       },
+      {
+        path: '/monitoring/alert-rules',
+        title: 'menu.alertRules',
+        object: 'alertRules',
+        section: 'menu.sections.monitor',
+        // 读码即可进入列表与历史；写按钮由页面按 monitoring:alertrules:write 控制
+        permission: 'monitoring:alertrules:read',
+        audience: ['admin', 'maintainer', 'observer'],
+        tabs: [
+          { key: 'monitoring-alert-rules', labelKey: 'menu.alertRules', to: '/monitoring/alert-rules' },
+        ],
+      },
     ],
   },
   {

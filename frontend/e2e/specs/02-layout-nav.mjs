@@ -4,7 +4,7 @@
 import { createAuthedContext, gotoApp, currentPathname } from '../harness.mjs'
 import { ALL_ROUTES } from '../routes.mjs'
 
-// 一页一事 IA（2026-11-18）：8 组 49 项，一个菜单项 = 一个页面，顺序与 src/config/menu.ts 的 menuGroups 一致
+// 一页一事 IA（2026-11-18）：8 组 43 项，一个菜单项 = 一个页面，顺序与 src/config/menu.ts 的 menuGroups 一致
 const MENU_GROUPS = [
   'dashboard',
   'observability',
@@ -16,8 +16,8 @@ const MENU_GROUPS = [
   'dev-tools'
 ]
 
-// 每组菜单项数（合计 39 = ADMIN 可见口径）：菜单共 8 组 42 项，其中 3 项仅对非 ADMIN 用户展示
-const MENU_ITEMS_PER_GROUP = [1, 7, 5, 3, 6, 4, 7, 6]
+// 每组菜单项数（合计 40 = ADMIN 可见口径）：菜单共 8 组 43 项，其中 3 项仅对非 ADMIN 用户展示
+const MENU_ITEMS_PER_GROUP = [1, 8, 5, 3, 6, 4, 7, 6]
 
 export default {
   id: 'layout-nav',
@@ -52,9 +52,9 @@ export default {
     const subCount = await subMenus.count()
     check('layout-menu-groups', subCount === 8, `sub-menus=${subCount}`)
 
-    // 菜单项总数与逐组项数（8 组 42 项 / 56 个页面；增删菜单时这里与 MENU_GROUPS 都要同步改）
+    // 菜单项总数与逐组项数（8 组 43 项 / 57 个页面；增删菜单时这里与 MENU_GROUPS 都要同步改）
     const allItems = await page.locator('.layout-menu .el-menu-item').count()
-    check('layout-menu-item-total', allItems === 39, `items=${allItems}`)
+    check('layout-menu-item-total', allItems === 40, `items=${allItems}`)
     for (let i = 0; i < MENU_GROUPS.length; i++) {
       const group = page.locator('.layout-menu .el-sub-menu').nth(i)
       const count = await group.locator('.el-menu-item').count()

@@ -1,0 +1,173 @@
+{
+  "alertRules": {
+    "pageTitle": "Custom Alert Rules",
+    "refresh": "Refresh",
+    "create": "New Rule",
+    "search": "Search",
+    "reset": "Reset",
+    "loadFailed": "Failed to load alert rules: {message}",
+    "loadFailedFallback": "Check the service status and try again",
+    "empty": {
+      "description": "Click \"New Rule\" to create the first alert rule"
+    },
+    "metricsBar": {
+      "total": "Total Rules",
+      "enabled": "Enabled (page)",
+      "firing": "Firing (page)",
+      "pending": "Pending (page)",
+      "pageHint": "Counted from the current page"
+    },
+    "filters": {
+      "keyword": "Keyword",
+      "keywordPlaceholder": "Rule name or description",
+      "enabled": "Status",
+      "enabledPlaceholder": "All statuses",
+      "severity": "Severity",
+      "metric": "Metric"
+    },
+    "enabledOptions": {
+      "true": "Enabled",
+      "false": "Disabled"
+    },
+    "table": {
+      "name": "Rule",
+      "condition": "Condition",
+      "severity": "Severity",
+      "scope": "Scope",
+      "state": "Current State",
+      "enabled": "Enabled",
+      "lastEvaluated": "Last Evaluated",
+      "actions": "Actions",
+      "empty": "No alert rules"
+    },
+    "actions": {
+      "history": "History",
+      "edit": "Edit",
+      "delete": "Delete"
+    },
+    "toggle": {
+      "enableSuccess": "Rule enabled",
+      "disableSuccess": "Rule disabled",
+      "failed": "Failed to toggle rule: {message}",
+      "failedFallback": "Please try again later"
+    },
+    "delete": {
+      "confirm": "Delete alert rule \"{name}\"? Historical records will be kept.",
+      "title": "Delete Rule",
+      "success": "Rule deleted",
+      "failed": "Failed to delete rule: {message}",
+      "failedFallback": "Please try again later"
+    },
+    "form": {
+      "createTitle": "New Alert Rule",
+      "editTitle": "Edit Alert Rule",
+      "name": "Rule Name",
+      "namePlaceholder": "e.g. High error rate",
+      "nameRequired": "Rule name is required",
+      "nameTooLong": "Rule name must be at most 128 characters",
+      "description": "Description",
+      "descriptionPlaceholder": "Optional, up to 512 characters",
+      "descriptionTooLong": "Description must be at most 512 characters",
+      "metric": "Metric",
+      "metricRequired": "Select a metric",
+      "operator": "Operator",
+      "operatorRequired": "Select an operator",
+      "threshold": "Threshold",
+      "thresholdPlaceholder": "Enter threshold",
+      "thresholdRequired": "Enter a valid numeric threshold",
+      "thresholdErrorRateRange": "Error rate threshold must be between 0 and 100",
+      "thresholdCostNegative": "Cost threshold cannot be negative",
+      "windowSeconds": "Evaluation Window (seconds)",
+      "windowSecondsInvalid": "Evaluation window must be an integer between 60 and 86400",
+      "windowHint": "Window 60-86400 seconds, default 300 seconds",
+      "forSeconds": "Sustained For (seconds)",
+      "forSecondsInvalid": "Sustained time must be an integer between 0 and 86400",
+      "forHint": "Duration that must be continuously met; 0 means trigger immediately",
+      "severity": "Severity",
+      "severityRequired": "Select a severity",
+      "scopeType": "Scope",
+      "scopeTypeRequired": "Select a scope",
+      "scopeValue": "Scope Value",
+      "scopeValuePlaceholder": "Enter the identifier for the scope type",
+      "scopeValueRequired": "Non-global scope requires a scope value",
+      "scopeValueTooLong": "Scope value must be at most 128 characters",
+      "cooldownSeconds": "Repeat Notification Cooldown (seconds)",
+      "cooldownSecondsInvalid": "Cooldown must be an integer between 0 and 86400",
+      "cooldownHint": "0 means notify once when entering FIRING",
+      "currency": "Currency",
+      "currencyRequired": "Cost metrics require a currency",
+      "save": "Save",
+      "cancel": "Cancel",
+      "saveSuccess": "Rule saved",
+      "saveFailed": "Failed to save rule: {message}",
+      "saveFailedFallback": "Check the form and try again"
+    },
+    "metrics": {
+      "REQUEST_COUNT": "Request Count",
+      "ERROR_RATE": "Error Rate",
+      "LATENCY_AVG_MS": "Average Latency",
+      "TOKEN_TOTAL": "Total Tokens",
+      "COST_AMOUNT": "Cost"
+    },
+    "operators": {
+      "GT": "Greater than",
+      "GTE": "Greater than or equal",
+      "LT": "Less than",
+      "LTE": "Less than or equal"
+    },
+    "severities": {
+      "INFO": "Info",
+      "WARNING": "Warning",
+      "CRITICAL": "Critical"
+    },
+    "scopes": {
+      "GLOBAL": "Global",
+      "API_KEY": "API Key",
+      "MODEL": "Model",
+      "PROVIDER": "Provider",
+      "SERVICE_TYPE": "Service Type"
+    },
+    "states": {
+      "OK": "OK",
+      "PENDING": "Pending",
+      "FIRING": "Firing",
+      "RESOLVED": "Resolved",
+      "NONE": "Not evaluated"
+    },
+    "events": {
+      "FIRING": "Firing",
+      "RESOLVED": "Resolved"
+    },
+    "reasons": {
+      "recovered": "Metric recovered",
+      "rule_disabled": "Rule disabled",
+      "rule_updated": "Condition changed",
+      "rule_deleted": "Rule deleted"
+    },
+    "units": {
+      "requests": "requests",
+      "percent": "%",
+      "ms": "ms",
+      "tokens": "tokens",
+      "currency": "{currency}"
+    },
+    "history": {
+      "title": "Alert History",
+      "from": "From",
+      "to": "To",
+      "eventType": "Event Type",
+      "allEvents": "All events",
+      "occurredAt": "Occurred At",
+      "event": "Event",
+      "metric": "Metric",
+      "condition": "Condition",
+      "metricValue": "Metric Value",
+      "reason": "Reason",
+      "window": "Evaluation Window",
+      "empty": "No alert history",
+      "loadFailed": "Failed to load alert history: {message}",
+      "loadFailedFallback": "Please try again later"
+    },
+    "noValue": "—"
+  }
+}

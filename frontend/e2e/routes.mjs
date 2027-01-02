@@ -35,6 +35,7 @@ export const ALL_ROUTES = [
   { path: '/monitoring/slow-queries', name: 'slow-query-analysis', group: 'records', expectAny: ['.el-table', '.el-card', '.el-button'] },
   { path: '/monitoring/quota', name: 'quota-usage-monitoring', group: 'records', expectAny: ['.el-table', '.el-card', '.el-button'] },
   { path: '/monitoring/business-metrics', name: 'business-metrics', group: 'records', expectAny: ['.el-form', '.el-button'] },
+  { path: '/monitoring/alert-rules', name: 'alert-rules', group: 'records', expectAny: ['.el-form', '.el-button'] },
   { path: '/exceptions/list', name: 'exception-list', group: 'records', expectAny: ['.el-table', '.el-card', '.el-button'] },
   { path: '/exceptions/statistics', name: 'exception-statistics', group: 'records', expectAny: ['.el-table', '.el-card', '.el-button', 'canvas'] },
 

@@ -517,6 +517,17 @@ const router = createRouter({
           }
         },
         {
+          // 自定义告警规则（v3.13 A4，#2166）：读码即可进入；写按钮受 monitoring:alertrules:write 控制。
+          path: 'alert-rules',
+          name: 'alert-rules',
+          component: () => import('../views/monitoring/AlertRules.vue'),
+          meta: {
+            titleKey: 'route.alertRules',
+            icon: 'warning',
+            permissions: ['monitoring:alertrules:read']
+          }
+        },
+        {
           // 监控配置：系统组里的一项两 tab（决策 D1）；路径沿用 /monitoring 前缀。
           // 权限门槛用 monitoring:config:read（#1173 新增）：页面可见与能否改配置是两件事。
       // 本页与「运行时与应急」页的写按钮各自挂 monitoring:config:write，
