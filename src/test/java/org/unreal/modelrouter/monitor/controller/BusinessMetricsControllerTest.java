@@ -86,7 +86,7 @@ class BusinessMetricsControllerTest {
     @Test
     @DisplayName("summary：返回 data 与顶格 meta，显式序列化 null 的 currency")
     void summaryReturnsDataAndMeta() {
-        when(service.summary(eq("request_count"), isNull(), isNull(), isNull(), isNull(),
+        when(service.summary(eq("request_count"), isNull(), isNull(), isNull(), isNull(), isNull(),
                 eq(DataScope.unrestricted()))).thenReturn(summaryResult());
 
         String json = body(client.get()
@@ -114,7 +114,7 @@ class BusinessMetricsControllerTest {
                 Map.of("request_count", List.of(
                         new BusinessMetricsViews.TimeseriesPoint(
                                 "2027-01-01T00:00:00", "2027-01-01T01:00:00", null, 0L))));
-        when(service.timeseries(eq("request_count"), isNull(), isNull(), isNull(), isNull(), isNull(),
+        when(service.timeseries(eq("request_count"), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(),
                 eq(DataScope.unrestricted())))
                 .thenReturn(new BusinessMetricsQueryService.QueryResult<>(ts,
                         Map.of("timezone", "Asia/Shanghai")));
@@ -168,7 +168,7 @@ class BusinessMetricsControllerTest {
     @Test
     @DisplayName("参数错误：ApiException(INVALID_PARAM) 映射为 400 + RouterResponse.error")
     void invalidParamMapsTo400() {
-        when(service.summary(any(), any(), any(), any(), any(), any()))
+        when(service.summary(any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(ApiException.of("INVALID_PARAM", "未知指标: nope"));
 
         String json = body(client.get()
@@ -193,7 +193,7 @@ class BusinessMetricsControllerTest {
     @DisplayName("查询超时：映射为 503 SERVICE_NOT_AVAILABLE")
     void queryTimeoutMapsTo503() {
         properties.setQueryTimeoutMs(50);
-        when(service.summary(any(), any(), any(), any(), any(), any()))
+        when(service.summary(any(), any(), any(), any(), any(), any(), any()))
                 .thenAnswer(invocation -> {
                     Thread.sleep(400);
                     return summaryResult();
@@ -220,7 +220,7 @@ class BusinessMetricsControllerTest {
 
         assertTrue(json.contains("\"errorCode\":\"SERVICE_NOT_AVAILABLE\""), json);
         assertTrue(json.contains("未启用"), json);
-        verify(service, never()).summary(any(), any(), any(), any(), any(), any());
+        verify(service, never()).summary(any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -243,5 +243,80 @@ class BusinessMetricsControllerTest {
         assertTrue(json.contains("\"key\":\"request_count\""), json);
         assertTrue(json.contains("\"retentionDays\":30"), json);
         assertTrue(json.contains("\"dimensions\":[\"serviceType\",\"model\",\"provider\",\"apiKeyId\",\"userId\"]"), json);
+    }
+
+    @Test
+    @DisplayName("summary：compare 透传并序列化 comparison（基线值、changePct）")
+    void summaryPassesCompareAndSerializesComparison() {
+        BusinessMetricsViews.SummaryComparison cmp = new BusinessMetricsViews.SummaryComparison(
+                "prev_period", range(), Map.of("request_count",
+                new BusinessMetricsViews.ComparedMetric(
+                        new BusinessMetricsViews.MetricValue(20L, 20L, "requests"), -50.0)));
+        BusinessMetricsViews.Summary summary = new BusinessMetricsViews.Summary(
+                range(), null,
+                Map.of("request_count", new BusinessMetricsViews.MetricValue(10L, 10L, "requests")),
+                cmp, false, false);
+        when(service.summary(eq("request_count"), isNull(), isNull(), isNull(), isNull(),
+                eq("prev_period"), eq(DataScope.unrestricted())))
+                .thenReturn(new BusinessMetricsQueryService.QueryResult<>(summary,
+                        Map.of("timezone", "Asia/Shanghai")));
+
+        String json = body(client.get()
+                .uri("/api/monitoring/business-metrics/summary?metrics=request_count&compare=prev_period")
+                .exchange()
+                .expectStatus().isOk());
+
+        assertTrue(json.contains("\"comparison\":{\"compare\":\"prev_period\""), json);
+        assertTrue(json.contains("\"baseline\":{\"value\":20,\"sampleCount\":20,\"unit\":\"requests\"}"), json);
+        assertTrue(json.contains("\"changePct\":-50.0"), json);
+        assertTrue(json.contains("\"baselineClamped\":false"), json);
+        assertTrue(json.contains("\"baselineUnavailable\":false"), json);
+    }
+
+    @Test
+    @DisplayName("summary：基线不可用时 comparison=null 显式序列化且 baselineUnavailable=true")
+    void summaryUnavailableComparisonIsSerializedAsNull() {
+        BusinessMetricsViews.Summary summary = new BusinessMetricsViews.Summary(
+                range(), null,
+                Map.of("request_count", new BusinessMetricsViews.MetricValue(5L, 5L, "requests")),
+                null, false, true);
+        when(service.summary(eq("request_count"), isNull(), isNull(), isNull(), isNull(),
+                eq("prev_year"), eq(DataScope.unrestricted())))
+                .thenReturn(new BusinessMetricsQueryService.QueryResult<>(summary,
+                        Map.of("timezone", "Asia/Shanghai")));
+
+        String json = body(client.get()
+                .uri("/api/monitoring/business-metrics/summary?metrics=request_count&compare=prev_year")
+                .exchange()
+                .expectStatus().isOk());
+
+        assertTrue(json.contains("\"comparison\":null"), json);
+        assertTrue(json.contains("\"baselineClamped\":false"), json);
+        assertTrue(json.contains("\"baselineUnavailable\":true"), json);
+    }
+
+    @Test
+    @DisplayName("timeseries：compare 透传并序列化逐桶 baselineValue/changePct 与 comparison")
+    void timeseriesPassesCompareAndSerializesBaselinePoint() {
+        BusinessMetricsViews.Timeseries ts = new BusinessMetricsViews.Timeseries(
+                range(), null, "hour",
+                Map.of("request_count", List.of(
+                        new BusinessMetricsViews.TimeseriesPoint(
+                                "2027-01-01T00:00:00", "2027-01-01T01:00:00", 3L, 3L, 2L, 50.0))),
+                new BusinessMetricsViews.TimeseriesComparison("prev_period", range()), false, false);
+        when(service.timeseries(eq("request_count"), isNull(), isNull(), isNull(), isNull(), isNull(),
+                eq("prev_period"), eq(DataScope.unrestricted())))
+                .thenReturn(new BusinessMetricsQueryService.QueryResult<>(ts,
+                        Map.of("timezone", "Asia/Shanghai")));
+
+        String json = body(client.get()
+                .uri("/api/monitoring/business-metrics/timeseries?metrics=request_count&compare=prev_period")
+                .exchange()
+                .expectStatus().isOk());
+
+        assertTrue(json.contains("\"comparison\":{\"compare\":\"prev_period\""), json);
+        assertTrue(json.contains("\"baselineValue\":2"), json);
+        assertTrue(json.contains("\"changePct\":50.0"), json);
+        assertTrue(json.contains("\"baselineClamped\":false"), json);
     }
 }

@@ -24,7 +24,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 
 /**
- * 业务指标统一查询 API（v3.13 B1，issue #2159）。
+ * 业务指标统一查询 API（v3.13 B1，issue #2159；B2 环比/同比对比见 issue #2160）。
  *
  * <p>四个只读端点：目录 / 汇总 / 时间序列 / 分组分解。数据范围由
  * {@link DataScopeResolver} 解析：持全局读码不受限，只持本人读码按本人及其创建的 API Key 过滤。
@@ -59,8 +59,9 @@ public class BusinessMetricsController {
             @RequestParam(value = "from", required = false) final String from,
             @RequestParam(value = "to", required = false) final String to,
             @RequestParam(value = "filter", required = false) final List<String> filter,
-            @RequestParam(value = "currency", required = false) final String currency) {
-        return execute(authentication, scope -> service.summary(metrics, from, to, filter, currency, scope));
+            @RequestParam(value = "currency", required = false) final String currency,
+            @RequestParam(value = "compare", required = false) final String compare) {
+        return execute(authentication, scope -> service.summary(metrics, from, to, filter, currency, compare, scope));
     }
 
     @GetMapping("/timeseries")
@@ -71,8 +72,9 @@ public class BusinessMetricsController {
             @RequestParam(value = "to", required = false) final String to,
             @RequestParam(value = "filter", required = false) final List<String> filter,
             @RequestParam(value = "currency", required = false) final String currency,
-            @RequestParam(value = "bucket", required = false) final String bucket) {
-        return execute(authentication, scope -> service.timeseries(metrics, from, to, filter, currency, bucket, scope));
+            @RequestParam(value = "bucket", required = false) final String bucket,
+            @RequestParam(value = "compare", required = false) final String compare) {
+        return execute(authentication, scope -> service.timeseries(metrics, from, to, filter, currency, bucket, compare, scope));
     }
 
     @GetMapping("/breakdown")
