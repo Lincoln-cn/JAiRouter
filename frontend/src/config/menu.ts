@@ -180,6 +180,18 @@ export const menuGroups: MenuGroup[] = [
           { key: 'monitoring-quota', labelKey: 'menu.quotaUsage', to: '/monitoring/quota', permission: 'monitoring:quota:read' },
         ],
       },
+      {
+        path: '/monitoring/business-metrics',
+        title: 'menu.businessMetrics',
+        object: 'businessMetrics',
+        section: 'menu.sections.usage',
+        // 全局码看全量，本人读码只看自己（服务端按 DataScope 过滤）
+        permission: ['monitoring:businessmetrics:read', 'monitoring:businessmetrics:self:read'],
+        audience: ['admin', 'maintainer', 'user', 'observer'],
+        tabs: [
+          { key: 'monitoring-business-metrics', labelKey: 'menu.businessMetrics', to: '/monitoring/business-metrics' },
+        ],
+      },
     ],
   },
   {

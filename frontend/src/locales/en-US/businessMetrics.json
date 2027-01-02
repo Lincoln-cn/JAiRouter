@@ -1,0 +1,100 @@
+{
+  "businessMetrics": {
+    "pageTitle": "Business Metrics",
+    "refresh": "Refresh",
+    "apply": "Query",
+    "reset": "Reset",
+    "range": {
+      "24h": "Last 24 hours",
+      "7d": "Last 7 days",
+      "30d": "Last 30 days",
+      "90d": "Last 90 days",
+      "custom": "Custom"
+    },
+    "customRangePlaceholder": "Start ~ end",
+    "rangeLabel": "Time range",
+    "invalidRange": "Invalid time range: make sure the start is earlier than the end and both custom times are set",
+    "dimensions": {
+      "serviceType": "Service type",
+      "model": "Model",
+      "provider": "Provider",
+      "apiKeyId": "API Key",
+      "userId": "User ID"
+    },
+    "metricsLabel": "Metrics",
+    "metrics": {
+      "request_count": "Requests",
+      "success_rate": "Success rate",
+      "error_rate": "Error rate",
+      "error_count": "Errors",
+      "latency_avg_ms": "Average latency",
+      "prompt_tokens": "Prompt tokens",
+      "completion_tokens": "Completion tokens",
+      "total_tokens": "Total tokens",
+      "cost_amount": "Cost",
+      "cost_per_request": "Cost per request",
+      "cost_per_1k_tokens": "Cost per 1K tokens"
+    },
+    "units": {
+      "requests": "requests",
+      "percent": "%",
+      "ms": "ms",
+      "tokens": "tokens",
+      "currency": "{currency}",
+      "currencyPerRequest": "{currency}/request",
+      "currencyPer1kTokens": "{currency}/1K tokens"
+    },
+    "bucket": {
+      "label": "Bucket",
+      "auto": "Auto",
+      "hour": "Hour",
+      "day": "Day"
+    },
+    "currency": "Currency",
+    "compare": {
+      "label": "Compare",
+      "none": "None",
+      "prev_period": "Previous period",
+      "prev_year": "Previous year"
+    },
+    "summary": {
+      "title": "Summary",
+      "hint": "samples {count}",
+      "baseline": "baseline {value}"
+    },
+    "unitCost": {
+      "title": "Unit cost",
+      "hint": "samples {count}"
+    },
+    "metricsEmpty": "Select at least one metric",
+    "hints": {
+      "serverTimezone": "Server timezone: {tz}",
+      "clamped": "Window clamped to retention/now: {from} ~ {to} → {effectiveFrom} ~ {effectiveTo}",
+      "baselineClamped": "Baseline window was clamped",
+      "baselineUnavailable": "Baseline falls outside the retention period; no comparison for this query",
+      "dataNote": "Data comes from persisted call history and token usage tables",
+      "gapNote": "Percentile latency, QPS and cache hit rate are not available yet; rate-limit and quota rejections are not counted as requests"
+    },
+    "chart": {
+      "title": "Metric trend",
+      "empty": "No trend data",
+      "emptyHint": "No samples in the selected window",
+      "baselineSuffix": " (baseline)"
+    },
+    "breakdown": {
+      "title": "Dimension breakdown",
+      "groupBy": "Group by",
+      "sortBy": "Sort by",
+      "sortOrder": "Order",
+      "sortName": "Dimension",
+      "sortValue": "Metric value",
+      "asc": "Ascending",
+      "desc": "Descending",
+      "dimension": "Dimension",
+      "empty": "No breakdown data"
+    },
+    "loadFailed": "Failed to load business metrics: {message}",
+    "loadFailedFallback": "Check the service status and try again",
+    "noData": "No data"
+  }
+}

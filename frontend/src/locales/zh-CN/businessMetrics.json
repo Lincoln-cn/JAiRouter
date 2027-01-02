@@ -1,0 +1,100 @@
+{
+  "businessMetrics": {
+    "pageTitle": "业务指标分析",
+    "refresh": "刷新",
+    "apply": "查询",
+    "reset": "重置",
+    "range": {
+      "24h": "最近 24 小时",
+      "7d": "最近 7 天",
+      "30d": "最近 30 天",
+      "90d": "最近 90 天",
+      "custom": "自定义"
+    },
+    "customRangePlaceholder": "开始时间 ~ 结束时间",
+    "rangeLabel": "时间范围",
+    "invalidRange": "时间范围无效：请确保开始时间早于结束时间，且自定义范围需选择完整的起止时间",
+    "dimensions": {
+      "serviceType": "服务类型",
+      "model": "模型",
+      "provider": "上游",
+      "apiKeyId": "API Key",
+      "userId": "调用方"
+    },
+    "metricsLabel": "指标",
+    "metrics": {
+      "request_count": "请求量",
+      "success_rate": "成功率",
+      "error_rate": "错误率",
+      "error_count": "错误数",
+      "latency_avg_ms": "平均延迟",
+      "prompt_tokens": "输入 Token",
+      "completion_tokens": "输出 Token",
+      "total_tokens": "总 Token",
+      "cost_amount": "成本",
+      "cost_per_request": "单次请求成本",
+      "cost_per_1k_tokens": "每千 Token 成本"
+    },
+    "units": {
+      "requests": "次",
+      "percent": "%",
+      "ms": "ms",
+      "tokens": "Token",
+      "currency": "{currency}",
+      "currencyPerRequest": "{currency}/次",
+      "currencyPer1kTokens": "{currency}/千 Token"
+    },
+    "bucket": {
+      "label": "时间粒度",
+      "auto": "自动",
+      "hour": "小时",
+      "day": "天"
+    },
+    "currency": "币种",
+    "compare": {
+      "label": "对比",
+      "none": "不对比",
+      "prev_period": "环比（上一周期）",
+      "prev_year": "同比（去年同期）"
+    },
+    "summary": {
+      "title": "汇总指标",
+      "hint": "样本 {count}",
+      "baseline": "基线 {value}"
+    },
+    "unitCost": {
+      "title": "单位成本",
+      "hint": "样本 {count}"
+    },
+    "metricsEmpty": "至少选择一个指标",
+    "hints": {
+      "serverTimezone": "服务器时区：{tz}",
+      "clamped": "窗口已按数据保留期/当前时间裁剪：{from} ~ {to} → {effectiveFrom} ~ {effectiveTo}",
+      "baselineClamped": "对比基线窗口已裁剪",
+      "baselineUnavailable": "对比基线落在数据保留期之外，本次无对比结果",
+      "dataNote": "数据来自已落库的调用历史与 Token 用量表",
+      "gapNote": "暂不提供分位延迟、QPS 与缓存命中率；限流/配额拒绝不计入请求量"
+    },
+    "chart": {
+      "title": "指标趋势",
+      "empty": "暂无趋势数据",
+      "emptyHint": "当前时间窗口内没有样本",
+      "baselineSuffix": "（基线）"
+    },
+    "breakdown": {
+      "title": "维度分布",
+      "groupBy": "分组维度",
+      "sortBy": "排序字段",
+      "sortOrder": "排序方向",
+      "sortName": "维度值",
+      "sortValue": "指标值",
+      "asc": "升序",
+      "desc": "降序",
+      "dimension": "维度值",
+      "empty": "暂无分组数据"
+    },
+    "loadFailed": "业务指标加载失败：{message}",
+    "loadFailedFallback": "请检查服务状态后重试",
+    "noData": "无数据"
+  }
+}
