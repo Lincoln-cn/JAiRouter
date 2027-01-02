@@ -1,7 +1,6 @@
 -- V34：限流/配额拒绝事件表（v3.13.1 R，issue #2180）
 --
 -- 语义与 h2/V34__rate_limit_rejection.sql 一致。
--- 普通 CREATE INDEX（不涉及 CONCURRENTLY / NOT VALID，无需迁移锁审查注释）。
 
 CREATE TABLE IF NOT EXISTS rate_limit_rejection (
     id            BIGSERIAL PRIMARY KEY,
@@ -21,3 +20,14 @@ CREATE INDEX IF NOT EXISTS idx_rate_limit_rejection_occurred ON rate_limit_rejec
 CREATE INDEX IF NOT EXISTS idx_rate_limit_rejection_user_time ON rate_limit_rejection (user_id, occurred_at);
 CREATE INDEX IF NOT EXISTS idx_rate_limit_rejection_key_time ON rate_limit_rejection (api_key_id, occurred_at);
 CREATE INDEX IF NOT EXISTS idx_rate_limit_rejection_bucket ON rate_limit_rejection (event_date, event_hour);
+
+-- ⚠️ rate_limit_rejection 是本次新建表，索引在这里即时创建不会等大表回填；
+-- Flyway 事务内不能写 CONCURRENTLY，存量部署仍可按 V27/V32 的约定先在维护窗口手工预建：
+--   CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_rate_limit_rejection_occurred
+--       ON rate_limit_rejection (occurred_at);
+--   CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_rate_limit_rejection_user_time
+--       ON rate_limit_rejection (user_id, occurred_at);
+--   CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_rate_limit_rejection_key_time
+--       ON rate_limit_rejection (api_key_id, occurred_at);
+--   CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_rate_limit_rejection_bucket
+--       ON rate_limit_rejection (event_date, event_hour);

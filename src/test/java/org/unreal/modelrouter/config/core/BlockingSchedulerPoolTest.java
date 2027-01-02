@@ -57,6 +57,7 @@ class BlockingSchedulerPoolTest {
             "PiiVaultCleanupScheduler#cleanup",
             "QuotaLedgerService#cleanupExpired",
             "QuotaLedgerService#flush",
+            "RejectionStatsCleanupScheduler#cleanup",
             "SemanticCacheAuditCleanupScheduler#cleanup",
             "SecurityAlertScheduler#checkWindowAggregatedAlerts",
             "SecurityBlacklistServiceImpl#cleanupExpiredEntries",
