@@ -13,6 +13,8 @@ name: 控制台 E2E（smoke）
 # catalog/summary/timeseries/breakdown、管理员全局与 USER self-only 口径、环比基线、保留期裁剪、
 # 空桶与参数错误及控制台页面连通性；告警规则部分覆盖创建/启用 → 造样本等一轮评估 → 状态与
 # FIRING/RESOLVED 历史 → 控制台页面展示 → 停用/删除后历史保留，以及阈值越界与非法 eventType 负例。
+# v3.13.1 限流拒绝统计（#2180）并入 v313：创建 rateLimitPerMinute=1 的 API Key 连续两次对话请求，
+# 第二次命中分钟限流 429 后验证 summary/timeseries/breakdown 落库口径、参数错误负例与 USER self-only 范围隔离。
 # 为 v312 单独启动后端，避免缓存影响既有 smoke / v311 / pgimg 的请求数与默认行为断言。
 # 慢或易 flaky 的组仍留在本地 / workflow_dispatch，不放进 PR 门闩。
 #
@@ -93,13 +95,13 @@ jobs:
           tail -80 "$RUNNER_TEMP/backend.log"
           exit 1
 
-      - name: 跑 E2E 稳定子集（smoke + overview + v311 + pgimg + v313 业务指标与告警规则）
+      - name: 跑 E2E 稳定子集（smoke + overview + v311 + pgimg + v313 业务指标、告警规则与限流拒绝统计）
         working-directory: frontend
         env:
           E2E_BASE_URL: http://127.0.0.1:8080/admin
           E2E_USER: admin
           E2E_PASS: ChangeMeOnFirstStartup123456
-          E2E_MIN_CHECKS: '408'
+          E2E_MIN_CHECKS: '426'
         run: node e2e/runner.mjs --only smoke,overview,v311,pgimg,v313
 
       - name: 失败时导出后端日志

@@ -92,7 +92,8 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       'monitoring:console:read',
       'monitoring:config:read', 'monitoring:config:write',
       'monitoring:businessmetrics:read', 'monitoring:businessmetrics:self:read',
-      'monitoring:alertrules:read', 'monitoring:alertrules:write'
+      'monitoring:alertrules:read', 'monitoring:alertrules:write',
+      'monitoring:rejectionstats:read', 'monitoring:rejectionstats:self:read'
     ]
   },
   {

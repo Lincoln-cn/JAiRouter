@@ -184,6 +184,10 @@ public final class PermissionCodes {
     public static final String MONITORING_ALERTRULES_READ = "monitoring:alertrules:read";
     /** 自定义告警规则-写（创建/更新/删除/启停，v3.13 主题 A1，issue #2163） */
     public static final String MONITORING_ALERTRULES_WRITE = "monitoring:alertrules:write";
+    /** 限流拒绝统计-读（全局：看所有用户/密钥的拒绝事件，issue #2180） */
+    public static final String MONITORING_REJECTIONSTATS_READ = "monitoring:rejectionstats:read";
+    /** 限流拒绝统计-本人读（数据层 scope=mine，issue #2180） */
+    public static final String MONITORING_REJECTIONSTATS_SELF_READ = "monitoring:rejectionstats:self:read";
 
     // ==================== tracing（链路追踪） ====================
 
@@ -295,6 +299,7 @@ public final class PermissionCodes {
             MONITORING_CONFIG_READ, MONITORING_CONFIG_WRITE,
             MONITORING_BUSINESSMETRICS_READ, MONITORING_BUSINESSMETRICS_SELF_READ,
             MONITORING_ALERTRULES_READ, MONITORING_ALERTRULES_WRITE,
+            MONITORING_REJECTIONSTATS_READ, MONITORING_REJECTIONSTATS_SELF_READ,
             TRACING_DASHBOARD_READ, TRACING_SEARCH_READ, TRACING_CONFIG_READ, TRACING_CONFIG_MANAGE,
             SECURITY_APIKEYS_READ, SECURITY_APIKEYS_MANAGE,
             SECURITY_JWTTOKENS_READ, SECURITY_JWTTOKENS_MANAGE,

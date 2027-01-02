@@ -1,0 +1,13 @@
+# 限流拒绝统计配置（v3.13.1 R，issue #2180）
+# enabled 是写入与查询的总开关（关闭时 recorder 不接收事件、查询接口返回 503）；
+# buffer-size / batch-size 是异步批量写入队列与批次大小；
+# retention-days 是事件保留天数，同时是查询跨度上限；
+# query-timeout-ms 是查询超时（超时返回 503）。
+jairouter:
+  monitoring:
+    rejection-stats:
+      enabled: true
+      query-timeout-ms: 10000
+      buffer-size: 10000
+      batch-size: 100
+      retention-days: 30

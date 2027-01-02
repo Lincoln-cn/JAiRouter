@@ -165,7 +165,7 @@ suite; the technical list, including what is deliberately not implemented, is in
 
 - **Seven built-in roles** — ADMIN, OPERATOR, USER, VIEWER, AUDITOR, plus SLA_READONLY and
   SLA_OPERATOR for machine accounts.
-- **Eighty-six permission codes** — `resource:action` pairs; anything not explicitly granted is
+- **Eighty-eight permission codes** — `resource:action` pairs; anything not explicitly granted is
   denied.
 - **A landing page per role** — command center, operations board, my usage, trends, or audit log.
 - **Server-side self scoping** — a token carrying only the `:self:` read codes is filtered to the
@@ -351,7 +351,7 @@ Error bodies are protocol-shaped per surface: on `/v1/messages` an Anthropic-sha
 - **API key** — header `X-API-Key`. Gateway credentials are separate from downstream provider keys:
   `x-api-key` is consumed by the gateway and never forwarded, so per-instance downstream credentials
   belong in the instance's own `headers.Authorization`.
-- **RBAC** — data-driven: 86 permission codes, 7 role templates (`ADMIN` / `OPERATOR` / `USER` / `VIEWER` / `AUDITOR` / `SLA_READONLY` / `SLA_OPERATOR`), a URL rule matrix plus method-level
+- **RBAC** — data-driven: 88 permission codes, 7 role templates (`ADMIN` / `OPERATOR` / `USER` / `VIEWER` / `AUDITOR` / `SLA_READONLY` / `SLA_OPERATOR`), a URL rule matrix plus method-level
   `@PreAuthorize`. Requests that match no rule follow
   `jairouter.security.rbac.unmatched-policy`, whose default is `DENY_ALL`; `ROLE_ADMIN` short-circuits
   everything. `/v1/**` is authenticated but intentionally outside the permission matrix.

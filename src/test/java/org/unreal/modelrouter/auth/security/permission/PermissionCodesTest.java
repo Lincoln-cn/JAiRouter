@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>三类防漂移断言：
  * <ul>
- *   <li><b>总数 = 86</b>：权限码总数同时出现在 README 与中英两版 rbac-permissions 文档里，
+ *   <li><b>总数 = 88</b>：权限码总数同时出现在 README 与中英两版 rbac-permissions 文档里，
  *   改这里就必须同步改那三处（本断言是「代码侧唯一真值」的钉子）。</li>
  *   <li><b>常量集合 ≡ {@link PermissionCodes#ALL_PERMISSION_CODES}</b>：新增常量却忘记登记进清单、
  *   或清单里残留已删除的常量，都会立刻红 —— 否则该码永远不会被角色模板/ADMIN 短路覆盖。</li>
@@ -34,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PermissionCodesTest {
 
     /**
-     * 权威总数：86 = 51 个 :read 结尾（含 self:read）+ 24 个 :write + 9 个 manage + ai:playground:use + callhistory:full-content。
+     * 权威总数：88 = 53 个 :read 结尾（含 self:read）+ 24 个 :write + 9 个 manage + ai:playground:use + callhistory:full-content。
      *
      * <p>调用历史拆码（2026-11-16）后 70 → 71：原 {@code callhistory:view} 换成
      * {@code callhistory:read}（并进 :read 计数）+ {@code callhistory:full-content}（单独一项）。
@@ -53,11 +53,14 @@ class PermissionCodesTest {
      *
      * <p>#2163（2027-01-02，v3.13 A1）84 → 86：新增 {@code monitoring:alertrules:read} /
      * {@code monitoring:alertrules:write}，自定义告警规则管理的读与写。
+     *
+     * <p>#2180（2027-01-02，v3.13.1 R）86 → 88：新增 {@code monitoring:rejectionstats:read} /
+     * {@code monitoring:rejectionstats:self:read}，限流拒绝统计的全局读与本人读。
      */
-    private static final int EXPECTED_TOTAL = 86;
+    private static final int EXPECTED_TOTAL = 88;
 
     @Test
-    @DisplayName("权限码总数为 86")
+    @DisplayName("权限码总数为 88")
     void totalCodeCountMatchesDocumentedValue() {
         assertEquals(EXPECTED_TOTAL, PermissionCodes.ALL_PERMISSION_CODES.size(),
                 "权限码总数变化必须同步 README 与 docs/{zh,en}/security/rbac-permissions.md 的计数");

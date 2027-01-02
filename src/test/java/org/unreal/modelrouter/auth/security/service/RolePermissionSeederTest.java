@@ -92,15 +92,19 @@ class RolePermissionSeederTest {
             // v3.13 B1（#2159）：新增 monitoring:businessmetrics:read（OPERATOR 自动吸收 :read，+1 ⇒ 59）
             // 与 monitoring:businessmetrics:self:read（含 :self:，OPERATOR/VIEWER 排除）
             // v3.13 A1（#2163）：新增 monitoring:alertrules:read/:write（都是 :read/:write，OPERATOR +2 ⇒ 61）
-            assertEquals(61L, counts.get("OPERATOR"));
+            // v3.13.1 R（#2180）：新增 monitoring:rejectionstats:read（:read，OPERATOR 自动吸收，+1 ⇒ 62）
+            // 与 monitoring:rejectionstats:self:read（含 :self:，OPERATOR/VIEWER 排除）
+            assertEquals(62L, counts.get("OPERATOR"));
             // 2026-11-20：USER 模板按「控制台里有入口的码」收窄，34 ⇒ 9。
             // 原先持有的 config:*:read 与全局观测码在信息架构治理后已无任何页面可用，
             // 留着只会让权限管理页显示一串用不上的条目（用户裁定：收窄码表与菜单一致）。
             // v3.13 B1（#2159）：USER 显式加业务指标本人读码（9 ⇒ 10）。
-            assertEquals(10L, counts.get("USER"));
+            // v3.13.1 R（#2180）：USER 显式加限流拒绝统计本人读码（10 ⇒ 11）。
+            assertEquals(11L, counts.get("USER"));
             // #2159：monitoring:businessmetrics:read 为全局 :read，VIEWER 自动吸收 +1 ⇒ 35
             // v3.13 A1（#2163）：monitoring:alertrules:read 为全局 :read，VIEWER 自动吸收 +1 ⇒ 36
-            assertEquals(36L, counts.get("VIEWER"));
+            // v3.13.1 R（#2180）：monitoring:rejectionstats:read 为全局 :read，VIEWER 自动吸收 +1 ⇒ 37
+            assertEquals(37L, counts.get("VIEWER"));
             // #1174：系统里第一组「不是人」的角色模板。SLA_READONLY = 35 个只读码（不含
             // callhistory:full-content、security:*:manage、system:*）；SLA_OPERATOR 再加 18 个
             // 控制面写码（config 15 个 write + lb:config:write + tracing:config:manage +
@@ -151,10 +155,14 @@ class RolePermissionSeederTest {
                     "#2163：运维持告警规则读码");
             assertTrue(codes.contains(PermissionCodes.MONITORING_ALERTRULES_WRITE),
                     "#2163：运维持告警规则写码");
+            assertTrue(codes.contains(PermissionCodes.MONITORING_REJECTIONSTATS_READ),
+                    "#2180：运维持限流拒绝统计读码");
+            assertFalse(codes.contains(PermissionCodes.MONITORING_REJECTIONSTATS_SELF_READ),
+                    "#2180：self 码只给 USER，运维持全局读码");
         }
 
         @Test
-        @DisplayName("USER 模板 = 10 个「有控制台入口」的码（2026-11-20 收窄；#2159 加业务指标本人读）")
+        @DisplayName("USER 模板 = 11 个「有控制台入口」的码（2026-11-20 收窄；#2159 加业务指标本人读；#2180 加限流拒绝统计本人读）")
         void userTemplateMatchesSpec() {
             // USER 在菜单里能看到 15 项：我的用量 / 调用记录 / 慢请求 / 链路 / 异常 / 用量 /
             // 负载均衡监控 / 限流监控 / 熔断监控 / 5 个试验场 / 客户端接入指南。v3.13 B1（#2159）
@@ -167,6 +175,7 @@ class RolePermissionSeederTest {
                     PermissionCodes.MONITORING_EXCEPTIONS_SELF_READ,
                     PermissionCodes.MONITORING_TOKENUSAGE_SELF_READ,
                     PermissionCodes.MONITORING_BUSINESSMETRICS_SELF_READ,
+                    PermissionCodes.MONITORING_REJECTIONSTATS_SELF_READ,
                     PermissionCodes.LB_MONITORING_READ,
                     PermissionCodes.RL_MONITORING_READ,
                     PermissionCodes.CB_MONITORING_READ,
@@ -186,11 +195,11 @@ class RolePermissionSeederTest {
         }
 
         @Test
-        @DisplayName("VIEWER 仅含 :read 权限码（36 个），排除 view/write/manage/use")
+        @DisplayName("VIEWER 仅含 :read 权限码（37 个），排除 view/write/manage/use")
         void viewerContainsOnlyReadCodes() {
             List<String> codes = codesOf("VIEWER");
 
-            assertEquals(36, codes.size());
+            assertEquals(37, codes.size());
             assertTrue(codes.stream().allMatch(code -> code.endsWith(":read")));
             assertTrue(codes.contains(PermissionCodes.SECURITY_AUDIT_READ));
             assertTrue(codes.contains(PermissionCodes.CALLHISTORY_READ),

@@ -10,7 +10,7 @@
 
 | 指标 key | 名称 | 单位 | 真源 | 公式与说明 |
 | --- | --- | --- | --- | --- |
-| `request_count` | 请求量 | `requests` | `api_call_history` | `COUNT(*)`，窗口内已落库的请求行数；不含限流/配额拒绝 |
+| `request_count` | 请求量 | `requests` | `api_call_history` | `COUNT(*)`，窗口内已落库的请求行数；不含限流/配额拒绝（被拒绝的请求由 v3.13.1 的[限流拒绝统计](rejection-stats.md)单独计量） |
 | `success_rate` | 成功率 | `percent` | `api_call_history` | `SUM(CASE WHEN is_success THEN 1 ELSE 0 END) / COUNT(*) * 100`；分母为 0 时返回 `null` |
 | `error_rate` | 错误率 | `percent` | `api_call_history` | `SUM(CASE WHEN NOT is_success THEN 1 ELSE 0 END) / COUNT(*) * 100` |
 | `error_count` | 错误数 | `requests` | `api_call_history` | `is_success = false` 的行数 |
@@ -197,7 +197,7 @@ jairouter:
 以下内容不在本页与四个端点的范围内，页面与文档均不展示为已支持：
 
 - 延迟分位（P50 / P95 / P99）、QPS/RPS 等速率指标；
-- 响应缓存命中率、限流或配额拒绝次数（请求量来自已落库调用记录，不含被拒绝的请求）；
+- 响应缓存命中率（请求量来自已落库调用记录，不含被拒绝的请求；数据面 `/v1/**` 的 429 限流/配额拒绝计数由 v3.13.1 的[限流拒绝统计](rejection-stats.md)单独提供）；
 - 跨币种汇率换算或跨币种合计；
 - 同一维度的多值（IN）过滤、任意自定义时间粒度；
 - 导出报表、异步任务或自定义保留期。

@@ -14,6 +14,8 @@ import org.unreal.modelrouter.auth.security.service.ApiKeyValidator.FullValidati
 import org.unreal.modelrouter.auth.security.service.ApiKeyValidator.ValidationFailureType;
 import org.unreal.modelrouter.auth.security.service.ApiKeyValidator.ValidationResult;
 import org.unreal.modelrouter.common.constants.ErrorCode;
+import org.unreal.modelrouter.monitor.rejection.RejectionEventRecorder;
+import org.unreal.modelrouter.monitor.rejection.RejectionReason;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -533,6 +535,83 @@ class ApiKeyValidatorTest {
             assertEquals("key-001", result.getKeyId());
             assertEquals("验证失败", result.getErrorMessage());
             assertEquals("ERR_001", result.getErrorCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("配额拒绝事件记录测试（#2180）")
+    class QuotaRejectionRecordingTests {
+
+        @Test
+        @DisplayName("DAILY-001: 日请求超限记录 dailyRequestLimit + day")
+        void dailyRequestLimitExceeded_recordsQuotaRejection() {
+            RejectionEventRecorder recorder = mock(RejectionEventRecorder.class);
+            validator.setRejectionEventRecorder(recorder);
+            ApiKey apiKey = createMockApiKey("key-r1", "sk-test", true);
+            when(apiKey.isDailyLimitExceeded()).thenReturn(true);
+
+            ValidationResult result = validator.validateDailyLimit(apiKey);
+
+            assertFalse(result.isSuccess());
+            verify(recorder).record(RejectionReason.QUOTA_LIMIT, null, null, "key-r1", null,
+                    "dailyRequestLimit", "day");
+        }
+
+        @Test
+        @DisplayName("DAILY-002: 日 token 超限记录 dailyTokenLimit + day")
+        void dailyTokenLimitExceeded_recordsQuotaRejection() {
+            RejectionEventRecorder recorder = mock(RejectionEventRecorder.class);
+            validator.setRejectionEventRecorder(recorder);
+            ApiKey apiKey = createMockApiKey("key-r2", "sk-test", true);
+            when(apiKey.isDailyTokenLimitExceeded()).thenReturn(true);
+
+            ValidationResult result = validator.validateTokenLimit(apiKey);
+
+            assertFalse(result.isSuccess());
+            verify(recorder).record(RejectionReason.QUOTA_LIMIT, null, null, "key-r2", null,
+                    "dailyTokenLimit", "day");
+        }
+
+        @Test
+        @DisplayName("DAILY-003: 未超限不记录")
+        void withinLimit_doesNotRecord() {
+            RejectionEventRecorder recorder = mock(RejectionEventRecorder.class);
+            validator.setRejectionEventRecorder(recorder);
+            ApiKey apiKey = createMockApiKey("key-r3", "sk-test", true);
+            when(apiKey.isDailyLimitExceeded()).thenReturn(false);
+            when(apiKey.isDailyTokenLimitExceeded()).thenReturn(false);
+
+            assertTrue(validator.validateDailyLimit(apiKey).isSuccess());
+            assertTrue(validator.validateTokenLimit(apiKey).isSuccess());
+            verifyNoInteractions(recorder);
+        }
+
+        @Test
+        @DisplayName("DAILY-004: 记录器抛错不影响验证结果")
+        void recorderFailure_doesNotBreakValidation() {
+            RejectionEventRecorder recorder = mock(RejectionEventRecorder.class);
+            doThrow(new RuntimeException("recorder boom")).when(recorder)
+                    .record(any(), any(), any(), any(), any(), any(), any());
+            validator.setRejectionEventRecorder(recorder);
+            ApiKey apiKey = createMockApiKey("key-r4", "sk-test", true);
+            when(apiKey.isDailyLimitExceeded()).thenReturn(true);
+
+            ValidationResult result = validator.validateDailyLimit(apiKey);
+
+            assertFalse(result.isSuccess());
+            assertEquals(ErrorCode.DAILY_QUOTA_EXCEEDED.code(), result.getErrorCode());
+        }
+
+        @Test
+        @DisplayName("DAILY-005: 未注入记录器时正常返回失败")
+        void withoutRecorder_stillReturnsFailure() {
+            ApiKey apiKey = createMockApiKey("key-r5", "sk-test", true);
+            when(apiKey.isDailyLimitExceeded()).thenReturn(true);
+
+            ValidationResult result = validator.validateDailyLimit(apiKey);
+
+            assertFalse(result.isSuccess());
+            assertEquals(ErrorCode.DAILY_QUOTA_EXCEEDED.code(), result.getErrorCode());
         }
     }
 

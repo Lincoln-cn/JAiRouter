@@ -74,6 +74,7 @@
       "tokenusage": "Token 用量",
       "businessmetrics": "业务指标",
       "alertrules": "告警规则",
+      "rejectionstats": "限流拒绝统计",
       "modelstats": "模型统计",
       "exceptions": "异常事件",
       "search": "链路检索",
